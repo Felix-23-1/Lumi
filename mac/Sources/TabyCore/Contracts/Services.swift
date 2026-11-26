@@ -399,6 +399,13 @@ public enum AppEvent: Equatable, Sendable {
 public protocol TabyServices: AnyObject {
   func state() async -> AppState
 
+  /// Anfrage-Recherche-Agent (Research/). Liefert am Ende immer ein Ergebnis, auch bei Abbruch und Fehlern.
+  /// `ask` stellt dem Nutzer die Rückfragen und gibt seine Antwort zurück (nil = abgebrochen).
+  func researchRun(query: String, ask: @escaping @Sendable ([String]) async -> String?,
+                   onEvent: @escaping @Sendable (ResearchEvent) -> Void) async -> ResearchOutcome
+  /// Budget, Runden und Kurs aus `research/config.json` (für die Anzeige).
+  func researchConfig() -> ResearchConfig
+
   func chatSend(_ text: String) async throws -> [ChatMessage]
   /// Wie `chatSend`, meldet die Antwort aber schon während sie entsteht (gesamter bisheriger Text).
   /// Standard: ohne Teiltexte über `chatSend`.
@@ -768,6 +775,18 @@ public protocol TabyServices: AnyObject {
   /// Registriert einen Empfänger für Kern-Ereignisse (auf dem MainActor).
   func subscribe(_ handler: @escaping @MainActor (AppEvent) -> Void)
 }
+
+extension TabyServices {
+  public func researchRun(query: String, ask: @escaping @Sendable ([String]) async -> String?,
+                          onEvent: @escaping @Sendable (ResearchEvent) -> Void) async -> ResearchOutcome {
+    let outcome = ResearchOutcome(status: .error("nicht verfügbar"), rounds: 0, costUsd: 0, unknownCostResponses: 0,
+                                  noteId: nil, noteTitle: nil, runId: "", message: "Die Recherche ist hier nicht verfügbar.")
+    onEvent(.finished(outcome))
+    return outcome
+  }
+  public func researchConfig() -> ResearchConfig { .standard }
+}
+
 
 extension TabyServices {
   public func musicStatus() async -> [MusicServiceStatus] { [] }

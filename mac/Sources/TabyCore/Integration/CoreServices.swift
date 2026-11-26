@@ -19,6 +19,8 @@ public final class CoreServices: TabyServices {
   public struct Options {
     /// Datenbank-Datei (z. B. ~/Library/Application Support/Taby/taby.sqlite).
     public var databasePath: String?
+    /// Ordner für Prompt, Einstellungen und Protokolle des Recherche-Agenten; nil = neben der Datenbank.
+    public var researchDirectory: URL? = nil
     /// Socket für das Hook-Relay (nil = Claude-Code-Anbindung aus).
     public var socketPath: String?
     /// Pfad des gebauten `taby-hook-relay` (für die Hook-Installation).

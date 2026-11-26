@@ -17,6 +17,11 @@ public final class ResearchRunLog: @unchecked Sendable {
     self.id = "\(stamp)-\(suffix)"
     try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
     self.url = directory.appendingPathComponent("\(id).jsonl")
+    // Alte Protokolle aufräumen (neueste 99 + dieses = 100); Namen beginnen mit dem Zeitstempel.
+    let old = ((try? FileManager.default.contentsOfDirectory(atPath: directory.path)) ?? []).filter { $0.hasSuffix(".jsonl") }.sorted()
+    for name in old.dropLast(99) { try? FileManager.default.removeItem(at: directory.appendingPathComponent(name)) }
+    // Anfragen können Privates enthalten: nur der Nutzer darf die Datei lesen.
+    FileManager.default.createFile(atPath: url.path, contents: nil, attributes: [.posixPermissions: 0o600])
   }
 
   /// Hängt eine Zeile an. Fehler beim Schreiben bleiben still (das Protokoll darf die Recherche nie stoppen).

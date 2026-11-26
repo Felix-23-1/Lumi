@@ -5,7 +5,7 @@ import Foundation
 
 public struct PIIFinding: Equatable, Sendable {
   public enum Kind: String, Sendable, CaseIterable {
-    case email, phone, iban, address
+    case email, phone, iban, address, secret, ip
 
     /// Platzhalter beim Schwärzen.
     public var placeholder: String {
@@ -14,6 +14,8 @@ public struct PIIFinding: Equatable, Sendable {
       case .phone: "[TELEFON]"
       case .iban: "[IBAN]"
       case .address: "[ADRESSE]"
+      case .secret: "[SCHLÜSSEL]"
+      case .ip: "[IP]"
       }
     }
 
@@ -23,6 +25,8 @@ public struct PIIFinding: Equatable, Sendable {
       case .phone: count == 1 ? "1 Telefonnummer" : "\(count) Telefonnummern"
       case .iban: count == 1 ? "1 IBAN" : "\(count) IBANs"
       case .address: count == 1 ? "1 Adresse" : "\(count) Adressen"
+      case .secret: count == 1 ? "1 Schlüssel" : "\(count) Schlüssel"
+      case .ip: count == 1 ? "1 IP-Adresse" : "\(count) IP-Adressen"
       }
     }
   }
@@ -42,12 +46,19 @@ public enum PIIFilter {
   }
 
   private static let emailRx = regex(#"[A-Za-z0-9._%+\-]+@[A-Za-z0-9\-]+(?:\.[A-Za-z0-9\-]+)*\.[A-Za-z]{2,}"#)
-  private static let ibanRx = regex(#"\b[A-Z]{2}\d{2}(?:[ ]?[A-Z0-9]{4}){2,7}(?:[ ]?[A-Z0-9]{1,3})?\b"#)
+  private static let ibanRx = regex(#"\b[A-Z]{2}\d{2}(?:[ \x{00A0}]?[A-Z0-9]{4}){2,7}(?:[ \x{00A0}]?[A-Z0-9]{1,3})?\b"#, .caseInsensitive)
   /// Kandidaten für Telefonnummern: Ziffern mit Leerzeichen, Bindestrichen, Klammern, Schrägstrichen.
   private static let phoneRx = regex(#"(?<![\w.,])(?:\+|00)?\d[\d \t\-/()]{5,}\d(?![\w])"#)
+  /// Nummer direkt nach „Tel.“/„Tel:“ (ohne Leerzeichen), wo die allgemeine Regel wegen des Punkts nicht greift.
+  private static let telPrefixRx = regex(#"(?<=tel\.|tel:|tel\.:)\s*(\+?\d[\d \t\-/()]{5,}\d)(?![\w])"#, .caseInsensitive)
+  private static let secretPrefixRx = regex(
+    #"(?<![\w-])(?:(?:sk|pk|rk)-[A-Za-z0-9_\-]{16,}|gh[pousr]_[A-Za-z0-9]{20,}|xox[bpaor]-[A-Za-z0-9\-]{10,}|AKIA[0-9A-Z]{16})(?![\w])"#)
+  /// Lange Hex-/Base64-Folgen; ein Fund braucht Ziffern und Buchstaben (siehe `scan`).
+  private static let secretLongRx = regex(#"(?<![A-Za-z0-9+/_])[A-Za-z0-9+/_]{32,}={0,2}(?![A-Za-z0-9+/_])"#)
+  private static let ipRx = regex(#"(?<![\d.])(?:(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\.){3}(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(?![\d]|\.\d)"#)
   private static let dateRx = regex(#"^\d{1,2}\.\d{1,2}\.\d{2,4}$"#)
   private static let streetRx = regex(
-    #"(?:[A-ZÄÖÜ][\wäöüß.\-]+\s)?[A-ZÄÖÜ]?[\wäöüß.\-]*(?:straße|strasse|str\.|weg|allee|platz|gasse|ring|damm|ufer|chaussee)\s+\d{1,4}\s?[a-zA-Z]?\b"#,
+    #"(?:[A-ZÄÖÜ][\wäöüß.\-]+\s)?[A-ZÄÖÜ]?[\wäöüß.\-]*(?:straße|strasse|str\.?|weg|allee|platz|gasse|ring|damm|ufer|chaussee)\s+\d{1,4}\s?[a-zA-Z]?\b"#,
     .caseInsensitive)
   private static let zipCityRx = regex(#"\b\d{5}\s+[A-ZÄÖÜ][a-zäöüß]{2,}(?:[\-\s][A-ZÄÖÜ][a-zäöüß]+)?"#)
 
@@ -70,6 +81,13 @@ public enum PIIFilter {
       if isValidIban(ns.substring(with: m.range)) { add(.iban, m.range) }
     }
 
+    for m in secretPrefixRx.matches(in: text, range: whole) where !overlaps(m.range) { add(.secret, m.range) }
+    for m in secretLongRx.matches(in: text, range: whole) where !overlaps(m.range) {
+      let t = ns.substring(with: m.range)
+      if t.contains(where: \.isNumber), t.contains(where: \.isLetter) { add(.secret, m.range) }
+    }
+    for m in ipRx.matches(in: text, range: whole) where !overlaps(m.range) { add(.ip, m.range) }
+
     for m in streetRx.matches(in: text, range: whole) where !overlaps(m.range) {
       add(.address, m.range)
     }
@@ -77,6 +95,9 @@ public enum PIIFilter {
       add(.address, m.range)
     }
 
+    for m in telPrefixRx.matches(in: text, range: whole) where m.numberOfRanges > 1 && !overlaps(m.range(at: 1)) {
+      if looksLikePhone(ns.substring(with: m.range(at: 1))) { add(.phone, m.range(at: 1)) }
+    }
     for m in phoneRx.matches(in: text, range: whole) where !overlaps(m.range) {
       let s = ns.substring(with: m.range).trimmingCharacters(in: .whitespaces)
       if looksLikePhone(s) { add(.phone, m.range) }
@@ -96,7 +117,7 @@ public enum PIIFilter {
 
   /// IBAN-Prüfsumme (ISO 13616, Modulo 97). Verhindert, dass beliebige Buchstaben-Zahlen-Folgen auffallen.
   static func isValidIban(_ raw: String) -> Bool {
-    let iban = raw.replacingOccurrences(of: " ", with: "").uppercased()
+    let iban = raw.replacingOccurrences(of: " ", with: "").replacingOccurrences(of: "\u{00A0}", with: "").uppercased()
     guard (15...34).contains(iban.count) else { return false }
     let rearranged = iban.dropFirst(4) + iban.prefix(4)
     var remainder = 0

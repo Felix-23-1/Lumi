@@ -29,6 +29,12 @@ public struct ResearchOutcome: Equatable, Sendable {
   public var runId: String
   /// Verständliche Meldung für den Nutzer (deutsch).
   public var message: String
+
+  public init(status: ResearchStatus, rounds: Int, costUsd: Double, unknownCostResponses: Int, noteId: String?,
+              noteTitle: String?, runId: String, message: String) {
+    self.status = status; self.rounds = rounds; self.costUsd = costUsd; self.unknownCostResponses = unknownCostResponses
+    self.noteId = noteId; self.noteTitle = noteTitle; self.runId = runId; self.message = message
+  }
 }
 
 public enum ResearchEvent: Sendable {

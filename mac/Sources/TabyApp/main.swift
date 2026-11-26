@@ -89,6 +89,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
       let model = AppModel(services: services)
       self.model = model
       model.onOpenOnboarding = { [weak self] in self?.showOnboarding() }
+      model.onOpenResearch = { [weak self] text in self?.island?.openResearch(prefill: text) }
       let island = IslandWindowController(model: model, startWithGreeting: true)
       self.island = island
       let toolWindows = ToolWindowController(model: model)
@@ -246,12 +247,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     claim(settings.explainShortcut) { [weak self] in self?.explainSelection() }
     // Fest belegt: Bildschirmausschnitt einkreisen und per Stimme dazu fragen.
     claim(settings.circleShortcut) { [weak self] in self?.circleAndAsk() }
+    // Fest belegt: Anfrage-Recherche öffnen (Eingabe, Fortschritt, Rückfragen in der Notch).
+    claim(Self.researchShortcut) { [weak self] in self?.island?.openResearch() }
     model?.shortcutConflicts = refused
     registeredShortcuts = wanted
   }
 
   static let explainShortcut = "Control+Option+E"
   static let circleShortcut = "Control+Option+K"
+  static let researchShortcut = "Control+Option+R"
 
   /// „Lumi, erklär mir das“: markierten Text holen, Karte zeigen, Erklärung holen.
   /// Erklärung für einen schon vorhandenen Text (Rechtsklick → Dienste → „Mit Lumi erklären“, braucht keine Freigabe).

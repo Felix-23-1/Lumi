@@ -1149,6 +1149,30 @@ enum ShellSnapshots {
       },
       island("open-no-notch", geometry: .previewNoNotch) { s, _ in s.open(tab: .notes) },
       island("capture", height: 200) { s, _ in s.openCapture() },
+      island("research-input", height: 220) { s, _ in s.openResearch() },
+      island("research-running", height: 300) { s, _ in
+        s.model.research.setPreview(phase: .running, steps: ["Suche: weclapp mobile app", "Lese: weclapp.com", "Suche: weclapp API Preise", "Lese: developer.weclapp.com"],
+                                    round: 4, costUsd: 0.071)
+        s.openResearch()
+      },
+      island("research-asking", height: 380) { s, _ in
+        s.model.research.setPreview(phase: .asking, answer: "- ca. 25 Mitarbeiter, 8 im Außendienst\n- vor allem Aufträge ansehen",
+                                    questions: ["Wie viele Mitarbeiter sollen es nutzen?", "Welche Funktionen brauchen sie unterwegs?", "Budgetrahmen?"],
+                                    round: 1, costUsd: 0.004)
+        s.openResearch()
+      },
+      island("research-warning", height: 360) { s, _ in
+        s.model.research.setPreview(phase: .warning, query: "Frag max@firma.de wegen weclapp",
+                                    warning: .init(source: .query, text: "Frag max@firma.de wegen weclapp", summary: "1 E-Mail-Adresse",
+                                                   redacted: "Frag [E-MAIL] wegen weclapp"))
+        s.openResearch()
+      },
+      island("research-finished", height: 300) { s, _ in
+        s.model.research.setPreview(phase: .finished, costUsd: 0.118, outcome: ResearchOutcome(
+          status: .done, rounds: 7, costUsd: 0.118, unknownCostResponses: 0, noteId: "n1", noteTitle: "weclapp mobil", runId: "r",
+          message: "Fertig. Die Notiz „weclapp mobil“ ist gespeichert."))
+        s.openResearch()
+      },
       islandAt("meeting-upcoming", now: "2026-10-11T14:52") { s, fake in
         s.previewMeeting(fake.sampleMeeting(.upcoming))
       },

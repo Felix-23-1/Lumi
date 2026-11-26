@@ -356,6 +356,11 @@ private struct CaptureCard: View {
         Group {
           if let card = store.contextCard {
             ContextCaptureView(context: card, onDone: { store.close() })
+          } else if store.researchOpen {
+            ResearchCard(session: store.model.research, onDone: { store.close() }, onOpenNote: { id in
+              store.model.focusedNoteId = id
+              store.open(tab: .notes)
+            })
           } else if let explain = store.explain {
             ExplainCard(state: explain, onAskInChat: {
               ChatController.shared.input = ExplainCardState.chatPrompt(for: explain.original)

@@ -59,6 +59,14 @@ public final class AppModel: ObservableObject {
   /// Wird für jedes Kern-Ereignis aufgerufen (die Hülle öffnet z. B. bei
   /// einer Freigabe-Anfrage die Insel).
   public var onEvent: ((AppEvent) -> Void)?
+  /// Recherche in der Notch (Zustand und Ablauf; der Agent läuft im Kern).
+  public lazy var research: ResearchSession = {
+    let session = ResearchSession(services: services)
+    session.onFinished = { [weak self] outcome in self?.researchFinished(outcome) }
+    return session
+  }()
+  /// Öffnet die Recherche-Karte (optional mit vorbelegter Frage); die Hülle setzt das.
+  public var onOpenResearch: ((String?) -> Void)?
   /// Öffnet einen Reiter in einem eigenen, frei großziehbaren Fenster (App-Ebene).
   public var onDetach: ((TabyTab) -> Void)?
   /// Öffnet einen Reiter in der Notch (z. B. aus einem Suchtreffer); die Hülle setzt das.
@@ -120,6 +128,13 @@ public final class AppModel: ObservableObject {
 
   private var refreshTask: Task<Void, Never>?
   private var refreshDirty = false
+
+  /// Recherche fertig oder beendet: kurzer Hinweis (bleibt weg, solange die Karte offen ist) und Notizen neu laden.
+  func researchFinished(_ outcome: ResearchOutcome) {
+    let good = outcome.status == .done
+    showFlash(TabyNotification(title: good ? "Recherche fertig" : "Recherche beendet", body: outcome.message))
+    Task { await refresh() }
+  }
 
   public func react(_ r: UIReaction) {
     reactionSerial += 1

@@ -75,6 +75,16 @@ enum TimersUndoSearchChecks {
         try expectEqual(back.recurrence, .weekly, "Wiederholung zurück")
         try expectEqual(try svc.store.notes.get(n.id)?.taskId, t.id, "Notizzuordnung zurück")
       },
+      CheckCase("Rückgängig: gelöschte Aufgabe behält Priorität, Schlagwörter und Minuten") {
+        let (svc, _, _) = try rig()
+        let t = try svc.store.tasks.add(title: "Angebot", due: "2026-10-14", minutes: 25, tags: ["kunde"], priority: .high)
+        _ = await svc.deleteTask(t.id)
+        _ = await svc.undoLast()
+        let back = try expectNotNil(try svc.store.tasks.get(t.id), "Aufgabe zurück")
+        try expectEqual(back.priority, TaskPriority.high, "Priorität zurück")
+        try expectEqual(back.minutes, 25, "Minuten zurück")
+        try expectEqual(back.tags, ["kunde"], "Schlagwörter zurück")
+      },
       CheckCase("Rückgängig: gelöschte Notiz behält ihre Aufgabe") {
         let (svc, _, _) = try rig()
         let t = try svc.store.tasks.add(title: "Einkauf", due: "2026-10-14")
@@ -318,7 +328,7 @@ enum TimersUndoSearchChecks {
         ])
         let off = await svc.search("nord")
         try expect(off.isEmpty, "Mail aus, keine Treffer")
-        _ = await svc.updateSettings(SettingsPatch(mailEnabled: true), apiKey: nil)
+        _ = await svc.updateSettings(SettingsPatch(mailEnabled: true, mailLocalOnly: false), apiKey: nil)
         let hits = await svc.search("nord")
         try expectEqual(hits.map(\.kind), [.note], "Mail als Notiz-Art")
         try expectEqual(hits.first?.title, "Mail: Angebot Nord", "Kennzeichen im Titel")
@@ -334,9 +344,21 @@ enum TimersUndoSearchChecks {
           MailMessage(id: "m\($0)", senderName: "A", senderAddress: "a@x.de", subject: "Rechnung \($0)",
                       date: "2026-10-12T09:00")
         })
-        _ = await svc.updateSettings(SettingsPatch(mailEnabled: true), apiKey: nil)
+        _ = await svc.updateSettings(SettingsPatch(mailEnabled: true, mailLocalOnly: false), apiKey: nil)
         let hits = await svc.search("rechnung")
         try expectEqual(hits.count, 10, "Mail-Obergrenze")
+      },
+      CheckCase("Suche: bei Nur lokal findet die Suche keine Mail-Treffer") {
+        let (svc, _, _) = try rig()
+        svc.mailCache = MailOverview(messages: [
+          MailMessage(id: "m1", senderName: "Lena Weber", senderAddress: "lena@example.com",
+                      subject: "Angebot Nord", date: "2026-10-12T09:00"),
+        ])
+        _ = await svc.updateSettings(SettingsPatch(mailEnabled: true, mailLocalOnly: true), apiKey: nil)
+        let hits = await svc.search("nord")
+        try expect(!hits.contains { $0.id.hasPrefix(CoreServices.mailHitPrefix) }, "Nur lokal: keine Mail-Treffer")
+        let byName = await svc.search("weber")
+        try expect(byName.isEmpty, "Absender ebenfalls nicht")
       },
       CheckCase("Suche: höchstens 30 Treffer, leere Suche ohne Treffer") {
         let (svc, _, _) = try rig()

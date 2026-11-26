@@ -169,7 +169,8 @@ public final class TasksRepository: @unchecked Sendable {
         if try existing.flatMap({ try get($0) }) == nil {
           let due = TaskRecurrenceMath.nextDue(old: task.due, r, today: StoreDates.today(clock))
           followup = try add(title: task.title, notes: task.notes, due: due, folderId: task.folderId,
-                             category: task.category, recurrence: r).id
+                             category: task.category, recurrence: r, minutes: task.minutes, tags: task.tags,
+                             priority: task.priority).id
         }
       }
       try db.run("UPDATE tasks SET done = 1, done_at = ?, followup_id = COALESCE(?, followup_id) WHERE id = ?",
@@ -185,7 +186,8 @@ public final class TasksRepository: @unchecked Sendable {
     let plannedDue = TaskRecurrenceMath.nextDue(old: task.due, r, today: String(LocalTime.datePart(doneAt)))
     let hasNotes = try !db.query("SELECT id FROM notes WHERE task_id = ? LIMIT 1", [.text(next.id)]).isEmpty
     return next.title == task.title && (next.notes ?? "") == (task.notes ?? "") && next.due == plannedDue
-      && next.category == task.category && next.folderId == task.folderId && next.recurrence == r && !hasNotes
+      && next.category == task.category && next.folderId == task.folderId && next.recurrence == r
+      && next.priority == task.priority && next.minutes == task.minutes && next.tags == task.tags && !hasNotes
   }
 
   /// Macht das Erledigen rückgängig. Die nächste Aufgabe wird entfernt, solange sie unberührt (offen) ist;

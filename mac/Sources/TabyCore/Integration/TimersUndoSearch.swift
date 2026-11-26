@@ -381,11 +381,12 @@ extension CoreServices {
         var folderId = task.folderId
         if let f = folderId, try store.taskFolders.get(f) == nil { folderId = nil }
         try store.db.run(
-          "INSERT OR REPLACE INTO tasks (id, title, notes, due, done, done_at, created_at, category, folder_id, recurrence, followup_id) "
-            + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+          "INSERT OR REPLACE INTO tasks (id, title, notes, due, done, done_at, created_at, category, folder_id, recurrence, followup_id, "
+            + "priority, tags, minutes, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
           [.text(task.id), .text(task.title), .of(task.notes), .of(task.due), .of(task.done), .of(task.doneAt),
            .text(task.createdAt), .of(task.category?.rawValue), .of(folderId), .of(task.recurrence?.rawValue),
-           .of(followupId)])
+           .of(followupId), .of(task.priority == .none ? nil : task.priority.rawValue),
+           .of(TagRules.encode(task.tags)), .minutesValue(task.minutes), .text(task.status.rawValue)])
         for noteId in noteIds {
           _ = try store.db.run("UPDATE notes SET task_id = ? WHERE id = ?", [.text(task.id), .text(noteId)])
         }
@@ -510,7 +511,8 @@ extension CoreServices {
       if let h = Self.hit(m.id, .memory, title: m.text, body: nil, date: nil, q) { hits.append(h) }
     }
     // Nur aus dem Speicher: Mail-Übersicht und Chat-Liste, die ohnehin geladen sind (kein Netz, kein Skript).
-    if settings.mailEnabled {
+    // Nur wenn Mail an Cloud-Modelle erlaubt ist (nicht bei „Nur lokal“), sonst gingen Betreff und Absender dorthin.
+    if mailToolsAllowed {
       var found = 0
       for m in mailCache?.messages ?? [] where found < Self.cachedHitLimit {
         guard var h = Self.hit(Self.mailHitPrefix + m.id, .note, title: m.subject,

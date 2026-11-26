@@ -205,6 +205,8 @@ public struct TabySettings: Codable, Equatable, Sendable {
   public var mailLocalOnly: Bool
   /// Ungelesene/wichtige Mails im Morgen-Briefing nennen (nur Anzahl und Absender).
   public var mailBriefing: Bool
+  /// Alle 2 Stunden an ungelesene Mails erinnern (Karte in der Notch).
+  public var mailReminder: Bool
   /// Meldungen aus Claude Code (wartet auf Eingabe / fertig) in der Insel zeigen.
   public var claudeNotify: Bool
   /// Paket 6: Netzwerk-Werkzeuge (Reiter erscheint erst, wenn an).
@@ -279,6 +281,7 @@ public struct TabySettings: Codable, Equatable, Sendable {
               mailEnabled: Bool = false,
               mailLocalOnly: Bool = true,
               mailBriefing: Bool = true,
+              mailReminder: Bool = true,
               claudeNotify: Bool = true,
               networkToolsEnabled: Bool = false,
               networkWatch: Bool = false,
@@ -348,6 +351,7 @@ public struct TabySettings: Codable, Equatable, Sendable {
     self.mailEnabled = mailEnabled
     self.mailLocalOnly = mailLocalOnly
     self.mailBriefing = mailBriefing
+    self.mailReminder = mailReminder
     self.claudeNotify = claudeNotify
     self.networkToolsEnabled = networkToolsEnabled
     self.networkWatch = networkWatch
@@ -436,6 +440,7 @@ public struct SettingsPatch: Equatable, Sendable {
   public var mailEnabled: Bool?
   public var mailLocalOnly: Bool?
   public var mailBriefing: Bool?
+  public var mailReminder: Bool?
   public var claudeNotify: Bool?
   public var networkToolsEnabled: Bool?
   public var networkWatch: Bool?
@@ -501,6 +506,7 @@ public struct SettingsPatch: Equatable, Sendable {
               mailEnabled: Bool? = nil,
               mailLocalOnly: Bool? = nil,
               mailBriefing: Bool? = nil,
+              mailReminder: Bool? = nil,
               claudeNotify: Bool? = nil,
               networkToolsEnabled: Bool? = nil,
               networkWatch: Bool? = nil,
@@ -569,6 +575,7 @@ public struct SettingsPatch: Equatable, Sendable {
     self.mailEnabled = mailEnabled
     self.mailLocalOnly = mailLocalOnly
     self.mailBriefing = mailBriefing
+    self.mailReminder = mailReminder
     self.claudeNotify = claudeNotify
     self.networkToolsEnabled = networkToolsEnabled
     self.networkWatch = networkWatch

@@ -63,6 +63,9 @@ extension SettingsView {
         PillToggle(title: "Im Briefing nennen", isOn: $form.mailBriefing)
         Text("Nur Anzahl und Absender.")
           .font(.system(size: 11)).foregroundStyle(Theme.secondary)
+        PillToggle(title: "Alle 2 Stunden erinnern", isOn: $form.mailReminder)
+        Text("Eine Karte in der Notch, solange Mails ungelesen sind. Aus: Lumi meldet sich nicht von selbst.")
+          .font(.system(size: 11)).foregroundStyle(Theme.secondary)
       }
       .disabled(!form.mailEnabled)
       .opacity(form.mailEnabled ? 1 : 0.4)

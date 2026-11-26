@@ -676,6 +676,7 @@ enum SettingsLogic {
       mailEnabled: new.mailEnabled != old.mailEnabled ? new.mailEnabled : nil,
       mailLocalOnly: new.mailLocalOnly != old.mailLocalOnly ? new.mailLocalOnly : nil,
       mailBriefing: new.mailBriefing != old.mailBriefing ? new.mailBriefing : nil,
+      mailReminder: new.mailReminder != old.mailReminder ? new.mailReminder : nil,
       claudeNotify: new.claudeNotify != old.claudeNotify ? new.claudeNotify : nil,
       networkToolsEnabled: new.networkToolsEnabled != old.networkToolsEnabled ? new.networkToolsEnabled : nil,
       networkWatch: new.networkWatch != old.networkWatch ? new.networkWatch : nil,

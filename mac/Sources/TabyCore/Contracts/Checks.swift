@@ -81,6 +81,7 @@ public enum CoreChecks {
   @MainActor public static var all: [CheckSuite] {
     [
       ContractChecks.suite,
+      ResearchChecks.suite,
       StoreChecks.suite,
       ToolChecks.suite,
       LlmChecks.suite,

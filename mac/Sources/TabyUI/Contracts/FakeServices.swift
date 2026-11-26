@@ -7,6 +7,18 @@ import TabyCore
 
 @MainActor
 public final class FakeServices: TabyServices {
+  /// Für Prüfungen der Recherche-Karte: gespielter Ablauf statt des Kerns (ohne: Meldung „nicht verfügbar“).
+  public var researchScript: ((String, @escaping @Sendable ([String]) async -> String?,
+                               @escaping @Sendable (ResearchEvent) -> Void) async -> ResearchOutcome)?
+  public func researchRun(query: String, ask: @escaping @Sendable ([String]) async -> String?,
+                          onEvent: @escaping @Sendable (ResearchEvent) -> Void) async -> ResearchOutcome {
+    if let script = researchScript { return await script(query, ask, onEvent) }
+    let outcome = ResearchOutcome(status: .error("nicht verfügbar"), rounds: 0, costUsd: 0, unknownCostResponses: 0,
+                                  noteId: nil, noteTitle: nil, runId: "", message: "Die Recherche ist hier nicht verfügbar.")
+    onEvent(.finished(outcome))
+    return outcome
+  }
+
   public var current: AppState
   private var handlers: [@MainActor (AppEvent) -> Void] = []
   private var agentsAreInstalled = false

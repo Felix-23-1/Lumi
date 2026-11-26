@@ -40,6 +40,8 @@ final class IslandStore: ObservableObject {
   @Published private(set) var contextCard: CapturedContext?
   /// „Erklär mir das“-Karte; nil = keine.
   @Published private(set) var explain: ExplainCardState?
+  /// Recherche-Karte in der Schnellerfassung zeigen (Zustand liegt in `model.research`).
+  @Published private(set) var researchOpen = false
   @Published private(set) var mood: MascotMood = .idle
   /// Ausgeklappt: Reiterinhalt darf bis zur bildschirmabhängigen Grenze wachsen.
   @Published private(set) var expanded = false
@@ -193,7 +195,7 @@ final class IslandStore: ObservableObject {
   func mouseLeft() { apply { $0.mouseLeft(now: now()) } }
   func click() { activity(); apply { $0.click(now: now()) } }
   func open(tab: TabyTab?) { activity(); apply { $0.open(tab: tab, now: now()) } }
-  func close() { contextCard = nil; explain = nil; apply { $0.close() } }
+  func close() { contextCard = nil; explain = nil; researchOpen = false; apply { $0.close() } }
 
   /// Aufgaben-Karte: „Erledigt“ (⌘⏎ oder Knopf) schließt die Karte und hakt die Aufgabe ab.
   func completeFlashTask() {
@@ -251,12 +253,14 @@ final class IslandStore: ObservableObject {
   func openCapture(prefill: String? = nil) {
     contextCard = nil
     explain = nil
+    researchOpen = false
     if let prefill { model.captureDraft = prefill }
     activity()
     apply { $0.openCapture(now: now()) }
   }
   /// Merk-dir-das-Karte in der Schnellerfassung zeigen (statt des Eingabefelds).
   func openContextCard(_ context: CapturedContext) {
+    researchOpen = false
     contextCard = context
     activity()
     apply { $0.openCapture(now: now()) }
@@ -264,7 +268,16 @@ final class IslandStore: ObservableObject {
   /// Erklär-mir-das-Karte in der Schnellerfassung zeigen (Ladezustand, dann Antwort).
   func openExplain(_ state: ExplainCardState) {
     contextCard = nil
+    researchOpen = false
     explain = state
+    activity()
+    apply { $0.openCapture(now: now()) }
+  }
+  /// Recherche-Karte in der Schnellerfassung zeigen: Eingabe, Fortschritt, Rückfragen oder Ergebnis (je nach Stand).
+  func openResearch() {
+    contextCard = nil
+    explain = nil
+    researchOpen = true
     activity()
     apply { $0.openCapture(now: now()) }
   }

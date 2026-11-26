@@ -71,7 +71,7 @@ public enum ResearchCost {
     "\(number(usd)) $ (ca. \(number(usd * eurPerUsd)) €)"
   }
 
-  static func number(_ v: Double) -> String {
+  public static func number(_ v: Double) -> String {
     let cents = (max(v, 0) * 100).rounded() / 100
     return String(format: "%.2f", cents).replacingOccurrences(of: ".", with: ",")
   }

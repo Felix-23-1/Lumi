@@ -142,6 +142,18 @@ public final class IslandWindowController {
     focusCaptureField(attemptsLeft: 30)
   }
 
+  /// Recherche-Karte zeigen. Läuft schon eine Recherche, zeigt sie deren Stand; ein altes Ergebnis wird beiseitegelegt.
+  public func openResearch(prefill: String? = nil) {
+    if !shown { show() }
+    let session = store.model.research
+    if session.phase == .finished { session.reset() }
+    if let prefill, !prefill.isEmpty { session.prefill(prefill) }
+    store.openResearch()
+    guard store.mode == .capture else { return }
+    panel.makeKeyAndOrderFront(nil)
+    focusCaptureField(attemptsLeft: 30)
+  }
+
   /// Merk-dir-das-Karte zeigen (Kontext der vorigen App); Esc oder ein Knopf schließt sie.
   public func openContextCapture(_ context: CapturedContext) {
     if !shown { show() }

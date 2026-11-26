@@ -241,9 +241,22 @@ final class ChatController: ObservableObject {
   /// Eingabe kam per Mikrofon: die Antwort wird vorgelesen (gesprochen rein → gesprochen raus).
   var dictated = false
 
+  /// „/recherche <Frage>“ öffnet die Recherche-Karte in der Notch statt eine Chat-Nachricht zu senden.
+  /// Gibt den Rest nach dem Befehl zurück (leer = nur öffnen) oder nil, wenn es kein Recherche-Befehl ist.
+  static func researchCommand(_ text: String) -> String? {
+    let lower = text.lowercased()
+    guard lower == "/recherche" || lower.hasPrefix("/recherche ") else { return nil }
+    return String(text.dropFirst("/recherche".count)).trimmingCharacters(in: .whitespacesAndNewlines)
+  }
+
   func send(_ model: AppModel) {
     let text = input.trimmingCharacters(in: .whitespacesAndNewlines)
     guard !text.isEmpty, !thinking else { return }
+    if let rest = Self.researchCommand(text) {
+      input = ""
+      model.onOpenResearch?(rest.isEmpty ? nil : rest)
+      return
+    }
     input = ""
     let speak = dictated
     dictated = false

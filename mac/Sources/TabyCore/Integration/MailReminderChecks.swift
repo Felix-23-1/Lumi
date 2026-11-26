@@ -116,5 +116,39 @@ enum MailReminderChecks {
       try expect(!TabyNotification(title: "t", body: "b").mailReminder, "Standard: aus")
       try expect(CoreServices.mailReviewPrompt.contains("ungelesene Mails"), "Prompt nennt die Mails")
     },
+    CheckCase("Mail-Erinnerung: Abruffehler setzt die Uhr nicht zurück, die Karte kommt nach dem Fehler") {
+      let (svc, clock, log, backend) = try rig([mail("m1")])
+      _ = await svc.updateSettings(SettingsPatch(mailEnabled: true), apiKey: nil)
+      _ = await svc.refreshMail()
+      svc.mailReminderTick()  // Uhr startet um 08:00
+      backend.fail(.accessDenied)
+      _ = await svc.refreshMail()
+      try goTo(clock, "2026-10-12T09:30")
+      svc.mailReminderTick()  // Abruffehler: Uhr bleibt bei 08:00
+      await settle()
+      try expectEqual(reminders(log).count, 0, "Abruffehler: keine Karte")
+      backend.fail(nil)
+      _ = await svc.refreshMail()
+      try goTo(clock, "2026-10-12T10:00")
+      svc.mailReminderTick()  // zwei Stunden nach 08:00: Karte
+      await settle()
+      try expectEqual(reminders(log).count, 1, "nach dem Fehler kommt die Karte zur gewohnten Zeit")
+    },
+    CheckCase("Mail-Erinnerung: während Fokus keine Karte, die Uhr zählt nicht weiter") {
+      let (svc, clock, log, _) = try rig([mail("m1")])
+      _ = await svc.updateSettings(SettingsPatch(mailEnabled: true), apiKey: nil)
+      _ = await svc.refreshMail()
+      svc.mailReminderTick()  // Uhr startet um 08:00
+      try goTo(clock, "2026-10-12T08:30")
+      _ = await svc.startFocus(taskId: nil, minutes: 180)
+      try goTo(clock, "2026-10-12T10:05")
+      svc.mailReminderTick()  // Fokus läuft: keine Karte
+      await settle()
+      try expectEqual(reminders(log).count, 0, "während Fokus keine Karte")
+      await svc.stopFocus()
+      svc.mailReminderTick()  // Fokus vorbei, 2 Stunden seit 08:00 überschritten: die Karte kommt jetzt
+      await settle()
+      try expectEqual(reminders(log).count, 1, "im ersten freien Takt nach dem Fokus kommt die Karte")
+    },
   ] }
 }

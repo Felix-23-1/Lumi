@@ -429,9 +429,11 @@ private struct FlashCard: View {
           }
         } else if note?.mailReminder == true {
           VStack(alignment: .trailing, spacing: 6) {
-            Button("Mit Lumi durchgehen") { store.reviewMailsWithLumi() }
-              .buttonStyle(PillButtonStyle(kind: .primary, compact: true))
-              .help("Öffnet den Chat und geht die Mails mit dir durch")
+            if store.mailReviewAllowed {
+              Button("Mit Lumi durchgehen") { store.reviewMailsWithLumi() }
+                .buttonStyle(PillButtonStyle(kind: .primary, compact: true))
+                .help("Öffnet den Chat und geht die Mails mit dir durch")
+            }
             HStack(spacing: 6) {
               Button("Mails ansehen") { store.openMailFromFlash() }
                 .buttonStyle(PillButtonStyle(kind: .secondary, compact: true))

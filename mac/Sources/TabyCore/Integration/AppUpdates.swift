@@ -6,13 +6,13 @@ struct UpdateFailure: Error {
   let message: String
 }
 
-/// Inhalt von `version.json` (neben `Taby.dmg` in der Update-Adresse).
+/// Inhalt von `version.json` (neben `Lumi.dmg` in der Update-Adresse).
 struct UpdateVersion: Decodable {
   let commit: String
   let date: String
   /// Fehlt in alten Versionen (= 0, also kein Update).
   let build: Int?
-  /// SHA-256 der `Taby.dmg` (hex). Fehlt bei unsignierten Versionen.
+  /// SHA-256 der `Lumi.dmg` (hex). Fehlt bei unsignierten Versionen.
   let sha256: String?
   /// Ed25519-Signatur (base64) über `UpdateSignature.message`. Fehlt bei unsignierten Versionen.
   let signature: String?
@@ -64,7 +64,7 @@ extension CoreServices {
     Bundle.main.object(forInfoDictionaryKey: "TabyBuild") as? Int ?? 0
   }
 
-  /// Basisadresse (mit "/") für `version.json` und `Taby.dmg`.
+  /// Basisadresse (mit "/") für `version.json` und `Lumi.dmg`.
   /// GitHub-Repo → dessen Ordner `download/` auf `main`; sonst ein Ordner-Link.
   static func updateBase(_ raw: String) throws -> String {
     let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -117,7 +117,7 @@ extension CoreServices {
                                                  from: try await updateFetch(base, "version.json", limit: Self.maxVersionBytes)) else {
         throw UpdateFailure(message: "Die Update-Adresse liefert keine gültige version.json.")
       }
-      let dmg = try await updateFetch(base, "Taby.dmg", limit: Self.maxDMGBytes) { [weak self] pct in
+      let dmg = try await Self.fetchImage(urlSession, base) { [weak self] pct in
         Task { @MainActor in
           self?.downloadPercent = pct
           self?.changed()
@@ -176,6 +176,22 @@ extension CoreServices {
     return text.isEmpty ? nil : text
   }
 
+  /// Lädt die Update-DMG: zuerst `Lumi.dmg`, nur wenn das fehlschlägt `Taby.dmg` (ältere Update-Ordner).
+  /// Die Prüfung gegen version.json gilt für beide gleich.
+  static func fetchImage(_ session: URLSession, _ base: String,
+                         progress: (@Sendable (Int) -> Void)? = nil) async throws -> Data {
+    func get(_ file: String) async throws -> Data {
+      guard let url = URL(string: base + file) else { throw UpdateFailure(message: "Die Update-Adresse ist ungültig.") }
+      return try await fetchLimited(session, url, limit: maxDMGBytes, progress: progress)
+    }
+    // Nur wenn Lumi.dmg fehlt (404) auf Taby.dmg zurückfallen – nicht bei Abbruch, Netz- oder Größenfehler.
+    do { return try await get("Lumi.dmg") } catch let e as UpdateFailure where e.message == notFoundMessage {
+      return try await get("Taby.dmg")
+    }
+  }
+
+  static let notFoundMessage = "Unter der Update-Adresse liegt keine Lumi-Version."
+
   /// Größte DMG, die geladen wird. Größere Antworten brechen ab, bevor sie in den Speicher wachsen.
   static let maxDMGBytes = 300_000_000
   /// `version.json` ist winzig; alles darüber ist keine gültige Versionsangabe.
@@ -202,7 +218,7 @@ extension CoreServices {
         }
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         if status == 404 {
-          cont.resume(throwing: UpdateFailure(message: "Unter der Update-Adresse liegt keine Lumi-Version."))
+          cont.resume(throwing: UpdateFailure(message: notFoundMessage))
           return
         }
         guard (200..<300).contains(status) else {

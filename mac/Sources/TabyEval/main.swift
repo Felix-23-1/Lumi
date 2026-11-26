@@ -149,6 +149,9 @@ for c in cases {
   let search = OpenRouterSearch(baseUrl: baseUrl, apiKey: key, model: model, maxResults: config.maxSearchResults)
   let fetcher = WebFetcher()
   let answer = c.antwort
+  // Budget je Anfrage, aber nie über den Rest der Gesamtgrenze (sonst kann ein Lauf ein ganzes Budget darüber liegen).
+  var caseConfig = config
+  caseConfig.budgetUsd = max(0.01, min(config.budgetUsd, maxTotal - total))
   let deps = ResearchDeps(
     llm: llm,
     search: { try await search.search($0) },
@@ -158,7 +161,7 @@ for c in cases {
       let n = try store.notes.add(title: title, content: content, tags: ["recherche"])
       return (n.id, n.title)
     },
-    meter: meter, clock: clock, config: config, systemPrompt: systemPrompt, log: log)
+    meter: meter, clock: clock, config: caseConfig, systemPrompt: systemPrompt, log: log)
   let outcome = await ResearchAgent.run(query: c.anfrage, deps: deps)
   let note = (try? store.notes.list().first?.content) ?? ""
   let v = verdict(in: note)

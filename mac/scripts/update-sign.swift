@@ -155,9 +155,21 @@ case "import":
   guard pub == app else {
     fail("Der Schlüssel gehört nicht zur App (öffentlicher Teil \(pub)). Nichts gespeichert.")
   }
-  guard addSecret(service: service, secret: seed.base64EncodedString()), hasEntry(service) else {
-    fail("Konnte den Schlüssel nicht im Schlüsselbund speichern.")
+  guard service.range(of: #"^[A-Za-z0-9._-]+$"#, options: .regularExpression) != nil else {
+    fail("Ungültiger Dienstname (TABY_UPDATE_KEY_SERVICE). Nichts gespeichert.")
   }
+  // Neu anlegen statt -U, damit die leere Vertrauensliste (-T "") sicher gilt. Erst eine Kopie unter
+  // Hilfsnamen, dann den alten Eintrag ersetzen – so ist nie gar kein Schlüssel im Schlüsselbund.
+  let secret = seed.base64EncodedString()
+  let copy = service + ".import-tmp"
+  guard addSecret(service: copy, secret: secret), hasEntry(copy) else {
+    fail("Konnte den Schlüssel nicht im Schlüsselbund speichern. Der bisherige Eintrag ist unverändert.")
+  }
+  _ = security(["delete-generic-password", "-s", service, "-a", account])
+  guard addSecret(service: service, secret: secret), hasEntry(service) else {
+    fail("Speichern fehlgeschlagen. Der Schlüssel liegt noch unter „\(copy)“ im Schlüsselbund.")
+  }
+  _ = security(["delete-generic-password", "-s", copy, "-a", account])
   print("Schlüssel (\(format)) im Schlüsselbund gespeichert, mit leerer Vertrauensliste. Er passt zur App.")
 
 case "lock":
@@ -181,6 +193,10 @@ case "lock":
 case "sign":
   guard args.count == 4 else { fail("Aufruf: sign <build> <commit> <datei>") }
   guard let key = loadPrivateKey() else { fail("Kein Update-Schlüssel – einmal ./scripts/make-update-key.sh ausführen.") }
+  // Nur mit dem Schlüssel signieren, der in der App eingebaut ist. Sonst wären Updates nie installierbar.
+  guard let app = appPublicKey(), key.publicKey.rawRepresentation.base64EncodedString() == app else {
+    fail("Der Schlüssel im Schlüsselbund passt nicht zur App (oder die App-Datei fehlt). Nichts signiert.")
+  }
   guard let data = FileManager.default.contents(atPath: args[3]) else { fail("DMG nicht lesbar: \(args[3])") }
   let sha = sha256Hex(data)
   let signature = try! key.signature(for: message(build: args[1], commit: args[2], sha: sha))

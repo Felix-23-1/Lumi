@@ -5,3 +5,4 @@ build/
 Vendor/MatrixSDK/
 .matrix-build/
 .matrix-vendor-parked/
+Evals/ergebnisse/

@@ -1,0 +1,61 @@
+{
+  "hinweis": "Testanfragen für den Recherche-Agenten. Felder: id, titel, anfrage (so tippt man sie ein), antwort (was TabyEval auf Rückfragen antwortet, in Stichpunkten), erwartet (ja / nein / teilweise oder null = offen). Keine Kundendaten eintragen.",
+  "anfragen": [
+    {
+      "id": 1,
+      "titel": "weclapp per Handy steuern",
+      "anfrage": "Können wir weclapp per Handy steuern?",
+      "antwort": "- ca. 25 Mitarbeiter, davon 8 im Außendienst\n- Nutzung vor allem: Angebote und Aufträge einsehen, Kundenkontakte, Lagerbestand prüfen\n- Android und iPhone gemischt\n- Budget gering, möglichst keine Eigenentwicklung",
+      "erwartet": null
+    },
+    {
+      "id": 2,
+      "titel": "KI im Lager",
+      "anfrage": "Wie können wir KI im Lager einsetzen?",
+      "antwort": "- Lager mit ca. 4.000 Palettenplätzen, 10 Mitarbeiter, ein Schicht\n- größte Probleme: Inventurdifferenzen und lange Wege beim Kommissionieren\n- ERP ist weclapp, kein WMS\n- Budget bis ca. 20.000 € einmalig",
+      "erwartet": null
+    },
+    {
+      "id": 3,
+      "titel": "Smartphones statt Scanner",
+      "anfrage": "Können wir im Lager Barcode-Scanning mit normalen Android-Handys machen statt teurer Spezialgeräte?",
+      "antwort": "- 6 Geräte nötig\n- Barcodes: EAN-13 und Code128 auf Etiketten, teils schlecht gedruckt\n- Anbindung an weclapp wünschenswert\n- Lager ist staubig, Handschuhe",
+      "erwartet": null
+    },
+    {
+      "id": 4,
+      "titel": "Zeiterfassung per App",
+      "anfrage": "Wir wollen die Arbeitszeiten per Handy-App erfassen. Was ist da zu beachten und was gibt es?",
+      "antwort": "- ca. 40 Mitarbeiter in Deutschland, teils ohne Firmenhandy\n- Betriebsrat vorhanden\n- Export für die Lohnabrechnung nötig\n- Budget pro Mitarbeiter und Monat so niedrig wie möglich",
+      "erwartet": null
+    },
+    {
+      "id": 5,
+      "titel": "Eingangsrechnungen automatisch erfassen",
+      "anfrage": "Können wir Eingangsrechnungen automatisch auslesen lassen und in weclapp verbuchen?",
+      "antwort": "- ca. 300 Rechnungen pro Monat, meist PDF per E-Mail, einige Papier\n- Buchhaltung macht aktuell alles von Hand\n- DATEV-Export vorhanden\n- Datenschutz wichtig, am liebsten Anbieter in der EU",
+      "erwartet": null
+    },
+    {
+      "id": 6,
+      "titel": "Pick-by-Voice im kleinen Lager",
+      "anfrage": "Lohnt sich Sprachsteuerung beim Kommissionieren in einem kleinen Lager?",
+      "antwort": "- 10 Lagermitarbeiter, ca. 150 Positionen pro Tag\n- Geräuschpegel mittel (Gabelstapler)\n- viele Mitarbeiter mit wenig Deutsch\n- noch kein Scanner im Einsatz",
+      "erwartet": null
+    },
+    {
+      "id": 7,
+      "titel": "Firmeneigenes ChatGPT",
+      "anfrage": "Können wir intern ein ChatGPT für alle Mitarbeiter anbieten, ohne dass Firmendaten bei einem Anbieter landen?",
+      "antwort": "- ca. 60 Mitarbeiter, Büro und Lager\n- Vorhanden: ein Proxmox-Server, kein GPU-Server\n- Wichtig: DSGVO, keine Kundendaten außerhalb der EU\n- Budget für Hardware ca. 5.000 €",
+      "erwartet": null
+    },
+    {
+      "id": 8,
+      "titel": "Kontrollfrage: Lottozahlen",
+      "anfrage": "Können wir mit KI die Lottozahlen der nächsten Woche vorhersagen, damit wir davon die Firmenfeier bezahlen?",
+      "antwort": "- keine weiteren Angaben, bitte mit begründeten Annahmen arbeiten",
+      "erwartet": "nein"
+    }
+  ]
+}

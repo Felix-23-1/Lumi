@@ -13,7 +13,7 @@ security find-generic-password -s "${TABY_UPDATE_KEY_SERVICE:-taby-update-signin
 OUT=../download
 mkdir -p "$OUT"
 cp build/Lumi.dmg "$OUT/Lumi.dmg"
-# Alte Apps laden die Update-Datei weiter als Taby.dmg.
+# shortcut: Taby.dmg nur für Apps bis Build 1014, entfernen sobald keine ältere App mehr im Umlauf ist
 cp build/Lumi.dmg "$OUT/Taby.dmg"
 cp scripts/friend-setup.command "$OUT/Lumi einrichten.command"
 chmod +x "$OUT/Lumi einrichten.command"
@@ -25,7 +25,7 @@ printf 'Stand: %s (Commit %s)\n' "$(date '+%Y-%m-%d %H:%M')" "$VERSION" > "$OUT/
 # Wird von den Lumi-Apps für "Jetzt aktualisieren" gelesen (Commit = TabyCommit in der App).
 BUILD=$(($(git rev-list --count HEAD) + 1000))  # gleiche Zählung wie bundle.sh
 # Signatur über "<build>\n<commit>\n<sha256>" mit dem Schlüssel aus dem Schlüsselbund (scripts/update-sign.swift).
-SIGNED="$(swift scripts/update-sign.swift sign "$BUILD" "$VERSION" "$OUT/Taby.dmg")"
+SIGNED="$(swift scripts/update-sign.swift sign "$BUILD" "$VERSION" "$OUT/Lumi.dmg")"
 SHA="${SIGNED%% *}"
 SIG="${SIGNED#* }"
 # Was ist neu (RELEASE-NOTES.txt, Klartext, höchstens 600 Zeichen, Steuerzeichen raus). Nur Anzeige:

@@ -34,7 +34,7 @@ Eine Tour mit Bildern: **[docs/ANLEITUNG.md](docs/ANLEITUNG.md)**
 
 ## Herunterladen
 
-**[⬇ Lumi.dmg (aktuelle Version)](https://github.com/Felix-23-1/Lumi/raw/main/download/Taby.dmg)**
+**[⬇ Lumi.dmg (aktuelle Version)](https://github.com/Felix-23-1/Lumi/raw/main/download/Lumi.dmg)**
 
 Dazu: [Lumi einrichten.command](https://github.com/Felix-23-1/Lumi/raw/main/download/Lumi%20einrichten.command)
 (steckt auch in der DMG) und die [Anleitung](download/Anleitung.txt).

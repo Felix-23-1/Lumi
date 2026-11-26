@@ -78,5 +78,19 @@ extension StoreChecks {
         """)
       try expectEqual(try store.tasks.get("alt")?.priority, TaskPriority.none, "NULL = keine Priorität")
     },
+    CheckCase("wiederholte Aufgabe: Folgeaufgabe behält die Priorität") {
+      let store = try priorityStore()
+      let t = try store.tasks.add(title: "Müll", due: "2024-03-04", recurrence: .weekly, priority: .high)
+      _ = try store.tasks.complete(t.id)
+      let next = try store.tasks.list().first { $0.id != t.id }
+      try expectEqual(next?.priority, TaskPriority.high, "Folgeaufgabe hat Hoch")
+    },
+    CheckCase("wiederholte Aufgabe: Folgeaufgabe ohne Priorität, wenn die alte keine hat") {
+      let store = try priorityStore()
+      let t = try store.tasks.add(title: "Gießen", due: "2024-03-04", recurrence: .daily)
+      _ = try store.tasks.complete(t.id)
+      let next = try store.tasks.list().first { $0.id != t.id }
+      try expectEqual(next?.priority, TaskPriority.none, "Folgeaufgabe ohne Priorität")
+    },
   ]
 }

@@ -14,8 +14,9 @@ extension CoreServices {
   /// Wird im 30-s-Takt aufgerufen. Die erste Sichtung ungelesener Mails startet nur die Uhr
   /// (das Briefing nennt sie ohnehin); danach kommt alle 2 Stunden eine Erinnerung, solange Mails offen sind.
   func mailReminderTick() {
-    guard settings.mailEnabled, let overview = mailCache else {
-      mailReminderLastAt = nil  // Mail aus: beim nächsten Mal wieder bei null anfangen
+    let s = settings
+    guard s.mailEnabled, s.mailReminder, let overview = mailCache else {
+      mailReminderLastAt = nil  // Mail oder Erinnerung aus: beim nächsten Mal wieder bei null anfangen
       return
     }
     // Abruffehler sagen nichts über die Mails aus: Uhr nicht zurücksetzen.

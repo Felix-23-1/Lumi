@@ -94,6 +94,31 @@ enum MailReminderChecks {
       await settle()
       try expectEqual(reminders(log2).count, 0, "nach 1 Stunde noch nicht")
     },
+    CheckCase("Mail-Erinnerung: der Schalter „Alle 2 Stunden erinnern“ aus = keine Karte, wieder an = Uhr startet neu") {
+      let (svc, clock, log, _) = try rig([mail("m1")])
+      _ = await svc.updateSettings(SettingsPatch(mailEnabled: true, mailReminder: false), apiKey: nil)
+      try expectEqual(svc.settings.mailReminder, false, "Schalter wird gespeichert")
+      _ = await svc.refreshMail()
+      svc.mailReminderTick()
+      try goTo(clock, "2026-10-12T11:00")
+      svc.mailReminderTick()
+      await settle()
+      try expectEqual(reminders(log).count, 0, "aus: auch nach Stunden keine Karte")
+      _ = await svc.updateSettings(SettingsPatch(mailReminder: true), apiKey: nil)
+      try expectEqual(svc.settings.mailReminder, true, "wieder an")
+      svc.mailReminderTick()  // startet die Uhr neu
+      try goTo(clock, "2026-10-12T12:00")
+      svc.mailReminderTick()
+      await settle()
+      try expectEqual(reminders(log).count, 0, "nach dem Einschalten erst nach 2 Stunden")
+      try goTo(clock, "2026-10-12T13:00")
+      svc.mailReminderTick()
+      await settle()
+      try expectEqual(reminders(log).count, 1, "dann kommt sie")
+    },
+    CheckCase("Mail-Erinnerung: neue Installation hat die Erinnerung an") {
+      try expectEqual(TabySettings.defaults.mailReminder, true, "Standard an")
+    },
     CheckCase("Mail-Erinnerung: bei ausgeschalteter Mail oder Abruffehler bleibt es still") {
       let (svc, clock, log, backend) = try rig([mail("m1")])
       svc.mailReminderTick()  // Mail aus, kein Cache

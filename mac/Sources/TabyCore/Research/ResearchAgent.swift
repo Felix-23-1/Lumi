@@ -74,16 +74,19 @@ public struct ResearchDeps: @unchecked Sendable {
   public var systemPrompt: String
   public var log: ResearchRunLog
   public var onEvent: @Sendable (ResearchEvent) -> Void
+  /// Übergreifendes Kostenlimit (Tag/Monat der App); wird vor jeder Runde geprüft.
+  public var globalLimitReached: @Sendable () -> Bool
 
   public init(llm: LlmClient, search: @escaping @Sendable (String) async throws -> WebSearchOutcome,
               fetch: @escaping @Sendable (String, Int) async -> FetchOutcome,
               ask: @escaping @Sendable ([String]) async -> String?,
               saveNote: @escaping @Sendable (String, String) throws -> (id: String, title: String),
               meter: ResearchCostMeter, clock: Clock, config: ResearchConfig, systemPrompt: String,
-              log: ResearchRunLog, onEvent: @escaping @Sendable (ResearchEvent) -> Void = { _ in }) {
+              log: ResearchRunLog, onEvent: @escaping @Sendable (ResearchEvent) -> Void = { _ in },
+              globalLimitReached: @escaping @Sendable () -> Bool = { false }) {
     self.llm = llm; self.search = search; self.fetch = fetch; self.ask = ask; self.saveNote = saveNote
     self.meter = meter; self.clock = clock; self.config = config; self.systemPrompt = systemPrompt
-    self.log = log; self.onEvent = onEvent
+    self.log = log; self.onEvent = onEvent; self.globalLimitReached = globalLimitReached
   }
 }
 
@@ -95,16 +98,28 @@ public enum ResearchAgent {
     var noteTitle: String?
     var cancelled = false
     var sources: [String] = []
+    /// Hosts der Suchtreffer dieser Recherche: nur diese darf `web_fetch` lesen.
+    var allowedHosts: Set<String> = []
+    func addHost(_ url: String) { if let h = ResearchAgent.hostKey(url) { allowedHosts.insert(h) } }
     var lastAssistantText = ""
     func addSource(_ url: String) { if !url.isEmpty, !sources.contains(url) { sources.append(url) } }
   }
+
+  fileprivate static func hostKey(_ url: String) -> String? {
+    guard var h = URL(string: url)?.host?.lowercased() else { return nil }
+    while h.hasSuffix(".") { h.removeLast() }
+    return h.hasPrefix("www.") ? String(h.dropFirst(4)) : h
+  }
+
+  static let maxCallsPerReply = 4
+  static let maxUrlLength = 500
 
   public static func run(query: String, deps: ResearchDeps) async -> ResearchOutcome {
     let cfg = deps.config
     let state = State()
     let log = deps.log
     deps.onEvent(.started(runId: log.id))
-    log.append("start", ["query": .string(query), "budgetUsd": .number(cfg.budgetUsd), "maxRounds": .number(Double(cfg.maxRounds))])
+    log.append("start", ["query": .string(PIIFilter.redact(query)), "budgetUsd": .number(cfg.budgetUsd), "maxRounds": .number(Double(cfg.maxRounds))])
 
     let today = LocalTime.datePart(LocalTime.format(deps.clock.now()))
     var messages: [ChatMessage] = [
@@ -132,13 +147,16 @@ public enum ResearchAgent {
       return finish(status, message: "Abgebrochen: \(reason).\(tail)")
     }
 
+    func budgetStop() -> ResearchOutcome {
+      let spent = ResearchCost.format(usd: deps.meter.total, eurPerUsd: cfg.eurPerUsd)
+      let budget = ResearchCost.format(usd: cfg.budgetUsd, eurPerUsd: cfg.eurPerUsd)
+      return limit(.budget, reason: "das Budget von \(budget) ist erreicht (ausgegeben \(spent))")
+    }
+
     for _ in 0..<cfg.maxRounds {
       if Task.isCancelled || state.cancelled { return finish(.cancelled, message: "Recherche abgebrochen.") }
-      if deps.meter.total >= cfg.budgetUsd {
-        let spent = ResearchCost.format(usd: deps.meter.total, eurPerUsd: cfg.eurPerUsd)
-        let budget = ResearchCost.format(usd: cfg.budgetUsd, eurPerUsd: cfg.eurPerUsd)
-        return limit(.budget, reason: "das Budget von \(budget) ist erreicht (ausgegeben \(spent))")
-      }
+      if deps.meter.total >= cfg.budgetUsd { return budgetStop() }
+      if deps.globalLimitReached() { return limit(.budget, reason: "das Kostenlimit der App ist erreicht") }
       rounds += 1
       deps.onEvent(.round(rounds, of: cfg.maxRounds))
       log.append("round", ["n": .number(Double(rounds))])
@@ -172,7 +190,7 @@ public enum ResearchAgent {
           continue
         }
         // Das Modell liefert Text, aber kein save_note: seine Antwort wird als Notiz gesichert.
-        let text = state.lastAssistantText
+        let text = (reply.content ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         if !text.isEmpty, let saved = try? deps.saveNote("Recherche: \(String(query.prefix(60)))", text) {
           state.noteId = saved.id; state.noteTitle = saved.title
           deps.onEvent(.note(id: saved.id, title: saved.title))
@@ -181,9 +199,19 @@ public enum ResearchAgent {
         return finish(.error("Keine Antwort"), message: "Das Modell hat kein Ergebnis geliefert.")
       }
 
-      for call in calls {
+      var savedThisReply = false
+      for (index, call) in calls.enumerated() {
         if Task.isCancelled || state.cancelled { return finish(.cancelled, message: "Recherche abgebrochen.") }
-        let raw = await execute(call, deps: deps, state: state)
+        if deps.meter.total >= cfg.budgetUsd { return budgetStop() }
+        let raw: String
+        if index >= maxCallsPerReply {
+          raw = ResearchTools.fail("LIMIT", "Höchstens \(maxCallsPerReply) Werkzeugaufrufe je Antwort. Dieser wurde nicht ausgeführt.")
+        } else if savedThisReply {
+          raw = ResearchTools.fail("LIMIT", "Die Notiz ist bereits gespeichert. Dieser Aufruf wurde nicht ausgeführt.")
+        } else {
+          raw = await execute(call, deps: deps, state: state)
+          if call.function.name == "save_note", state.noteId != nil { savedThisReply = true }
+        }
         let wrapsAsForeign = call.function.name == "web_search" || call.function.name == "web_fetch"
         let out = ResearchTools.truncate(raw, max: cfg.toolOutputMaxChars)
         log.append("tool", ["name": .string(call.function.name), "args": .string(String(call.function.arguments.prefix(500))),
@@ -201,7 +229,15 @@ public enum ResearchAgent {
   // MARK: Werkzeuge ausführen
 
   private static func execute(_ call: ToolCall, deps: ResearchDeps, state: State) async -> String {
-    let args = JSONValue.parse(call.function.arguments.isEmpty ? "{}" : call.function.arguments) ?? .object([:])
+    let rawArgs = call.function.arguments.trimmingCharacters(in: .whitespacesAndNewlines)
+    let args: JSONValue
+    if rawArgs.isEmpty {
+      args = .object([:])
+    } else if let parsed = JSONValue.parse(rawArgs) {
+      args = parsed
+    } else {
+      return ResearchTools.fail("VALIDATION", "Die Argumente sind kein gültiges JSON – bitte kürzer und vollständig senden.")
+    }
     let cfg = deps.config
     switch call.function.name {
     case "web_search":
@@ -212,7 +248,7 @@ public enum ResearchAgent {
       do {
         let r = try await deps.search(query)
         deps.meter.add(r.costUsd ?? OpenRouterSearch.assumedFeeUsd)
-        for h in r.hits { state.addSource(h.url) }
+        for h in r.hits { state.addSource(h.url); state.addHost(h.url) }
         return ResearchTools.ok([
           "summary": .string(String(r.summary.prefix(2500))),
           "hits": .array(r.hits.prefix(cfg.maxSearchResults).map {
@@ -227,6 +263,11 @@ public enum ResearchAgent {
 
     case "web_fetch":
       guard let url = args["url"]?.stringValue, !url.isEmpty else { return ResearchTools.fail("VALIDATION", "„url“ fehlt.") }
+      // Datenabfluss: Die Adresse kann Daten aus der Anfrage tragen. Nur Hosts aus den Suchtreffern sind erlaubt.
+      guard url.count <= maxUrlLength else { return ResearchTools.fail("VALIDATION", "Die Adresse ist zu lang.") }
+      guard let host = hostKey(url), state.allowedHosts.contains(host) else {
+        return ResearchTools.fail("FETCH", "Nur Seiten aus den Suchtreffern dürfen gelesen werden.")
+      }
       deps.onEvent(.step("Lese: \(ResearchTools.hostLabel(url))"))
       let r = await deps.fetch(url, cfg.fetchMaxChars)
       if r.ok { state.addSource(r.url) }

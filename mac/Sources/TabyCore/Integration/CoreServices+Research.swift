@@ -46,6 +46,7 @@ extension CoreServices {
     let meter = ResearchCostMeter()
     let keyStore = llmKeyStore(for: s.llmBaseUrl)
     let usageStore = store
+    let (dailyLimit, monthlyLimit) = (s.dailyCostLimitUsd, s.monthlyCostLimitUsd)
     guard let llm = LlmConnection.makeClient(
       settings: s, keyStore: keyStore, session: options.session,
       onUsage: { u in
@@ -76,7 +77,10 @@ extension CoreServices {
         return (note.id, note.title)
       },
       meter: meter, clock: clock, config: config, systemPrompt: files.loadPrompt(), log: log,
-      onEvent: onEvent)
+      onEvent: onEvent,
+      globalLimitReached: {
+        (try? usageStore.usage.summary(dailyLimit: dailyLimit, monthlyLimit: monthlyLimit))?.limitReached ?? false
+      })
     let outcome = await ResearchAgent.run(query: query, deps: deps)
     if outcome.noteId != nil { emit(.stateChanged) }
     return outcome

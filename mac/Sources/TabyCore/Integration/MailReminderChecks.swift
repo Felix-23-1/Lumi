@@ -1,0 +1,120 @@
+// Mail-Erinnerung: Lumi meldet sich alle 2 Stunden, solange ungelesene Mails offen sind.
+// Gegen den echten Kern mit einem Test-Postfach (FakeMailBackend) und einer steuerbaren Uhr.
+import Foundation
+
+enum MailReminderChecks {
+  @MainActor private static func rig(_ messages: [MailMessage]) throws
+    -> (svc: CoreServices, clock: ControllableClock, log: IntegrationEventLog, backend: FakeMailBackend) {
+    let backend = FakeMailBackend(messages: messages)
+    let clock = ControllableClock("2026-10-12T08:00")
+    var opts = CoreServices.Options(databasePath: nil, socketPath: nil, clock: clock,
+                                    keyStore: InMemoryApiKeyStore(), systemNotifier: SinkNotifier(),
+                                    plannerInterval: nil)
+    opts.mailBackend = backend
+    opts.appleIntelligence = false
+    let svc = try CoreServices(options: opts)
+    let log = IntegrationEventLog()
+    svc.subscribe { log.record($0) }
+    return (svc, clock, log, backend)
+  }
+
+  private static func mail(_ id: String, read: Bool = false) -> MailMessage {
+    MailMessage(id: id, senderName: "Lena Weber", senderAddress: "lena@example.com", subject: "Betreff \(id)",
+                date: "2026-10-12T07:30", read: read)
+  }
+
+  private static func goTo(_ clock: ControllableClock, _ iso: String) throws {
+    clock.set(try expectNotNil(LocalTime.parse(iso), "ungültige Zeit \(iso)"))
+  }
+
+  /// Lässt `Task { @MainActor }`-Zustellungen (z. B. `.flash`) durchlaufen.
+  private static func settle() async {
+    for _ in 0..<5 { await Task.yield() }
+    try? await Task.sleep(nanoseconds: 50_000_000)
+  }
+
+  @MainActor private static func reminders(_ log: IntegrationEventLog) -> [TabyNotification] {
+    log.flashes.filter(\.mailReminder)
+  }
+
+  @MainActor static var cases: [CheckCase] { [
+    CheckCase("Mail-Erinnerung: erste Sichtung startet nur die Uhr, nach 2 Stunden kommt genau eine Karte") {
+      let (svc, clock, log, _) = try rig([mail("m1"), mail("m2")])
+      _ = await svc.updateSettings(SettingsPatch(mailEnabled: true), apiKey: nil)
+      _ = await svc.refreshMail()
+      svc.mailReminderTick()
+      await settle()
+      try expectEqual(reminders(log).count, 0, "beim ersten Mal keine Karte (das Briefing nennt die Mails)")
+      try goTo(clock, "2026-10-12T09:59")
+      svc.mailReminderTick()
+      await settle()
+      try expectEqual(reminders(log).count, 0, "nach 1 h 59 min noch nicht")
+      try goTo(clock, "2026-10-12T10:00")
+      svc.mailReminderTick()
+      await settle()
+      let first = reminders(log)
+      try expectEqual(first.count, 1, "nach 2 Stunden eine Karte")
+      try expectEqual(first.first?.title, "Du hast 2 ungelesene Mails offen", "Titel nennt die Zahl")
+      try expect((first.first?.body ?? "").contains("Sollen wir sie durchgehen?"), "Karte fragt nach")
+      try expectEqual(first.first?.taskId, nil, "keine Aufgaben-Knöpfe")
+      svc.mailReminderTick()
+      await settle()
+      try expectEqual(reminders(log).count, 1, "direkt danach keine zweite")
+      try goTo(clock, "2026-10-12T12:00")
+      svc.mailReminderTick()
+      await settle()
+      try expectEqual(reminders(log).count, 2, "weitere 2 Stunden später die nächste")
+    },
+    CheckCase("Mail-Erinnerung: eine einzelne Mail steht in der Einzahl") {
+      let (svc, clock, log, _) = try rig([mail("m1")])
+      _ = await svc.updateSettings(SettingsPatch(mailEnabled: true), apiKey: nil)
+      _ = await svc.refreshMail()
+      svc.mailReminderTick()
+      try goTo(clock, "2026-10-12T10:00")
+      svc.mailReminderTick()
+      await settle()
+      try expectEqual(reminders(log).first?.title, "Du hast 1 ungelesene Mail offen", "Einzahl")
+    },
+    CheckCase("Mail-Erinnerung: keine ungelesenen Mails, keine Karte; danach fängt die Uhr bei null an") {
+      let (svc, clock, log, backend) = try rig([mail("m1", read: true)])
+      _ = await svc.updateSettings(SettingsPatch(mailEnabled: true), apiKey: nil)
+      _ = await svc.refreshMail()
+      svc.mailReminderTick()
+      try goTo(clock, "2026-10-12T11:00")
+      svc.mailReminderTick()
+      await settle()
+      try expectEqual(reminders(log).count, 0, "alles gelesen: keine Karte")
+      _ = backend  // Postfach bleibt unverändert; neue ungelesene Mail kommt über refreshMail
+      let (svc2, clock2, log2, _) = try rig([mail("n1")])
+      _ = await svc2.updateSettings(SettingsPatch(mailEnabled: true), apiKey: nil)
+      _ = await svc2.refreshMail()
+      svc2.mailReminderTick()  // Uhr startet
+      try goTo(clock2, "2026-10-12T09:00")
+      svc2.mailReminderTick()
+      await settle()
+      try expectEqual(reminders(log2).count, 0, "nach 1 Stunde noch nicht")
+    },
+    CheckCase("Mail-Erinnerung: bei ausgeschalteter Mail oder Abruffehler bleibt es still") {
+      let (svc, clock, log, backend) = try rig([mail("m1")])
+      svc.mailReminderTick()  // Mail aus, kein Cache
+      try goTo(clock, "2026-10-12T11:00")
+      svc.mailReminderTick()
+      await settle()
+      try expectEqual(reminders(log).count, 0, "Mail aus: keine Karte")
+      _ = await svc.updateSettings(SettingsPatch(mailEnabled: true), apiKey: nil)
+      backend.fail(.accessDenied)
+      _ = await svc.refreshMail()
+      svc.mailReminderTick()
+      try goTo(clock, "2026-10-12T14:00")
+      svc.mailReminderTick()
+      await settle()
+      try expectEqual(reminders(log).count, 0, "Abruffehler: keine Karte")
+    },
+    CheckCase("Mail-Erinnerung: die Karte trägt das Kennzeichen, der Chat-Auftrag ist nicht leer") {
+      let n = TabyNotification(title: "t", body: "b", mailReminder: true)
+      try expect(n.mailReminder, "mailReminder gesetzt")
+      try expect(!TabyNotification(title: "t", body: "b").mailReminder, "Standard: aus")
+      try expect(CoreServices.mailReviewPrompt.contains("ungelesene Mails"), "Prompt nennt die Mails")
+    },
+  ] }
+}

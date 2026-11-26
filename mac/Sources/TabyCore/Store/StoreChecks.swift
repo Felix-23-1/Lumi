@@ -17,7 +17,7 @@ enum StoreChecks {
   static let suite = CheckSuite(
     "Store",
     migrationChecks + repoChecks + systemRepoChecks + packageOneChecks + bufferChecks + conflictChecks
-      + streakChecks + packageTwoChecks + backupChecks + taskFolderChecks + recurrenceChecks + noteTaskChecks + taskCategoryChecks)
+      + streakChecks + packageTwoChecks + backupChecks + taskFolderChecks + recurrenceChecks + noteTaskChecks + taskCategoryChecks + taskPriorityChecks)
 
   // MARK: Sicherungen
 

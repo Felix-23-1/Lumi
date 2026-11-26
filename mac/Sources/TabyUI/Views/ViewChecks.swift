@@ -254,6 +254,21 @@ enum ViewChecks {
         try expectEqual(TaskLogic.dueChip("2026-10-12T08:00", now: now), DueChipInfo(kind: .soon, label: "Morgen 08:00"))
         try expectEqual(TaskLogic.dueChip("2026-10-20", now: now), DueChipInfo(kind: .later, label: "Di. 20. Okt."))
       },
+      CheckCase("Aufgaben sortieren: Priorität zuerst, dann Fälligkeit, ohne Priorität zuletzt") {
+        let ts = [
+          TabyTask(id: "none-early", title: "n", due: "2026-10-01", createdAt: "1"),
+          TabyTask(id: "low", title: "l", due: "2026-10-02", createdAt: "2", priority: .low),
+          TabyTask(id: "high-late", title: "h2", due: "2026-10-30", createdAt: "3", priority: .high),
+          TabyTask(id: "high-early", title: "h1", due: "2026-10-05", createdAt: "4", priority: .high),
+          TabyTask(id: "medium", title: "m", createdAt: "5", priority: .medium),
+          TabyTask(id: "done-high", title: "d", done: true, doneAt: "x", createdAt: "6", priority: .high),
+        ]
+        try expectEqual(TaskLogic.sortOpen(ts).map(\.id),
+                        ["high-early", "high-late", "medium", "low", "none-early"], "Hoch vor Mittel vor Niedrig vor keine; gleich: früheres Datum")
+        try expectEqual(TaskPriorityLogic.patchValue(.high), "high", "Patch-Wert Hoch")
+        try expectEqual(TaskPriorityLogic.patchValue(.none), "", "keine Priorität wird als leer gesendet")
+        try expectEqual(TaskPriorityLogic.menuOrder, [TaskPriority.high, .medium, .low, .none], "Menü-Reihenfolge")
+      },
       CheckCase("Aufgaben sortieren und Fälligkeit zusammensetzen") {
         let ts = [
           TabyTask(id: "a", title: "ohne", createdAt: "1"),

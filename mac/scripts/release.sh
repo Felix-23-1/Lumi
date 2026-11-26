@@ -11,14 +11,28 @@ APP=build/Lumi-release.app
 rm -rf "$APP"
 cp -R build/Lumi.app "$APP"
 
-# Zweite Architektur bauen und zu Universal-Binaries zusammenfügen.
+# Beide Architekturen getrennt bauen (jede in einem eigenen Build-Ordner, sonst überschreibt das neue Build-System
+# von Swift 6.4 die eine mit der anderen) und zu Universal-Binaries zusammenfügen.
+SCRATCH_ARM=.build/universal-arm64
+SCRATCH_X86=.build/universal-x86_64
 for product in Taby taby-hook-relay taby-mcp; do
-  swift build -c release --product "$product" --triple x86_64-apple-macosx14.0
+  swift build -c release --product "$product" --triple arm64-apple-macosx14.0 --scratch-path "$SCRATCH_ARM"
+  swift build -c release --product "$product" --triple x86_64-apple-macosx14.0 --scratch-path "$SCRATCH_X86"
 done
-ARM="$(swift build -c release --show-bin-path)"
-X86=.build/x86_64-apple-macosx/release
+ARM="$(swift build -c release --triple arm64-apple-macosx14.0 --scratch-path "$SCRATCH_ARM" --show-bin-path)"
+X86="$(swift build -c release --triple x86_64-apple-macosx14.0 --scratch-path "$SCRATCH_X86" --show-bin-path)"
 for bin in Taby taby-hook-relay taby-mcp; do
   lipo -create "$ARM/$bin" "$X86/$bin" -output "$APP/Contents/MacOS/$bin"
+done
+# Lokale Symbole entfernen (wie bundle.sh), vor dem Signieren.
+strip -x "$APP/Contents/MacOS/Taby" "$APP/Contents/MacOS/taby-mcp"
+# Sicherung: jede Binärdatei muss beide Architekturen enthalten, sonst bricht der Bau ab.
+for bin in Taby taby-hook-relay taby-mcp; do
+  archs="$(lipo -archs "$APP/Contents/MacOS/$bin")"
+  case "$archs" in
+    *arm64*x86_64*|*x86_64*arm64*) ;;
+    *) echo "Abbruch: $bin ist nicht universal (enthält: $archs)." >&2; exit 1 ;;
+  esac
 done
 codesign --force --sign - --timestamp=none "$APP/Contents/MacOS/taby-hook-relay"
 codesign --force --sign - --timestamp=none "$APP/Contents/MacOS/taby-mcp"

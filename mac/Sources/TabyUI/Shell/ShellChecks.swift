@@ -1498,6 +1498,32 @@ extension ShellChecks {
         try expectEqual(tickerTexts(state: AppState(), today: "2026-10-14", now: fixedNow), [])
         try expectEqual(tickerTexts(state: nil, today: "2026-10-14", now: fixedNow), [])
       },
+      CheckCase("Mail-Erinnerung: Karte mit Knöpfen bleibt länger, normale Karte nicht") {
+        var m = IslandStateMachine()
+        m.showFlash(TabyNotification(title: "Mails", body: "b", mailReminder: true), now: 0)
+        try expectEqual(m.flashDuration, m.timing.flashWithActions, "Mail-Karte wie Aufgaben-Karte")
+        var plain = IslandStateMachine()
+        plain.showFlash(TabyNotification(title: "t", body: "b"), now: 0)
+        try expectEqual(plain.flashDuration, plain.timing.flash, "normale Karte unverändert")
+      },
+      CheckCase("Mail-Erinnerung während offener Insel wartet, bis sie schließt; andere Karten entfallen") {
+        var m = IslandStateMachine()
+        m.open(tab: nil, now: 0)
+        m.showFlash(TabyNotification(title: "Mails", body: "b", mailReminder: true), now: 0)
+        try expect(m.mode == .open && m.flash == nil, "offen: Mail-Karte nicht sofort")
+        m.showFlash(TabyNotification(title: "Aufgabe", body: "b"), now: 0)
+        m.showFlash(TabyNotification(title: "Mails 2", body: "b", mailReminder: true), now: 0)
+        m.close()
+        m.tick(now: 1)
+        try expectEqual(m.mode, .flash, "nach dem Schließen erscheint die Mail-Karte")
+        try expectEqual(m.flash?.title, "Mails 2", "letzte Mail-Karte gewinnt, Aufgaben-Karte entfällt")
+        var n = IslandStateMachine()
+        n.open(tab: nil, now: 0)
+        n.showFlash(TabyNotification(title: "Aufgabe", body: "b"), now: 0)
+        n.close()
+        n.tick(now: 1)
+        try expectEqual(n.mode, .closed, "andere Karten werden bei offener Insel verworfen")
+      },
     ]
   }
 }

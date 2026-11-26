@@ -14,11 +14,20 @@ extension CoreServices {
   /// Wird im 30-s-Takt aufgerufen. Die erste Sichtung ungelesener Mails startet nur die Uhr
   /// (das Briefing nennt sie ohnehin); danach kommt alle 2 Stunden eine Erinnerung, solange Mails offen sind.
   func mailReminderTick() {
-    guard settings.mailEnabled, let overview = mailCache, overview.error == nil, overview.unread > 0 else {
+    guard settings.mailEnabled, let overview = mailCache else {
+      mailReminderLastAt = nil  // Mail aus: beim nächsten Mal wieder bei null anfangen
+      return
+    }
+    // Abruffehler sagen nichts über die Mails aus: Uhr nicht zurücksetzen.
+    guard overview.error == nil else { return }
+    guard overview.unread > 0 else {
       mailReminderLastAt = nil  // nichts offen: beim nächsten Mal wieder bei null anfangen
       return
     }
     let now = clock.now()
+    // Während Fokus oder Termin still: keine Karte, und die Uhr zählt nicht weiter (sie kommt im nächsten freien Takt).
+    let focusRunning = ((try? store.focus.current()) ?? nil) != nil
+    guard !SpeechGate.silenced(focusRunning: focusRunning, events: p4.todayEvents, now: LocalTime.format(now)) else { return }
     guard let last = mailReminderLastAt else { mailReminderLastAt = now; return }
     guard now.timeIntervalSince(last) >= Self.mailReminderInterval else { return }
     mailReminderLastAt = now

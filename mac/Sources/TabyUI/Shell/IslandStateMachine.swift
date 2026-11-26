@@ -54,6 +54,8 @@ struct IslandStateMachine: Equatable {
   private(set) var mode: IslandMode = .closed
   private(set) var tab: TabyTab = .today
   private(set) var flash: TabyNotification?
+  /// Mail-Erinnerung, die bei offener Insel ankam: wird gezeigt, sobald sie schließt (letzte gewinnt).
+  private(set) var pendingMailFlash: TabyNotification?
   private(set) var mouseInside = false
   private(set) var typing = false
   private(set) var agentPending = false
@@ -151,14 +153,19 @@ struct IslandStateMachine: Equatable {
   /// Benachrichtigung: poppt als Karte auf. Bei offener Insel bleibt das Board
   /// (die Hülle lässt dann nur das Maskottchen reagieren).
   mutating func showFlash(_ n: TabyNotification, now: Double) {
-    guard mode != .open, mode != .capture else { return }
+    guard mode != .open, mode != .capture else {
+      if n.mailReminder { pendingMailFlash = n }  // Mail-Erinnerung wartet, bis die Insel zu ist
+      return
+    }
     flash = n
     set(.flash)
     if mouseInside { cancel() } else { schedule(.endFlash, at: now + flashDuration) }
   }
 
-  /// Sichtdauer der aktuellen Karte: Aufgaben-Karten mit Knöpfen länger.
-  var flashDuration: Double { flash?.taskId == nil ? timing.flash : timing.flashWithActions }
+  /// Sichtdauer der aktuellen Karte: Aufgaben- und Mail-Karten mit Knöpfen länger.
+  var flashDuration: Double {
+    flash?.taskId == nil && flash?.mailReminder != true ? timing.flash : timing.flashWithActions
+  }
 
   /// Karte nach einem Knopfdruck schließen.
   mutating func dismissFlash() {
@@ -209,6 +216,12 @@ struct IslandStateMachine: Equatable {
 
   /// Fällige Fristen auslösen.
   mutating func tick(now: Double) {
+    // Wartende Mail-Erinnerung: der Takt läuft ohnehin (1 Hz zu), also zeigt er sie nach dem Schließen.
+    if mode == .closed, let n = pendingMailFlash {
+      pendingMailFlash = nil
+      showFlash(n, now: now)
+      return
+    }
     guard let d = deadline, now >= d, let action = pending else { return }
     cancel()
     switch action {

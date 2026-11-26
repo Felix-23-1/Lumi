@@ -231,11 +231,18 @@ final class IslandStore: ObservableObject {
     open(tab: .mail)
   }
 
-  /// Mail-Erinnerung: „Mit Lumi durchgehen“ öffnet den Chat und lässt Lumi die Mails mit dir besprechen.
+  /// Lumi darf Mails lesen: Mail an und nicht „Nur lokal“ (sonst gibt es den Knopf „Mit Lumi durchgehen“ nicht).
+  var mailReviewAllowed: Bool {
+    guard let s = model.state?.settings else { return false }
+    return s.mailEnabled && !s.mailLocalOnly
+  }
+
+  /// Mail-Erinnerung: „Mit Lumi durchgehen“ öffnet den Chat und schickt den Auftrag dort (Ladeanzeige, Einwilligung, Fehler sichtbar).
   func reviewMailsWithLumi() {
     apply { $0.dismissFlash() }
     open(tab: .chat)
-    Task { _ = try? await model.services.chatSend(CoreServices.mailReviewPrompt); await model.refresh() }
+    // ask statt input+send: ein angefangener Chat-Entwurf bleibt stehen.
+    ChatController.shared.ask(CoreServices.mailReviewPrompt, model)
   }
 
   /// Mail-Erinnerung: „Später“ schließt die Karte; die nächste kommt nach 2 Stunden.

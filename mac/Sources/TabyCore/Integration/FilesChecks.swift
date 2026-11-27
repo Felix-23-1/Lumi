@@ -37,6 +37,75 @@ enum FilesChecks {
 
   static var cases: [CheckCase] {
     [
+      CheckCase("Laufwerke: nur nicht lokale Volumes sind Netzlaufwerke, der Startvolume nie") {
+        let volumes = [NetworkDrives.Volume(name: "Macintosh HD", path: "/", isLocal: true),
+                       NetworkDrives.Volume(name: "Extern", path: "/Volumes/Extern", isLocal: true),
+                       NetworkDrives.Volume(name: "Büro-NAS", path: "/Volumes/Büro-NAS", isLocal: false),
+                       NetworkDrives.Volume(name: "Seltsam", path: "/", isLocal: false)]
+        try expectEqual(NetworkDrives.drives(volumes), [NetworkDrive(name: "Büro-NAS", path: "/Volumes/Büro-NAS")])
+      },
+      CheckCase("Laufwerke: Pfadgrenze – .. und Verknüpfungen aus dem Laufwerk heraus zählen nicht, Nachbarn mit gleichem Anfang auch nicht") {
+        let base = try makeHome()
+        let share = base.appendingPathComponent("nas"), other = base.appendingPathComponent("nas-privat"), secret = base.appendingPathComponent("geheim")
+        for d in [share, other, secret] { try FileManager.default.createDirectory(at: d, withIntermediateDirectories: true) }
+        try FileManager.default.createSymbolicLink(at: share.appendingPathComponent("raus"), withDestinationURL: secret)
+        let drives = [NetworkDrive(name: "NAS", path: share.path)]
+        try expect(NetworkDrives.isInside(share.path, drives: drives), "Wurzel")
+        try expect(NetworkDrives.isInside(share.appendingPathComponent("a/b").path, drives: drives), "darunter")
+        try expect(!NetworkDrives.isInside(share.path + "/../geheim", drives: drives), "..")
+        try expect(!NetworkDrives.isInside(share.appendingPathComponent("raus").path, drives: drives), "Verknüpfung nach draußen")
+        try expect(!NetworkDrives.isInside(other.path, drives: drives), "Nachbar nas-privat")
+        try expect(!NetworkDrives.isInside("/etc", drives: drives), "fremder Pfad")
+        try expect(!NetworkDrives.isInside(share.path, drives: []), "ohne Laufwerke nichts")
+      },
+      CheckCase("Laufwerke: Ordner zuerst, dann nach Name; versteckte Einträge und Programme fehlen; Suche braucht jedes Wort") {
+        let home = try makeHome()
+        _ = try put("b.txt", in: home, modified: "2026-10-10T10:00")
+        _ = try put("Projekte/Angebot Kunde A.pdf", in: home, modified: "2026-10-11T10:00")
+        _ = try put("Projekte/Rechnung.pdf", in: home, modified: "2026-10-11T10:00")
+        _ = try put(".versteckt", in: home, modified: "2026-10-10T10:00")
+        _ = try put("Tool.app/x", in: home, modified: "2026-10-10T10:00")
+        _ = try put("a.txt", in: home, modified: "2026-10-10T10:00")
+        let list = NetworkDrives.list(home.path)
+        try expectEqual(list.map(\.name), ["Projekte", "a.txt", "b.txt"])
+        try expectEqual(list.first?.isFolder, true)
+        try expectEqual(list.last?.modifiedAt, "2026-10-10T10:00")
+        try expectEqual(NetworkDrives.search(home.path, query: "angebot kunde").map(\.name), ["Angebot Kunde A.pdf"])
+        try expectEqual(NetworkDrives.search(home.path, query: "angebot zzz").count, 0)
+        try expectEqual(NetworkDrives.search(home.path, query: "  ").count, 0)
+      },
+      CheckCase("Laufwerke: Suche bricht bei zu vielen Treffern und bei abgelaufener Zeit ab") {
+        let home = try makeHome()
+        for i in 0..<(NetworkDrives.maxHits + 10) { _ = try put("bericht-\(i).txt", in: home, modified: "2026-10-10T10:00") }
+        try expectEqual(NetworkDrives.search(home.path, query: "bericht").count, NetworkDrives.maxHits)
+        // Erster Aufruf setzt die Frist, jeder weitere liegt eine Stunde danach: sie ist sofort abgelaufen.
+        final class Jump: @unchecked Sendable { var calls = 0 }
+        let jump = Jump()
+        let start = Date()
+        let clock: @Sendable () -> Date = { jump.calls += 1; return jump.calls == 1 ? start : start.addingTimeInterval(3600) }
+        try expectEqual(NetworkDrives.search(home.path, query: "bericht", now: clock).count, 0, "Frist schon vorbei: nichts")
+      },
+      CheckCase("Laufwerke: der Dienst liest und sucht nur in verbundenen Netzlaufwerken") {
+        let share = try makeHome(), local = try makeHome()
+        _ = try put("Protokoll.txt", in: share, modified: "2026-10-10T10:00")
+        _ = try put("Privat.txt", in: local, modified: "2026-10-10T10:00")
+        var opts = CoreServices.Options(databasePath: nil, socketPath: nil, clock: ControllableClock("2026-10-12T08:00"),
+                                        keyStore: InMemoryApiKeyStore(), systemNotifier: SinkNotifier(), plannerInterval: nil)
+        opts.appleIntelligence = false
+        let path = share.path
+        opts.mountedVolumes = { [NetworkDrives.Volume(name: "NAS", path: path, isLocal: false)] }
+        let svc = try CoreServices(options: opts)
+        let drives = await svc.networkDrives()
+        let listed = await svc.listDriveFolder(share.path)
+        let found = await svc.searchDrive(share.path, query: "protokoll")
+        let deniedList = await svc.listDriveFolder(local.path)
+        let deniedSearch = await svc.searchDrive(local.path, query: "privat")
+        try expectEqual(drives.map(\.path), [share.path])
+        try expectEqual(listed.map(\.name), ["Protokoll.txt"])
+        try expectEqual(found.count, 1)
+        try expectEqual(deniedList.count, 0, "lokaler Ordner: verweigert")
+        try expectEqual(deniedSearch.count, 0, "lokale Suche: verweigert")
+      },
       CheckCase("Dateien: Abfrage setzt jedes Wort in Anführung und escaped Sonderzeichen") {
         try expectEqual(FileSearch.query(for: "Angebot"),
                         "(kMDItemDisplayName == \"*Angebot*\"cd || kMDItemTextContent == \"*Angebot*\"cd)")

@@ -475,6 +475,12 @@ public protocol TabyServices: AnyObject {
   func findContacts(_ query: String) async -> [ContactCard]
   /// Spotlight-Suche nach Dateien (Name/Inhalt), höchstens 20. Läuft nur lokal, ohne Modell.
   func findFiles(_ query: String) async -> [FileHit]
+  /// Verbundene Netzlaufwerke (Reiter „Laufwerke“).
+  func networkDrives() async -> [NetworkDrive]
+  /// Inhalt eines Ordners auf einem Netzlaufwerk; Pfade außerhalb verbundener Netzlaufwerke liefern nichts.
+  func listDriveFolder(_ path: String) async -> [DriveEntry]
+  /// Namenssuche unterhalb eines Netzlaufwerk-Ordners (begrenzt); lokal, ohne Modell.
+  func searchDrive(_ root: String, query: String) async -> [DriveEntry]
   /// Fasst eine Datei zusammen – nur mit Apple Intelligence (auf dem Mac); sonst Fehler, nichts verlässt den Mac.
   func summarizeFile(_ path: String) async -> ToolResult<String>
   /// Holt den Kontext der vordersten App (Safari-Seite, Mail-Auswahl, Finder-Auswahl, sonst markierter Text).

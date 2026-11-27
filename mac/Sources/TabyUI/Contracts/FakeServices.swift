@@ -722,6 +722,18 @@ public final class FakeServices: TabyServices {
                                   modifiedAt: "2026-10-14T16:20", kind: "PDF-Dokument")]
   }
 
+  public func networkDrives() async -> [NetworkDrive] { [NetworkDrive(name: "Büro-NAS", path: "/Volumes/Büro-NAS")] }
+
+  public func listDriveFolder(_ path: String) async -> [DriveEntry] {
+    [DriveEntry(path: path + "/Projekte", name: "Projekte", isFolder: true, modifiedAt: "2026-10-14T09:00"),
+     DriveEntry(path: path + "/Angebot.pdf", name: "Angebot.pdf", isFolder: false, modifiedAt: "2026-10-14T16:20", size: 120_000)]
+  }
+
+  public func searchDrive(_ root: String, query: String) async -> [DriveEntry] {
+    query.isEmpty ? [] : [DriveEntry(path: root + "/Projekte/Angebot.pdf", name: "Angebot.pdf", isFolder: false,
+                                     modifiedAt: "2026-10-14T16:20", size: 120_000)]
+  }
+
   public func summarizeFile(_ path: String) async -> ToolResult<String> {
     .failure(code: "PREVIEW", error: "In der Vorschau gibt es keine Zusammenfassung.")
   }

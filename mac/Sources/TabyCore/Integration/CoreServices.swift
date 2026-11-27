@@ -86,6 +86,8 @@ public final class CoreServices: TabyServices {
     public var updateDefaults: UserDefaults = .standard
     /// Dateien: mdfind-Lauf (nil = echter Aufruf) und Startordner der Suche (nil = Benutzerordner).
     public var fileSearchRunner: FileSearch.Runner?
+    /// Eingehängte Volumes (nil = die echten); für Prüfungen der Laufwerke.
+    public var mountedVolumes: (@Sendable () -> [NetworkDrives.Volume])?
     public var fileSearchHome: String?
     /// Merk dir das: vorderste App (nil = echte, über FrontAppTracker) und AppleScript-Lauf (nil = osascript).
     public var captureFrontApp: (() -> CaptureFrontApp?)?

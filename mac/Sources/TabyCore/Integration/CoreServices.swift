@@ -228,6 +228,8 @@ public final class CoreServices: TabyServices {
   private var p4Loop: Task<Void, Never>?
   /// Laufende Mitschrift (höchstens eine) und die Quelle dafür (Prüfungen setzen eine Attrappe).
   var listenSession: ListenSession?
+  /// Sprachgespräch läuft (nur im Speicher): Antworten sollen gesprochen klingen.
+  var voiceChatActive = false
   /// Musikdienste, beim ersten Gebrauch angelegt (siehe CoreServices+Music.swift).
   var musicRegistry: [MusicService: MusicProvider]?
   var audioSourceFactory: () -> AudioTextSource = { LiveMeetingListener() }

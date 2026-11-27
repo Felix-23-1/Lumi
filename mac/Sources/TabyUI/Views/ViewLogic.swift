@@ -604,6 +604,7 @@ enum SettingsLogic {
       llmModel: new.llmModel != old.llmModel ? new.llmModel : nil,
       personality: new.personality != old.personality ? new.personality : nil,
       customInstructions: new.customInstructions != old.customInstructions ? new.customInstructions : nil,
+      voicePrompt: new.voicePrompt != old.voicePrompt ? new.voicePrompt : nil,
       reminderLeadMinutes: new.reminderLeadMinutes != old.reminderLeadMinutes ? new.reminderLeadMinutes : nil,
       startOnLogin: new.startOnLogin != old.startOnLogin ? new.startOnLogin : nil,
       globalShortcut: new.globalShortcut != old.globalShortcut ? new.globalShortcut : nil,

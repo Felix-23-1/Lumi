@@ -111,7 +111,7 @@ extension CoreServices {
         return await ToolRegistry.execute(name: name, argumentsJSON: argsJson, ctx: ctx).jsonString()
       },
       personality: s.personality,
-      customInstructions: [s.customInstructions, systemNote ?? ""].filter { !$0.isEmpty }.joined(separator: "\n\n"),
+      customInstructions: [s.customInstructions, systemNote ?? "", voiceStyleNote(s)].filter { !$0.isEmpty }.joined(separator: "\n\n"),
       getOverview: { [weak self] in await self?.overview() ?? .empty }, clock: clock,
       // Jede Nachricht sofort speichern: bricht die Schleife später ab (Fehler,
       // Abbruch), bleiben bereits ausgeführte Werkzeuge im Verlauf sichtbar –

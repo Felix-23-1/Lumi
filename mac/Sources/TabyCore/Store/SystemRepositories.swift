@@ -368,6 +368,7 @@ public final class SettingsRepository: @unchecked Sendable {
     if let v = s["llmModel"]?.stringValue { out.llmModel = v }
     if let v = s["personality"]?.stringValue, let p = Personality(rawValue: v) { out.personality = p }
     if let v = s["customInstructions"]?.stringValue { out.customInstructions = v }
+    if let v = s["voicePrompt"]?.stringValue { out.voicePrompt = v }
     if let v = s["reminderLeadMinutes"]?.numberValue { out.reminderLeadMinutes = Int(v) }
     if let v = s["startOnLogin"]?.boolValue { out.startOnLogin = v }
     if let v = s["globalShortcut"]?.stringValue { out.globalShortcut = v }
@@ -489,6 +490,7 @@ public final class SettingsRepository: @unchecked Sendable {
     if let v = patch.llmModel { pairs.append(("llmModel", .string(v))) }
     if let v = patch.personality { pairs.append(("personality", .string(v.rawValue))) }
     if let v = patch.customInstructions { pairs.append(("customInstructions", .string(v))) }
+    if let v = patch.voicePrompt { pairs.append(("voicePrompt", .string(v))) }
     if let v = patch.reminderLeadMinutes { pairs.append(("reminderLeadMinutes", .number(Double(max(0, v))))) }
     if let v = patch.startOnLogin { pairs.append(("startOnLogin", .bool(v))) }
     if let v = patch.globalShortcut { pairs.append(("globalShortcut", .string(v))) }

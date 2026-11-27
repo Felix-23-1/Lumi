@@ -13,6 +13,14 @@ public enum SystemPrompt {
     }
   }
 
+  /// Standard-Gesprächsstil im Sprachgespräch: gesprochene, kurze, nachfragende Antworten.
+  public static let defaultVoiceStyle = """
+    Du sprichst gerade mit dem Nutzer; deine Antwort wird laut vorgelesen. Antworte in ein bis drei kurzen, \
+    natürlichen Sätzen wie im Gespräch, ohne Listen, Aufzählungszeichen, Markdown, Emojis, Links oder IDs. \
+    Ist etwas unklar, stelle genau eine kurze Rückfrage. Nach einer erledigten Aktion bestätige in einem Satz \
+    und biete, wenn es passt, den nächsten Schritt an.
+    """
+
   static let rules = """
     Regeln:
     - Führe Aktionen sofort mit Werkzeugen aus. Frage nur nach, wenn für ein Werkzeug Pflichtangaben fehlen.

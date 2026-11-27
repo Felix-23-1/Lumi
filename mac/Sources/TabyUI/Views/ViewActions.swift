@@ -379,7 +379,12 @@ final class VoiceChat: ObservableObject {
   func start(_ chat: ChatController, _ model: AppModel) {
     guard !active else { return }
     active = true
-    loop = Task { [weak self] in await self?.run(chat, model) }
+    Task { await model.services.setVoiceChat(true) }
+    loop = Task { [weak self] in
+      await self?.run(chat, model)
+      // Selbst beendet (Stoppwort, kein Mikrofon): Stil wieder abschalten. Bei stop() erledigt das stop().
+      if !Task.isCancelled { self?.active = false; await model.services.setVoiceChat(false) }
+    }
   }
 
   func stop(_ model: AppModel) {
@@ -387,6 +392,7 @@ final class VoiceChat: ObservableObject {
     active = false
     loop?.cancel()
     loop = nil
+    Task { await model.services.setVoiceChat(false) }
     model.services.stopSpeaking()
     Task {
       await model.stopListening(submit: false)

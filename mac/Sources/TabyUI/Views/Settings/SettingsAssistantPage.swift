@@ -38,7 +38,7 @@ extension SettingsView {
             .fixedSize(horizontal: false, vertical: true)
         }
       }
-      FieldRow(label: "Eigene Anweisungen") {
+      FieldRow(label: "Eigene Anweisungen (Gesprächsstil im Chat)") {
         TextArea(placeholder: "z. B. „Antworte kurz. Ich arbeite von 9 bis 17 Uhr.“", text: $form.customInstructions,
                  minHeight: 56)
           .frame(maxHeight: 100)
@@ -116,6 +116,25 @@ extension SettingsView {
           }
         }
         .transition(.move(edge: .top).combined(with: .opacity))
+      }
+      FieldRow(label: "Gesprächsstil im Sprachgespräch") {
+        VStack(alignment: .leading, spacing: 4) {
+          TextArea(placeholder: "Leer = Standard: kurze, gesprochene Sätze, bei Unklarheit eine Rückfrage.",
+                   text: $form.voicePrompt, minHeight: 72)
+            .frame(maxHeight: 130)
+          HStack(spacing: 8) {
+            Button { form.voicePrompt = SystemPrompt.defaultVoiceStyle } label: { Label("Standard als Vorlage", systemImage: "text.badge.plus") }
+              .buttonStyle(PillButtonStyle(kind: .secondary, compact: true))
+            if !form.voicePrompt.isEmpty {
+              Button("Zurücksetzen") { form.voicePrompt = "" }
+                .buttonStyle(PillButtonStyle(kind: .ghost, compact: true))
+            }
+            Spacer(minLength: 0)
+          }
+          Text("Gilt nur, solange das Sprachgespräch läuft (Knopf mit den Schallwellen neben dem Mikrofon im Chat): Lumi hört zu, antwortet laut und hört wieder zu. „Stopp“ oder „Tschüss“ beendet es.")
+            .font(.system(size: 11)).foregroundStyle(Theme.secondary)
+            .fixedSize(horizontal: false, vertical: true)
+        }
       }
       FieldRow(label: "Vorlesen-Knopf") {
         VStack(alignment: .leading, spacing: 4) {

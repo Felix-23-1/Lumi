@@ -406,6 +406,8 @@ public final class SettingsRepository: @unchecked Sendable {
     if let v = s["focusHideApps"]?.arrayValue { out.focusHideApps = v.compactMap(\.stringValue) }
     if let v = s["tabOrder"]?.arrayValue { out.tabOrder = v.compactMap(\.stringValue) }
     if let v = s["hiddenTabs"]?.arrayValue { out.hiddenTabs = v.compactMap(\.stringValue) }
+    if let v = s["autoSplit"]?.boolValue { out.autoSplit = v }
+    if let v = s["tabPairs"]?.arrayValue { out.tabPairs = v.compactMap(\.stringValue) }
     if let v = s["workHours"]?.arrayValue, v.count == 7 { out.workHours = v.compactMap(\.stringValue) }
     if let v = s["hiddenTickerKinds"]?.arrayValue { out.hiddenTickerKinds = v.compactMap(\.stringValue) }
     if let v = s["messengerEnabled"]?.boolValue { out.messengerEnabled = v }
@@ -529,6 +531,8 @@ public final class SettingsRepository: @unchecked Sendable {
     if let v = patch.focusHideApps { pairs.append(("focusHideApps", .array(v.map { .string($0) }))) }
     if let v = patch.tabOrder { pairs.append(("tabOrder", .array(v.map { .string($0) }))) }
     if let v = patch.hiddenTabs { pairs.append(("hiddenTabs", .array(v.map { .string($0) }))) }
+    if let v = patch.autoSplit { pairs.append(("autoSplit", .bool(v))) }
+    if let v = patch.tabPairs { pairs.append(("tabPairs", .array(v.map { .string($0) }))) }
     if let v = patch.workHours, v.count == 7 { pairs.append(("workHours", .array(v.map { .string($0) }))) }
     if let v = patch.hiddenTickerKinds { pairs.append(("hiddenTickerKinds", .array(v.map { .string($0) }))) }
     if let v = patch.messengerEnabled { pairs.append(("messengerEnabled", .bool(v))) }

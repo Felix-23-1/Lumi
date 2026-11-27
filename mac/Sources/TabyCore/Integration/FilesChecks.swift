@@ -37,6 +37,14 @@ enum FilesChecks {
 
   static var cases: [CheckCase] {
     [
+      CheckCase("Geteilte Ansicht: Voreinstellung an mit Notizen/Mail/Kalender + Aufgaben, Schalter und Paare werden gespeichert") {
+        let svc = try await rig(apple: false, model: "openai/gpt-5")
+        try expectEqual(svc.settings.autoSplit, true)
+        try expectEqual(svc.settings.tabPairs, ["notes+tasks", "mail+tasks", "calendar+tasks"])
+        _ = await svc.updateSettings(SettingsPatch(autoSplit: false, tabPairs: ["chat+tasks"]), apiKey: nil)
+        try expectEqual(svc.settings.autoSplit, false)
+        try expectEqual(svc.settings.tabPairs, ["chat+tasks"])
+      },
       CheckCase("Sprachgespräch: Gesprächsstil nur solange es läuft; eigener Text ersetzt den Standard; wird gespeichert") {
         let svc = try await rig(apple: false, model: "openai/gpt-5")
         try expectEqual(svc.voiceStyleNote(svc.settings), "", "ohne Sprachgespräch kein Zusatz")

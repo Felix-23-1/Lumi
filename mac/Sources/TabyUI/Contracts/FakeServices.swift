@@ -164,6 +164,8 @@ public final class FakeServices: TabyServices {
     if let v = patch.askAfterUnlock { s.askAfterUnlock = v }
     if let v = patch.tabOrder { s.tabOrder = v }
     if let v = patch.hiddenTabs { s.hiddenTabs = v }
+    if let v = patch.autoSplit { s.autoSplit = v }
+    if let v = patch.tabPairs { s.tabPairs = v }
     if let v = patch.workHours { s.workHours = v }
     if let v = patch.taskCategories { s.taskCategories = v }
     if let v = patch.hiddenTickerKinds { s.hiddenTickerKinds = v }

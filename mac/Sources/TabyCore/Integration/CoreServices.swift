@@ -44,7 +44,7 @@ public final class CoreServices: TabyServices {
     public var llmHostKeyStore: (String) -> ApiKeyStore
     /// Apple Erinnerungen (nil = EventKit). Prüfungen setzen eine Attrappe.
     public var remindersBackend: RemindersBackend?
-    /// Socket der MCP-Brücke (nil = MCP aus) und Pfad von `taby-mcp` für die Anzeige.
+    /// Socket der MCP-Brücke (nil = MCP aus) und Pfad von `lumi-mcp` für die Anzeige.
     public var mcpSocketPath: String?
     public var mcpCommandPath: String?
     /// Ordner der Mod-Bibliothek (nil = eigener Temp-Ordner, z. B. Prüfungen).

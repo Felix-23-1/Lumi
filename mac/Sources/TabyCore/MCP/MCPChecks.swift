@@ -210,12 +210,12 @@ enum MCPChecks {
       }
     },
 
-    // MARK: End-to-End (taby-mcp als Prozess)
-    CheckCase("taby-mcp End-to-End über stdio") {
-      guard let binary = Bundle.main.executableURL?.deletingLastPathComponent().appendingPathComponent("taby-mcp"),
+    // MARK: End-to-End (lumi-mcp als Prozess)
+    CheckCase("lumi-mcp End-to-End über stdio") {
+      guard let binary = Bundle.main.executableURL?.deletingLastPathComponent().appendingPathComponent("lumi-mcp"),
         FileManager.default.isExecutableFile(atPath: binary.path)
       else {
-        print("  (MCP End-to-End übersprungen: taby-mcp ist nicht gebaut; erst `swift build` ausführen)")
+        print("  (MCP End-to-End übersprungen: lumi-mcp ist nicht gebaut; erst `swift build` ausführen)")
         return
       }
       let dir = try tempSocketDir()
@@ -243,7 +243,7 @@ enum MCPChecks {
       try? stdin.fileHandleForWriting.close()
       let out = stdout.fileHandleForReading.readDataToEndOfFile()
       process.waitUntilExit()
-      try expectEqual(process.terminationStatus, 0, "taby-mcp soll bei EOF mit 0 beenden")
+      try expectEqual(process.terminationStatus, 0, "lumi-mcp soll bei EOF mit 0 beenden")
 
       let lines = String(decoding: out, as: UTF8.self).split(separator: "\n").map(String.init)
       try expectEqual(lines.count, 3, "stdout nur Protokollzeilen (ohne Notification-Antwort)")
@@ -344,7 +344,7 @@ private func errorObject(_ response: JSONValue?) throws -> JSONValue {
 
 /// Temporäres Verzeichnis für Sockets (kurzer Pfad, da sun_path nur 104 Byte fasst).
 private func tempSocketDir() throws -> String {
-  let dir = NSTemporaryDirectory() + "taby-mcp-" + String(UUID().uuidString.prefix(8)).lowercased()
+  let dir = NSTemporaryDirectory() + "lumi-mcp-" + String(UUID().uuidString.prefix(8)).lowercased()
   try FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
   return dir
 }

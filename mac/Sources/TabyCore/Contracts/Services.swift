@@ -570,7 +570,7 @@ public protocol TabyServices: AnyObject {
   func deleteMemory(_ id: String) async -> ToolResult<Empty>
   /// Exportiert Notizen und Aufgaben als Markdown in `folder` (nil = Einstellung exportFolder).
   func exportMarkdown(to folder: String?) async -> ToolResult<ExportResult>
-  /// Pfad des `taby-mcp`-Programms für die Konfiguration in Hermes/Claude (nil = nur in der App verfügbar).
+  /// Pfad des `lumi-mcp`-Programms für die Konfiguration in Hermes/Claude (nil = nur in der App verfügbar).
   func mcpCommandPath() async -> String?
 
   // Einrichtung

@@ -43,7 +43,7 @@ let package = Package(
     // Lässt die Testanfragen aus Evals/anfragen.json durch den Recherche-Agenten laufen (echtes Modell, kostet Geld).
     .executable(name: "TabyEval", targets: ["TabyEval"]),
     .executable(name: "taby-hook-relay", targets: ["TabyHookRelay"]),
-    .executable(name: "taby-mcp", targets: ["TabyMCP"]),
+    .executable(name: "lumi-mcp", targets: ["TabyMCP"]),
   ],
   targets: [
     // Kern ohne Oberfläche: Verträge, Speicher, Werkzeuge, Modell, Planer,

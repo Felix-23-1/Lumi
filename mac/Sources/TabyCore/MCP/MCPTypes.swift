@@ -1,5 +1,5 @@
-// MCP-Typen für die Brücke zwischen taby-mcp (stdio, vom MCP-Client gestartet)
-// und der laufenden Lumi-App. taby-mcp hat keine Datenbank: Werkzeuge laufen
+// MCP-Typen für die Brücke zwischen lumi-mcp (stdio, vom MCP-Client gestartet)
+// und der laufenden Lumi-App. lumi-mcp hat keine Datenbank: Werkzeuge laufen
 // in der App (MCPToolHost), die Anfragen kommen über den Unix-Socket.
 import Foundation
 
@@ -38,14 +38,14 @@ public protocol MCPToolHost: AnyObject {
   func call(name: String, arguments: JSONValue) async -> MCPToolResult
 }
 
-/// taby-mcp-Seite: woher `MCPProtocol` Werkzeuge bezieht. Implementiert von
+/// lumi-mcp-Seite: woher `MCPProtocol` Werkzeuge bezieht. Implementiert von
 /// `MCPBridgeClient`; in Prüfungen durch einen Fake ersetzbar.
 public protocol MCPToolBackend: AnyObject {
   func listTools() throws -> [MCPTool]
   func call(name: String, arguments: JSONValue) throws -> MCPToolResult
 }
 
-/// Fehler auf der taby-mcp-Seite beim Gespräch mit der App.
+/// Fehler auf der lumi-mcp-Seite beim Gespräch mit der App.
 public enum MCPBridgeError: Error, Equatable, Sendable {
   /// Kein Socket / keine Verbindung: Lumi läuft nicht.
   case appNotRunning

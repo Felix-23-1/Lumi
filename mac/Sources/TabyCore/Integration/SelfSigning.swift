@@ -181,7 +181,7 @@ public enum SelfSigning {
         return .failed("Zertifikat „\(identity)“ im Schlüsselbund nicht gefunden.")
       }
       _ = runTool("/usr/bin/xattr", quarantineArgv(app: appPath))
-      let helpers = ["taby-hook-relay", "taby-mcp"].map { appPath + "/Contents/MacOS/" + $0 }
+      let helpers = ["taby-hook-relay"].map { appPath + "/Contents/MacOS/" + $0 }
       for helper in helpers where FileManager.default.fileExists(atPath: helper) {
         let r = runTool("/usr/bin/codesign", signArgv(target: helper, keychain: keychain, identityHash: hash))
         if r.status != 0 { return .failed(signingFailure(r)) }

@@ -67,7 +67,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     options.mcpSocketPath = MCPPaths.defaultSocketPath
     options.modsRoot = dir.appendingPathComponent("Mods", isDirectory: true)
     options.mcpCommandPath = isBundled
-      ? Bundle.main.executableURL?.deletingLastPathComponent().appendingPathComponent("taby-mcp").path
+      ? Bundle.main.executableURL?.deletingLastPathComponent().appendingPathComponent("lumi-mcp").path
       : nil
 
     do {
@@ -486,6 +486,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
   }
 }
 
+// Als `lumi-mcp` (Verweis auf dieses Programm) gestartet: nur den MCP-Server auf stdio fahren, keine Oberfläche.
+if MCPStdioServer.invokedAsMCP(CommandLine.arguments) { MCPStdioServer.run(arguments: CommandLine.arguments) }
 let app = NSApplication.shared
 let delegate = MainActor.assumeIsolated { AppDelegate() }
 app.delegate = delegate

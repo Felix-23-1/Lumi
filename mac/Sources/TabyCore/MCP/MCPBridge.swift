@@ -1,4 +1,4 @@
-// Unix-Socket-Brücke zwischen taby-mcp und der laufenden App (Muster wie
+// Unix-Socket-Brücke zwischen lumi-mcp und der laufenden App (Muster wie
 // Agents/AgentHookServer.swift und TabyHookRelay).
 //
 // Protokoll: pro Verbindung EINE Anfrage als JSON-Zeile + "\n", EINE Antwort

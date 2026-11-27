@@ -176,18 +176,14 @@ extension CoreServices {
     return text.isEmpty ? nil : text
   }
 
-  /// Lädt die Update-DMG: zuerst `Lumi.dmg`, nur wenn das fehlschlägt `Taby.dmg` (ältere Update-Ordner).
-  /// Die Prüfung gegen version.json gilt für beide gleich.
+  /// Lädt `Lumi.dmg` unter der Update-Adresse; die Prüfung gegen version.json folgt danach.
   static func fetchImage(_ session: URLSession, _ base: String,
                          progress: (@Sendable (Int) -> Void)? = nil) async throws -> Data {
     func get(_ file: String) async throws -> Data {
       guard let url = URL(string: base + file) else { throw UpdateFailure(message: "Die Update-Adresse ist ungültig.") }
       return try await fetchLimited(session, url, limit: maxDMGBytes, progress: progress)
     }
-    // Nur wenn Lumi.dmg fehlt (404) auf Taby.dmg zurückfallen – nicht bei Abbruch, Netz- oder Größenfehler.
-    do { return try await get("Lumi.dmg") } catch let e as UpdateFailure where e.message == notFoundMessage {
-      return try await get("Taby.dmg")
-    }
+    return try await get("Lumi.dmg")
   }
 
   static let notFoundMessage = "Unter der Update-Adresse liegt keine Lumi-Version."

@@ -3,9 +3,6 @@
 import Foundation
 
 extension CoreServices {
-  /// Abstand zwischen zwei Mail-Erinnerungen.
-  static let mailReminderInterval: TimeInterval = 2 * 3600
-
   /// Prompt für „Mit Lumi durchgehen“ (Chat).
   public static let mailReviewPrompt =
     "Ich habe ungelesene Mails. Geh sie mit mir durch: nenne die wichtigsten zuerst, sag kurz worum es geht "
@@ -30,7 +27,7 @@ extension CoreServices {
     let focusRunning = ((try? store.focus.current()) ?? nil) != nil
     guard !SpeechGate.silenced(focusRunning: focusRunning, events: p4.todayEvents, now: LocalTime.format(now)) else { return }
     guard let last = mailReminderLastAt else { mailReminderLastAt = now; return }
-    guard now.timeIntervalSince(last) >= Self.mailReminderInterval else { return }
+    guard now.timeIntervalSince(last) >= TimeInterval(s.mailReminderHours) * 3600 else { return }
     mailReminderLastAt = now
     let count = overview.unread == 1 ? "1 ungelesene Mail" : "\(overview.unread) ungelesene Mails"
     let line = MailTriage.briefingLine(overview) ?? count

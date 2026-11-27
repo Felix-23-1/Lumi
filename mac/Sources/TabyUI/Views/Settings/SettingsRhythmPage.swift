@@ -6,6 +6,15 @@ import TabyCore
 extension SettingsView {
   // MARK: Planung (Paket 4)
 
+  private func askInterval(_ label: String, _ hours: Binding<Int>) -> some View {
+    HStack {
+      Text(label).font(.system(size: 13)).foregroundStyle(Theme.text)
+      Spacer()
+      NumberStepper(value: hours, step: 1, range: 1...12, unit: " Std")
+    }
+    .transition(.move(edge: .top).combined(with: .opacity))
+  }
+
   var planningSection: some View {
     VStack(alignment: .leading, spacing: 10) {
       VStack(alignment: .leading, spacing: 8) {
@@ -34,6 +43,23 @@ extension SettingsView {
         }
       }
       .animation(Theme.spring, value: form.meetingCompanion)
+      .tabyCard()
+
+      VStack(alignment: .leading, spacing: 8) {
+        SectionHeader(symbol: "bell.badge", title: "Lumi fragt von selbst nach")
+        PillToggle(title: "Überfällige Aufgaben", isOn: $form.overdueAsk)
+        if form.overdueAsk {
+          askInterval("Höchstens alle", $form.overdueAskHours)
+        }
+        PillToggle(title: "Ungelesene Mails", isOn: $form.mailReminder)
+        if form.mailReminder {
+          askInterval("Erinnerung alle", $form.mailReminderHours)
+        }
+        Text("Nie während Fokus oder Terminen; Aufgaben nur in deiner Arbeitszeit. Aus: Lumi meldet sich dazu nicht von selbst.")
+          .font(.system(size: 11)).foregroundStyle(Theme.secondary)
+      }
+      .animation(Theme.spring, value: form.overdueAsk)
+      .animation(Theme.spring, value: form.mailReminder)
       .tabyCard()
 
       VStack(alignment: .leading, spacing: 8) {

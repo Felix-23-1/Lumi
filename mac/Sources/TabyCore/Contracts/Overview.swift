@@ -207,6 +207,11 @@ public struct TabySettings: Codable, Equatable, Sendable {
   public var mailBriefing: Bool
   /// Alle 2 Stunden an ungelesene Mails erinnern (Karte in der Notch).
   public var mailReminder: Bool
+  /// Abstand der Mail-Erinnerung in Stunden (1…12).
+  public var mailReminderHours: Int
+  /// Lumi fragt bei überfälligen Aufgaben von selbst nach, höchstens alle `overdueAskHours` Stunden.
+  public var overdueAsk: Bool
+  public var overdueAskHours: Int
   /// Meldungen aus Claude Code (wartet auf Eingabe / fertig) in der Insel zeigen.
   public var claudeNotify: Bool
   /// Paket 6: Netzwerk-Werkzeuge (Reiter erscheint erst, wenn an).
@@ -281,7 +286,7 @@ public struct TabySettings: Codable, Equatable, Sendable {
               mailEnabled: Bool = false,
               mailLocalOnly: Bool = true,
               mailBriefing: Bool = true,
-              mailReminder: Bool = true,
+              mailReminder: Bool = true, mailReminderHours: Int = 2, overdueAsk: Bool = true, overdueAskHours: Int = 3,
               claudeNotify: Bool = true,
               networkToolsEnabled: Bool = false,
               networkWatch: Bool = false,
@@ -352,6 +357,7 @@ public struct TabySettings: Codable, Equatable, Sendable {
     self.mailLocalOnly = mailLocalOnly
     self.mailBriefing = mailBriefing
     self.mailReminder = mailReminder
+    self.mailReminderHours = mailReminderHours; self.overdueAsk = overdueAsk; self.overdueAskHours = overdueAskHours
     self.claudeNotify = claudeNotify
     self.networkToolsEnabled = networkToolsEnabled
     self.networkWatch = networkWatch
@@ -441,6 +447,9 @@ public struct SettingsPatch: Equatable, Sendable {
   public var mailLocalOnly: Bool?
   public var mailBriefing: Bool?
   public var mailReminder: Bool?
+  public var mailReminderHours: Int?
+  public var overdueAsk: Bool?
+  public var overdueAskHours: Int?
   public var claudeNotify: Bool?
   public var networkToolsEnabled: Bool?
   public var networkWatch: Bool?
@@ -506,7 +515,7 @@ public struct SettingsPatch: Equatable, Sendable {
               mailEnabled: Bool? = nil,
               mailLocalOnly: Bool? = nil,
               mailBriefing: Bool? = nil,
-              mailReminder: Bool? = nil,
+              mailReminder: Bool? = nil, mailReminderHours: Int? = nil, overdueAsk: Bool? = nil, overdueAskHours: Int? = nil,
               claudeNotify: Bool? = nil,
               networkToolsEnabled: Bool? = nil,
               networkWatch: Bool? = nil,
@@ -576,6 +585,7 @@ public struct SettingsPatch: Equatable, Sendable {
     self.mailLocalOnly = mailLocalOnly
     self.mailBriefing = mailBriefing
     self.mailReminder = mailReminder
+    self.mailReminderHours = mailReminderHours; self.overdueAsk = overdueAsk; self.overdueAskHours = overdueAskHours
     self.claudeNotify = claudeNotify
     self.networkToolsEnabled = networkToolsEnabled
     self.networkWatch = networkWatch

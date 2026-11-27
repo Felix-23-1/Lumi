@@ -446,6 +446,9 @@ public final class SettingsRepository: @unchecked Sendable {
     if let v = s["mailLocalOnly"]?.boolValue { out.mailLocalOnly = v }
     if let v = s["mailBriefing"]?.boolValue { out.mailBriefing = v }
     if let v = s["mailReminder"]?.boolValue { out.mailReminder = v }
+    if let v = s["mailReminderHours"]?.numberValue { out.mailReminderHours = Int(min(max(v, 1), 12)) }
+    if let v = s["overdueAsk"]?.boolValue { out.overdueAsk = v }
+    if let v = s["overdueAskHours"]?.numberValue { out.overdueAskHours = Int(min(max(v, 1), 12)) }
     if let v = s["claudeNotify"]?.boolValue { out.claudeNotify = v }
     if let v = s["networkToolsEnabled"]?.boolValue { out.networkToolsEnabled = v }
     if let v = s["networkWatch"]?.boolValue { out.networkWatch = v }
@@ -576,6 +579,9 @@ public final class SettingsRepository: @unchecked Sendable {
     if let v = patch.mailLocalOnly { pairs.append(("mailLocalOnly", .bool(v))) }
     if let v = patch.mailBriefing { pairs.append(("mailBriefing", .bool(v))) }
     if let v = patch.mailReminder { pairs.append(("mailReminder", .bool(v))) }
+    if let v = patch.mailReminderHours { pairs.append(("mailReminderHours", .number(Double(min(max(v, 1), 12))))) }
+    if let v = patch.overdueAsk { pairs.append(("overdueAsk", .bool(v))) }
+    if let v = patch.overdueAskHours { pairs.append(("overdueAskHours", .number(Double(min(max(v, 1), 12))))) }
     if let v = patch.claudeNotify { pairs.append(("claudeNotify", .bool(v))) }
     if let v = patch.networkToolsEnabled { pairs.append(("networkToolsEnabled", .bool(v))) }
     if let v = patch.networkWatch { pairs.append(("networkWatch", .bool(v))) }

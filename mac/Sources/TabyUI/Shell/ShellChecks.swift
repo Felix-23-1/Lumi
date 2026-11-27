@@ -1353,20 +1353,21 @@ extension ShellChecks {
         try expectEqual(mem.isExpanded(.tasks), false, "Aufgaben bleiben eingeklappt")
         try expectEqual(IslandExpansionRules.key(.mail), "islandExpanded.mail")
       },
-      CheckCase("Reitersichtbarkeit: Netzwerk, Notion und Mail nur, wenn eingeschaltet, sonst Heute") {
+      CheckCase("Reitersichtbarkeit: Notion, Nachrichten und Mail nur, wenn eingeschaltet; Netzwerk (mit Laufwerken) immer") {
         let all = OpenBoardTabs.left + OpenBoardTabs.right
         var on = TabySettings.defaults
         on.networkToolsEnabled = true
         on.notionTasksEnabled = true
         on.mailEnabled = true
-        try expectEqual(IslandExpansionRules.visible(all, settings: nil).contains(.network), false)
+        try expectEqual(IslandExpansionRules.visible(all, settings: nil).contains(.network), true)
         try expectEqual(TabyTab.mail.isVisible(.defaults), TabySettings.defaults.mailEnabled, "Mail-Reiter folgt dem Schalter")
         try expectEqual(TabyTab.notion.isVisible(nil), false)
         try expectEqual(TabyTab.notion.isVisible(on), true)
         try expectEqual(IslandExpansionRules.visible(all, settings: .defaults).count,
-                        all.count - (TabySettings.defaults.mailEnabled ? 3 : 4))
+                        all.count - (TabySettings.defaults.mailEnabled ? 2 : 3))
         try expectEqual(Set(IslandExpansionRules.visible(all, settings: on)), Set(TabyTab.allCases).subtracting([.messages]))
-        try expectEqual(IslandExpansionRules.fallbackTab(.network, settings: .defaults), .today)
+        try expectEqual(IslandExpansionRules.fallbackTab(.network, settings: .defaults), .network)
+        try expectEqual(IslandExpansionRules.fallbackTab(.notion, settings: .defaults), .today)
         try expectEqual(IslandExpansionRules.fallbackTab(.network, settings: on), .network)
         try expectEqual(IslandExpansionRules.fallbackTab(.mail, settings: on), .mail)
       },
@@ -1384,12 +1385,12 @@ extension ShellChecks {
           try expect(store.expanded, "Mail merkt sich ausgeklappt")
         }
       },
-      CheckCase("Store: ausgeblendeter Netzwerk-Reiter springt auf Heute") {
+      CheckCase("Store: ausgeblendeter Notion-Reiter springt auf Heute") {
         let (store, model, fake, _) = await MainActor.run { makeStore() }
-        await MainActor.run { fake.current.settings.networkToolsEnabled = true }
+        await MainActor.run { fake.current.settings.notionTasksEnabled = true }
         await model.refresh()
-        try await MainActor.run { store.selectTab(.network); try expectEqual(store.tab, .network) }
-        await MainActor.run { fake.current.settings.networkToolsEnabled = false }
+        try await MainActor.run { store.selectTab(.notion); try expectEqual(store.tab, .notion) }
+        await MainActor.run { fake.current.settings.notionTasksEnabled = false }
         await model.refresh()
         try await MainActor.run { try expectEqual(store.tab, .today, "fällt auf Heute zurück") }
       },

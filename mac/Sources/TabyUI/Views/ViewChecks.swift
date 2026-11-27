@@ -10,7 +10,7 @@ enum ViewChecks {
   @MainActor static var suite: CheckSuite {
     CheckSuite("Views", MicrosoftCardChecks.cases + PrivacyViewChecks.cases + logicCases + actionCases + layoutCases + packageOneCases + packageTwoCases + packageThreeCases + onboardingCases + PackageFourChecks.cases + MeetingPrepChecks.cases + ListeningChecks.cases + MusicChecks.cases + TodayLayoutChecks.cases + MailChecks.cases
                + NetworkChecks.cases + NetworkProUIChecks.cases + noteCheckboxCases + planPickerCases + planReorderCases
-               + taskFolderCases + TaskCategoryChecks.cases + ViewSupportChecks.cases + TaskNotesChecks.cases + TaskStatusChecks.cases + TagChecks.cases + NoteEditorChecks.cases + NoteFilterChecks.cases + ObsidianChecks.cases + UpdatesPageChecks.cases
+               + taskFolderCases + TaskCategoryChecks.cases + ViewSupportChecks.cases + DrivesChecks.cases + TaskNotesChecks.cases + TaskStatusChecks.cases + TagChecks.cases + NoteEditorChecks.cases + NoteFilterChecks.cases + ObsidianChecks.cases + UpdatesPageChecks.cases
                + NotionAccountViewChecks.cases + ExplainChecks.cases + CircleChecks.cases + NotionStatusMapChecks.cases + NotionSectionChecks.cases + ResearchUIChecks.cases)
   }
 
@@ -1195,6 +1195,9 @@ final class StubServices: TabyServices {
   func listBackups() async -> [BackupInfo] { await inner.listBackups() }
   func findContacts(_ query: String) async -> [ContactCard] { await inner.findContacts(query) }
   func findFiles(_ query: String) async -> [FileHit] { await inner.findFiles(query) }
+  func networkDrives() async -> [NetworkDrive] { await inner.networkDrives() }
+  func listDriveFolder(_ path: String) async -> [DriveEntry] { await inner.listDriveFolder(path) }
+  func searchDrive(_ root: String, query: String) async -> [DriveEntry] { await inner.searchDrive(root, query: query) }
   func summarizeFile(_ path: String) async -> ToolResult<String> { await inner.summarizeFile(path) }
   func captureContext() async -> ToolResult<CapturedContext> { await inner.captureContext() }
   func saveCapture(_ context: CapturedContext, as target: CaptureTarget) async -> ToolResult<Empty> {
@@ -1477,7 +1480,7 @@ enum ViewSnapshots {
     } + PackageFourChecks.snapshots + MeetingPrepChecks.snapshots + ListeningChecks.snapshots + MailChecks.snapshots + NetworkChecks.snapshots + NetworkProUIChecks.snapshots + MusicChecks.snapshots + onboardingSpecs
       + noteSnapshots + ViewChecks.planPickerSnapshots + settingsWindowSnapshots + settingsPageSnapshots
       + ViewSupportChecks.snapshots
-      + TaskNotesChecks.snapshots + TaskStatusChecks.snapshots + TagChecks.snapshots + NoteEditorChecks.snapshots + NoteFilterChecks.snapshots + TaskCategoryChecks.snapshots + PrivacyViewChecks.snapshots + ObsidianChecks.snapshots
+      + TaskNotesChecks.snapshots + TaskStatusChecks.snapshots + TagChecks.snapshots + NoteEditorChecks.snapshots + DrivesChecks.snapshots + NoteFilterChecks.snapshots + TaskCategoryChecks.snapshots + PrivacyViewChecks.snapshots + ObsidianChecks.snapshots
       + UpdatesPageChecks.snapshots
       + NotionAccountViewChecks.snapshots + ExplainChecks.snapshots + NotionStatusMapChecks.snapshots + NotionSectionChecks.snapshots
       + ShareSnapshots.all + MicrosoftSnapshots.all

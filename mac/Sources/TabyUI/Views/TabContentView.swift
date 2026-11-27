@@ -33,7 +33,7 @@ public struct TabContentView: View {
       case .calendar: CalendarView(state: state)
       case .mods: ModsView(state: state)
       case .music: MusicView()
-      case .network: NetworkView(network: state.network)
+      case .network: NetworkTabView(state: state)
       case .notion: NotionPageView(state: state)
       case .messages: MessagesView(state: state)
       case .settings: SettingsView(settings: state.settings, sources: state.calendarSources, jobs: state.jobs)

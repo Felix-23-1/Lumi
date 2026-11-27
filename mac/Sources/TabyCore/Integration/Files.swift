@@ -62,4 +62,23 @@ extension CoreServices {
       return .failure(code: "APPLE", error: "Apple Intelligence konnte nicht antworten.")
     }
   }
+
+  // MARK: Netzlaufwerke
+
+  public func networkDrives() async -> [NetworkDrive] {
+    let volumes = options.mountedVolumes ?? NetworkDrives.mountedVolumes
+    return await Task.detached { NetworkDrives.drives(volumes()) }.value
+  }
+
+  public func listDriveFolder(_ path: String) async -> [DriveEntry] {
+    let drives = await networkDrives()
+    guard NetworkDrives.isInside(path, drives: drives) else { return [] }
+    return await Task.detached { NetworkDrives.list(path) }.value
+  }
+
+  public func searchDrive(_ root: String, query: String) async -> [DriveEntry] {
+    let drives = await networkDrives()
+    guard NetworkDrives.isInside(root, drives: drives) else { return [] }
+    return await Task.detached { NetworkDrives.search(root, query: query) }.value
+  }
 }

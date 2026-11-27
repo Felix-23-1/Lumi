@@ -70,7 +70,6 @@ extension TabyTab {
   /// Optionale Module erscheinen erst, wenn sie in den Einstellungen an sind.
   public func isVisible(_ settings: TabySettings?) -> Bool {
     switch self {
-    case .network: settings?.networkToolsEnabled == true
     case .messages: settings?.messengerEnabled == true
     case .notion: settings?.notionTasksEnabled == true
     case .mail: settings?.mailEnabled == true

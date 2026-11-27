@@ -9,6 +9,9 @@ git diff --quiet HEAD || { echo "Abbruch: uncommittete Änderungen. Bitte erst c
 # Ohne Schlüssel entstünde eine unsignierte Version; vor dem Bauen abbrechen.
 security find-generic-password -s "${TABY_UPDATE_KEY_SERVICE:-taby-update-signing-key}" -a Taby >/dev/null 2>&1 \
   || { echo "Kein Update-Schlüssel – einmal ./scripts/make-update-key.sh ausführen." >&2; exit 1; }
+# Ohne Matrix-Bibliothek baut Lumi ohne Element/Matrix ("Bald verfügbar"): dann lieber abbrechen.
+[ -f Vendor/MatrixSDK/lib/libmatrix_sdk_ffi.a ] \
+  || { echo "Abbruch: Vendor/MatrixSDK fehlt – erst ./scripts/build-matrix-sdk.sh ausführen (sonst fehlt Element in der App)." >&2; exit 1; }
 ./scripts/release.sh
 OUT=../download
 mkdir -p "$OUT"

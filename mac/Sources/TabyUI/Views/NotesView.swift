@@ -215,7 +215,8 @@ struct NoteCard: View {
   /// Vorschau der Karte: Checkboxen als ☐/☑ statt Markdown-Syntax.
   private var preview: String {
     NoteCheckboxes.lines(note.content).map { line in
-      line.kind == .checkbox ? (line.checked ? "☑ " : "☐ ") + line.text : line.text
+      line.kind == .checkbox ? (line.checked ? "☑ " : "☐ ") + line.text
+        : line.kind == .attachment ? "📎 " + line.text : line.text
     }.joined(separator: "\n")
   }
 
@@ -393,6 +394,10 @@ struct NoteCard: View {
         .help("Checkbox einfügen")
         .buttonStyle(PillButtonStyle(kind: .ghost, compact: true))
         .keyboardShortcut("c", modifiers: [.command, .shift])
+        Button(action: attachFile) { Image(systemName: "paperclip") }
+          .help("Dokument anhängen")
+          .accessibilityLabel("Dokument anhängen")
+          .buttonStyle(PillButtonStyle(kind: .ghost, compact: true))
         Button { assignOpen = true } label: {
           Label("Aufgabe zuordnen", systemImage: "link")
         }
@@ -430,6 +435,16 @@ struct NoteCard: View {
           .buttonStyle(PillButtonStyle(kind: .primary, compact: true))
       }
     }
+  }
+
+  /// Datei wählen und als Verweis an die Notiz hängen (wirkt mit „Sichern“ wie jede Änderung).
+  private func attachFile() {
+    let panel = NSOpenPanel()
+    panel.allowsMultipleSelection = true
+    panel.canChooseDirectories = false
+    panel.prompt = "Anhängen"
+    guard panel.runModal() == .OK else { return }
+    for url in panel.urls { content = NoteCheckboxes.appendAttachment(url, to: content) }
   }
 
   private func save() {

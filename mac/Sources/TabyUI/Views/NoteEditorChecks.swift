@@ -34,6 +34,18 @@ enum NoteEditorChecks {
 
   @MainActor static var cases: [CheckCase] {
     [
+      CheckCase("Notiz-Anhang: Verweis wird angehängt, erkannt und auch mit Klammern und Leerzeichen im Namen gelesen") {
+        let file = URL(fileURLWithPath: "/Users/x/Unterlagen/Vertrag (final) v2.pdf")
+        let content = NoteCheckboxes.appendAttachment(file, to: "Text")
+        let lines = NoteCheckboxes.lines(content)
+        try expectEqual(lines.count, 2)
+        try expectEqual(lines[1].kind, .attachment)
+        try expectEqual(lines[1].text, "Vertrag (final) v2.pdf")
+        try expectEqual(lines[1].url?.path, file.path)
+        try expectEqual(NoteCheckboxes.appendAttachment(file, to: "").hasPrefix("📎 ["), true, "leere Notiz: nur die Zeile")
+        try expectEqual(NoteCheckboxes.lines("📎 [kein Link](https://x.de)")[0].kind, .text, "nur Datei-Verweise zählen")
+        try expectEqual(NoteCheckboxes.lines("- [ ] offen")[0].kind, .checkbox, "Checkboxen bleiben")
+      },
       CheckCase("Format: fett um Auswahl setzen und wieder entfernen, Auswahl bleibt auf dem Wort") {
         let a = edit(.bold, "Hallo Welt", sel(6, 4))
         try expectEqual(a.text, "Hallo **Welt**")

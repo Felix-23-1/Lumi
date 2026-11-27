@@ -15,7 +15,6 @@ struct TodayView: View {
   /// Tag, an dem das Briefing als gelesen eingeklappt wurde (nur Bequemlichkeit, pro Mac).
   @AppStorage("taby.briefingReadDay") private var briefingReadDay = ""
   @State private var briefingOpen = false
-  @State private var searching = false
   /// Tagesplan-Ansicht im Reiter (ersetzt die Liste, wie die Suche).
   @State private var planOpen: Bool
 
@@ -26,10 +25,6 @@ struct TodayView: View {
     whatNowPick = whatNow
     _planOpen = State(initialValue: startsWithPlan)
   }
-  @State private var query = ""
-  @State private var hits: [SearchHit] = []
-  @State private var files: [FileHit] = []
-  @State private var fileNotes: [String: String] = [:]
   @State private var customTimerOpen = false
   @State private var reading = false
   @AppStorage("taby.today.tasksOpen") private var tasksOpen = false
@@ -40,9 +35,6 @@ struct TodayView: View {
   private var overview: Overview { state.overview }
   private var now: String { NowResolver.now(nowEnv) }
   private var today: String { LocalTime.datePart(now) }
-  private var appleOn: Bool {
-    FileSearch.appleActive(model: state.settings.llmModel, available: state.appleIntelligenceAvailable)
-  }
 
   var body: some View {
     VStack(alignment: .leading, spacing: 10) {
@@ -52,12 +44,6 @@ struct TodayView: View {
           Chip(text: text, symbol: level == .reached ? "pause.circle.fill" : "exclamationmark.triangle.fill",
                tint: level == .reached ? Theme.red : Theme.amber)
         }
-        Button { withAnimation(Theme.spring) { searching.toggle() } } label: {
-          Image(systemName: "magnifyingglass").font(.system(size: 11))
-        }
-        .buttonStyle(RoundIconButtonStyle(size: 24, filled: searching))
-        .help("Suchen in Aufgaben, Notizen und Terminen")
-        .accessibilityLabel("Suchen")
         Group {
           if snapshot {
             // Vorschau: das Menü rendert dort mit Verbotssymbol; ein schlichtes Symbol genügt.
@@ -87,10 +73,6 @@ struct TodayView: View {
       nowPlayingCaption(state.nowPlaying)
       if planOpen {
         planView
-      } else if searching {
-        SearchPanel(query: $query, hits: hits, files: files, appleOn: appleOn, fileNotes: fileNotes,
-                    onSummarize: summarize, onOpen: openHit, onClose: closeSearch)
-          .task(id: query) { await runSearch() }
       } else {
         CappedScroll(maxHeight: 280) {
           VStack(alignment: .leading, spacing: 14) {
@@ -243,53 +225,7 @@ struct TodayView: View {
     }
   }
 
-  // MARK: Suche und Timer
-
-  private func runSearch() async {
-    let q = query.trimmingCharacters(in: .whitespaces)
-    guard !q.isEmpty else { hits = []; files = []; return }
-    // Verzögerung: tippt man weiter, wird diese Aufgabe abgebrochen und nicht gesucht.
-    try? await Task.sleep(nanoseconds: ViewSupportLogic.debounceNanos)
-    guard !Task.isCancelled else { return }
-    hits = await model.services.search(q)
-    guard !Task.isCancelled else { return }
-    files = await model.services.findFiles(q)
-  }
-
-  private func summarize(_ file: FileHit) {
-    fileNotes[file.path] = "Fasst zusammen…"
-    Task {
-      let r = await model.services.summarizeFile(file.path)
-      fileNotes[file.path] = r.value ?? r.errorMessage ?? "Zusammenfassung nicht möglich."
-    }
-  }
-
-  private func closeSearch() {
-    withAnimation(Theme.spring) { searching = false }
-    query = ""
-    hits = []
-    files = []
-    fileNotes = [:]
-  }
-
-  /// Suchtreffer öffnet seinen Reiter in der Notch und schließt die Suche.
-  private func openHit(_ hit: SearchHit) {
-    // Vault-Treffer: die Markdown-Datei in der Standard-App öffnen (id trägt den Pfad).
-    if hit.id.hasPrefix(CoreServices.vaultHitPrefix) {
-      closeSearch()
-      NSWorkspace.shared.open(URL(fileURLWithPath: String(hit.id.dropFirst(CoreServices.vaultHitPrefix.count))))
-      return
-    }
-    // Mail- und Chat-Treffer kommen als Notiz-Art mit Präfix (Vertrag kennt keine eigene Art).
-    let tab: TabyTab? = hit.title.hasPrefix("Mail: ") ? .mail
-      : hit.title.hasPrefix("Chat: ") ? .messages : ViewSupportLogic.tab(for: hit.kind)
-    guard let tab else { return }
-    closeSearch()
-    // Direkt zur Aufgabe bzw. Notiz springen, nicht nur den Reiter öffnen.
-    if tab == .tasks { model.focusedTaskId = hit.id }
-    if tab == .notes { model.focusedNoteId = hit.id }
-    model.onOpenTab?(tab)
-  }
+  // MARK: Timer
 
   /// Chat-Eingang kompakt, wenn der Reiter „Nachrichten“ ausgeblendet ist.
   private func inboxSection(_ items: [InboxItem]) -> some View {

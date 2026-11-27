@@ -741,7 +741,7 @@ private struct OpenBoard: View {
         .multilineTextAlignment(.center)
         .stagger(appeared, 2)
         if kind == .tab {
-          HStack(spacing: 6) { pinButton; windowButton; expandButton }.stagger(appeared, 4)
+          HStack(spacing: 6) { searchButton; pinButton; windowButton; expandButton }.stagger(appeared, 4)
         }
       }
       .frame(width: IslandMetrics.sideColumnWidth)
@@ -775,6 +775,16 @@ private struct OpenBoard: View {
   }
 
   /// Aktuellen Reiter in einem eigenen Fenster öffnen (mehr Platz, frei größenverstellbar).
+  private var searchButton: some View {
+    Button { withAnimation(.islandResize) { store.searchOpen.toggle() } } label: {
+      Image(systemName: "magnifyingglass")
+    }
+    .buttonStyle(RoundIconButtonStyle(size: 24, filled: store.searchOpen))
+    .padding(.top, 2)
+    .help("Suchen in Aufgaben, Notizen, Terminen und Dateien")
+    .accessibilityLabel("Suchen")
+  }
+
   private var windowButton: some View {
     Button { store.detachCurrentTab() } label: {
       Image(systemName: "macwindow")
@@ -827,6 +837,8 @@ private struct OpenBoard: View {
                             onDone: { store.closeMeetingCard() })
               .id("meeting")
           }
+        case .tab where store.searchOpen:
+          GlobalSearchView(onClose: { withAnimation(.islandResize) { store.searchOpen = false } }).id("search")
         case .tab:
           if let preview = store.previewContent {
             preview.id(store.tab)

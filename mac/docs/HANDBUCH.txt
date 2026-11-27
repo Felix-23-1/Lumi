@@ -17,6 +17,9 @@ Oben stehen die Reiter, zum Beispiel Heute, Chat, Aufgaben, Notizen, Kalender, M
 Die Knöpfe neben dem Maskottchen
 Die Lupe sucht in Aufgaben, Notizen, Terminen, Mails, Chats und Dateien. Der Pin öffnet den Reiter in einem eigenen Fenster, das oben bleibt. „Fenster“ und „Vergrößern“ geben dem Reiter mehr Platz.
 
+Zwei Reiter nebeneinander
+Der Knopf mit den zwei Rechtecken in der Seitenspalte zeigt einen zweiten Reiter rechts neben dem ersten, zum Beispiel Chat und Aufgaben. Die Insel wird dafür breiter und die Reiterleiste bleibt mittig. Im Menü des Knopfs wählst du den zweiten Reiter oder hebst die Teilung auf. Wählst du in der Leiste den Reiter, der rechts steht, tauschen beide die Plätze. Von selbst teilen Notizen, Mail und Kalender und zeigen die Aufgaben daneben; unter Einstellungen → Notch → „Geteilte Ansicht“ schaltest du das aus oder wählst für jeden Reiter einen anderen zweiten.
+
 Das Symbol in der Menüleiste
 Das Lumi-Symbol oben am Bildschirmrand hat ein Menü: Lumi öffnen, Einstellungen, Nach Updates suchen, Einrichtung, So geht’s, Handbuch und Beenden. Ist ein Update da, steht es ganz oben.
 

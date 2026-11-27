@@ -9,6 +9,7 @@ extension SettingsView {
   var notchSection: some View {
     VStack(alignment: .leading, spacing: 10) {
       tabsCard
+      splitCard
       VStack(alignment: .leading, spacing: 10) {
         SectionHeader(symbol: "menubar.rectangle", title: "Notch")
         homeCityGroup
@@ -17,6 +18,54 @@ extension SettingsView {
       }
       .tabyCard()
     }
+  }
+
+  /// Geteilte Ansicht: welche Reiter von selbst einen zweiten daneben zeigen.
+  var splitCard: some View {
+    let pairable: [TabyTab] = (OpenBoardTabs.left + OpenBoardTabs.right).filter { $0 != .settings }
+    return VStack(alignment: .leading, spacing: 8) {
+      SectionHeader(symbol: "rectangle.split.2x1", title: "Geteilte Ansicht")
+      PillToggle(title: "Reiter automatisch teilen", isOn: $form.autoSplit,
+                 info: "Wählst du einen Reiter, zeigt die Insel von selbst einen zweiten daneben und wird dafür breiter. Den zweiten Reiter kannst du auch jederzeit mit dem Knopf in der Seitenspalte wählen oder aufheben.")
+      if form.autoSplit {
+        ForEach(pairable) { tab in
+          HStack {
+            Text(tab.title).font(.system(size: 13)).foregroundStyle(Theme.text)
+            Spacer()
+            partnerMenu(for: tab, among: pairable)
+          }
+        }
+        Button { form.tabPairs = TabPairs.defaults } label: {
+          Label("Standard-Paare wiederherstellen", systemImage: "arrow.counterclockwise")
+        }
+        .buttonStyle(PillButtonStyle(kind: .secondary, compact: true))
+      }
+    }
+    .animation(Theme.spring, value: form.autoSplit)
+    .tabyCard()
+  }
+
+  private func partnerMenu(for tab: TabyTab, among all: [TabyTab]) -> some View {
+    let current = TabPairs.partner(of: tab, in: form.tabPairs)
+    return Menu {
+      Button { form.tabPairs = TabPairs.setting(nil, for: tab, in: form.tabPairs) } label: {
+        Label("Kein zweiter Reiter", systemImage: current == nil ? "checkmark" : "minus")
+      }
+      Divider()
+      ForEach(all.filter { $0 != tab }) { other in
+        Button { form.tabPairs = TabPairs.setting(other, for: tab, in: form.tabPairs) } label: {
+          Label(other.title, systemImage: current == other ? "checkmark" : TabSymbol.name(other))
+        }
+      }
+    } label: {
+      Text(current?.title ?? "Keiner").font(.system(size: 12, weight: .medium)).foregroundStyle(current == nil ? Theme.tertiary : Theme.text)
+        .padding(.horizontal, 10).frame(height: 24)
+        .background(Capsule().fill(Theme.capsule))
+    }
+    .menuStyle(.borderlessButton)
+    .menuIndicator(.hidden)
+    .fixedSize()
+    .accessibilityLabel("Zweiter Reiter zu \(tab.title)")
   }
 
   /// Reiter in der Leiste ein- und ausschalten, Reihenfolge zurücksetzen (ganz oben auf der Seite).

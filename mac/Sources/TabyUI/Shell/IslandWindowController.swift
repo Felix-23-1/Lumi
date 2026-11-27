@@ -33,7 +33,7 @@ final class IslandHostingView<Content: View>: NSHostingView<Content> {
 public final class IslandWindowController {
   /// Feste Panelgröße: breiter als die offene Insel samt Ohren und Schatten,
   /// höher als die höchste Insel (Reiterleiste + max. Inhalt + Polster).
-  static let panelSize = CGSize(width: 760, height: 540)
+  static let panelSize = CGSize(width: 1240, height: 540)
   /// Takt des Zeitgebers: zugeklappt 1 Hz (Laufband, Timer-Text), sonst 4 Hz (Stimmung, Animationen).
   /// Maus weit weg und Insel geschlossen: 5× pro Sekunde nachsehen (billig). In der Nähe oder aktiv: 30×.
   /// Kein globaler Maus-Beobachter: der würde jede Mausbewegung des Systems an Lumi liefern und den Zeiger bremsen.

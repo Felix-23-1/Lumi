@@ -573,9 +573,9 @@ enum ShellChecks {
         try expectEqual(ScreenChooser.index(in: [.init(hasNotch: false, isMain: false)]), 0)
         try expect(ScreenChooser.index(in: []) == nil)
       },
-      CheckCase("Radien: 14 zu → 24 offen, Ohren überall") {
+      CheckCase("Radien: 14 zu → 32 offen, Ohren überall") {
         try expectEqual(IslandMetrics.bottomRadius(.closed), 14)
-        try expectEqual(IslandMetrics.bottomRadius(.open), 24)
+        try expectEqual(IslandMetrics.bottomRadius(.open), 32)
         for m in IslandMode.allCases { try expect(IslandMetrics.earRadius(m) > 0) }
       },
       CheckCase("IslandShape: Ohren ragen über den Körper, unten rund") {
@@ -1055,7 +1055,7 @@ enum ShellChecks {
 // MARK: - Snapshots
 
 enum ShellSnapshots {
-  static let panel = CGSize(width: 760, height: 470)
+  static let panel = CGSize(width: 1240, height: 470)
 
   /// Store in einem bestimmten Zustand, mit geladenem Beispielzustand.
   @MainActor static func store(geometry: NotchGeometry = .preview, _ setup: (IslandStore, FakeServices) -> Void)
@@ -1137,6 +1137,8 @@ enum ShellSnapshots {
         fake.emit(.flash(TabyNotification(title: "Zahnarzt anrufen", body: "Fällig um 11:00 – jetzt erledigen?")))
       },
       island("open-today") { s, _ in s.open(tab: .today) },
+      island("open-split-chat-tasks") { s, _ in s.open(tab: .chat); s.setSplit(.tasks) },
+      island("open-split-notes-calendar") { s, _ in s.open(tab: .notes); s.setSplit(.calendar) },
       island("open-chat") { s, _ in s.open(tab: .chat); s.model.isThinking = true },
       island("open-agents-request") { _, fake in
         fake.emit(.agentRequest(AgentPermissionRequest(id: "r", toolName: "Bash", toolInput: .string("npm test"))))
@@ -1383,6 +1385,72 @@ extension ShellChecks {
           try expect(!store.expanded, "Aufgaben sind eingeklappt")
           store.selectTab(.mail)
           try expect(store.expanded, "Mail merkt sich ausgeklappt")
+        }
+      },
+      CheckCase("Reiter-Paare: Voreinstellung, ungültige Einträge zählen nicht, Ersetzen und Entfernen lassen den Rest stehen") {
+        try expectEqual(TabPairs.partner(of: .notes, in: TabPairs.defaults), .tasks)
+        try expectEqual(TabPairs.partner(of: .calendar, in: TabPairs.defaults), .tasks)
+        try expectEqual(TabPairs.partner(of: .chat, in: TabPairs.defaults), nil, "Chat hat von sich aus kein Paar")
+        for bad in ["notes+notes", "notes+settings", "notes+unbekannt", "notes", "notes+tasks+chat", "+tasks"] {
+          try expectEqual(TabPairs.partner(of: .notes, in: [bad]), nil, bad)
+        }
+        let replaced = TabPairs.setting(.chat, for: .notes, in: TabPairs.defaults)
+        try expectEqual(TabPairs.partner(of: .notes, in: replaced), .chat)
+        try expectEqual(TabPairs.partner(of: .calendar, in: replaced), .tasks, "andere Paare bleiben")
+        try expectEqual(replaced.filter { $0.hasPrefix("notes+") }.count, 1, "je linkem Reiter nur einer")
+        try expectEqual(TabPairs.partner(of: .notes, in: TabPairs.setting(nil, for: .notes, in: replaced)), nil)
+        try expectEqual(TabPairs.setting(.settings, for: .chat, in: []), [], "Einstellungen sind kein Partner")
+      },
+      CheckCase("Geteilte Insel: gepaarte Reiter teilen von selbst, ungepaarte lassen die Wahl stehen, aus heißt aus") {
+        let (store, model, fake, _) = await MainActor.run { makeStore() }
+        await model.refresh()
+        try await MainActor.run {
+          store.open(tab: .notes)
+          try expectEqual(store.splitTab, .tasks, "Notizen öffnen mit Aufgaben daneben")
+          try expect(store.splitActive)
+          store.selectTab(.chat)
+          try expectEqual(store.splitTab, .tasks, "Chat hat kein Paar: die Teilung bleibt")
+          store.setSplit(nil)
+          store.selectTab(.calendar)
+          try expectEqual(store.splitTab, .tasks, "Kalender bringt Aufgaben mit")
+        }
+        await MainActor.run { fake.current.settings.autoSplit = false }
+        await model.refresh()
+        try await MainActor.run {
+          store.setSplit(nil)
+          store.selectTab(.notes)
+          try expectEqual(store.splitTab, nil, "automatisch aus: keine Teilung")
+        }
+        await MainActor.run { fake.current.settings.autoSplit = true; fake.current.settings.tabPairs = ["notes+chat"] }
+        await model.refresh()
+        try await MainActor.run {
+          store.selectTab(.today)
+          store.selectTab(.notes)
+          try expectEqual(store.splitTab, .chat, "eigenes Paar aus den Einstellungen")
+        }
+      },
+      CheckCase("Geteilte Insel: wird nur offen breiter, derselbe Reiter hebt auf, Wählen des rechten Reiters tauscht beide") {
+        try await MainActor.run {
+          let (store, _, _, _) = makeStore()
+          let g = NotchGeometry.preview
+          let plain = IslandMetrics.size(mode: .open, geometry: g, contentHeight: 200)
+          let wide = IslandMetrics.size(mode: .open, geometry: g, contentHeight: 200, split: true)
+          try expectEqual(wide.width, plain.width + IslandMetrics.splitExtra, "offen: um Reiterbreite plus Abstand breiter")
+          try expectEqual(wide.height, plain.height, "Höhe bleibt")
+          try expectEqual(IslandMetrics.size(mode: .closed, geometry: g, contentHeight: 200, split: true),
+                          IslandMetrics.size(mode: .closed, geometry: g, contentHeight: 200), "zu: keine Teilung")
+          store.open(tab: .chat)
+          store.setSplit(.tasks)
+          try expectEqual(store.splitTab, .tasks)
+          try expect(store.splitActive, "offen mit Reiter: geteilt")
+          try expectEqual(store.targetSize.width, IslandMetrics.openWidth + IslandMetrics.splitExtra)
+          store.selectTab(.tasks)
+          try expectEqual(store.tab, .tasks, "rechter Reiter wird links")
+          try expectEqual(store.splitTab, .chat, "alter linker Reiter geht nach rechts")
+          store.setSplit(.tasks)
+          try expectEqual(store.splitTab, nil, "derselbe Reiter wie links: Teilung aus")
+          try expect(!store.splitActive)
+          try expectEqual(store.targetSize.width, IslandMetrics.openWidth)
         }
       },
       CheckCase("Store: ausgeblendeter Notion-Reiter springt auf Heute") {

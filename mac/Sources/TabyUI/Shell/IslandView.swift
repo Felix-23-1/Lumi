@@ -571,6 +571,8 @@ private struct OpenBoard: View {
         if !more.isEmpty { moreButton(more, width: w).stagger(appeared, primary.count) }
       }
       .padding(.horizontal, 22)
+      .frame(width: IslandMetrics.openWidth)
+      .frame(maxWidth: .infinity)
       .frame(height: IslandMetrics.bandHeight(g))
 
       card
@@ -741,16 +743,27 @@ private struct OpenBoard: View {
         .multilineTextAlignment(.center)
         .stagger(appeared, 2)
         if kind == .tab {
-          HStack(spacing: 6) { searchButton; pinButton; windowButton; expandButton }.stagger(appeared, 4)
+          VStack(spacing: 6) {
+            HStack(spacing: 6) { searchButton; pinButton; windowButton }
+            HStack(spacing: 6) { expandButton; splitButton }
+          }.stagger(appeared, 4)
         }
       }
       .frame(width: IslandMetrics.sideColumnWidth)
 
-      content(kind)
-        .stagger(appeared, 3)
+      HStack(alignment: .top, spacing: store.splitActive ? IslandMetrics.splitGap : 14) {
+        if store.splitActive { content(kind).softTile() } else { content(kind) }
+        if store.splitActive, let second = store.splitTab { secondPane(second).softTile() }
+      }
+      .onPreferenceChange(ContentHeightKey.self) { v in
+        MainActor.assumeIsolated { store.setContentHeight(v) }
+      }
+      .stagger(appeared, 3)
     }
     .padding(IslandMetrics.cardPadding)
     .background {
+      // Geteilt: kein gemeinsamer Kasten, jede Fläche ist eine eigene weiche Kachel (siehe `softTile`).
+      if !store.splitActive {
       ZStack(alignment: .bottom) {
         RoundedRectangle(cornerRadius: 22, style: .continuous)
           .fill(Color(shellHex: 0x0E0E10))
@@ -767,6 +780,7 @@ private struct OpenBoard: View {
       }
       .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
       .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(Color.white.opacity(0.08), lineWidth: 1))
+      }
     }
   }
 
@@ -779,6 +793,34 @@ private struct OpenBoard: View {
     .padding(.top, 2)
     .help("Suchen in Aufgaben, Notizen, Terminen und Dateien")
     .accessibilityLabel("Suchen")
+  }
+
+  /// Zweiten Reiter daneben zeigen (Menü), oder die Teilung aufheben.
+  private var splitButton: some View {
+    let settings = store.appState?.settings
+    let partners = IslandExpansionRules.visible(OpenBoardTabs.ordered(settings?.tabOrder ?? []), settings: settings)
+      .filter { $0 != store.tab && $0 != .settings }
+    return Menu {
+      ForEach(partners) { t in
+        Button { store.setSplit(t) } label: { Label(t.title, systemImage: TabSymbol.name(t)) }
+      }
+      if store.splitTab != nil {
+        Divider()
+        Button("Teilung aufheben") { store.setSplit(nil) }
+      }
+    } label: {
+      Image(systemName: store.splitTab == nil ? "rectangle.split.2x1" : "rectangle.split.2x1.fill")
+        .font(.system(size: 11, weight: .medium))
+        .foregroundStyle(store.splitTab == nil ? Theme.secondary : Theme.text)
+        .frame(width: 24, height: 24)
+        .background(Circle().fill(store.splitTab == nil ? Theme.capsule : Theme.capsuleHover))
+    }
+    .menuStyle(.borderlessButton)
+    .menuIndicator(.hidden)
+    .fixedSize()
+    .padding(.top, 2)
+    .help("Zweiten Reiter daneben zeigen")
+    .accessibilityLabel("Zweiten Reiter daneben zeigen")
   }
 
   private var windowButton: some View {
@@ -854,9 +896,39 @@ private struct OpenBoard: View {
     }
     .frame(width: TabLayout.contentWidth, height: h, alignment: .top)
     .clipped()
-    .onPreferenceChange(ContentHeightKey.self) { v in
-      MainActor.assumeIsolated { store.setContentHeight(v) }
+  }
+
+  /// Zweiter Reiter rechts neben dem ersten (geteilte Ansicht); die Höhe misst `ContentHeightKey` mit.
+  @ViewBuilder private func secondPane(_ t: TabyTab) -> some View {
+    let h = IslandMetrics.cardContentHeight(store.contentHeight, cap: store.contentCap)
+    ZStack(alignment: .top) {
+      TabContentView(tab: t).id(t)
+        .fixedSize(horizontal: false, vertical: true)
+        .frame(width: TabLayout.contentWidth)
+        .environment(\.tabyContentCap, store.contentCap)
+        .background(GeometryReader { geo in
+          Color.clear.preference(key: ContentHeightKey.self, value: geo.size.height)
+        })
+        .transition(.blurSlide(store.tabDirection))
     }
+    .frame(width: TabLayout.contentWidth, height: h, alignment: .top)
+    .clipped()
+    .transition(.opacity)
+  }
+}
+
+extension View {
+  /// Weiche Kachel für eine Fläche der geteilten Insel: großer Radius, leichter Verlauf, hauchdünner Rand.
+  /// Der Hintergrund ragt etwas über die Fläche hinaus, damit der Inhalt nicht am Rand klebt.
+  func softTile() -> some View {
+    let shape = RoundedRectangle(cornerRadius: 26, style: .continuous)
+    return self
+      .padding(.vertical, 2)
+      .background(
+        shape.fill(LinearGradient(colors: [Color(shellHex: 0x17171B), Color(shellHex: 0x0F0F12)], startPoint: .top, endPoint: .bottom))
+          .padding(.horizontal, -8).padding(.vertical, -6)
+      )
+      .overlay(shape.strokeBorder(Color.white.opacity(0.035), lineWidth: 1).padding(.horizontal, -8).padding(.vertical, -6))
   }
 }
 

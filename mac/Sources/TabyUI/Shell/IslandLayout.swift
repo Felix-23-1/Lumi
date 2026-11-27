@@ -6,6 +6,9 @@ import TabyCore
 
 enum IslandMetrics {
   static let openWidth: CGFloat = 640
+  /// Zusatzbreite, wenn ein zweiter Reiter neben dem ersten steht (Breite des Reiters plus Abstand).
+  static let splitGap: CGFloat = 18
+  static var splitExtra: CGFloat { TabLayout.contentWidth + splitGap }
 
   /// Breite eines Reiter-Knopfs: 34 pt, bei vielen Reitern schmaler (mind. 24), damit links und
   /// rechts der Notch alles in die offene Insel passt.
@@ -50,7 +53,7 @@ enum IslandMetrics {
     case .closed: 14
     case .peek: 16
     case .greeting, .flash: 22
-    case .capture, .open: 24
+    case .capture, .open: 32
     }
   }
 
@@ -117,7 +120,7 @@ enum IslandMetrics {
   static func size(mode: IslandMode, geometry g: NotchGeometry, contentHeight: CGFloat,
                    bumped: Bool = false, captureHeight: CGFloat = 120,
                    contentCap: CGFloat = TabLayout.maxContentHeight, ticker: Bool = false,
-                   peekControls: Bool = false) -> CGSize {
+                   peekControls: Bool = false, split: Bool = false) -> CGSize {
     let nh = g.notchHeight
     let tickerExtra = ticker ? tickerHeight : 0
     switch mode {
@@ -136,7 +139,7 @@ enum IslandMetrics {
       return CGSize(width: captureWidth, height: bandHeight(g) + captureContentHeight(captureHeight))
     case .open:
       let card = cardContentHeight(contentHeight, cap: contentCap) + 2 * cardPadding
-      return CGSize(width: openWidth, height: bandHeight(g) + cardTopGap + card + bottomInset)
+      return CGSize(width: openWidth + (split ? splitExtra : 0), height: bandHeight(g) + cardTopGap + card + bottomInset)
     }
   }
 

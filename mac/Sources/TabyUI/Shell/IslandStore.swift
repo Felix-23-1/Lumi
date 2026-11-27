@@ -52,6 +52,8 @@ final class IslandStore: ObservableObject {
   @Published private(set) var expanded = false
   /// Suche statt Reiterinhalt (Lupe in der Seitenspalte, in jedem Reiter).
   @Published var searchOpen = false
+  /// Zweiter Reiter neben dem ersten (geteilte Ansicht); nur im Speicher, gilt nur bei offener Insel mit normalem Reiter.
+  @Published private(set) var splitTab: TabyTab?
   @Published private(set) var bumped = false
   /// Begrüßungstext (vom Controller nach Tageszeit gesetzt).
   @Published var greetingText = "Hallo!"
@@ -190,7 +192,31 @@ final class IslandStore: ObservableObject {
   var targetSize: CGSize {
     IslandMetrics.size(mode: machine.mode, geometry: geometry, contentHeight: contentHeight, bumped: bumped,
                        captureHeight: captureHeight, contentCap: contentCap, ticker: !tickerLines.isEmpty,
-                       peekControls: machine.mode == .peek && peekActions != nil)
+                       peekControls: machine.mode == .peek && peekActions != nil, split: splitActive)
+  }
+
+  /// Die Insel ist geteilt: offen, ein zweiter Reiter gewählt und gerade kein Tagesstart, Rückblick oder Meeting.
+  var splitActive: Bool {
+    guard machine.mode == .open, splitTab != nil else { return false }
+    let s = appState
+    return IslandCardRules.kind(dayStart: s?.dayStartPrompt == true, dayEnd: s?.dayEndPrompt == true,
+                                weeklyReview: IslandCardRules.weeklyShown(s), meeting: meetingCard != nil) == .tab
+  }
+
+  /// Der zweite Reiter, den die Einstellungen (`autoSplit`, `tabPairs`) zu `tab` vorsehen; nil, wenn aus oder nicht sichtbar.
+  func autoPartner(for tab: TabyTab) -> TabyTab? {
+    let s = appState?.settings
+    guard s?.autoSplit ?? true, let partner = TabPairs.partner(of: tab, in: s?.tabPairs ?? TabPairs.defaults) else { return nil }
+    let visible = IslandExpansionRules.visible(OpenBoardTabs.ordered(s?.tabOrder ?? []), settings: s)
+    return visible.contains(partner) ? partner : nil
+  }
+
+  /// Zweiten Reiter neben den ersten setzen (nil = Teilung aufheben); derselbe Reiter wie links hebt die Teilung auf.
+  func setSplit(_ t: TabyTab?) {
+    let next = t == machine.tab ? nil : t
+    guard next != splitTab else { return }
+    activity()
+    withAnimation(.islandOpen) { splitTab = next }
   }
 
   // MARK: - Eingaben (Controller / Ansicht)
@@ -309,6 +335,7 @@ final class IslandStore: ObservableObject {
   func selectTab(_ t: TabyTab) {
     guard t != machine.tab else { return }
     searchOpen = false
+    if t == splitTab { splitTab = machine.tab }  // gewählter Reiter war rechts: die beiden tauschen
     activity()
     let all = TabyTab.allCases
     tabDirection = (all.firstIndex(of: t) ?? 0) >= (all.firstIndex(of: machine.tab) ?? 0) ? 1 : -1
@@ -542,10 +569,18 @@ final class IslandStore: ObservableObject {
     if m.mode != old {
       let grows = m.mode.rank > old.rank
       if m.mode == .open { openSerial += 1 }
-      withAnimation(grows ? .islandOpen : .islandClose) { machine = m; expanded = nextExpanded }
+      let pair = m.mode == .open && old != .open ? autoPartner(for: m.tab) : nil
+      withAnimation(grows ? .islandOpen : .islandClose) {
+        machine = m; expanded = nextExpanded
+        if let pair { splitTab = pair }
+      }
       onModeChange?(old, m.mode)
     } else if m.tab != machine.tab {
-      withAnimation(.islandOpen) { machine = m; expanded = nextExpanded }
+      let pair = autoPartner(for: m.tab)
+      withAnimation(.islandOpen) {
+        machine = m; expanded = nextExpanded
+        if let pair { splitTab = pair }
+      }
     } else {
       machine = m
     }

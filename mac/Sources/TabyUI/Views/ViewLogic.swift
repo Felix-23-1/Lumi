@@ -642,6 +642,8 @@ enum SettingsLogic {
       focusHideApps: new.focusHideApps != old.focusHideApps ? new.focusHideApps : nil,
       tabOrder: new.tabOrder != old.tabOrder ? new.tabOrder : nil,
       hiddenTabs: new.hiddenTabs != old.hiddenTabs ? new.hiddenTabs : nil,
+      autoSplit: new.autoSplit != old.autoSplit ? new.autoSplit : nil,
+      tabPairs: new.tabPairs != old.tabPairs ? new.tabPairs : nil,
       workHours: new.workHours != old.workHours ? new.workHours : nil,
       taskCategories: new.taskCategories != old.taskCategories ? new.taskCategories : nil,
       hiddenTickerKinds: new.hiddenTickerKinds != old.hiddenTickerKinds ? new.hiddenTickerKinds : nil,

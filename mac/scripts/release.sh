@@ -13,11 +13,14 @@ cp -R build/Lumi.app "$APP"
 
 # Beide Architekturen getrennt bauen (jede in einem eigenen Build-Ordner, sonst überschreibt das neue Build-System
 # von Swift 6.4 die eine mit der anderen) und zu Universal-Binaries zusammenfügen.
+# Der neue Apple-Linker bricht an den aws-lc-Objekten der Matrix-Bibliothek ab; mit ihr den klassischen nehmen.
+LDFLAGS=""
+[ -f Vendor/MatrixSDK/lib/libmatrix_sdk_ffi.a ] && LDFLAGS="-Xlinker -ld_classic"
 SCRATCH_ARM=.build/universal-arm64
 SCRATCH_X86=.build/universal-x86_64
 for product in Taby taby-hook-relay taby-mcp; do
-  swift build -c release --product "$product" --triple arm64-apple-macosx14.0 --scratch-path "$SCRATCH_ARM"
-  swift build -c release --product "$product" --triple x86_64-apple-macosx14.0 --scratch-path "$SCRATCH_X86"
+  swift build -c release --product "$product" --triple arm64-apple-macosx14.0 --scratch-path "$SCRATCH_ARM" $LDFLAGS
+  swift build -c release --product "$product" --triple x86_64-apple-macosx14.0 --scratch-path "$SCRATCH_X86" $LDFLAGS
 done
 ARM="$(swift build -c release --triple arm64-apple-macosx14.0 --scratch-path "$SCRATCH_ARM" --show-bin-path)"
 X86="$(swift build -c release --triple x86_64-apple-macosx14.0 --scratch-path "$SCRATCH_X86" --show-bin-path)"

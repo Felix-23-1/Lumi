@@ -8,9 +8,12 @@ set -e
 cd "$(dirname "$0")/.."
 
 CONFIG=release
-swift build -c "$CONFIG" --product Taby
-swift build -c "$CONFIG" --product taby-hook-relay
-swift build -c "$CONFIG" --product taby-mcp
+# Der neue Apple-Linker bricht an den aws-lc-Objekten der Matrix-Bibliothek ab; mit ihr den klassischen nehmen.
+LDFLAGS=""
+[ -f Vendor/MatrixSDK/lib/libmatrix_sdk_ffi.a ] && LDFLAGS="-Xlinker -ld_classic"
+swift build -c "$CONFIG" --product Taby $LDFLAGS
+swift build -c "$CONFIG" --product taby-hook-relay $LDFLAGS
+swift build -c "$CONFIG" --product taby-mcp $LDFLAGS
 BIN="$(swift build -c "$CONFIG" --show-bin-path)"
 
 APP=build/Lumi.app

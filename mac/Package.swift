@@ -7,6 +7,8 @@ import PackageDescription
 
 // Matrix Rust SDK (Element-X-Schicht): nur wenn scripts/build-matrix-sdk.sh die
 // Bibliothek nach Vendor/MatrixSDK gebaut hat. Ohne sie baut das Paket wie bisher.
+// Hinweis: SwiftPM merkt sich das Ergebnis dieser Datei. Wer Vendor/MatrixSDK neu baut oder löscht,
+// ändert hier eine Zeile (z. B. diese), sonst bleibt der alte Stand (mit/ohne Matrix) in Kraft.
 let matrixRoot = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
   .appendingPathComponent("Vendor/MatrixSDK").path
 let hasMatrix = FileManager.default.fileExists(atPath: matrixRoot + "/lib/libmatrix_sdk_ffi.a")

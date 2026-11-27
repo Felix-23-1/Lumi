@@ -37,6 +37,20 @@ enum FilesChecks {
 
   static var cases: [CheckCase] {
     [
+      CheckCase("Sprachgespräch: Gesprächsstil nur solange es läuft; eigener Text ersetzt den Standard; wird gespeichert") {
+        let svc = try await rig(apple: false, model: "openai/gpt-5")
+        try expectEqual(svc.voiceStyleNote(svc.settings), "", "ohne Sprachgespräch kein Zusatz")
+        await svc.setVoiceChat(true)
+        try expectEqual(svc.voiceStyleNote(svc.settings), SystemPrompt.defaultVoiceStyle, "Standard")
+        try expect(SystemPrompt.defaultVoiceStyle.contains("Rückfrage"), "der Standard fragt bei Unklarheit nach")
+        _ = await svc.updateSettings(SettingsPatch(voicePrompt: "  Sprich wie ein Kapitän.  "), apiKey: nil)
+        try expectEqual(svc.settings.voicePrompt, "  Sprich wie ein Kapitän.  ", "gespeichert")
+        try expectEqual(svc.voiceStyleNote(svc.settings), "Sprich wie ein Kapitän.", "eigener Text, getrimmt")
+        _ = await svc.updateSettings(SettingsPatch(voicePrompt: "   "), apiKey: nil)
+        try expectEqual(svc.voiceStyleNote(svc.settings), SystemPrompt.defaultVoiceStyle, "nur Leerzeichen = Standard")
+        await svc.setVoiceChat(false)
+        try expectEqual(svc.voiceStyleNote(svc.settings), "", "nach dem Gespräch wieder weg")
+      },
       CheckCase("Laufwerke: nur nicht lokale Volumes sind Netzlaufwerke, der Startvolume nie") {
         let volumes = [NetworkDrives.Volume(name: "Macintosh HD", path: "/", isLocal: true),
                        NetworkDrives.Volume(name: "Extern", path: "/Volumes/Extern", isLocal: true),

@@ -593,6 +593,8 @@ public protocol TabyServices: AnyObject {
   func speakOverview() async
   /// Gesprächsmodus: Antwort vorlesen und warten, bis sie zu Ende gesprochen ist.
   func speakReply(_ text: String) async
+  /// Sprachgespräch an/aus: solange es läuft, legt der Kern den Gesprächsstil (`voicePrompt`) zum Systemprompt.
+  func setVoiceChat(_ on: Bool) async
   func stopSpeaking()
 
   // Paket 3: Mods
@@ -917,6 +919,7 @@ extension TabyServices {
   }
 
   public func speakReply(_ text: String) async {}
+  public func setVoiceChat(_ on: Bool) async {}
   public func stopSpeaking() {}
 
   public func askAboutFile(path: String, request: String) async throws -> [ChatMessage] {

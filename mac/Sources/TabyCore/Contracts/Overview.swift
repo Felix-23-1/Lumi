@@ -63,6 +63,8 @@ public struct TabySettings: Codable, Equatable, Sendable {
   public var hasApiKey: Bool
   public var personality: Personality
   public var customInstructions: String
+  /// Gesprächsstil im Sprachgespräch (wird nur dann zum Systemprompt gelegt); leer = Standard (`SystemPrompt.defaultVoiceStyle`).
+  public var voicePrompt: String
   /// Standard 10, 0 = aus.
   public var reminderLeadMinutes: Int
   public var startOnLogin: Bool
@@ -227,7 +229,7 @@ public struct TabySettings: Codable, Equatable, Sendable {
   public static let appleIntelligenceModel = "apple-intelligence"
 
   public init(llmBaseUrl: String = "https://openrouter.ai/api/v1", llmModel: String = "", hasApiKey: Bool = false,
-              personality: Personality = .direkt, customInstructions: String = "", reminderLeadMinutes: Int = 10,
+              personality: Personality = .direkt, customInstructions: String = "", voicePrompt: String = "", reminderLeadMinutes: Int = 10,
               startOnLogin: Bool = false, globalShortcut: String = "Control+Option+Space",
               askAfterUnlock: Bool = false, briefingModel: String = "", bufferMinutes: Int = 0,
               dailyCostLimitUsd: Double = 0, monthlyCostLimitUsd: Double = 0,
@@ -293,7 +295,7 @@ public struct TabySettings: Codable, Equatable, Sendable {
               seasonalDecor: Bool = true,
               birthday: String = "") {
     self.llmBaseUrl = llmBaseUrl; self.llmModel = llmModel; self.hasApiKey = hasApiKey
-    self.personality = personality; self.customInstructions = customInstructions
+    self.personality = personality; self.customInstructions = customInstructions; self.voicePrompt = voicePrompt
     self.reminderLeadMinutes = reminderLeadMinutes; self.startOnLogin = startOnLogin
     self.globalShortcut = globalShortcut; self.askAfterUnlock = askAfterUnlock
     self.briefingModel = briefingModel; self.bufferMinutes = bufferMinutes
@@ -374,6 +376,7 @@ public struct SettingsPatch: Equatable, Sendable {
   public var llmModel: String?
   public var personality: Personality?
   public var customInstructions: String?
+  public var voicePrompt: String?
   public var reminderLeadMinutes: Int?
   public var startOnLogin: Bool?
   public var globalShortcut: String?
@@ -457,7 +460,7 @@ public struct SettingsPatch: Equatable, Sendable {
   public var birthday: String?
 
   public init(llmBaseUrl: String? = nil, llmModel: String? = nil, personality: Personality? = nil,
-              customInstructions: String? = nil, reminderLeadMinutes: Int? = nil, startOnLogin: Bool? = nil,
+              customInstructions: String? = nil, voicePrompt: String? = nil, reminderLeadMinutes: Int? = nil, startOnLogin: Bool? = nil,
               globalShortcut: String? = nil, askAfterUnlock: Bool? = nil, briefingModel: String? = nil,
               bufferMinutes: Int? = nil, dailyCostLimitUsd: Double? = nil, monthlyCostLimitUsd: Double? = nil,
               quickCaptureShortcut: String? = nil, appleRemindersSync: Bool? = nil,
@@ -522,7 +525,7 @@ public struct SettingsPatch: Equatable, Sendable {
               seasonalDecor: Bool? = nil,
               birthday: String? = nil) {
     self.llmBaseUrl = llmBaseUrl; self.llmModel = llmModel; self.personality = personality
-    self.customInstructions = customInstructions; self.reminderLeadMinutes = reminderLeadMinutes
+    self.customInstructions = customInstructions; self.voicePrompt = voicePrompt; self.reminderLeadMinutes = reminderLeadMinutes
     self.startOnLogin = startOnLogin; self.globalShortcut = globalShortcut; self.askAfterUnlock = askAfterUnlock
     self.briefingModel = briefingModel; self.bufferMinutes = bufferMinutes
     self.dailyCostLimitUsd = dailyCostLimitUsd; self.monthlyCostLimitUsd = monthlyCostLimitUsd

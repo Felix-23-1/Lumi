@@ -84,6 +84,15 @@ extension CoreServices {
 
   public func stopSpeaking() async { speaker.stop() }
 
+  public func setVoiceChat(_ on: Bool) async { voiceChatActive = on }
+
+  /// Gesprächsstil für den Systemprompt: nur im Sprachgespräch; eigener Text oder der Standard.
+  func voiceStyleNote(_ s: TabySettings) -> String {
+    guard voiceChatActive else { return "" }
+    let own = s.voicePrompt.trimmingCharacters(in: .whitespacesAndNewlines)
+    return own.isEmpty ? SystemPrompt.defaultVoiceStyle : own
+  }
+
   /// Gesprächsmodus: vom Nutzer gewollt, daher auch ohne eingeschaltete Ansagen.
   public func speakReply(_ text: String) async {
     let s = settings

@@ -175,5 +175,41 @@ enum MailReminderChecks {
       await settle()
       try expectEqual(reminders(log).count, 1, "im ersten freien Takt nach dem Fokus kommt die Karte")
     },
+    CheckCase("Rückfrage: überfällige Aufgabe kommt als Karte, älteste zuerst, höchstens alle 3 Stunden, nie zweimal am Tag") {
+      let (svc, clock, log, _) = try rig([])
+      _ = try svc.store.tasks.add(title: "Steuer", due: "2026-10-09")
+      _ = try svc.store.tasks.add(title: "Zahnarzt", due: "2026-10-11")
+      _ = try svc.store.tasks.add(title: "Zukunft", due: "2026-10-20")
+      try goTo(clock, "2026-10-12T10:00")
+      svc.overdueAskTick()
+      await settle()
+      let asks = { log.flashes.filter { $0.taskId != nil && $0.title.contains("überfällig") } }
+      try expectEqual(asks().count, 1)
+      try expectEqual(asks().first?.title, "„Steuer“ ist seit 3 Tagen überfällig")
+      svc.overdueAskTick()
+      await settle()
+      try expectEqual(asks().count, 1, "innerhalb von 3 Stunden keine zweite Frage")
+      try goTo(clock, "2026-10-12T13:00")
+      svc.overdueAskTick()
+      await settle()
+      try expectEqual(asks().map(\.title).last, "„Zahnarzt“ ist seit gestern überfällig")
+      try goTo(clock, "2026-10-12T16:00")
+      svc.overdueAskTick()
+      await settle()
+      try expectEqual(asks().count, 2, "beide schon gefragt, die künftige Aufgabe nie")
+    },
+    CheckCase("Rückfrage: außerhalb der Arbeitszeit und während Fokus bleibt es still") {
+      let (svc, clock, log, _) = try rig([])
+      _ = try svc.store.tasks.add(title: "Steuer", due: "2026-10-09")
+      try goTo(clock, "2026-10-12T03:00")
+      svc.overdueAskTick()
+      await settle()
+      try expectEqual(log.flashes.count, 0, "nachts keine Frage")
+      try goTo(clock, "2026-10-12T10:00")
+      _ = await svc.startFocus(taskId: nil, minutes: 60)
+      svc.overdueAskTick()
+      await settle()
+      try expectEqual(log.flashes.filter { $0.title.contains("überfällig") }.count, 0, "im Fokus keine Frage")
+    },
   ] }
 }

@@ -44,6 +44,7 @@ extension CoreServices {
     // Eigener Takt: ein langsamer oder toter Mailserver darf den 30-s-Takt nicht anhalten.
     Task { await refreshMailIfStale() }
     mailReminderTick()
+    overdueAskTick()
     await networkWatchTick()
     await notionTasksTickIfStale()
   }

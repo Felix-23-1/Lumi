@@ -64,7 +64,7 @@ echo "Signiere Lumi mit deinem Zertifikat …"
 echo "Beim Schlüsselbund-Dialog auf „Erlauben“ klicken (nicht „Immer erlauben“)."
 # Download-Sperre entfernen (sonst fragt macOS beim ersten Start nach).
 xattr -dr com.apple.quarantine "$APP" 2>/dev/null || true
-for helper in taby-hook-relay taby-mcp; do
+for helper in taby-hook-relay; do
   if [ -f "$APP/Contents/MacOS/$helper" ]; then
     codesign --force --sign "$HASH" --keychain "$KEYCHAIN" --timestamp=none "$APP/Contents/MacOS/$helper"
   fi

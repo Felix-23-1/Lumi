@@ -17,9 +17,8 @@ struct NotionPageView: View {
   @State private var error: String?
   @State private var completing: Set<String> = []
   /// Gewählte Kategorie; ohne Auswahl die erste sichtbare.
-  @State private var selectedCategory: NotionSourceCategory?
+  @State private var selectedSourceId: String?
   /// Gewählte Quelle je Kategorie; ohne Auswahl die erste der Kategorie.
-  @State private var selectedSourceIds: [NotionSourceCategory: String] = [:]
   /// Gewählte Woche (Weekly); ohne Auswahl die neueste. Wird beim Quellenwechsel zurückgesetzt.
   @State private var selectedWeek: String?
   /// Ausklapp-Zustand der Aufgaben-Inhalte; fehlt ein Eintrag, gilt der Standard der Zeile.
@@ -52,51 +51,28 @@ struct NotionPageView: View {
   static func visibleCategories(_ sources: [NotionSource]) -> [NotionSourceCategory] {
     categoryOrder.filter { c in sources.contains { $0.category == c } }
   }
-  private var categories: [NotionSourceCategory] { Self.visibleCategories(state.notionSources) }
-  private var currentCategory: NotionSourceCategory? {
-    if let c = selectedCategory, categories.contains(c) { return c }
-    return categories.first
+  /// Alle Quellen als eigene Chips, in fester Reihenfolge der Art (innerhalb der Art wie angelegt).
+  static func orderedSources(_ sources: [NotionSource]) -> [NotionSource] {
+    categoryOrder.flatMap { c in sources.filter { $0.category == c } }
   }
-  /// Quellen der gewählten Kategorie.
-  private var categorySources: [NotionSource] {
-    guard let c = currentCategory else { return [] }
-    return state.notionSources.filter { $0.category == c }
-  }
-  /// Gewählte Quelle innerhalb der Kategorie; ohne Quellen: nil (alle Aufgaben, flach).
+  private var orderedSources: [NotionSource] { Self.orderedSources(state.notionSources) }
   private var currentSource: NotionSource? {
-    if let id = selectedSourceIds[currentCategory ?? .tickets], let s = categorySources.first(where: { $0.id == id }) {
-      return s
-    }
-    return categorySources.first
+    orderedSources.first { $0.id == selectedSourceId } ?? orderedSources.first
   }
+  private var currentCategory: NotionSourceCategory? { currentSource?.category }
   private var shown: [TabyTask] { currentSource.map { tasks(from: $0.id) } ?? tasks }
 
-  /// Offene Aufgaben der Kategorie (Zähler im Reiter).
-  private func openCount(_ c: NotionSourceCategory) -> Int { countTasks(c, done: false) }
+  private func openCount(_ source: NotionSource) -> Int { tasks(from: source.id).filter { !$0.done }.count }
 
-  private func countTasks(_ c: NotionSourceCategory, done: Bool) -> Int {
-    let ids = Set(state.notionSources.filter { $0.category == c }.map(\.id))
-    return tasks.filter { $0.done == done && ids.contains(state.notionSourceLinks[$0.id] ?? "") }.count
+  /// Chip-Text: der eigene Name der Quelle (leer: Typ-Titel) und die Zahl offener Aufgaben.
+  static func chipTitle(_ source: NotionSource) -> String {
+    let name = source.name.trimmingCharacters(in: .whitespacesAndNewlines)
+    return name.isEmpty ? source.category.title : name
   }
-
-  /// Chip-Text: offene Zahl, bei nur erledigten Aufgaben zusätzlich die erledigten.
-  private func chipLabel(_ c: NotionSourceCategory) -> String {
-    let open = openCount(c), done = countTasks(c, done: true)
-    let title = Self.categoryTitle(c, sources: state.notionSources)
-    return open == 0 && done > 0 ? "\(title) 0 (\(done) erledigt)" : "\(title) \(open)"
-  }
-
-  /// Beschriftung des Kategorie-Chips: hat die Kategorie genau eine Quelle mit eigenem Namen,
-  /// zeigt der Chip diesen Namen (z. B. „Privat“) statt des festen Typ-Titels; sonst der Typ-Titel.
-  static func categoryTitle(_ c: NotionSourceCategory, sources: [NotionSource]) -> String {
-    let mine = sources.filter { $0.category == c }
-    guard mine.count == 1 else { return c.title }
-    let name = mine[0].name.trimmingCharacters(in: .whitespacesAndNewlines)
-    return name.isEmpty ? c.title : name
-  }
+  private func chipLabel(_ source: NotionSource) -> String { "\(Self.chipTitle(source)) \(openCount(source))" }
 
   /// Kopfzahl = Zähler der gewählten Kategorie, damit Kopf und Chip dieselbe Zahl zeigen.
-  private var headerOpen: Int { currentCategory.map(openCount) ?? open.count }
+  private var headerOpen: Int { currentSource.map(openCount) ?? open.count }
 
   /// Letzte Abholung älter als eine Stunde (Vergleich über lokale Zeitstrings).
   static func syncStale(_ at: String, now: String) -> Bool {
@@ -257,26 +233,17 @@ struct NotionPageView: View {
     return sameYear ? "\(parts[2]).\(parts[1])." : "\(parts[2]).\(parts[1]).\(parts[0].suffix(2))"
   }
 
-  /// Ein Unterreiter je Kategorie; Quellen einer Kategorie nur bei mehr als einer.
-  private var categoryRow: some View {
-    HStack(spacing: 4) {
-      ForEach(categories, id: \.self) { c in
-        ChoiceChip(text: chipLabel(c), selected: currentCategory == c) {
-          withAnimation(Theme.spring) { selectedCategory = c }
-        }
-      }
-      Spacer(minLength: 0)
-    }
-  }
-
+  /// Ein Chip je Quelle, beschriftet mit ihrem Namen; scrollt, wenn es viele sind.
   private var sourceRow: some View {
-    HStack(spacing: 4) {
-      ForEach(categorySources) { s in
-        ChoiceChip(text: s.name.isEmpty ? "Notion-Seite" : s.name, selected: currentSource?.id == s.id) {
-          withAnimation(Theme.spring) { selectedSourceIds[currentCategory ?? .tickets] = s.id }
+    let chips = HStack(spacing: 4) {
+      ForEach(orderedSources) { s in
+        ChoiceChip(text: chipLabel(s), selected: currentSource?.id == s.id) {
+          withAnimation(Theme.spring) { selectedSourceId = s.id }
         }
       }
-      Spacer(minLength: 0)
+    }
+    return Group {
+      if snapshot { chips } else { ScrollView(.horizontal, showsIndicators: false) { chips } }
     }
   }
 
@@ -331,8 +298,7 @@ struct NotionPageView: View {
         }
         .frame(maxWidth: .infinity).padding(.vertical, 20)
       } else {
-        if !categories.isEmpty { categoryRow }
-        if categorySources.count > 1 { sourceRow }
+        if !orderedSources.isEmpty { sourceRow }
         if shown.isEmpty {
           VStack(spacing: 8) {
             if state.notionSources.isEmpty {

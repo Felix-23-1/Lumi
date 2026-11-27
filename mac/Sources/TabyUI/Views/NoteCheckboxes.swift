@@ -5,7 +5,7 @@ import SwiftUI
 
 /// Eine Zeile der Notiz. `index` ist die nullbasierte Zeilennummer im Inhalt.
 struct NoteLine: Equatable {
-  enum Kind: Equatable { case text, checkbox }
+  enum Kind: Equatable { case text, checkbox, attachment }
   let index: Int
   let kind: Kind
   let checked: Bool
@@ -13,16 +13,43 @@ struct NoteLine: Equatable {
   let text: String
   /// Anzahl führender Leerzeichen/Tabs (nur für Checkboxen gesetzt).
   let indent: Int
+  /// Nur bei Anhängen: die verknüpfte Datei.
+  var url: URL? = nil
 }
 
 enum NoteCheckboxes {
   static func lines(_ content: String) -> [NoteLine] {
     content.components(separatedBy: "\n").enumerated().map { i, raw in
+      if let a = attachment(raw) {
+        return NoteLine(index: i, kind: .attachment, checked: false, text: a.name, indent: 0, url: a.url)
+      }
       if let m = marker(raw) {
         return NoteLine(index: i, kind: .checkbox, checked: m.checked, text: m.text, indent: m.indent)
       }
       return NoteLine(index: i, kind: .text, checked: false, text: raw, indent: 0)
     }
+  }
+
+  /// Zeile für einen angehängten Datei-Verweis: `📎 [Name](file:///Pfad)`.
+  /// shortcut: nur ein Verweis, die Datei wird nicht kopiert; verschoben oder gelöscht öffnet sie nicht mehr.
+  static func attachmentLine(_ file: URL) -> String {
+    "📎 [\(file.lastPathComponent)](\(file.absoluteString))"
+  }
+
+  /// Hängt einen Datei-Verweis als neue Zeile ans Ende an.
+  static func appendAttachment(_ file: URL, to content: String) -> String {
+    let line = attachmentLine(file)
+    if content.isEmpty { return line }
+    return content.hasSuffix("\n") ? content + line : content + "\n" + line
+  }
+
+  /// Erkennt `📎 [Name](file:///…)`. Nil = kein Anhang.
+  static func attachment(_ line: String) -> (name: String, url: URL)? {
+    guard line.hasPrefix("📎 ["), line.hasSuffix(")"), let split = line.range(of: "](file://") else { return nil }
+    let name = String(line[line.index(line.startIndex, offsetBy: 3)..<split.lowerBound])
+    let urlText = String(line[line.index(split.lowerBound, offsetBy: 2)..<line.index(before: line.endIndex)])
+    guard !name.isEmpty, let url = URL(string: urlText), url.isFileURL else { return nil }
+    return (name, url)
   }
 
   /// Schaltet die Checkbox in Zeile `line` um ([ ] <-> [x]); alle anderen Zeichen bleiben.
@@ -82,7 +109,16 @@ struct NoteChecklist: View {
 
   @ViewBuilder private func row(_ line: NoteLine) -> some View {
     let size: CGFloat = large ? 14 : 13
-    if line.kind == .checkbox {
+    if line.kind == .attachment, let url = line.url {
+      Button { NSWorkspace.shared.open(url) } label: {
+        Label(line.text, systemImage: "paperclip")
+          .font(.system(size: size)).foregroundStyle(Theme.blue)
+          .frame(maxWidth: .infinity, alignment: .leading)
+          .contentShape(Rectangle())
+      }
+      .buttonStyle(.plain)
+      .help("Datei öffnen")
+    } else if line.kind == .checkbox {
       Button { onToggle(line.index) } label: {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
           Image(systemName: line.checked ? "checkmark.square.fill" : "square")

@@ -26,12 +26,10 @@ struct TaskCategoriesCard: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: 8) {
-      SectionHeader(symbol: "tag", title: "Kategorien")
-      Text("Arbeit und Privat bleiben immer vorn und lassen sich nur umbenennen. Eigene Kategorien kannst du "
+      SectionHeader(symbol: "tag", title: "Kategorien",
+                    info: "Arbeit und Privat bleiben immer vorn und lassen sich nur umbenennen. Eigene Kategorien kannst du "
         + "sortieren, umbenennen und löschen. Aufgaben und Ordner behalten ihre Kategorie, auch wenn sie gelöscht wird; "
         + "dann zählen sie als ohne Kategorie. Höchstens \(TaskCategoryRules.maxCount) Kategorien.")
-        .font(.system(size: 11)).foregroundStyle(Theme.secondary)
-        .fixedSize(horizontal: false, vertical: true)
       VStack(alignment: .leading, spacing: 4) {
         ForEach(Array(categories.enumerated()), id: \.element.id) { i, def in
           row(i, def)

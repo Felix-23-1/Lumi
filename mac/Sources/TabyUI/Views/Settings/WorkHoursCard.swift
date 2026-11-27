@@ -8,10 +8,7 @@ struct WorkHoursCard: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: 8) {
-      SectionHeader(symbol: "clock", title: "Arbeitszeiten")
-      Text("Lumi plant Aufgaben nur in deiner Arbeitszeit und fragt das Briefing nur an Arbeitstagen.")
-        .font(.system(size: 11)).foregroundStyle(Theme.secondary)
-        .fixedSize(horizontal: false, vertical: true)
+      SectionHeader(symbol: "clock", title: "Arbeitszeiten", info: "Lumi plant Aufgaben nur in deiner Arbeitszeit und fragt das Briefing nur an Arbeitstagen.")
       ForEach(0..<7, id: \.self) { i in
         WorkDayRow(name: Self.names[i], hours: $hours[i])
       }

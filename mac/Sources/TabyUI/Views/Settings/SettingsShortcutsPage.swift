@@ -7,11 +7,8 @@ import TabyCore
 extension SettingsView {
   var shortcutsSection: some View {
     VStack(alignment: .leading, spacing: 10) {
-      SectionHeader(symbol: "command", title: "Tastenkürzel")
-      Text("Klick auf eine Kombination, dann die neue Tastenfolge drücken. Esc bricht ab. "
+      SectionHeader(symbol: "command", title: "Tastenkürzel", info: "Klick auf eine Kombination, dann die neue Tastenfolge drücken. Esc bricht ab. "
         + "Mit „Zurücksetzen“ kommt die Vorgabe zurück.")
-        .font(.system(size: 11)).foregroundStyle(Theme.secondary)
-        .fixedSize(horizontal: false, vertical: true)
       shortcutField("Notch ein- und ausblenden", $form.globalShortcut, defaultValue: "Control+Option+Space")
       shortcutField("Schnellerfassung", $form.quickCaptureShortcut, defaultValue: "Control+Option+N")
       shortcutField("Markierten Text übernehmen", $form.captureSelectionShortcut, defaultValue: "Control+Option+C")

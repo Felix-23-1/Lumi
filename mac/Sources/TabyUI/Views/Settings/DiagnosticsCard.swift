@@ -12,9 +12,7 @@ struct DiagnosticsCard: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: 8) {
-      SectionHeader(symbol: "stethoscope", title: "Diagnose", count: nil)
-      Text("Protokoll, Version und Einstellungen ohne Geheimnisse – nie Schlüssel oder Nachrichtentexte.")
-        .font(.system(size: 11)).foregroundStyle(Theme.secondary)
+      SectionHeader(symbol: "stethoscope", title: "Diagnose", count: nil, info: "Protokoll, Version und Einstellungen ohne Geheimnisse – nie Schlüssel oder Nachrichtentexte.")
       HStack(spacing: 8) {
         Button("Diagnose exportieren") { export() }
           .buttonStyle(PillButtonStyle(kind: .secondary, compact: true))

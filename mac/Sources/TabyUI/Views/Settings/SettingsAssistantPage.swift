@@ -8,7 +8,7 @@ extension SettingsView {
 
   var assistantSection: some View {
     VStack(alignment: .leading, spacing: 8) {
-      SectionHeader(symbol: "person.wave.2", title: "Assistent")
+      SectionHeader(symbol: "person.wave.2", title: "Assistent", info: "Kontakte: Cloud-Modelle sehen nur Namen und Firmen; Adressen setzt Lumi beim Senden lokal ein.")
       FieldRow(label: "Persönlichkeit") {
         HStack(spacing: 4) {
           ForEach(SettingsLogic.personalities, id: \.0) { p, label in
@@ -49,9 +49,6 @@ extension SettingsView {
           Text(message).font(.system(size: 11)).foregroundStyle(Theme.red)
         }
       }
-      Text("Kontakte: Cloud-Modelle sehen nur Namen und Firmen; Adressen setzt Lumi beim Senden lokal ein.")
-        .font(.system(size: 11)).foregroundStyle(Theme.secondary)
-        .fixedSize(horizontal: false, vertical: true)
     }
     .tabyCard()
   }
@@ -81,7 +78,7 @@ extension SettingsView {
       if form.voiceEnabled {
         PillToggle(title: "Briefing morgens und Tagesabschluss abends vorlesen", isOn: $form.voiceBriefings)
         PillToggle(title: "Hinweise, Termine und doppelte Termine ansagen", isOn: $form.voiceAlerts)
-        FieldRow(label: "Stimme") {
+        FieldRow(label: "Stimme", info: "Schönere Stimmen: Systemeinstellungen → Bedienungshilfen → Gesprochene Inhalte → Stimmen verwalten (z. B. „Anna (Premium)“ laden).") {
           VStack(alignment: .leading, spacing: 4) {
             WrapLayout(spacing: 4) {
               ChoiceChip(text: "Automatisch", selected: form.voiceName.isEmpty) { form.voiceName = "" }
@@ -106,9 +103,6 @@ extension SettingsView {
               Text("Siri-Stimmen (z. B. „Stimme 2“) gibt macOS nur als Systemstimme frei: Systemeinstellungen → Bedienungshilfen → Gesprochene Inhalte → Systemstimme → Siri-Stimme wählen. Lumi spricht dann damit.")
                 .font(.system(size: 10)).foregroundStyle(.white.opacity(0.55)).fixedSize(horizontal: false, vertical: true)
             }
-            Text("Schönere Stimmen: Systemeinstellungen → Bedienungshilfen → Gesprochene Inhalte → Stimmen verwalten (z. B. „Anna (Premium)“ laden).")
-              .font(.system(size: 11)).foregroundStyle(Theme.secondary)
-              .fixedSize(horizontal: false, vertical: true)
           }
         }
         .transition(.move(edge: .top).combined(with: .opacity))
@@ -178,8 +172,7 @@ extension SettingsView {
       }
       InputCapsule(placeholder: "Etwas merken …", text: $newMemory)
         .onSubmit(addMemory)
-      Text("Im Chat geht auch: „Merk dir, dass…“. Gemerktes fließt in jede Antwort ein.")
-        .font(.system(size: 11)).foregroundStyle(Theme.secondary)
+        .withInfo("Im Chat geht auch: „Merk dir, dass…“. Gemerktes fließt in jede Antwort ein.")
       if let label = model.undoBannerLabel, ViewSupportLogic.undoVisible(label) {
         UndoBanner(label: label).transition(.opacity)
       }

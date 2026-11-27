@@ -65,7 +65,7 @@ public enum HandbookContent {
       HandbookSection(heading: "Abgleich", body: "„Aktualisieren“ holt die Aufgaben neu. Oben steht, wann zuletzt geholt wurde."),
     ]),
     HandbookChapter(id: "netzwerk", title: "Netzwerk und Laufwerke", symbol: "network", sections: [
-      HandbookSection(heading: "Laufwerke", body: "Im Reiter Netzwerk zeigt der Bereich Laufwerke die verbundenen Netzlaufwerke (verbinde sie im Finder mit ⌘K). Du kannst Ordner öffnen, zurückgehen, Dateien öffnen und mit dem Stern Ordner als Schnellzugriff merken."),
+      HandbookSection(heading: "Laufwerke", body: "Im Reiter Netzwerk zeigt der Bereich Laufwerke die verbundenen Netzlaufwerke. Verbinden kannst du sie unter Einstellungen → Verbindungen → „+ Netzlaufwerk“ (Adresse wie smb://nas.local/Dokumente, Benutzer, Passwort nur im Schlüsselbund, auf Wunsch beim Start automatisch) oder im Finder mit ⌘K. Du kannst Ordner öffnen, zurückgehen, Dateien öffnen und mit dem Stern Ordner als Schnellzugriff merken."),
       HandbookSection(heading: "Suchen", body: "Das Suchfeld sucht nach Dateinamen im ganzen Laufwerk, höchstens 30 Treffer und 10 Sekunden. Den Inhalt durchsucht Lumi nicht, weil macOS Netzlaufwerke nicht indiziert."),
       HandbookSection(heading: "Alles lokal", body: "Lumi liest Laufwerke nur auf deinem Mac und nur innerhalb verbundener Netzlaufwerke. Nichts geht an ein Modell. „Zusammenfassen“ gibt es für Textdateien, Markdown, RTF, PDF und Word nur mit Apple Intelligence als aktivem Modell."),
       HandbookSection(heading: "Werkzeuge", body: "Der Bereich Werkzeuge hat Ping, Port-Prüfung, DNS, Geschwindigkeit und den Wächter für neue Geräte. Einschalten unter Einstellungen → Netzwerk."),

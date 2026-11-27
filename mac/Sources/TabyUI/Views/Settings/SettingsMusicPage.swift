@@ -146,28 +146,23 @@ struct MusicSettingsView: View {
           set: { on in
             browserOn = on
             Task { await model.services.musicSetBrowserDetection(on); await model.refresh() }
-          }))
-        Text("Lumi liest dafür die Tab-Titel von Safari, Chrome, Brave oder Edge und zeigt nur den YouTube-Titel. macOS fragt einmal je Browser nach der Automation-Freigabe.")
-          .font(.system(size: 11)).foregroundStyle(Theme.secondary).fixedSize(horizontal: false, vertical: true)
+          }),
+                   info: "Lumi liest dafür die Tab-Titel von Safari, Chrome, Brave oder Edge und zeigt nur den YouTube-Titel. macOS fragt einmal je Browser nach der Automation-Freigabe.")
       }
       VStack(alignment: .leading, spacing: 4) {
-        PillToggle(title: "Liedtext anzeigen", isOn: $lyricsOn)
-        Text(MusicLogic.lyricsNotice)
-          .font(.system(size: 11)).foregroundStyle(Theme.secondary).fixedSize(horizontal: false, vertical: true)
+        PillToggle(title: "Liedtext anzeigen", isOn: $lyricsOn, info: MusicLogic.lyricsNotice)
       }
       VStack(alignment: .leading, spacing: 4) {
-        Text("Effekt").font(.system(size: 13)).foregroundStyle(Theme.text)
+        InfoLabel(title: "Effekt", info: "Optik, keine echte Audioanalyse. Läuft nur, solange etwas spielt.")
         WrapLayout(spacing: 4) {
           ForEach(MusicEffect.allCases, id: \.self) { e in
             ChoiceChip(text: e.title, selected: e == effect) { effectRaw = e.rawValue }
               .accessibilityAddTraits(e == effect ? .isSelected : [])
           }
         }
-        Text("Optik, keine echte Audioanalyse. Läuft nur, solange etwas spielt.")
-          .font(.system(size: 11)).foregroundStyle(Theme.secondary)
       }
       VStack(alignment: .leading, spacing: 4) {
-        Text("Wunsch-Dienst").font(.system(size: 13)).foregroundStyle(Theme.text)
+        InfoLabel(title: "Wunsch-Dienst", info: "Diesen Dienst zeigt die Musikseite beim Öffnen.")
         WrapLayout(spacing: 4) {
           ForEach(MusicService.allCases, id: \.self) { s in
             ChoiceChip(text: s.title, selected: s == wished) {
@@ -177,8 +172,6 @@ struct MusicSettingsView: View {
             .accessibilityAddTraits(s == wished ? .isSelected : [])
           }
         }
-        Text("Diesen Dienst zeigt die Musikseite beim Öffnen.")
-          .font(.system(size: 11)).foregroundStyle(Theme.secondary)
       }
     }
     .tabyCard()

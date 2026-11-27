@@ -66,12 +66,9 @@ extension SettingsView {
 
   var externalServersSection: some View {
     VStack(alignment: .leading, spacing: 8) {
-      SectionHeader(symbol: "server.rack", title: "Fremde MCP-Server")
-      Text("Lumi startet einen Server nur, wenn ein Chat seine Werkzeuge braucht, und beendet ihn nach 5 Minuten ohne Nutzung. "
+      SectionHeader(symbol: "server.rack", title: "Fremde MCP-Server", info: "Lumi startet einen Server nur, wenn ein Chat seine Werkzeuge braucht, und beendet ihn nach 5 Minuten ohne Nutzung. "
         + "Der Server kann selbst auf das Internet zugreifen, auch im Nur-lokal-Modus. "
         + "Schreibende Werkzeuge brauchen immer deine Bestätigung.")
-        .font(.system(size: 11)).foregroundStyle(Theme.secondary)
-        .fixedSize(horizontal: false, vertical: true)
       ForEach(form.mcpServers.indices, id: \.self) { index in
         externalServerRow(index)
       }

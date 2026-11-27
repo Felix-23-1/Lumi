@@ -131,7 +131,7 @@ Netzwerk und Laufwerke
 ----------------------
 
 Laufwerke
-Im Reiter Netzwerk zeigt der Bereich Laufwerke die verbundenen Netzlaufwerke (verbinde sie im Finder mit ⌘K). Du kannst Ordner öffnen, zurückgehen, Dateien öffnen und mit dem Stern Ordner als Schnellzugriff merken.
+Im Reiter Netzwerk zeigt der Bereich Laufwerke die verbundenen Netzlaufwerke. Verbinden kannst du sie unter Einstellungen → Verbindungen → „+ Netzlaufwerk“ (Adresse wie smb://nas.local/Dokumente, Benutzer, Passwort nur im Schlüsselbund, auf Wunsch beim Start automatisch) oder im Finder mit ⌘K. Du kannst Ordner öffnen, zurückgehen, Dateien öffnen und mit dem Stern Ordner als Schnellzugriff merken.
 
 Suchen
 Das Suchfeld sucht nach Dateinamen im ganzen Laufwerk, höchstens 30 Treffer und 10 Sekunden. Den Inhalt durchsucht Lumi nicht, weil macOS Netzlaufwerke nicht indiziert.

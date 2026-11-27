@@ -20,13 +20,10 @@ extension SettingsView {
       VStack(alignment: .leading, spacing: 8) {
         SectionHeader(symbol: "wand.and.stars", title: "Tagesplan")
         HStack {
-          Text("Block-Länge").font(.system(size: 13)).foregroundStyle(Theme.text)
+          InfoLabel(title: "Block-Länge", info: "Aufgaben kommen in Blöcke dieser Länge in die freien Lücken bis Feierabend.")
           Spacer()
           NumberStepper(value: $form.planBlockMinutes, step: 5, range: 5...240, unit: " Min")
         }
-        Text("Aufgaben kommen in Blöcke dieser Länge in die freien Lücken bis Feierabend.")
-          .font(.system(size: 11)).foregroundStyle(Theme.secondary)
-          .fixedSize(horizontal: false, vertical: true)
       }
       .tabyCard()
 
@@ -46,7 +43,7 @@ extension SettingsView {
       .tabyCard()
 
       VStack(alignment: .leading, spacing: 8) {
-        SectionHeader(symbol: "bell.badge", title: "Lumi fragt von selbst nach")
+        SectionHeader(symbol: "bell.badge", title: "Lumi fragt von selbst nach", info: "Nie während Fokus oder Terminen; Aufgaben nur in deiner Arbeitszeit. Aus: Lumi meldet sich dazu nicht von selbst.")
         PillToggle(title: "Überfällige Aufgaben", isOn: $form.overdueAsk)
         if form.overdueAsk {
           askInterval("Höchstens alle", $form.overdueAskHours)
@@ -55,8 +52,6 @@ extension SettingsView {
         if form.mailReminder {
           askInterval("Erinnerung alle", $form.mailReminderHours)
         }
-        Text("Nie während Fokus oder Terminen; Aufgaben nur in deiner Arbeitszeit. Aus: Lumi meldet sich dazu nicht von selbst.")
-          .font(.system(size: 11)).foregroundStyle(Theme.secondary)
       }
       .animation(Theme.spring, value: form.overdueAsk)
       .animation(Theme.spring, value: form.mailReminder)
@@ -91,17 +86,11 @@ extension SettingsView {
 
   var focusEnvironmentSection: some View {
     VStack(alignment: .leading, spacing: 8) {
-      SectionHeader(symbol: "moon.circle", title: "Nicht stören")
-      Text("Wenn du in Lumi einen Fokus startest, kann Lumi deinen Mac und deine Chats mit umstellen: Nicht stören an, Status „Im Fokus“, ablenkende Apps weg. Am Ende stellt Lumi alles zurück. Alles hier ist freiwillig.")
-        .font(.system(size: 11)).foregroundStyle(Theme.secondary)
-        .fixedSize(horizontal: false, vertical: true)
+      SectionHeader(symbol: "moon.circle", title: "Nicht stören", info: "Wenn du in Lumi einen Fokus startest, kann Lumi deinen Mac und deine Chats mit umstellen: Nicht stören an, Status „Im Fokus“, ablenkende Apps weg. Am Ende stellt Lumi alles zurück. Alles hier ist freiwillig." + " " + "So schaltet Lumi „Nicht stören“ am Mac: Lege in der App „Kurzbefehle“ zwei Kurzbefehle mit der Aktion „Fokus festlegen“ an (einen für an, einen für aus) und trag ihre Namen hier ein.")
       PillToggle(title: "Chat-Status automatisch setzen", isOn: $form.autoStatus,
                  info: "Setzt in Slack den Status „Im Fokus“ bzw. „Im Termin“ und löscht ihn danach. Gilt nur, wenn Slack unter „Verbindungen“ verbunden ist.")
       shortcutRow("Kurzbefehl beim Start", $form.focusShortcutOn)
       shortcutRow("Kurzbefehl beim Ende", $form.focusShortcutOff)
-      Text("So schaltet Lumi „Nicht stören“ am Mac: Lege in der App „Kurzbefehle“ zwei Kurzbefehle mit der Aktion „Fokus festlegen“ an (einen für an, einen für aus) und trag ihre Namen hier ein.")
-        .font(.system(size: 11)).foregroundStyle(Theme.secondary)
-        .fixedSize(horizontal: false, vertical: true)
       FieldRow(label: "Während Fokus ausblenden") {
         VStack(alignment: .leading, spacing: 6) {
           InputCapsule(placeholder: "App suchen…", text: $appSearch)

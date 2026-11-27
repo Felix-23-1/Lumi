@@ -288,6 +288,8 @@ struct SectionHeader: View {
   let title: String
   var count: Int? = nil
   var tint: Color = Theme.secondary
+  /// Erklärung hinter dem ⓘ neben der Überschrift (statt einer losen Hinweiszeile darunter).
+  var info: String? = nil
 
   var body: some View {
     HStack(spacing: 6) {
@@ -309,6 +311,7 @@ struct SectionHeader: View {
           .contentTransition(.numericText())
           .animation(Theme.spring, value: count)
       }
+      if let info { InfoTip(text: info) }
       Spacer(minLength: 0)
     }
   }
@@ -570,6 +573,25 @@ struct InfoTip: View {
     .popover(isPresented: $open, arrowEdge: .bottom) {
       Text(text).font(.system(size: 12)).foregroundStyle(Theme.text)
         .frame(width: 260, alignment: .leading).fixedSize(horizontal: false, vertical: true).padding(12)
+    }
+  }
+}
+
+extension View {
+  /// Hängt ein ⓘ mit Erklärung rechts neben die Ansicht (z. B. einen Knopf).
+  func withInfo(_ text: String) -> some View {
+    HStack(spacing: 6) { self; InfoTip(text: text) }
+  }
+}
+
+/// Beschriftung mit ⓘ dahinter, wie die Zeilentitel in den Einstellungen.
+struct InfoLabel: View {
+  let title: String
+  let info: String
+  var body: some View {
+    HStack(spacing: 4) {
+      Text(title).font(.system(size: 13)).foregroundStyle(Theme.text)
+      InfoTip(text: info)
     }
   }
 }

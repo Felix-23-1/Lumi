@@ -55,12 +55,11 @@ extension SettingsView {
       case .ics:
         InputCapsule(placeholder: "https://…/kalender.ics", text: $icsUrl, mono: true)
       case .caldav:
-        FieldRow(label: "CalDAV (Kalender-Server, z. B. Nextcloud/iCloud)") { InputCapsule(placeholder: "Adresse (https://…)", text: $caldavUrl, mono: true) }
+        FieldRow(label: "CalDAV (Kalender-Server, z. B. Nextcloud/iCloud)",
+                 info: "iCloud: https://caldav.icloud.com mit der Apple-ID und einem app-spezifischen Passwort. "
+             + "Google: https://apidata.googleusercontent.com/caldav/v2/<deine-mail>/events mit App-Passwort.") { InputCapsule(placeholder: "Adresse (https://…)", text: $caldavUrl, mono: true) }
         InputCapsule(placeholder: "Benutzername", text: $caldavUser)
         InputCapsule(placeholder: "App-Passwort", text: $caldavPassword, secure: true)
-        Text("iCloud: https://caldav.icloud.com mit der Apple-ID und einem app-spezifischen Passwort. "
-             + "Google: https://apidata.googleusercontent.com/caldav/v2/<deine-mail>/events mit App-Passwort.")
-          .font(.system(size: 11)).foregroundStyle(Theme.secondary)
         HStack(spacing: 8) {
           Button("Verbindung testen") { testCalDAV() }
             .buttonStyle(PillButtonStyle(kind: .ghost, compact: true))

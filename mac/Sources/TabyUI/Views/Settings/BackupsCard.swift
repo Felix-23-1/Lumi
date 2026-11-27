@@ -17,7 +17,8 @@ struct BackupsCard: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: 8) {
-      SectionHeader(symbol: "externaldrive", title: "Sicherungen", count: backups.isEmpty ? nil : backups.count)
+      SectionHeader(symbol: "externaldrive", title: "Sicherungen", count: backups.isEmpty ? nil : backups.count,
+                    info: "Ältere Sicherungen löscht Lumi; die neueste bleibt immer erhalten." + " " + "Für den Umzug auf einen anderen Mac: Export legt eine Datei mit allen Notizen, Aufgaben und Terminen ab. Schlüssel und Anmeldungen (OpenRouter, Notion, Spotify …) bleiben im Schlüsselbund und müssen dort neu verbunden werden.")
       VStack(alignment: .leading, spacing: 4) {
         Text("Automatisch löschen nach").font(.system(size: 13)).foregroundStyle(Theme.text)
         HStack(spacing: 4) {
@@ -26,8 +27,6 @@ struct BackupsCard: View {
           }
           Spacer(minLength: 0)
         }
-        Text("Ältere Sicherungen löscht Lumi; die neueste bleibt immer erhalten.")
-          .font(.system(size: 11)).foregroundStyle(Theme.secondary)
       }
       if backups.isEmpty {
         Text("Noch keine Sicherung vorhanden. Lumi legt sie automatisch an.")
@@ -57,8 +56,6 @@ struct BackupsCard: View {
           .disabled(restoring)
         Spacer(minLength: 0)
       }
-      Text("Für den Umzug auf einen anderen Mac: Export legt eine Datei mit allen Notizen, Aufgaben und Terminen ab. Schlüssel und Anmeldungen (OpenRouter, Notion, Spotify …) bleiben im Schlüsselbund und müssen dort neu verbunden werden.")
-        .font(.system(size: 11)).foregroundStyle(Theme.secondary)
       if let message {
         Banner(symbol: message.ok ? "checkmark.circle.fill" : "exclamationmark.circle.fill", text: message.text,
                tint: message.ok ? Theme.green : Theme.red)

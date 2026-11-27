@@ -126,9 +126,7 @@ struct UpdatesPanel: View {
     DisclosureGroup(isExpanded: $advancedOpen) {
       VStack(alignment: .leading, spacing: 6) {
         InputCapsule(placeholder: AppUpdate.defaultSource, text: $source, mono: true)
-        Text("GitHub-Adresse von Lumi (oder Ordner mit version.json und Taby.dmg). Leer = Standard.")
-          .font(.system(size: 11)).foregroundStyle(Theme.secondary)
-          .fixedSize(horizontal: false, vertical: true)
+          .withInfo("GitHub-Adresse von Lumi (oder Ordner mit version.json und Lumi.dmg). Leer = Standard.")
       }
       .padding(.top, 4)
     } label: {

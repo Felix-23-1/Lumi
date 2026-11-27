@@ -22,10 +22,7 @@ extension SettingsView {
   /// Reiter in der Leiste ein- und ausschalten, Reihenfolge zurücksetzen (ganz oben auf der Seite).
   var tabsCard: some View {
     VStack(alignment: .leading, spacing: 8) {
-      SectionHeader(symbol: "rectangle.3.group", title: "Reiter in der Notch")
-      Text("Schalte Reiter ein/aus; ausgeschaltete liegen unter „Mehr“. Reihenfolge per Ziehen in der Notch.")
-        .font(.system(size: 11)).foregroundStyle(Theme.secondary)
-        .fixedSize(horizontal: false, vertical: true)
+      SectionHeader(symbol: "rectangle.3.group", title: "Reiter in der Notch", info: "Schalte Reiter ein/aus; ausgeschaltete liegen unter „Mehr“. Reihenfolge per Ziehen in der Notch.")
       WrapLayout(spacing: 6) {
         ForEach((OpenBoardTabs.left + OpenBoardTabs.right).filter { $0 != .settings }) { t in
           ChoiceChip(text: t.title, selected: !form.hiddenTabs.contains(t.rawValue)) {
@@ -75,15 +72,14 @@ extension SettingsView {
     VStack(alignment: .leading, spacing: 6) {
       Text("Wohnort").font(.system(size: 13)).foregroundStyle(Theme.text)
       InputCapsule(placeholder: "z. B. Köln", text: $form.homeCity)
-      Text("Für das Wetter in der Notch (Mod „Wetter in der Notch“).")
-        .font(.system(size: 11)).foregroundStyle(Theme.secondary)
+        .withInfo("Für das Wetter in der Notch (Mod „Wetter in der Notch“).")
     }
   }
 
   /// Eigener Text und optionaler Countdown für die geschlossene Notch.
   var notchTextGroup: some View {
     VStack(alignment: .leading, spacing: 6) {
-      Text("Notch-Text").font(.system(size: 13)).foregroundStyle(Theme.text)
+      InfoLabel(title: "Notch-Text", info: "Erscheint in der geschlossenen Notch, wenn gerade nichts Wichtigeres ansteht.")
       InputCapsule(placeholder: "Eigener Text (max. 40 Zeichen)", text: Binding(
         get: { form.notchText },
         set: { form.notchText = String($0.prefix(40)) }))
@@ -101,8 +97,6 @@ extension SettingsView {
             .labelsHidden()
         }
       }
-      Text("Erscheint in der geschlossenen Notch, wenn gerade nichts Wichtigeres ansteht.")
-        .font(.system(size: 11)).foregroundStyle(Theme.secondary)
     }
   }
 

@@ -263,7 +263,7 @@ struct NotionAccountBlock: View {
   var body: some View {
     VStack(alignment: .leading, spacing: 6) {
       header
-      FieldRow(label: "Gehört zu:") {
+      FieldRow(label: "Gehört zu:", info: "Aufgaben aus diesem Zugang erscheinen nur in der Kategorie \(categoryName).") {
         WrapLayout(spacing: 4) {
           ForEach(categories) { c in
             ChoiceChip(text: c.name, selected: c.id == account.categoryId) { assign(c.id) }
@@ -280,9 +280,6 @@ struct NotionAccountBlock: View {
       } else {
         codeField
       }
-      Text("Aufgaben aus diesem Zugang erscheinen nur in der Kategorie \(categoryName).")
-        .font(.system(size: 11)).foregroundStyle(Theme.secondary)
-        .fixedSize(horizontal: false, vertical: true)
       sources
       if NotionAccountLogic.canRemove(account) {
         HStack {
@@ -455,13 +452,10 @@ struct NotionAccountAdder: View {
           }
         }
       }
-      FieldRow(label: "Zugangscode") {
+      FieldRow(label: "Zugangscode", info: "So geht’s: In Notion unter „Meine Integrationen“ eine neue Integration anlegen und ihren Zugangscode hier einfügen. "
+        + "Danach die Datenbank oder Seite in Notion über „Verbindungen“ für diese Integration freigeben.") {
         InputCapsule(placeholder: "Notion-Zugangscode", text: $code, secure: true)
       }
-      Text("So geht’s: In Notion unter „Meine Integrationen“ eine neue Integration anlegen und ihren Zugangscode hier einfügen. "
-        + "Danach die Datenbank oder Seite in Notion über „Verbindungen“ für diese Integration freigeben.")
-        .font(.system(size: 11)).foregroundStyle(Theme.secondary)
-        .fixedSize(horizontal: false, vertical: true)
       HStack(spacing: 8) {
         Button { add() } label: {
           if busy { ProgressView().controlSize(.mini) } else { Text("Anlegen") }

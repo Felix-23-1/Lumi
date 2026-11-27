@@ -26,7 +26,8 @@ extension SettingsView {
           FieldRow(label: "Benutzer") {
             InputCapsule(placeholder: "name@example.com", text: $form.imapUser, mono: true)
           }
-          FieldRow(label: "Passwort") {
+          FieldRow(label: "Passwort", info: "Das Passwort liegt nur im Schlüsselbund. Lumi liest Kopfzeilen der letzten 7 Tage; "
+            + "Entwürfe öffnen sich in Apple Mail, gesendet wird dort von dir.") {
             KeyField(placeholder: imapHasPassword ? "Gespeichert (zum Ändern neu eingeben)" : "Kein Passwort gespeichert",
                      text: $imapPassword, onCommit: saveImapPassword)
           }
@@ -38,10 +39,6 @@ extension SettingsView {
               Text(imapNote).font(.system(size: 11)).foregroundStyle(Theme.secondary).lineLimit(2)
             }
           }
-          Text("Das Passwort liegt nur im Schlüsselbund. Lumi liest Kopfzeilen der letzten 7 Tage; "
-            + "Entwürfe öffnen sich in Apple Mail, gesendet wird dort von dir.")
-            .font(.system(size: 11)).foregroundStyle(Theme.secondary)
-            .fixedSize(horizontal: false, vertical: true)
         } else {
           Button {
             Task {
@@ -201,12 +198,9 @@ extension SettingsView {
   /// Je Notion-Zugang ein Block (Name, Kategorie, Zugangscode, eigene Quellen); darunter Anlegen und Abgleich.
   var notionTasksSection: some View {
     VStack(alignment: .leading, spacing: 8) {
-      SectionHeader(symbol: "list.bullet.clipboard", title: "Notion-Zugänge")
-      Text("Tickets sind eine Notion-Datenbank, To-dos und Weekly eine Seite. Pro Woche kannst du eine eigene Weekly-Seite anlegen. "
+      SectionHeader(symbol: "list.bullet.clipboard", title: "Notion-Zugänge", info: "Tickets sind eine Notion-Datenbank, To-dos und Weekly eine Seite. Pro Woche kannst du eine eigene Weekly-Seite anlegen. "
         + "Lumi ändert in Notion nur den Erledigt-Haken, wenn du in Lumi abhakst. "
         + "Jeder Notion-Zugang hat seinen eigenen Zugangscode und gehört zu genau einer Kategorie.")
-        .font(.system(size: 11)).foregroundStyle(Theme.secondary)
-        .fixedSize(horizontal: false, vertical: true)
       PillToggle(title: "Einschalten", isOn: $form.notionTasksEnabled)
       ForEach(notionAccounts) { account in
         NotionAccountBlock(account: account, accounts: notionAccounts, categories: notionCategories,
@@ -354,8 +348,7 @@ extension SettingsView {
           Button("Mit Notion anmelden") { NSWorkspace.shared.open(NotionOAuthConfig.makeAuthorizeURL()) }
             .buttonStyle(PillButtonStyle(kind: .ghost, compact: true))
         }
-        Text("Nach der Freigabe zeigt der Browser „Seite nicht erreichbar“ – die Adresse oben kopieren und hier einfügen.")
-          .font(.system(size: 11)).foregroundStyle(Theme.secondary)
+        .withInfo("Nach der Freigabe zeigt der Browser „Seite nicht erreichbar“ – die Adresse oben kopieren und hier einfügen.")
         HStack(spacing: 8) {
           InputCapsule(placeholder: "https://notion-callback?code=…", text: $notionOAuthPaste)
           Button {

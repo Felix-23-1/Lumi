@@ -226,11 +226,11 @@ struct ShareFormView: View {
       PillToggle(title: "Beim Start verbinden", isOn: $form.autoMount,
                  info: "Nur in Netzen, denen du vertraust: Lumi sendet dein Passwort an den Server mit diesem Namen.")
       VStack(alignment: .leading, spacing: 4) {
-        Text("Durchsuchbare Ordner")
-          .font(.system(size: 11, weight: .medium)).foregroundStyle(Theme.secondary)
-        Text(ShareFormLogic.explanation)
-          .font(.system(size: 11)).foregroundStyle(Theme.secondary)
-          .fixedSize(horizontal: false, vertical: true)
+        HStack(spacing: 2) {
+          Text("Durchsuchbare Ordner")
+            .font(.system(size: 11, weight: .medium)).foregroundStyle(Theme.secondary)
+          InfoTip(text: ShareFormLogic.explanation)
+        }
         ForEach(form.folders, id: \.self) { folder in
           HStack(spacing: 6) {
             Image(systemName: "folder").foregroundStyle(Theme.secondary)

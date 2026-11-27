@@ -107,7 +107,7 @@ struct DrivesView: View {
       }
       if loaded && drives.isEmpty {
         EmptyState(symbol: "externaldrive.badge.xmark", title: "Kein Netzlaufwerk verbunden",
-                   subtitle: "Im Finder mit ⌘K mit dem Server verbinden – dann erscheint es hier.")
+                   subtitle: "Unter Einstellungen → Verbindungen → „+ Netzlaufwerk“ oder im Finder mit ⌘K verbinden – dann erscheint es hier.")
           .frame(maxWidth: .infinity)
       } else if !drives.isEmpty {
         chips

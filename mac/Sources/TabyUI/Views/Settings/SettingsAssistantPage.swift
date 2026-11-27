@@ -17,7 +17,8 @@ extension SettingsView {
           Spacer(minLength: 0)
         }
       }
-      FieldRow(label: "Vorgabe fürs Briefing") {
+      FieldRow(label: "Vorgabe fürs Briefing",
+               info: "Das Modell bekommt diese Vorgabe und dazu nur Stichpunkte ohne IDs. Ein Muster-Briefing darin zeigt ihm Ton und Länge.") {
         VStack(alignment: .leading, spacing: 6) {
           TextArea(placeholder: "leer = eingebaute Vorgabe (kurz, wie im Gespräch, ohne Aufzählungen)",
                    text: $form.briefingPrompt, minHeight: 56)
@@ -33,9 +34,6 @@ extension SettingsView {
             }
             Spacer(minLength: 0)
           }
-          Text("Das Modell bekommt diese Vorgabe und dazu nur Stichpunkte ohne IDs. Ein Muster-Briefing darin zeigt ihm Ton und Länge.")
-            .font(.system(size: 11)).foregroundStyle(Theme.secondary)
-            .fixedSize(horizontal: false, vertical: true)
         }
       }
       FieldRow(label: "Eigene Anweisungen (Gesprächsstil im Chat)") {
@@ -43,10 +41,8 @@ extension SettingsView {
                  minHeight: 56)
           .frame(maxHeight: 100)
       }
-      PillToggle(title: "Feiertags-Deko für Lumi", isOn: $form.seasonalDecor)
-      Text("Weihnachtsmütze, Kürbis und Geburtstagshut am Maskottchen, wenn es passt.")
-        .font(.system(size: 11)).foregroundStyle(Theme.secondary)
-        .fixedSize(horizontal: false, vertical: true)
+      PillToggle(title: "Feiertags-Deko für Lumi", isOn: $form.seasonalDecor,
+                 info: "Weihnachtsmütze, Kürbis und Geburtstagshut am Maskottchen, wenn es passt.")
       FieldRow(label: BirthdayLogic.hint) {
         InputCapsule(placeholder: BirthdayLogic.placeholder, text: birthdayBinding)
         if let message = birthdayMessage {
@@ -117,7 +113,8 @@ extension SettingsView {
         }
         .transition(.move(edge: .top).combined(with: .opacity))
       }
-      FieldRow(label: "Gesprächsstil im Sprachgespräch") {
+      FieldRow(label: "Gesprächsstil im Sprachgespräch",
+               info: "Gilt nur, solange das Sprachgespräch läuft (Knopf mit den Schallwellen neben dem Mikrofon im Chat): Lumi hört zu, antwortet laut und hört wieder zu. „Stopp“ oder „Tschüss“ beendet es.") {
         VStack(alignment: .leading, spacing: 4) {
           TextArea(placeholder: "Leer = Standard: kurze, gesprochene Sätze, bei Unklarheit eine Rückfrage.",
                    text: $form.voicePrompt, minHeight: 72)
@@ -131,12 +128,10 @@ extension SettingsView {
             }
             Spacer(minLength: 0)
           }
-          Text("Gilt nur, solange das Sprachgespräch läuft (Knopf mit den Schallwellen neben dem Mikrofon im Chat): Lumi hört zu, antwortet laut und hört wieder zu. „Stopp“ oder „Tschüss“ beendet es.")
-            .font(.system(size: 11)).foregroundStyle(Theme.secondary)
-            .fixedSize(horizontal: false, vertical: true)
         }
       }
-      FieldRow(label: "Vorlesen-Knopf") {
+      FieldRow(label: "Vorlesen-Knopf",
+               info: "Der Knopf in „Heute“ liest die Termine dieses Zeitraums und offene Aufgaben vor – auch wenn „Lumi spricht“ aus ist.") {
         VStack(alignment: .leading, spacing: 4) {
           WrapLayout(spacing: 4) {
             ForEach([15, 30, 60, 120], id: \.self) { m in
@@ -146,9 +141,6 @@ extension SettingsView {
             }
             NumberStepper(value: $form.readAloudMinutes, step: 5, range: 5...1440, unit: " Min")
           }
-          Text("Der Knopf in „Heute“ liest die Termine dieses Zeitraums und offene Aufgaben vor – auch wenn „Lumi spricht“ aus ist.")
-            .font(.system(size: 11)).foregroundStyle(Theme.secondary)
-            .fixedSize(horizontal: false, vertical: true)
         }
       }
     }

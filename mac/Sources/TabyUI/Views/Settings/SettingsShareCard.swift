@@ -223,10 +223,8 @@ struct ShareFormView: View {
           .buttonStyle(PillButtonStyle(kind: .ghost, compact: true))
         }
       }
-      PillToggle(title: "Beim Start verbinden", isOn: $form.autoMount)
-      Text("Nur in Netzen, denen du vertraust: Lumi sendet dein Passwort an den Server mit diesem Namen.")
-        .font(.system(size: 11)).foregroundStyle(Theme.secondary)
-        .fixedSize(horizontal: false, vertical: true)
+      PillToggle(title: "Beim Start verbinden", isOn: $form.autoMount,
+                 info: "Nur in Netzen, denen du vertraust: Lumi sendet dein Passwort an den Server mit diesem Namen.")
       VStack(alignment: .leading, spacing: 4) {
         Text("Durchsuchbare Ordner")
           .font(.system(size: 11, weight: .medium)).foregroundStyle(Theme.secondary)

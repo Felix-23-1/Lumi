@@ -6,10 +6,16 @@ import TabyCore
 /// Beschriftung über einem Feld.
 struct FieldRow<Content: View>: View {
   let label: String
+  /// Erklärung hinter dem ⓘ neben der Beschriftung (statt einer losen Hinweiszeile unter dem Feld).
+  var info: String? = nil
   @ViewBuilder var content: () -> Content
   var body: some View {
     VStack(alignment: .leading, spacing: 4) {
-      Text(label).font(.system(size: 11, weight: .medium)).foregroundStyle(Theme.tertiary).padding(.leading, 4)
+      HStack(spacing: 2) {
+        Text(label).font(.system(size: 11, weight: .medium)).foregroundStyle(Theme.tertiary)
+        if let info { InfoTip(text: info) }
+      }
+      .padding(.leading, 4)
       content()
     }
   }

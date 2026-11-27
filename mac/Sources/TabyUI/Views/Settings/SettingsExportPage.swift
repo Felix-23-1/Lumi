@@ -162,11 +162,9 @@ extension SettingsView {
   var mcpSection: some View {
     VStack(alignment: .leading, spacing: 8) {
       SectionHeader(symbol: "point.3.connected.trianglepath.dotted", title: "MCP (Schnittstelle für andere KI-Programme)")
-      PillToggle(title: "Externe Agenten dürfen Lumi nutzen", isOn: $form.mcpEnabled)
-      Text("Sie können deinen Tag lesen und Aufgaben, Notizen und Termine anlegen – löschen können sie nichts. "
+      PillToggle(title: "Externe Agenten dürfen Lumi nutzen", isOn: $form.mcpEnabled,
+                 info: "Sie können deinen Tag lesen und Aufgaben, Notizen und Termine anlegen – löschen können sie nichts. "
         + "Nur auf diesem Mac, nur solange Lumi läuft.")
-        .font(.system(size: 11)).foregroundStyle(Theme.secondary)
-        .fixedSize(horizontal: false, vertical: true)
       if form.mcpEnabled {
         if let path = mcpPath {
           snippet(title: "Claude Code (Terminal)", text: SettingsLogic.claudeSnippet(path))

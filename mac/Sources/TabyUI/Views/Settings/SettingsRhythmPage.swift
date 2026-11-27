@@ -95,10 +95,8 @@ extension SettingsView {
       Text("Wenn du in Lumi einen Fokus startest, kann Lumi deinen Mac und deine Chats mit umstellen: Nicht stören an, Status „Im Fokus“, ablenkende Apps weg. Am Ende stellt Lumi alles zurück. Alles hier ist freiwillig.")
         .font(.system(size: 11)).foregroundStyle(Theme.secondary)
         .fixedSize(horizontal: false, vertical: true)
-      PillToggle(title: "Chat-Status automatisch setzen", isOn: $form.autoStatus)
-      Text("Setzt in Slack den Status „Im Fokus“ bzw. „Im Termin“ und löscht ihn danach. Gilt nur, wenn Slack unter „Verbindungen“ verbunden ist.")
-        .font(.system(size: 11)).foregroundStyle(Theme.secondary)
-        .fixedSize(horizontal: false, vertical: true)
+      PillToggle(title: "Chat-Status automatisch setzen", isOn: $form.autoStatus,
+                 info: "Setzt in Slack den Status „Im Fokus“ bzw. „Im Termin“ und löscht ihn danach. Gilt nur, wenn Slack unter „Verbindungen“ verbunden ist.")
       shortcutRow("Kurzbefehl beim Start", $form.focusShortcutOn)
       shortcutRow("Kurzbefehl beim Ende", $form.focusShortcutOff)
       Text("So schaltet Lumi „Nicht stören“ am Mac: Lege in der App „Kurzbefehle“ zwei Kurzbefehle mit der Aktion „Fokus festlegen“ an (einen für an, einen für aus) und trag ihre Namen hier ein.")

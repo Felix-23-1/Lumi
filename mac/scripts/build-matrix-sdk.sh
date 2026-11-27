@@ -112,10 +112,10 @@ mv "$GEN"/*FFI.h "$VENDOR/include/"
 # Alle Modulemaps zu einer module.modulemap zusammenführen (wie im Repo-Skript).
 for f in "$GEN"/*.modulemap; do cat "$f"; echo; done > "$VENDOR/include/module.modulemap"
 
-# 4. Universelle Bibliothek, Debug-Symbole entfernen.
+# 4. Universelle Bibliothek (Debug-Symbole sind schon über CARGO_PROFILE_RELEASE_DEBUG=0 draußen).
 lipo -create "$OUT/lib$LIB_NAME-aarch64.a" "$OUT/lib$LIB_NAME-x86_64.a" \
   -output "$VENDOR/lib/lib$LIB_NAME.a"
-strip -S "$VENDOR/lib/lib$LIB_NAME.a"
+# Kein "strip -S": das beschädigt die Assembler-Objekte von aws-lc (Linker: "address ... not in any section").
 echo "$MATRIX_SDK_TAG" > "$VENDOR/VERSION"
 
 say "Größen:"

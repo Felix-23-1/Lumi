@@ -747,10 +747,6 @@ private struct OpenBoard: View {
       .frame(width: IslandMetrics.sideColumnWidth)
 
       content(kind)
-        // Feine Trennlinie zwischen Maskottchen-Spalte und Inhalt; wächst mit der Karte mit.
-        .overlay(alignment: .leading) {
-          Rectangle().fill(Color.white.opacity(0.08)).frame(width: 1).offset(x: -8)
-        }
         .stagger(appeared, 3)
     }
     .padding(IslandMetrics.cardPadding)

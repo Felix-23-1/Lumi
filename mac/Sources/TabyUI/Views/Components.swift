@@ -468,22 +468,26 @@ struct InputCapsule<Trailing: View>: View {
   var mono = false
   /// Jede Änderung setzt den Fokus ins Feld (z. B. nach einem Beispiel-Tipp), ohne abzuschicken.
   var focusTick = 0
+  /// Wächst mit dem Text bis zu 6 Zeilen (Chat); Return sendet weiter, Option+Return macht eine neue Zeile.
+  var grows = false
   @ViewBuilder var trailing: () -> Trailing
   @FocusState private var focused: Bool
   @Environment(\.tabySnapshot) private var snapshot
 
   var body: some View {
-    HStack(spacing: 6) {
+    HStack(alignment: grows ? .bottom : .center, spacing: 6) {
       ZStack(alignment: .leading) {
         if text.isEmpty {
           Text(placeholder).foregroundStyle(Theme.tertiary).lineLimit(1).allowsHitTesting(false)
         }
         Group {
           if snapshot {
-            Text(secure ? String(repeating: "•", count: text.count) : text).lineLimit(1)
+            Text(secure ? String(repeating: "•", count: text.count) : text).lineLimit(grows ? 6 : 1)
               .frame(maxWidth: .infinity, alignment: .leading)
           } else if secure {
             SecureField("", text: $text)
+          } else if grows {
+            TextField("", text: $text, axis: .vertical).lineLimit(1...6)
           } else {
             TextField("", text: $text)
           }
@@ -498,9 +502,11 @@ struct InputCapsule<Trailing: View>: View {
     .padding(.leading, 12)
     .padding(.trailing, 4)
     .frame(minHeight: 32)
-    .background(Capsule().fill(focused ? Theme.capsuleHover : Theme.capsule))
-    .overlay(Capsule().strokeBorder(Color.white.opacity(focused ? 0.22 : 0.0), lineWidth: 1))
+    .padding(.vertical, grows ? 3 : 0)
+    .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(focused ? Theme.capsuleHover : Theme.capsule))
+    .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(Color.white.opacity(focused ? 0.22 : 0.0), lineWidth: 1))
     .animation(Theme.snappy, value: focused)
+    .animation(Theme.snappy, value: grows ? text.filter { $0 == "\n" }.count : 0)
     .onChange(of: focusTick) { _, _ in focused = true }
   }
 }

@@ -13,6 +13,11 @@ extension Animation {
     NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
       ? .easeOut(duration: 0.15) : .spring(response: 0.5, dampingFraction: 0.72)
   }
+  /// Nur der Inhalt wird höher/niedriger (Liste, Eingabefeld, Reiterwechsel): ohne Überschwingen,
+  /// damit die Insel ruhig mitwächst statt zu wackeln.
+  static var islandResize: Animation {
+    NSWorkspace.shared.accessibilityDisplayShouldReduceMotion ? .easeOut(duration: 0.15) : .smooth(duration: 0.4)
+  }
   /// Schließen/Schrumpfen (Coucou-Werte); bei Reduce Motion nur ein kurzes Ausblenden.
   static var islandClose: Animation {
     NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
@@ -454,7 +459,7 @@ final class IslandStore: ObservableObject {
       contentHeight = h
       return
     }
-    withAnimation(.islandOpen) { contentHeight = h }
+    withAnimation(.islandResize) { contentHeight = h }
   }
 
   func setCaptureHeight(_ h: CGFloat) {
@@ -463,7 +468,7 @@ final class IslandStore: ObservableObject {
       captureHeight = h
       return
     }
-    withAnimation(.islandOpen) { captureHeight = h }
+    withAnimation(.islandResize) { captureHeight = h }
   }
 
   /// Fristen auslösen und Stimmung nachführen (Controller ruft das im Takt: 1 Hz zu, 4 Hz offen).

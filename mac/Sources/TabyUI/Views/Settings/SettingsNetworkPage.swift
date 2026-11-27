@@ -9,10 +9,8 @@ extension SettingsView {
   var networkSection: some View {
     VStack(alignment: .leading, spacing: 8) {
       SectionHeader(symbol: "network", title: "Netzwerk")
-      PillToggle(title: "Netzwerk-Werkzeuge einschalten", isOn: $form.networkToolsEnabled)
-      Text("Der Reiter erscheint erst danach. Nichts läuft im Hintergrund, solange es aus ist.")
-        .font(.system(size: 11)).foregroundStyle(Theme.secondary)
-        .fixedSize(horizontal: false, vertical: true)
+      PillToggle(title: "Netzwerk-Werkzeuge einschalten", isOn: $form.networkToolsEnabled,
+                 info: "Der Reiter erscheint erst danach. Nichts läuft im Hintergrund, solange es aus ist.")
       PillToggle(title: "Wächter: neue Geräte und Internet-Ausfälle melden", isOn: $form.networkWatch)
         .disabled(!form.networkToolsEnabled)
         .opacity(form.networkToolsEnabled ? 1 : 0.4)

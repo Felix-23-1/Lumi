@@ -55,17 +55,13 @@ extension SettingsView {
           }
           .buttonStyle(PillButtonStyle(kind: .secondary, compact: true))
         }
-        PillToggle(title: "Nur lokal verarbeiten (empfohlen)", isOn: $form.mailLocalOnly)
-        Text("Mail-Inhalte gehen dann nur an Apple Intelligence auf deinem Mac, nie an OpenRouter. "
+        PillToggle(title: "Nur lokal verarbeiten (empfohlen)", isOn: $form.mailLocalOnly,
+                   info: "Mail-Inhalte gehen dann nur an Apple Intelligence auf deinem Mac, nie an OpenRouter. "
           + "Ohne Apple Intelligence kann Lumi dann keine Antworten formulieren.")
-          .font(.system(size: 11)).foregroundStyle(Theme.secondary)
-          .fixedSize(horizontal: false, vertical: true)
-        PillToggle(title: "Im Briefing nennen", isOn: $form.mailBriefing)
-        Text("Nur Anzahl und Absender.")
-          .font(.system(size: 11)).foregroundStyle(Theme.secondary)
-        PillToggle(title: "An ungelesene Mails erinnern", isOn: $form.mailReminder)
-        Text("Eine Karte in der Notch, solange Mails ungelesen sind. Abstand: Einstellungen → Rhythmus.")
-          .font(.system(size: 11)).foregroundStyle(Theme.secondary)
+        PillToggle(title: "Im Briefing nennen", isOn: $form.mailBriefing,
+                   info: "Nur Anzahl und Absender.")
+        PillToggle(title: "An ungelesene Mails erinnern", isOn: $form.mailReminder,
+                   info: "Eine Karte in der Notch, solange Mails ungelesen sind. Abstand: Einstellungen → Rhythmus.")
       }
       .disabled(!form.mailEnabled)
       .opacity(form.mailEnabled ? 1 : 0.4)
@@ -109,9 +105,8 @@ extension SettingsView {
   var remindersSection: some View {
     VStack(alignment: .leading, spacing: 8) {
       SectionHeader(symbol: "checklist", title: "Apple Erinnerungen")
-      PillToggle(title: "Mit Apple Erinnerungen abgleichen", isOn: $form.appleRemindersSync)
-      Text("Aufgaben erscheinen auf iPhone, iPad und Watch – Abhaken und Löschen gilt auf beiden Seiten.")
-        .font(.system(size: 11)).foregroundStyle(Theme.secondary)
+      PillToggle(title: "Mit Apple Erinnerungen abgleichen", isOn: $form.appleRemindersSync,
+                 info: "Aufgaben erscheinen auf iPhone, iPad und Watch – Abhaken und Löschen gilt auf beiden Seiten.")
       if form.appleRemindersSync, let err = model.state?.remindersError {
         VStack(alignment: .leading, spacing: 6) {
           Label(err, systemImage: "exclamationmark.triangle.fill")

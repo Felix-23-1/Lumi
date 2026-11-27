@@ -552,9 +552,39 @@ struct TextArea: View {
 }
 
 /// Eigener Schalter (rendert auch in Snapshots, anders als der AppKit-Toggle).
+/// Kleines ⓘ: der Text erscheint beim Darüberfahren (Hilfe-Blase) und beim Anklicken (Fenster, auch für Tastatur und Trackpad).
+/// Ersetzt lose graue Hinweiszeilen, damit die Einstellungen aufgeräumt bleiben.
+struct InfoTip: View {
+  let text: String
+  @State private var open = false
+
+  var body: some View {
+    Button { open.toggle() } label: {
+      Image(systemName: "info.circle").font(.system(size: 12)).foregroundStyle(Theme.tertiary)
+        .frame(width: 18, height: 18).contentShape(Rectangle())
+    }
+    .buttonStyle(.plain)
+    .help(text)
+    .accessibilityLabel("Info")
+    .accessibilityHint(text)
+    .popover(isPresented: $open, arrowEdge: .bottom) {
+      Text(text).font(.system(size: 12)).foregroundStyle(Theme.text)
+        .frame(width: 260, alignment: .leading).fixedSize(horizontal: false, vertical: true).padding(12)
+    }
+  }
+}
+
+private struct TitleWidthKey: PreferenceKey {
+  static let defaultValue: CGFloat = 0
+  static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = max(value, nextValue()) }
+}
+
 struct PillToggle: View {
   let title: String
   @Binding var isOn: Bool
+  /// Erklärung hinter dem ⓘ direkt nach dem Titel (statt einer losen Hinweiszeile darunter).
+  var info: String? = nil
+  @State private var titleWidth: CGFloat = 0
 
   var body: some View {
     Button {
@@ -562,6 +592,7 @@ struct PillToggle: View {
     } label: {
       HStack {
         Text(title).font(.system(size: 13)).foregroundStyle(Theme.text)
+          .background(GeometryReader { g in Color.clear.preference(key: TitleWidthKey.self, value: g.size.width) })
         Spacer()
         ZStack(alignment: isOn ? .trailing : .leading) {
           Capsule().fill(isOn ? Theme.green : Theme.capsuleHover).frame(width: 34, height: 20)
@@ -572,6 +603,10 @@ struct PillToggle: View {
       .contentShape(Rectangle())
     }
     .buttonStyle(.plain)
+    .onPreferenceChange(TitleWidthKey.self) { titleWidth = $0 }
+    .overlay(alignment: .leading) {
+      if let info { InfoTip(text: info).padding(.leading, titleWidth + 4) }
+    }
     .accessibilityValue(isOn ? "an" : "aus")
   }
 }

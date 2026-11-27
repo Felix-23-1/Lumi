@@ -211,5 +211,24 @@ enum MailReminderChecks {
       await settle()
       try expectEqual(log.flashes.filter { $0.title.contains("überfällig") }.count, 0, "im Fokus keine Frage")
     },
+    CheckCase("Rückfrage: Schalter aus bleibt still, der eingestellte Abstand gilt (auch für Mails)") {
+      let (svc, clock, log, _) = try rig([])
+      _ = try svc.store.tasks.add(title: "Steuer", due: "2026-10-09")
+      _ = try svc.store.tasks.add(title: "Zahnarzt", due: "2026-10-11")
+      _ = await svc.updateSettings(SettingsPatch(overdueAsk: false), apiKey: nil)
+      try goTo(clock, "2026-10-12T10:00")
+      svc.overdueAskTick()
+      await settle()
+      try expectEqual(log.flashes.count, 0, "aus: keine Frage")
+      _ = await svc.updateSettings(SettingsPatch(overdueAsk: true, overdueAskHours: 1), apiKey: nil)
+      svc.overdueAskTick()
+      try goTo(clock, "2026-10-12T11:00")
+      svc.overdueAskTick()
+      await settle()
+      try expectEqual(log.flashes.count, 2, "Abstand 1 Stunde: zweite Frage nach 60 Minuten")
+      _ = await svc.updateSettings(SettingsPatch(mailReminderHours: 0, overdueAskHours: 99), apiKey: nil)
+      try expectEqual(svc.settings.overdueAskHours, 12, "höchstens 12 Stunden")
+      try expectEqual(svc.settings.mailReminderHours, 1, "mindestens 1 Stunde")
+    },
   ] }
 }

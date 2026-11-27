@@ -3,18 +3,16 @@
 import Foundation
 
 extension CoreServices {
-  /// Mindestabstand zwischen zwei Rückfragen.
-  static let overdueAskInterval: TimeInterval = 3 * 3600
-
   func overdueAskTick() {
     let s = settings
+    guard s.overdueAsk else { return }
     let now = clock.now()
     let stamp = LocalTime.format(now)
     let today = LocalTime.formatDate(now)
     let window = AutoPlanner.window(s, date: today)
     let hhmm = String(stamp.suffix(5))
     guard hhmm >= window.start, hhmm < window.end else { return }
-    if let last = overdueAskLastAt, now.timeIntervalSince(last) < Self.overdueAskInterval { return }
+    if let last = overdueAskLastAt, now.timeIntervalSince(last) < TimeInterval(s.overdueAskHours) * 3600 { return }
     let focusRunning = ((try? store.focus.current()) ?? nil) != nil
     guard !SpeechGate.silenced(focusRunning: focusRunning, events: p4.todayEvents, now: stamp) else { return }
     // shortcut: Merkliste nur im Speicher, nach einem Neustart kann dieselbe Aufgabe am selben Tag nochmal kommen.

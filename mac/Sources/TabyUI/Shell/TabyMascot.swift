@@ -204,7 +204,8 @@ struct MascotPose: Equatable {
       p.leftArm = -12; p.rightArm = -12
     case .sleepy:
       let b = sin(tau * t / 3.2)
-      p.sx = CGFloat(1 + 0.03 * b); p.sy = CGFloat(1 - 0.03 * b)
+      // Schlafform: flach und breit.
+      p.sx = CGFloat(1.18 + 0.03 * b); p.sy = CGFloat(0.78 - 0.03 * b)
       p.dy = CGFloat(1.2 * b)
       p.blink = 1
     }
@@ -517,47 +518,21 @@ struct MascotPainter {
   // Sitzende Bohne mit Ärmchen (eigene Form im Stil von Notch-Figuren):
   // weiß, kein Rand, Glanz oben, unten ein Schimmer in der Stimmungsfarbe,
   // als fiele das Licht der Insel darauf. Gesicht: Augen-Pillen + Lächeln.
-  static let bodyTop = Color(shellHex: 0xFFFFFF)
-  static let bodyBottom = Color(shellHex: 0xEDEDF2)
   static let face = Color(shellHex: 0x16161A)
 
   static let eyeY: CGFloat = 44
   static let eyeL: CGFloat = 34
   static let eyeR: CGFloat = 66
-  /// Schultern (Drehpunkte der Ärmchen) und Ruhewinkel.
+  /// Haltepunkte für Requisiten (Kaffee, Laptop …) links und rechts neben der Kugel; die Kugel selbst hat keine Arme.
   static let shoulderL = CGPoint(x: 19, y: 62)
   static let shoulderR = CGPoint(x: 81, y: 62)
   static let armRest: Double = 30
 
-  /// Bohnen-Körper im 100er-Raum: schmaler Kopf, breiter sitzender Bauch.
-  static var beanPath: Path {
-    var p = Path()
-    p.move(to: CGPoint(x: 50, y: 22))
-    p.addCurve(to: CGPoint(x: 84, y: 60), control1: CGPoint(x: 72, y: 22), control2: CGPoint(x: 82, y: 40))
-    p.addCurve(to: CGPoint(x: 76, y: 86), control1: CGPoint(x: 87, y: 74), control2: CGPoint(x: 86, y: 84))
-    p.addCurve(to: CGPoint(x: 24, y: 86), control1: CGPoint(x: 62, y: 89), control2: CGPoint(x: 38, y: 89))
-    p.addCurve(to: CGPoint(x: 16, y: 60), control1: CGPoint(x: 14, y: 84), control2: CGPoint(x: 13, y: 74))
-    p.addCurve(to: CGPoint(x: 50, y: 22), control1: CGPoint(x: 18, y: 40), control2: CGPoint(x: 28, y: 22))
-    p.closeSubpath()
-    return p
-  }
+  /// Flache Kugel im 100er-Raum (Mitte 50/58, Radius 29); sie sitzt auf der Grundlinie y = 87.
+  static var bodyPath: Path { Path(ellipseIn: CGRect(x: 21, y: 29, width: 58, height: 58)) }
 
   func paint(_ ctx: inout GraphicsContext) {
     let tau = 2 * Double.pi
-    // Weicher Schatten unter der Figur.
-    var shadow = ctx
-    if soft {
-      // Ellipse mit weichem Rand: Kreisverlauf, in der Höhe auf 4/28 gestaucht (Rand bei Alpha 0).
-      shadow.translateBy(x: 50, y: 90)
-      shadow.scaleBy(x: 1, y: 4.0 / 28)
-      shadow.fill(Path(ellipseIn: CGRect(x: -28, y: -28, width: 56, height: 56)),
-                  with: .radialGradient(Gradient(colors: [.black.opacity(0.3), .black.opacity(0)]),
-                                        center: .zero, startRadius: 0, endRadius: 28))
-    } else {
-      shadow.addFilter(.blur(radius: 2.5))
-      shadow.fill(Path(ellipseIn: CGRect(x: 22, y: 86, width: 56, height: 8)), with: .color(.black.opacity(0.3)))
-    }
-
     var c = ctx
     c.translateBy(x: 50 + pose.dx, y: 88 + pose.dy)
     c.scaleBy(x: pose.sx, y: pose.sy)
@@ -570,66 +545,22 @@ struct MascotPainter {
     }
     c.translateBy(x: -50, y: -88)
 
-    // Leuchten in Stimmungsfarbe unter dem Bauch.
-    var glow = c
-    if soft {
-      // Weicher Fleck: Mitte kräftig, Rand fällt auf Alpha 0 ab (Ellipse 32 × 13 um (50, 79)).
-      glow.translateBy(x: 50, y: 79)
-      glow.scaleBy(x: 1, y: 13.0 / 32)
-      glow.fill(Path(ellipseIn: CGRect(x: -32, y: -32, width: 64, height: 64)),
-                with: .radialGradient(Gradient(stops: [
-                  .init(color: mood.color.opacity(0.45), location: 0),
-                  .init(color: mood.color.opacity(0.3), location: 0.6),
-                  .init(color: mood.color.opacity(0), location: 1),
-                ]), center: .zero, startRadius: 0, endRadius: 32))
-    } else {
-      glow.addFilter(.blur(radius: 9))
-      glow.fill(Path(ellipseIn: CGRect(x: 18, y: 66, width: 64, height: 26)), with: .color(mood.color.opacity(0.45)))
-    }
-
-    // Ärmchen hinter dem Körper.
-    arm(&c, at: Self.shoulderL, degrees: Self.armRest + pose.leftArm)
-    arm(&c, at: Self.shoulderR, degrees: -(Self.armRest + pose.rightArm))
-
-    let shape = Self.beanPath
-    c.fill(shape, with: .linearGradient(Gradient(colors: [Self.bodyTop, Self.bodyBottom]),
-                                        startPoint: CGPoint(x: 50, y: 22), endPoint: CGPoint(x: 50, y: 88)))
-    var inner = c
-    inner.clip(to: shape)
-    // Stimmungsfarbe von unten (Licht der Insel).
-    inner.fill(shape, with: .linearGradient(Gradient(colors: [.clear, mood.color.opacity(0.38)]),
-                                            startPoint: CGPoint(x: 50, y: 58), endPoint: CGPoint(x: 50, y: 90)))
-    // Weiche Schattierung zu den Rändern (Volumen statt Kontur).
-    inner.fill(shape, with: .radialGradient(Gradient(colors: [.clear, .black.opacity(0.10)]),
-                                            center: CGPoint(x: 46, y: 52), startRadius: 24, endRadius: 52))
-    // Glanzlicht oben links.
-    inner.fill(Path(ellipseIn: CGRect(x: 24, y: 26, width: 36, height: 18)),
-               with: .radialGradient(Gradient(colors: [.white.opacity(0.95), .clear]),
-                                     center: CGPoint(x: 40, y: 32), startRadius: 0, endRadius: 18))
+    // Flach in der Stimmungsfarbe, nur ein kleiner Glanzpunkt.
+    c.fill(Self.bodyPath, with: .color(mood.color))
+    c.fill(Path(ellipseIn: CGRect(x: 31, y: 39, width: 16, height: 7)), with: .color(.white.opacity(0.3)))
 
     drawBodyAccessories(&c)
     // Gesicht: folgt dem Blick ein Stück (wirkt räumlich).
     var f = c
-    f.translateBy(x: 50 + pose.lookX * 5, y: 54 + pose.lookY * 3.5)
+    f.translateBy(x: 50 + pose.lookX * 5, y: 58 + pose.lookY * 3.5)
     f.scaleBy(x: 0.62, y: 0.62)
     f.translateBy(x: -50, y: -55)
     if scene.face == .petting { blush(&f) }
     eyes(&f)
-    mouth(&f)
+    if scene.face == .yawn { mouth(&f) }
     if badge { drawBadge(&c, tau: tau) }
     particles(&ctx, tau: tau)
     extras(&ctx, tau: tau)
-  }
-
-  /// Ein Ärmchen: abgerundeter Stummel, der von der Schulter nach unten hängt;
-  /// positive Winkel drehen das Ende nach links (für das linke Ärmchen: nach außen).
-  private func arm(_ c: inout GraphicsContext, at shoulder: CGPoint, degrees: Double) {
-    var a = c
-    a.translateBy(x: shoulder.x, y: shoulder.y)
-    a.rotate(by: .degrees(degrees))
-    let stub = Path(roundedRect: CGRect(x: -5, y: -3, width: 10, height: 19), cornerRadius: 5)
-    a.fill(stub, with: .linearGradient(Gradient(colors: [Self.bodyTop, Self.bodyBottom]),
-                                       startPoint: CGPoint(x: 0, y: -3), endPoint: CGPoint(x: 0, y: 16)))
   }
 
   // MARK: Gesicht
@@ -669,33 +600,39 @@ struct MascotPainter {
     case .normal, .asleep:
       break
     }
+    let b = max(0.12, pose.blink)
     switch mood {
     case .idle:
-      pill(&c, x: L, y: y, w: 12, h: h)
-      pill(&c, x: R, y: y, w: 12, h: h * (1 - pose.wink * 0.9))
+      oval(&c, x: L, y: y, rx: 7.5, ry: 13 * b, degrees: -18)
+      oval(&c, x: R, y: y - 2, rx: 7.5, ry: 13 * b * (1 - pose.wink * 0.9), degrees: -18)
     case .thinking:
-      pill(&c, x: L, y: y - 1, w: 11, h: h * 0.85)
-      pill(&c, x: R, y: y - 3, w: 11, h: h * 0.95)
+      oval(&c, x: L + 1, y: y - 8, rx: 6.5, ry: 11.5 * b, degrees: -12)
+      oval(&c, x: R, y: y - 10, rx: 6.5, ry: 11.5 * b, degrees: -12)
     case .alert:
-      pill(&c, x: L, y: y, w: 14, h: 28 * pose.blink)
-      pill(&c, x: R, y: y, w: 14, h: 28 * pose.blink)
+      oval(&c, x: L, y: y, rx: 8.5, ry: 16 * b, degrees: 0)
+      oval(&c, x: R, y: y, rx: 8.5, ry: 16 * b, degrees: 0)
     case .happy:
       arc(&c, x: L, y: y, up: true)
       arc(&c, x: R, y: y, up: true)
     case .love:
-      pill(&c, x: L, y: y, w: 12, h: h)
-      if pose.wink > 0.5 { arc(&c, x: R, y: y, up: true) } else { pill(&c, x: R, y: y, w: 12, h: h * (1 - pose.wink)) }
+      oval(&c, x: L, y: y, rx: 7.5, ry: 13 * b, degrees: -18)
+      if pose.wink > 0.5 { arc(&c, x: R, y: y, up: true) } else { oval(&c, x: R, y: y - 2, rx: 7.5, ry: 13 * b, degrees: -18) }
     case .error:
-      for x in [L, R] {
-        var p = Path()
-        p.move(to: CGPoint(x: x - 5.5, y: y - 5.5)); p.addLine(to: CGPoint(x: x + 5.5, y: y + 5.5))
-        p.move(to: CGPoint(x: x + 5.5, y: y - 5.5)); p.addLine(to: CGPoint(x: x - 5.5, y: y + 5.5))
-        c.stroke(p, with: white, style: StrokeStyle(lineWidth: 4, lineCap: .round))
-      }
+      oval(&c, x: L, y: y, rx: 7.5, ry: 13 * b, degrees: 24)
+      oval(&c, x: R, y: y, rx: 7.5, ry: 13 * b, degrees: -24)
     case .sleepy:
-      arc(&c, x: L, y: y + 2, up: false)
-      arc(&c, x: R, y: y + 2, up: false)
+      for x in [L, R] {
+        c.fill(Path(roundedRect: CGRect(x: x - 8, y: y + 2, width: 16, height: 5), cornerRadius: 2.5), with: white)
+      }
     }
+  }
+
+  /// Längliches Auge, um `degrees` gedreht (Mitte x/y).
+  private func oval(_ c: inout GraphicsContext, x: CGFloat, y: CGFloat, rx: CGFloat, ry: CGFloat, degrees: Double) {
+    var e = c
+    e.translateBy(x: x, y: y)
+    e.rotate(by: .degrees(degrees))
+    e.fill(Path(ellipseIn: CGRect(x: -rx, y: -max(1.6, ry), width: 2 * rx, height: 2 * max(1.6, ry))), with: white)
   }
 
   private func mouth(_ c: inout GraphicsContext) {

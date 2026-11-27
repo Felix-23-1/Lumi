@@ -8,6 +8,14 @@ import TabyCore
 enum MascotChecks {
   static var cases: [CheckCase] {
     [
+      CheckCase("Maskottchen-Kugel: Schlaf ist flach und breit, die übrigen Stimmungen bleiben kugelig") {
+        let sleepy = MascotPose.at(0, mood: .sleepy, waving: false)
+        try expect(sleepy.sx > 1.1 && sleepy.sy < 0.85, "flach und breit: \(sleepy.sx) × \(sleepy.sy)")
+        for mood in MascotMood.allCases where mood != .sleepy && mood != .happy && mood != .alert {
+          let p = MascotPose.at(0, mood: mood, waving: false)
+          try expect(abs(p.sx - 1) < 0.05 && abs(p.sy - 1) < 0.05, "\(mood): \(p.sx) × \(p.sy)")
+        }
+      },
       CheckCase("Maskottchen ruht geschlossen: kein Takt, außer während einer Reaktion") {
         let jump = MascotPlay(action: .jump, startedAt: 100)
         try expect(!MascotPace.animates(still: true, play: nil, now: 100, reduceMotion: false), "ruhend ohne Reaktion")

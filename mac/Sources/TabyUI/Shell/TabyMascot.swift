@@ -204,7 +204,8 @@ struct MascotPose: Equatable {
       p.leftArm = -12; p.rightArm = -12
     case .sleepy:
       let b = sin(tau * t / 3.2)
-      p.sx = CGFloat(1 + 0.03 * b); p.sy = CGFloat(1 - 0.03 * b)
+      // Schlafform: flach und breit.
+      p.sx = CGFloat(1.14 + 0.03 * b); p.sy = CGFloat(0.8 - 0.03 * b)
       p.dy = CGFloat(1.2 * b)
       p.blink = 1
     }
@@ -517,8 +518,6 @@ struct MascotPainter {
   // Sitzende Bohne mit Ärmchen (eigene Form im Stil von Notch-Figuren):
   // weiß, kein Rand, Glanz oben, unten ein Schimmer in der Stimmungsfarbe,
   // als fiele das Licht der Insel darauf. Gesicht: Augen-Pillen + Lächeln.
-  static let bodyTop = Color(shellHex: 0xFFFFFF)
-  static let bodyBottom = Color(shellHex: 0xEDEDF2)
   static let face = Color(shellHex: 0x16161A)
 
   static let eyeY: CGFloat = 44
@@ -529,17 +528,9 @@ struct MascotPainter {
   static let shoulderR = CGPoint(x: 81, y: 62)
   static let armRest: Double = 30
 
-  /// Bohnen-Körper im 100er-Raum: schmaler Kopf, breiter sitzender Bauch.
-  static var beanPath: Path {
-    var p = Path()
-    p.move(to: CGPoint(x: 50, y: 22))
-    p.addCurve(to: CGPoint(x: 84, y: 60), control1: CGPoint(x: 72, y: 22), control2: CGPoint(x: 82, y: 40))
-    p.addCurve(to: CGPoint(x: 76, y: 86), control1: CGPoint(x: 87, y: 74), control2: CGPoint(x: 86, y: 84))
-    p.addCurve(to: CGPoint(x: 24, y: 86), control1: CGPoint(x: 62, y: 89), control2: CGPoint(x: 38, y: 89))
-    p.addCurve(to: CGPoint(x: 16, y: 60), control1: CGPoint(x: 14, y: 84), control2: CGPoint(x: 13, y: 74))
-    p.addCurve(to: CGPoint(x: 50, y: 22), control1: CGPoint(x: 18, y: 40), control2: CGPoint(x: 28, y: 22))
-    p.closeSubpath()
-    return p
+  /// Kantiger Körper im 100er-Raum: abgerundetes Quadrat, darauf die Antenne mit der Lampe.
+  static var bodyPath: Path {
+    Path(roundedRect: CGRect(x: 17, y: 27, width: 66, height: 59), cornerRadius: 17, style: .continuous)
   }
 
   func paint(_ ctx: inout GraphicsContext) {
@@ -591,21 +582,21 @@ struct MascotPainter {
     arm(&c, at: Self.shoulderL, degrees: Self.armRest + pose.leftArm)
     arm(&c, at: Self.shoulderR, degrees: -(Self.armRest + pose.rightArm))
 
-    let shape = Self.beanPath
-    c.fill(shape, with: .linearGradient(Gradient(colors: [Self.bodyTop, Self.bodyBottom]),
-                                        startPoint: CGPoint(x: 50, y: 22), endPoint: CGPoint(x: 50, y: 88)))
+    drawLamp(&c)
+    drawFeet(&c)
+    let shape = Self.bodyPath
+    c.fill(shape, with: .color(mood.color))
     var inner = c
     inner.clip(to: shape)
-    // Stimmungsfarbe von unten (Licht der Insel).
-    inner.fill(shape, with: .linearGradient(Gradient(colors: [.clear, mood.color.opacity(0.38)]),
-                                            startPoint: CGPoint(x: 50, y: 58), endPoint: CGPoint(x: 50, y: 90)))
+    // Glanz oben: heller Streifen, der nach unten ausläuft.
+    inner.fill(shape, with: .linearGradient(Gradient(colors: [.white.opacity(0.42), .clear]),
+                                            startPoint: CGPoint(x: 50, y: 27), endPoint: CGPoint(x: 50, y: 64)))
     // Weiche Schattierung zu den Rändern (Volumen statt Kontur).
-    inner.fill(shape, with: .radialGradient(Gradient(colors: [.clear, .black.opacity(0.10)]),
-                                            center: CGPoint(x: 46, y: 52), startRadius: 24, endRadius: 52))
-    // Glanzlicht oben links.
-    inner.fill(Path(ellipseIn: CGRect(x: 24, y: 26, width: 36, height: 18)),
-               with: .radialGradient(Gradient(colors: [.white.opacity(0.95), .clear]),
-                                     center: CGPoint(x: 40, y: 32), startRadius: 0, endRadius: 18))
+    inner.fill(shape, with: .radialGradient(Gradient(colors: [.clear, .black.opacity(0.14)]),
+                                            center: CGPoint(x: 50, y: 56), startRadius: 24, endRadius: 52))
+    // Kleines Glanzlicht oben links.
+    inner.fill(Path(roundedRect: CGRect(x: 25, y: 31, width: 16, height: 5), cornerRadius: 2.5),
+               with: .color(.white.opacity(0.55)))
 
     drawBodyAccessories(&c)
     // Gesicht: folgt dem Blick ein Stück (wirkt räumlich).
@@ -627,9 +618,36 @@ struct MascotPainter {
     var a = c
     a.translateBy(x: shoulder.x, y: shoulder.y)
     a.rotate(by: .degrees(degrees))
-    let stub = Path(roundedRect: CGRect(x: -5, y: -3, width: 10, height: 19), cornerRadius: 5)
-    a.fill(stub, with: .linearGradient(Gradient(colors: [Self.bodyTop, Self.bodyBottom]),
-                                       startPoint: CGPoint(x: 0, y: -3), endPoint: CGPoint(x: 0, y: 16)))
+    let stub = Path(roundedRect: CGRect(x: -5, y: -3, width: 10, height: 19), cornerRadius: 3.5)
+    a.fill(stub, with: .color(mood.color))
+    a.fill(stub, with: .color(.black.opacity(0.14)))
+  }
+
+  /// Antenne mit leuchtender Lampe: pulsiert ruhig, beim Denken schneller, im Schlaf fast aus, bei Alarm bernsteinfarben.
+  private func drawLamp(_ c: inout GraphicsContext) {
+    let tau = 2 * Double.pi
+    let lit: Double = mood == .sleepy ? 0.25 : 1
+    let period: Double = mood == .thinking ? 0.9 : (mood == .alert ? 0.5 : 2.6)
+    let pulse = 0.78 + 0.22 * sin(tau * pose.t / period)
+    let lamp = mood == .alert ? Color(shellHex: 0xFFC247) : Color(shellHex: 0xFFE08A)
+    var stem = Path()
+    stem.move(to: CGPoint(x: 50, y: 30)); stem.addLine(to: CGPoint(x: 50, y: 17))
+    c.stroke(stem, with: .color(mood.color), style: StrokeStyle(lineWidth: 3.4, lineCap: .round))
+    c.fill(Path(ellipseIn: CGRect(x: 50 - 15, y: 11 - 15, width: 30, height: 30)),
+           with: .radialGradient(Gradient(colors: [lamp.opacity(0.55 * pulse * lit), lamp.opacity(0)]),
+                                 center: CGPoint(x: 50, y: 11), startRadius: 0, endRadius: 15))
+    c.fill(Path(ellipseIn: CGRect(x: 50 - 6.2, y: 11 - 6.2, width: 12.4, height: 12.4)),
+           with: .color(lamp.opacity(0.45 + 0.55 * pulse * lit)))
+    c.fill(Path(ellipseIn: CGRect(x: 47, y: 7.5, width: 4, height: 4)), with: .color(.white.opacity(0.7 * lit)))
+  }
+
+  /// Zwei kleine Füße unter dem Körper.
+  private func drawFeet(_ c: inout GraphicsContext) {
+    for x: CGFloat in [27, 59] {
+      let foot = Path(roundedRect: CGRect(x: x, y: 82, width: 14, height: 10), cornerRadius: 3.5)
+      c.fill(foot, with: .color(mood.color))
+      c.fill(foot, with: .color(.black.opacity(0.24)))
+    }
   }
 
   // MARK: Gesicht
@@ -638,7 +656,7 @@ struct MascotPainter {
 
   private func pill(_ c: inout GraphicsContext, x: CGFloat, y: CGFloat, w: CGFloat, h: CGFloat) {
     let hh = max(2.4, h)
-    c.fill(Path(roundedRect: CGRect(x: x - w / 2, y: y - hh / 2, width: w, height: hh), cornerRadius: min(w, hh) / 2),
+    c.fill(Path(roundedRect: CGRect(x: x - w / 2, y: y - hh / 2, width: w, height: hh), cornerRadius: min(w, hh) * 0.38),
            with: white)
   }
 

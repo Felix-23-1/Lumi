@@ -199,6 +199,9 @@ public final class CoreServices: TabyServices {
   var mailFetchedAt: Date?
   /// Wann Lumi zuletzt an ungelesene Mails erinnert hat (nur im Speicher).
   var mailReminderLastAt: Date?
+  /// Rückfrage zu überfälligen Aufgaben: letzter Zeitpunkt und je Aufgabe der Tag der letzten Frage (nur im Speicher).
+  var overdueAskLastAt: Date?
+  var overdueAskedOn: [String: String] = [:]
   /// Paket Kontakte: Zugriff auf die Kontakte und die Geburtstage des Tages (nur im Speicher).
   let contactsBackend: ContactsBackend
   let birthdayToday: BirthdayToday

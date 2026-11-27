@@ -1,0 +1,226 @@
+Lumi – Handbuch
+===============
+
+
+Erste Schritte
+--------------
+
+Was Lumi ist
+Lumi ist dein Assistent in der Notch deines Macs. Er verwaltet Aufgaben, Notizen, Termine, Mail und Nachrichten, hört dir zu und antwortet. Wichtiges wie die Konflikt-Prüfung bei Terminen, Erinnerungen, Tagesstart und Planung macht Lumi selbst im Programm; das Modell formuliert nur und bedient die Werkzeuge.
+
+Öffnen und schließen
+Fahr mit der Maus an die Notch: Lumi zeigt kurz, was ansteht. Ein Klick öffnet ihn, Esc schließt ihn wieder. Mit Control+Option+Leertaste blendest du Lumi von überall ein und aus.
+
+Reiter
+Oben stehen die Reiter, zum Beispiel Heute, Chat, Aufgaben, Notizen, Kalender, Mail und Netzwerk. Mit ⌘1 bis ⌘9 wählst du die sichtbaren Reiter. Was nicht mehr in die Leiste passt oder ausgeblendet ist, liegt im Menü „…“; dort ordnest du die Reiter auch neu an („Reiter anordnen …“). Mail, Nachrichten und Notion erscheinen erst, wenn du sie in den Einstellungen einschaltest.
+
+Die Knöpfe neben dem Maskottchen
+Die Lupe sucht in Aufgaben, Notizen, Terminen, Mails, Chats und Dateien. Der Pin öffnet den Reiter in einem eigenen Fenster, das oben bleibt. „Fenster“ und „Vergrößern“ geben dem Reiter mehr Platz.
+
+Das Symbol in der Menüleiste
+Das Lumi-Symbol oben am Bildschirmrand hat ein Menü: Lumi öffnen, Einstellungen, Nach Updates suchen, Einrichtung, So geht’s, Handbuch und Beenden. Ist ein Update da, steht es ganz oben.
+
+
+Heute
+-----
+
+Überblick
+Der Reiter Heute zeigt Begrüßung, Briefing, Termine und Aufgaben des Tages, laufende Timer und die Musik, die gerade spielt. Das Briefing kommt aus deinem Kalender und deinen Aufgaben und funktioniert auch ohne Modell und ohne Netz.
+
+Tagesplan
+Lumi legt deine Aufgaben in die freien Lücken zwischen den Terminen, in Blöcken der Länge, die du eingestellt hast (Einstellungen → Tagesablauf). Du wählst die Aufgaben und Uhrzeiten und kannst Blöcke festsetzen. Ändern sich Termine, plant Lumi um.
+
+Vorlesen
+Der Vorlesen-Knopf liest die Termine der nächsten Zeit und die offenen Aufgaben vor, auch wenn „Lumi spricht“ ausgeschaltet ist. Wie weit voraus, stellst du unter Stimme & Persönlichkeit ein.
+
+
+Chat und Sprache
+----------------
+
+Mit Lumi schreiben
+Schreib im Chat, was du brauchst: „Erinnere mich morgen um 8 an den Wochenplan.“ Lumi führt Aktionen mit Werkzeugen aus und bestätigt knapp. Das Eingabefeld wächst mit dem Text bis zu sechs Zeilen. Oben im Chat wählst du das Modell.
+
+Befehle und Gedächtnis
+Ein „/“ am Anfang zeigt die Befehle (Skills). „/recherche“ öffnet den Recherche-Agenten. „Merk dir …“ speichert etwas für später; Lumi fragt vorher kurz nach. Gemerkte Dinge siehst und löschst du unter Stimme & Persönlichkeit.
+
+Dateien ablegen
+Zieh eine Datei auf die Notch. Lumi öffnet den Chat und schaut sie sich an.
+
+Diktat
+Das Mikrofon neben dem Eingabefeld schreibt, was du sagst, ins Feld. Abgeschickt wird erst mit Senden.
+
+Sprachgespräch
+Der Knopf mit den Schallwellen neben dem Mikrofon startet ein Gespräch: Lumi hört zu, schickt nach etwa anderthalb Sekunden Pause ab, antwortet laut und hört dann wieder zu. „Stopp“, „Ende“, „Tschüss“, „Danke, das war’s“ oder „Gespräch beenden“ beendet es. Wie Lumi dabei redet, legst du unter Einstellungen → Stimme & Persönlichkeit im Feld „Gesprächsstil im Sprachgespräch“ fest. Der Standard: kurze gesprochene Sätze, bei Unklarheit eine Rückfrage.
+
+Wie Lumi redet
+Unter Stimme & Persönlichkeit wählst du die Persönlichkeit (Direkt, Ruhig, Coach, Locker) und schreibst eigene Anweisungen für den Chat, zum Beispiel „Antworte kurz. Ich arbeite von 9 bis 17 Uhr.“
+
+
+Aufgaben
+--------
+
+Aufgaben anlegen und ordnen
+Aufgaben haben Fälligkeit (Datum oder Uhrzeit), Priorität, Status, Kennzeichen (Tags), geschätzte Dauer, Kategorie und Ordner. Kategorien und Ordner richtest du unter Einstellungen → Aufgaben ein. Wiederkehrende Aufgaben legen beim Erledigen die nächste mit neuer Fälligkeit an.
+
+Erinnerungen
+Zur Fälligkeit meldet sich Lumi mit einer Karte: „Ich arbeite daran“ startet den Fokus, „Erledigt“ hakt ab (auch mit ⌘↩), „In 10 Min“ erinnert später noch einmal. Der Vorlauf der Hinweise steht in den Einstellungen.
+
+Lumi fragt von selbst nach
+Ist eine Aufgabe überfällig, fragt Lumi in deiner Arbeitszeit nach, die älteste zuerst und dieselbe nur einmal am Tag. Während Fokus oder Terminen bleibt er still. Schalter und Abstand (1 bis 12 Stunden) findest du unter Einstellungen → Tagesablauf → „Lumi fragt von selbst nach“; dort steht auch die Erinnerung an ungelesene Mails.
+
+Fokus
+Mit „Ich arbeite daran“ oder im Chat („Starte Fokus“) beginnt eine Fokuszeit. Ist sie um, fragt Lumi, ob die Aufgabe fertig ist oder du noch Zeit brauchst.
+
+
+Notizen
+-------
+
+Schreiben
+Notizen sind Markdown-Text mit Format-Leiste. Mit ⌘⇧C fügst du eine Checkbox ein, mit ⌘S sicherst du. Checkboxen lassen sich auch in der Lese-Ansicht abhaken.
+
+Aufgabe zuordnen und Tags
+Eine Notiz kann zu einer Aufgabe gehören; die Aufgabe zeigt dann ihre Notizen. Kennzeichen (#Tag) verbinden Notizen und Aufgaben.
+
+Dokumente anhängen
+Im Bearbeiten-Modus hängt die Büroklammer eine oder mehrere Dateien an. Sie erscheinen als Zeile „📎 Name“, ein Klick öffnet die Datei. Lumi speichert nur einen Verweis, keine Kopie: Verschiebst oder löschst du die Datei, lässt sie sich nicht mehr öffnen.
+
+Obsidian
+Ist ein Obsidian-Ordner verbunden, legt „In Obsidian ablegen“ die Notiz dort ab, und Lumi kann Notizen daraus lesen und durchsuchen.
+
+
+Kalender
+--------
+
+Quellen
+Lumi liest Termine aus Apple Kalender und weiteren Quellen, die du unter Einstellungen → Kalender & Konten verbindest. Neue Termine landen in der Quelle, die du als Ziel gewählt hast.
+
+Konflikte
+Beim Anlegen und Verschieben prüft Lumi im Programm, ob sich Termine überschneiden, und nennt Konflikte ausdrücklich. Du entscheidest dann, ob der Termin trotzdem gespeichert wird. Doppelt belegte Zeiten kann Lumi auch ansagen.
+
+Meeting-Begleiter
+Vor Terminen bereitet Lumi eine Agenda vor, danach kannst du Stichpunkte festhalten. Vorlauf und Schalter stehen unter Tagesablauf.
+
+
+Mail und Nachrichten
+--------------------
+
+Mail
+Unter Einstellungen → Kalender & Konten verbindest du dein Postfach. Mit „Nur lokal verarbeiten“ (empfohlen) gehen Mail-Inhalte nie an einen Cloud-Anbieter; Antworten formuliert dann nur Apple Intelligence auf deinem Mac. Das Briefing nennt Anzahl und Absender.
+
+Erinnerung an ungelesene Mails
+Lumi meldet sich in einem einstellbaren Abstand (Standard alle 2 Stunden), solange Mails ungelesen sind: Mails ansehen, Mit Lumi durchgehen oder Später. Ausschalten und Abstand: Einstellungen → Tagesablauf.
+
+Nachrichten
+Unter Verbindungen koppelst du Chat-Dienste, zum Beispiel Element/Matrix (Server-Adresse, Benutzer und Sicherheitsschlüssel für verschlüsselte Chats) und Slack. Gesendet wird nur nach deiner Bestätigung.
+
+
+Notion
+------
+
+Zugang und Quellen
+Einstellungen → Kalender & Konten → Notion: Zugang mit Zugangscode einrichten (der Code liegt nur im Schlüsselbund), dann Quellen hinzufügen: Link oder ID einer Notion-Seite oder Datenbank.
+
+Namen der Quellen
+Jede Quelle ist im Notion-Reiter ein eigener Chip. Lässt du den Namen leer oder bei „Neue Quelle“, übernimmt Lumi nach dem Einfügen des Links den Titel aus Notion; ein eigener Name bleibt. Die Art (Tickets, To-dos, Weekly) bestimmt nur, wie die Quelle gelesen wird.
+
+Abgleich
+„Aktualisieren“ holt die Aufgaben neu. Oben steht, wann zuletzt geholt wurde.
+
+
+Netzwerk und Laufwerke
+----------------------
+
+Laufwerke
+Im Reiter Netzwerk zeigt der Bereich Laufwerke die verbundenen Netzlaufwerke (verbinde sie im Finder mit ⌘K). Du kannst Ordner öffnen, zurückgehen, Dateien öffnen und mit dem Stern Ordner als Schnellzugriff merken.
+
+Suchen
+Das Suchfeld sucht nach Dateinamen im ganzen Laufwerk, höchstens 30 Treffer und 10 Sekunden. Den Inhalt durchsucht Lumi nicht, weil macOS Netzlaufwerke nicht indiziert.
+
+Alles lokal
+Lumi liest Laufwerke nur auf deinem Mac und nur innerhalb verbundener Netzlaufwerke. Nichts geht an ein Modell. „Zusammenfassen“ gibt es für Textdateien, Markdown, RTF, PDF und Word nur mit Apple Intelligence als aktivem Modell.
+
+Werkzeuge
+Der Bereich Werkzeuge hat Ping, Port-Prüfung, DNS, Geschwindigkeit und den Wächter für neue Geräte. Einschalten unter Einstellungen → Netzwerk.
+
+
+Weitere Funktionen
+------------------
+
+Musik
+Der Reiter Musik zeigt, was läuft, mit Liedtext und Effekt. Spotify verbindest du unter Einstellungen → Musik.
+
+Mods
+Mods erweitern Lumi um eigene Kurzbefehle und Automationen. Jeder Mod, den das Modell aufruft, braucht deine Bestätigung.
+
+Agenten
+Der Reiter Agenten zeigt Freigabe-Anfragen von Claude Code. Lumi nimmt sie über einen Hook entgegen; du erlaubst oder lehnst ab.
+
+MCP für andere KI-Programme
+Das Programm lumi-mcp macht Lumis Werkzeuge für Claude Code und Hermes nutzbar. Der Pfad und fertige Zeilen zum Kopieren stehen unter Einstellungen → Export & Schnittstellen, zum Beispiel: claude mcp add lumi -- "/Applications/Lumi.app/Contents/MacOS/lumi-mcp". Lumi muss dafür laufen.
+
+Recherche-Agent
+Control+Option+R oder „/recherche“ im Chat: Lumi zerlegt eine vage Frage, fragt kurz nach, recherchiert im Netz und legt eine Notiz an (machbar ja/nein/teilweise, Optionen mit Aufwand, Risiken, offene Fragen, Quellen). Mit Kostenbudget, Rundenlimit und Warnung vor Personendaten.
+
+
+Datenschutz
+-----------
+
+Wo Daten bleiben
+Aufgaben, Notizen und Verlauf liegen auf deinem Mac. Schlüssel und Zugangscodes liegen nur im Schlüsselbund, nie in Dateien oder Protokollen.
+
+Apple Intelligence
+Mit Apple Intelligence als Modell läuft alles auf deinem Mac. Dateisuche, Zusammenfassungen von Dateien und Laufwerken und Mail-Antworten (bei „Nur lokal verarbeiten“) gibt es nur so.
+
+Cloud-Modelle
+Wählst du einen Anbieter über OpenRouter, fragt Lumi beim ersten Chat einmal um Erlaubnis. Mails, Dateinamen und Pfade gehen dann nicht an die Cloud, wenn du das nicht ausdrücklich zulässt. Kontakte sehen Cloud-Modelle nur als Namen und Firmen.
+
+Protokoll
+Unter Einstellungen → Datenschutz siehst du, was Lumi speichert und was im Protokoll steht.
+
+
+Einstellungen
+-------------
+
+Öffnen
+Menü des Lumi-Symbols → „Einstellungen…“ (⌘,) oder der Reiter Einstellungen in der Notch.
+
+Die Seiten
+Allgemein: Start, Chatverlauf, Reiter, Sicherungen. Notch: was die geschlossene Notch zeigt. KI-Modell: Modell, Schlüssel, Kosten. Kalender & Konten: Kalender, Erinnerungen, Notion, Mail. Aufgaben: Kategorien und Ordner. Tagesablauf: Planung, Abend, Fokus, „Nicht stören“, Rückfragen von Lumi. Stimme & Persönlichkeit: Stimme, Persönlichkeit, Gesprächsstil, Gedächtnis. Datenschutz. Verbindungen: alle Dienste auf einen Blick. Musik. Netzwerk. Export & Schnittstellen: Markdown-Export, MCP. Aufträge: geplante Aufgaben von Lumi. Tastenkürzel. Updates.
+
+Tastenkürzel
+Control+Option+Leertaste: Lumi ein- und ausblenden. Control+Option+N: Schnellerfassung (Gedanke wird Aufgabe, Notiz oder Termin). Control+Option+R: Recherche. Esc: Notch schließen. ⌘1 bis ⌘9: Reiter wählen. ⌘↩: Aufgabe der Erinnerungskarte abhaken. Unter Tastenkürzel änderst du die globalen Kombinationen.
+
+
+Updates und Einrichtung
+-----------------------
+
+Nach Updates suchen
+Menü des Lumi-Symbols → „Nach Updates suchen…“ oder Einstellungen → Updates. Lumi lädt die neue Version, prüft Prüfsumme und Signatur und tauscht die App aus. Was neu ist, steht dabei.
+
+Einrichtung
+Der Einrichtungs-Assistent führt durch Modell, Freigaben (Kalender, Erinnerungen, Mitteilungen, Mikrofon, Bedienungshilfen), Tastenkürzel und Start bei der Anmeldung. Du öffnest ihn später über „Einrichtung…“ im Menü des Lumi-Symbols. „So geht’s…“ zeigt die wichtigsten Gesten noch einmal.
+
+Erster Start
+Lumi kommt nicht aus dem App Store. Beim ersten Öffnen: im Ordner Programme mit Rechtsklick auf Lumi „Öffnen“ wählen und einmal bestätigen. Im Assistenten legt „Einrichtung abschließen“ ein eigenes Zertifikat nur für Lumi an, damit Freigaben nach Updates erhalten bleiben. Fragt macOS nach dem Anmeldepasswort, gib es ein und wähle „Immer erlauben“.
+
+Beispiel-Tag
+Der Beispiel-Tag legt drei Aufgaben, eine Notiz und einen Termin zum Ausprobieren an. „Beispiel-Tag entfernen“ im Menü des Lumi-Symbols räumt sie wieder weg.
+
+
+Wenn etwas hakt
+---------------
+
+Lumi sagt „aktuell“, obwohl es ein Update gibt
+Die Update-Adresse steht unter Einstellungen → Updates. GitHub gibt die neue Version bis zu fünf Minuten verzögert aus; dann noch einmal suchen.
+
+Freigaben fehlen nach einem Update
+Schließe die Einrichtung ab („Einrichtung…“ im Menü), damit Lumi sich mit dem lokalen Zertifikat signiert. Dann bleiben Freigaben erhalten.
+
+Element zeigt „Gesperrt“
+Für verschlüsselte Chats fehlt der Sicherheitsschlüssel. Gib ihn unter Verbindungen ein.
+
+Lumi spricht nicht
+Prüfe „Lumi spricht“ und die Stimme unter Stimme & Persönlichkeit. Im Fokus und in Terminen schweigt Lumi absichtlich, nur ausdrücklich gewünschtes Vorlesen und das Sprachgespräch sprechen immer.
+
+Ein Dienst macht Probleme
+Einstellungen → Verbindungen zeigt alle Dienste mit Status. Unter Einstellungen → Allgemein gibt die Karte „Diagnose“ Protokoll, Version und Einstellungen ohne Geheimnisse aus (nie Schlüssel oder Nachrichtentexte), zum Beispiel für eine Fehlermeldung.

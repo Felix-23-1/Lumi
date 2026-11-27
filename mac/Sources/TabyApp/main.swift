@@ -18,6 +18,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
   private var registeredShortcuts: [String] = []
   private var onboardingWindow: NSWindow?
   private var howToWindow: NSWindow?
+  private var handbookWindow: NSWindow?
   private var sampleItem: NSMenuItem?
   private var updateItem: NSMenuItem?
   private var toolWindows: ToolWindowController?
@@ -171,6 +172,27 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
   }
 
   /// „So geht’s“ in eigenem Fenster (Menüleiste).
+  @objc private func showHandbook() {
+    if let w = handbookWindow {
+      w.makeKeyAndOrderFront(nil)
+      NSApp.activate(ignoringOtherApps: true)
+      return
+    }
+    let view = HandbookView().frame(width: 820, height: 600)
+      .background(Color(red: 0.05, green: 0.05, blue: 0.06)).environment(\.colorScheme, .dark)
+    let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 820, height: 600),
+                          styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
+    window.title = "Handbuch"
+    window.isReleasedWhenClosed = false
+    window.minSize = NSSize(width: 640, height: 420)
+    window.backgroundColor = NSColor(red: 0.05, green: 0.05, blue: 0.06, alpha: 1)
+    window.contentView = NSHostingView(rootView: view)
+    window.center()
+    handbookWindow = window
+    window.makeKeyAndOrderFront(nil)
+    NSApp.activate(ignoringOtherApps: true)
+  }
+
   @objc private func showHowTo() {
     if let w = howToWindow {
       w.makeKeyAndOrderFront(nil)
@@ -448,6 +470,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     menu.addItem(withTitle: "Nach Updates suchen…", action: #selector(openUpdates), keyEquivalent: "").target = self
     menu.addItem(withTitle: "Einrichtung…", action: #selector(showOnboarding), keyEquivalent: "").target = self
     menu.addItem(withTitle: "So geht’s…", action: #selector(showHowTo), keyEquivalent: "").target = self
+    menu.addItem(withTitle: "Handbuch…", action: #selector(showHandbook), keyEquivalent: "").target = self
     let sample = menu.addItem(withTitle: "Beispiel-Tag entfernen", action: #selector(removeSampleDay), keyEquivalent: "")
     sample.target = self
     sample.isHidden = true

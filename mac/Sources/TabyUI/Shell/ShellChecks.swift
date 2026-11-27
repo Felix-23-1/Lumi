@@ -533,7 +533,7 @@ enum ShellChecks {
       },
       CheckCase("Inhaltsspalte + Seitenspalte füllen die Karte") {
         try expect(IslandMetrics.sideColumnWidth >= 100, "Seitenspalte \(IslandMetrics.sideColumnWidth)")
-        try expectEqual(IslandMetrics.sideColumnWidth + 14 + TabLayout.contentWidth + 2 * IslandMetrics.cardPadding
+        try expectEqual(IslandMetrics.sideColumnWidth + IslandMetrics.dockGap + TabLayout.contentWidth + 2 * IslandMetrics.cardPadding
                           + 2 * IslandMetrics.cardInset, IslandMetrics.openWidth)
       },
       CheckCase("Flash und Begrüßung: unter der Notch, schmaler als offen") {

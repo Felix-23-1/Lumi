@@ -717,71 +717,74 @@ private struct OpenBoard: View {
     if let focus = state?.focus, kind == .tab {
       lines = [FocusClock.statusLine(focus, now: Date())] + lines.prefix(1)
     }
-    return HStack(alignment: .top, spacing: 14) {
-      VStack(spacing: 6) {
-        TabyMascot(mood: mood, size: 80, glow: true, play: store.mascotPlay, still: store.mascotStill,
-                   gazeFrame: store.islandScreenRect)
-          .contentShape(Rectangle())
-          .onTapGesture { store.mascotTapped() }
-          .matchedGeometryEffect(id: "mascot", in: ns)
-          .mascotInteractions(store, drag: true)
-        VStack(spacing: 1) {
-          Text(title)
-            .font(.system(size: 15, weight: .semibold, design: .rounded))
-            .foregroundStyle(.white)
-            .lineLimit(1)
-            .minimumScaleFactor(0.7)
-            .contentTransition(.opacity)
-          ForEach(lines, id: \.self) { l in
-            Text(l)
-              .font(.system(size: 11, weight: .medium))
-              .foregroundStyle(.white.opacity(0.5))
-              .lineLimit(1)
-              .minimumScaleFactor(0.8)
-          }
-        }
-        .multilineTextAlignment(.center)
-        .stagger(appeared, 2)
-        if kind == .tab {
-          VStack(spacing: 6) {
-            HStack(spacing: 6) { searchButton; pinButton; windowButton }
-            HStack(spacing: 6) { expandButton; splitButton }
-          }.stagger(appeared, 4)
+    let h = IslandMetrics.cardContentHeight(store.contentHeight, cap: store.contentCap)
+    return HStack(alignment: .top, spacing: IslandMetrics.dockGap) {
+      dock(kind: kind, title: title, mood: mood, height: h)
+      HStack(alignment: .top, spacing: IslandMetrics.splitGap) {
+        content(kind).softTile()
+        if store.splitActive, let second = store.splitTab {
+          secondPane(second).softTile()
+            .transition(.asymmetric(insertion: .scale(scale: 0.9, anchor: .leading).combined(with: .opacity),
+                                    removal: .opacity))
         }
       }
-      .frame(width: IslandMetrics.sideColumnWidth)
-
-      HStack(alignment: .top, spacing: store.splitActive ? IslandMetrics.splitGap : 14) {
-        if store.splitActive { content(kind).softTile() } else { content(kind) }
-        if store.splitActive, let second = store.splitTab { secondPane(second).softTile() }
-      }
+      .overlay(alignment: .topLeading) { if kind == .tab { seamHandle(height: h) } }
       .onPreferenceChange(ContentHeightKey.self) { v in
         MainActor.assumeIsolated { store.setContentHeight(v) }
       }
       .stagger(appeared, 3)
     }
     .padding(IslandMetrics.cardPadding)
-    .background {
-      // Geteilt: kein gemeinsamer Kasten, jede Fläche ist eine eigene weiche Kachel (siehe `softTile`).
-      if !store.splitActive {
-      ZStack(alignment: .bottom) {
-        RoundedRectangle(cornerRadius: 22, style: .continuous)
-          .fill(Color(shellHex: 0x0E0E10))
-        // Leiser Schimmer in Stimmungsfarbe am unteren Rand: Kreisverlauf, auf Ellipse gestaucht
-        // (kein Weichzeichner im Lauf; der Rand fällt auf Alpha 0 ab).
-        Rectangle()
-          .fill(RadialGradient(colors: [mood.color.opacity(0.26), mood.color.opacity(0)], center: .center,
-                               startRadius: 0, endRadius: 260))
-          .frame(width: 520, height: 520)
-          .scaleEffect(y: 120 / 520)
-          .frame(height: 120)
-          .offset(y: 70)
-          .animation(.easeInOut(duration: 0.5), value: mood)
+  }
+
+  /// Dock links: Lumi, Titel, die Knöpfe und die Agenten, die gerade etwas wollen oder arbeiten.
+  private func dock(kind: IslandCardKind, title: String, mood: MascotMood, height: CGFloat) -> some View {
+    VStack(spacing: 8) {
+      TabyMascot(mood: mood, size: 58, glow: true, play: store.mascotPlay, still: store.mascotStill,
+                 gazeFrame: store.islandScreenRect)
+        .contentShape(Rectangle())
+        .onTapGesture { store.mascotTapped() }
+        .matchedGeometryEffect(id: "mascot", in: ns)
+        .mascotInteractions(store, drag: true)
+      Text(title)
+        .font(.system(size: 13, weight: .semibold, design: .rounded))
+        .foregroundStyle(.white)
+        .lineLimit(1)
+        .minimumScaleFactor(0.7)
+        .contentTransition(.opacity)
+        .stagger(appeared, 2)
+      if kind == .tab {
+        VStack(spacing: 6) {
+          HStack(spacing: 4) { searchButton; pinButton; windowButton }
+          HStack(spacing: 4) { expandButton; splitButton }
+        }.stagger(appeared, 4)
       }
-      .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
-      .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(Color.white.opacity(0.08), lineWidth: 1))
+      Spacer(minLength: 0)
+      HStack(spacing: 6) {
+        if !model.agentRequests.isEmpty { AgentBot(kind: .code, state: .waiting, size: 24).transition(.scale.combined(with: .opacity)) }
+        if store.researchOpen { AgentBot(kind: .research, state: .working, size: 24).transition(.scale.combined(with: .opacity)) }
       }
+      .animation(Theme.spring, value: model.agentRequests.count)
+      .animation(Theme.spring, value: store.researchOpen)
     }
+    .padding(.vertical, 12)
+    .frame(width: IslandMetrics.sideColumnWidth, height: height)
+    .softTile()
+  }
+
+  /// Griff an der Naht: auf der einzelnen Fläche am rechten Rand (zweite Fläche aufziehen), geteilt zwischen den Flächen.
+  private func seamHandle(height: CGFloat) -> some View {
+    let x = store.splitActive ? TabLayout.contentWidth + IslandMetrics.splitGap / 2 - 13 : TabLayout.contentWidth - 34
+    return splitMenu {
+      Image(systemName: store.splitActive ? "xmark" : "plus")
+        .font(.system(size: 11, weight: .bold))
+        .foregroundStyle(Theme.text)
+        .frame(width: 26, height: 26)
+        .background(Circle().fill(Color(shellHex: 0x2A2A30)))
+        .overlay(Circle().strokeBorder(Color.white.opacity(0.08), lineWidth: 1))
+    }
+    .offset(x: x, y: height / 2 - 13)
+    .help(store.splitActive ? "Teilung ändern oder aufheben" : "Zweiten Reiter daneben aufziehen")
   }
 
   /// Aktuellen Reiter in einem eigenen Fenster öffnen (mehr Platz, frei größenverstellbar).
@@ -795,8 +798,8 @@ private struct OpenBoard: View {
     .accessibilityLabel("Suchen")
   }
 
-  /// Zweiten Reiter daneben zeigen (Menü), oder die Teilung aufheben.
-  private var splitButton: some View {
+  /// Menü zum Wählen des zweiten Reiters (oder Aufheben der Teilung); `label` ist der sichtbare Knopf.
+  private func splitMenu<L: View>(@ViewBuilder label: () -> L) -> some View {
     let settings = store.appState?.settings
     let partners = IslandExpansionRules.visible(OpenBoardTabs.ordered(settings?.tabOrder ?? []), settings: settings)
       .filter { $0 != store.tab && $0 != .settings }
@@ -808,16 +811,21 @@ private struct OpenBoard: View {
         Divider()
         Button("Teilung aufheben") { store.setSplit(nil) }
       }
-    } label: {
+    } label: { label() }
+      .menuStyle(.borderlessButton)
+      .menuIndicator(.hidden)
+      .fixedSize()
+  }
+
+  /// Zweiten Reiter daneben zeigen (Menü), oder die Teilung aufheben.
+  private var splitButton: some View {
+    splitMenu {
       Image(systemName: store.splitTab == nil ? "rectangle.split.2x1" : "rectangle.split.2x1.fill")
         .font(.system(size: 11, weight: .medium))
         .foregroundStyle(store.splitTab == nil ? Theme.secondary : Theme.text)
         .frame(width: 24, height: 24)
         .background(Circle().fill(store.splitTab == nil ? Theme.capsule : Theme.capsuleHover))
     }
-    .menuStyle(.borderlessButton)
-    .menuIndicator(.hidden)
-    .fixedSize()
     .padding(.top, 2)
     .help("Zweiten Reiter daneben zeigen")
     .accessibilityLabel("Zweiten Reiter daneben zeigen")

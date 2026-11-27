@@ -67,8 +67,8 @@ struct AgentsView: View {
 
   private var idleCard: some View {
     HStack(alignment: .top, spacing: 10) {
-      StatusDot(color: installed == true ? Theme.green : Theme.tertiary)
-        .padding(.top, 5)
+      AgentBot(kind: .code, state: .idle, size: 36)
+        .opacity(installed == true ? 1 : 0.4)
       VStack(alignment: .leading, spacing: 4) {
         Text(installed == true ? "Bereit – keine offenen Anfragen" : "Noch nicht eingerichtet")
           .font(.system(size: 13, weight: .semibold))
@@ -148,15 +148,12 @@ struct AgentsView: View {
 struct AgentRequestCard: View {
   let request: AgentPermissionRequest
   let onDecide: (AgentPermissionDecision) -> Void
-  @State private var pulse = false
 
   var body: some View {
     let preview = AgentLogic.preview(request.toolInput)
     VStack(alignment: .leading, spacing: 10) {
       HStack(spacing: 7) {
-        StatusDot(color: Theme.red)
-          .scaleEffect(pulse ? 1.25 : 0.9)
-          .animation(.easeInOut(duration: 0.9).repeatForever(autoreverses: true), value: pulse)
+        AgentBot(kind: .code, state: .waiting, size: 30)
         Text(request.toolName).font(.system(size: 13, weight: .bold)).foregroundStyle(Theme.text)
         Text(AgentLogic.headline(request.toolName)).font(.system(size: 13)).foregroundStyle(Theme.secondary)
           .lineLimit(1)
@@ -203,7 +200,6 @@ struct AgentRequestCard: View {
       }
     }
     .tabyCard(tint: Theme.amber, padding: 14)
-    .onAppear { pulse = true }
   }
 
   /// Tastenkürzel als lesbare Kapsel (größer als die KeyCap-Vorlage).

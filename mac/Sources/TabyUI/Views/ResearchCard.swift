@@ -42,7 +42,7 @@ public struct ResearchCard: View {
   private var inputView: some View {
     VStack(alignment: .leading, spacing: 8) {
       HStack(spacing: 8) {
-        Image(systemName: "text.magnifyingglass").font(.system(size: 12)).foregroundStyle(Theme.amber)
+        AgentBot(kind: .research, state: .idle, size: 28)
         queryField
         Button { session.submitQuery() } label: {
           Image(systemName: "arrow.up").font(.system(size: 12, weight: .bold))
@@ -106,7 +106,7 @@ public struct ResearchCard: View {
 
   private var header: some View {
     HStack(spacing: 8) {
-      if session.phase == .running && !snapshot { ProgressView().controlSize(.small) }
+      AgentBot(kind: .research, state: session.phase == .running ? .working : .waiting, size: 28)
       Text(session.phase == .asking ? "Rückfragen" : "Recherche läuft")
         .font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.text)
       Text(session.roundLine).font(.system(size: 11)).foregroundStyle(Theme.tertiary)
@@ -192,8 +192,7 @@ public struct ResearchCard: View {
     let good = out?.status == .done
     return VStack(alignment: .leading, spacing: 8) {
       HStack(spacing: 8) {
-        Image(systemName: good ? "checkmark.circle.fill" : "exclamationmark.circle.fill")
-          .foregroundStyle(good ? Theme.green : Theme.amber)
+        AgentBot(kind: .research, state: good ? .done : .error, size: 28)
         Text(good ? "Recherche fertig" : "Recherche beendet").font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.text)
         Spacer(minLength: 0)
         Text(session.costLine).font(.system(size: 11, design: .rounded)).foregroundStyle(Theme.secondary)

@@ -50,6 +50,8 @@ final class IslandStore: ObservableObject {
   @Published private(set) var mood: MascotMood = .idle
   /// Ausgeklappt: Reiterinhalt darf bis zur bildschirmabhängigen Grenze wachsen.
   @Published private(set) var expanded = false
+  /// Suche statt Reiterinhalt (Lupe in der Seitenspalte, in jedem Reiter).
+  @Published var searchOpen = false
   @Published private(set) var bumped = false
   /// Begrüßungstext (vom Controller nach Tageszeit gesetzt).
   @Published var greetingText = "Hallo!"
@@ -306,6 +308,7 @@ final class IslandStore: ObservableObject {
 
   func selectTab(_ t: TabyTab) {
     guard t != machine.tab else { return }
+    searchOpen = false
     activity()
     let all = TabyTab.allCases
     tabDirection = (all.firstIndex(of: t) ?? 0) >= (all.firstIndex(of: machine.tab) ?? 0) ? 1 : -1

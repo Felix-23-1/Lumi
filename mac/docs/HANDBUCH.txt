@@ -14,11 +14,11 @@ Fahr mit der Maus an die Notch: Lumi zeigt kurz, was ansteht. Ein Klick öffnet 
 Reiter
 Oben stehen die Reiter, zum Beispiel Heute, Chat, Aufgaben, Notizen, Kalender, Mail und Netzwerk. Mit ⌘1 bis ⌘9 wählst du die sichtbaren Reiter. Was nicht mehr in die Leiste passt oder ausgeblendet ist, liegt im Menü „…“; dort ordnest du die Reiter auch neu an („Reiter anordnen …“). Mail, Nachrichten und Notion erscheinen erst, wenn du sie in den Einstellungen einschaltest.
 
-Die Knöpfe neben dem Maskottchen
-Die Lupe sucht in Aufgaben, Notizen, Terminen, Mails, Chats und Dateien. Der Pin öffnet den Reiter in einem eigenen Fenster, das oben bleibt. „Fenster“ und „Vergrößern“ geben dem Reiter mehr Platz.
+Das Dock links
+Links steht das Dock mit Lumi, dem Titel des Reiters und den Knöpfen. Die Lupe sucht in Aufgaben, Notizen, Terminen, Mails, Chats und Dateien. Der Pin öffnet den Reiter in einem eigenen Fenster, das oben bleibt. „Fenster“ und „Vergrößern“ geben dem Reiter mehr Platz. Unten im Dock erscheinen kleine Agenten, wenn einer auf dich wartet oder arbeitet.
 
 Zwei Reiter nebeneinander
-Der Knopf mit den zwei Rechtecken in der Seitenspalte zeigt einen zweiten Reiter rechts neben dem ersten, zum Beispiel Chat und Aufgaben. Die Insel wird dafür breiter und die Reiterleiste bleibt mittig. Im Menü des Knopfs wählst du den zweiten Reiter oder hebst die Teilung auf. Wählst du in der Leiste den Reiter, der rechts steht, tauschen beide die Plätze. Von selbst teilen Notizen, Mail und Kalender und zeigen die Aufgaben daneben; unter Einstellungen → Notch → „Geteilte Ansicht“ schaltest du das aus oder wählst für jeden Reiter einen anderen zweiten.
+Der Griff mit dem Plus am rechten Rand der Fläche (und der Knopf mit den zwei Rechtecken im Dock) zeigt einen zweiten Reiter rechts neben dem ersten, zum Beispiel Chat und Aufgaben. Sind beide Flächen da, sitzt der Griff an der Naht dazwischen. Die Insel wird dafür breiter und die Reiterleiste bleibt mittig. Im Menü des Knopfs wählst du den zweiten Reiter oder hebst die Teilung auf. Wählst du in der Leiste den Reiter, der rechts steht, tauschen beide die Plätze. Von selbst teilen Notizen, Mail und Kalender und zeigen die Aufgaben daneben; unter Einstellungen → Notch → „Geteilte Ansicht“ schaltest du das aus oder wählst für jeden Reiter einen anderen zweiten.
 
 Das Symbol in der Menüleiste
 Das Lumi-Symbol oben am Bildschirmrand hat ein Menü: Lumi öffnen, Einstellungen, Nach Updates suchen, Einrichtung, So geht’s, Handbuch und Beenden. Ist ein Update da, steht es ganz oben.

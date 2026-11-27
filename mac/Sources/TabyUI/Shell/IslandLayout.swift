@@ -7,7 +7,9 @@ import TabyCore
 enum IslandMetrics {
   static let openWidth: CGFloat = 640
   /// Zusatzbreite, wenn ein zweiter Reiter neben dem ersten steht (Breite des Reiters plus Abstand).
-  static let splitGap: CGFloat = 18
+  /// Abstand zwischen Dock und Fläche sowie zwischen zwei Flächen (die Kacheln ragen je 8 pt hinaus).
+  static let dockGap: CGFloat = 26
+  static var splitGap: CGFloat { dockGap }
   static var splitExtra: CGFloat { TabLayout.contentWidth + splitGap }
 
   /// Breite eines Reiter-Knopfs: 34 pt, bei vielen Reitern schmaler (mind. 24), damit links und
@@ -104,7 +106,7 @@ enum IslandMetrics {
 
   /// Natürliche Höhe der Seitenspalte (Maskottchen 80 + Titel + 2 Statuszeilen).
   /// Die Karte wird nie niedriger, sonst würde die Spalte abgeschnitten.
-  static let sideColumnHeight: CGFloat = 140
+  static let sideColumnHeight: CGFloat = 172
 
   /// Höhe des Inhaltsbereichs der Karte.
   static func cardContentHeight(_ measured: CGFloat, cap: CGFloat = TabLayout.maxContentHeight) -> CGFloat {
@@ -113,7 +115,7 @@ enum IslandMetrics {
 
   /// Linke Spalte der offenen Karte (Maskottchen + Titel + Status).
   static var sideColumnWidth: CGFloat {
-    openWidth - 2 * cardInset - 2 * cardPadding - 14 - TabLayout.contentWidth
+    openWidth - 2 * cardInset - 2 * cardPadding - dockGap - TabLayout.contentWidth
   }
 
   /// Sichtbare Inselgröße ohne Ohren.

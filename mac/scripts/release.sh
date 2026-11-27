@@ -53,6 +53,7 @@ ln -s /Applications "$STAGE/Programme"
 cp scripts/friend-setup.command "$STAGE/Lumi einrichten.command"
 chmod +x "$STAGE/Lumi einrichten.command"
 cp docs/ANLEITUNG-FREUNDE.txt "$STAGE/Erst lesen.txt"
+cp docs/HANDBUCH.txt "$STAGE/Handbuch.txt"
 
 hdiutil create -volname "Lumi" -srcfolder "$STAGE" -ov -format UDZO build/Lumi.dmg >/dev/null
 rm -rf "$STAGE"

@@ -46,24 +46,21 @@ enum AppUpdateNoticeChecks {
           try UpdateSignature.check(info, dmg: dmg, currentBuild: 5, publicKey: pub)
         }
       },
-      CheckCase("Update-Download: Lumi.dmg zuerst, Taby.dmg nur wenn das fehlschlägt") {
+      CheckCase("Update-Download: nur Lumi.dmg, kein Zurückfallen auf Taby.dmg") {
         let base = "https://example.test/download/"
         let lumiFirst = CalendarStubURLProtocol.session { request, _ in
           request.url?.lastPathComponent == "Lumi.dmg" ? (200, Data("lumi".utf8)) : (200, Data("taby".utf8))
         }
         let first = try await CoreServices.fetchImage(lumiFirst, base)
         try expectEqual(first, Data("lumi".utf8))
-        let fallback = CalendarStubURLProtocol.session { request, _ in
-          request.url?.lastPathComponent == "Lumi.dmg" ? (404, Data()) : (200, Data("taby".utf8))
+        // Fehlt Lumi.dmg (404) oder ist der Server kaputt (500), kommt ein Fehler – es gibt keine zweite Adresse.
+        for status in [404, 500] {
+          let broken = CalendarStubURLProtocol.session { request, _ in
+            request.url?.lastPathComponent == "Lumi.dmg" ? (status, Data()) : (200, Data("taby".utf8))
+          }
+          let result = try? await CoreServices.fetchImage(broken, base)
+          try expectEqual(result, nil)
         }
-        let second = try await CoreServices.fetchImage(fallback, base)
-        try expectEqual(second, Data("taby".utf8))
-        // Andere Fehler (hier 500) fallen nicht zurück: kein zweiter Download, der erste Fehler bleibt sichtbar.
-        let broken = CalendarStubURLProtocol.session { request, _ in
-          request.url?.lastPathComponent == "Lumi.dmg" ? (500, Data()) : (200, Data("taby".utf8))
-        }
-        let third = try? await CoreServices.fetchImage(broken, base)
-        try expectEqual(third, nil)
       },
       CheckCase("Update-Hinweis: Text nennt die Version und den Weg in die Einstellungen") {
         let defaults = UserDefaults(suiteName: "taby-update-notice-\(UUID().uuidString)")!

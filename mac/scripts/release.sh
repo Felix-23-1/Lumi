@@ -18,19 +18,22 @@ LDFLAGS=""
 [ -f Vendor/MatrixSDK/lib/libmatrix_sdk_ffi.a ] && LDFLAGS="-Xlinker -ld_classic"
 SCRATCH_ARM=.build/universal-arm64
 SCRATCH_X86=.build/universal-x86_64
-for product in Taby taby-hook-relay taby-mcp; do
+for product in Taby taby-hook-relay; do
   swift build -c release --product "$product" --triple arm64-apple-macosx14.0 --scratch-path "$SCRATCH_ARM" $LDFLAGS
   swift build -c release --product "$product" --triple x86_64-apple-macosx14.0 --scratch-path "$SCRATCH_X86" $LDFLAGS
 done
 ARM="$(swift build -c release --triple arm64-apple-macosx14.0 --scratch-path "$SCRATCH_ARM" --show-bin-path)"
 X86="$(swift build -c release --triple x86_64-apple-macosx14.0 --scratch-path "$SCRATCH_X86" --show-bin-path)"
-for bin in Taby taby-hook-relay taby-mcp; do
+for bin in Taby taby-hook-relay; do
   lipo -create "$ARM/$bin" "$X86/$bin" -output "$APP/Contents/MacOS/$bin"
 done
 # Lokale Symbole entfernen (wie bundle.sh), vor dem Signieren.
-strip -x "$APP/Contents/MacOS/Taby" "$APP/Contents/MacOS/taby-mcp"
+strip -x "$APP/Contents/MacOS/Taby"
+# lumi-mcp ist nur ein Verweis auf Taby (die Matrix-Bibliothek soll nur einmal im Bundle liegen).
+rm -f "$APP/Contents/MacOS/lumi-mcp"
+ln -s Taby "$APP/Contents/MacOS/lumi-mcp"
 # Sicherung: jede Binärdatei muss beide Architekturen enthalten, sonst bricht der Bau ab.
-for bin in Taby taby-hook-relay taby-mcp; do
+for bin in Taby taby-hook-relay; do
   archs="$(lipo -archs "$APP/Contents/MacOS/$bin")"
   case "$archs" in
     *arm64*x86_64*|*x86_64*arm64*) ;;
@@ -38,7 +41,6 @@ for bin in Taby taby-hook-relay taby-mcp; do
   esac
 done
 codesign --force --sign - --timestamp=none "$APP/Contents/MacOS/taby-hook-relay"
-codesign --force --sign - --timestamp=none "$APP/Contents/MacOS/taby-mcp"
 codesign --force --sign - --timestamp=none "$APP"
 codesign --verify --verbose=1 "$APP"
 lipo -info "$APP/Contents/MacOS/Taby"
@@ -47,10 +49,6 @@ STAGE=build/dmg
 rm -rf "$STAGE" build/Lumi.dmg
 mkdir -p "$STAGE"
 cp -R "$APP" "$STAGE/Lumi.app"
-# Übergang für ältere Installationen: deren Update kopiert <Volume>/Taby.app. Echte Kopie (kein Link),
-# im Finder ausgeblendet, damit „Lumi“ allein auffällt.
-ditto "$APP" "$STAGE/Taby.app"
-if command -v SetFile >/dev/null 2>&1; then SetFile -a V "$STAGE/Taby.app"; fi
 ln -s /Applications "$STAGE/Programme"
 cp scripts/friend-setup.command "$STAGE/Lumi einrichten.command"
 chmod +x "$STAGE/Lumi einrichten.command"

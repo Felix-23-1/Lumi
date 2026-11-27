@@ -1,4 +1,4 @@
-// Reine JSON-RPC-2.0-Logik für taby-mcp (MCP über stdio).
+// Reine JSON-RPC-2.0-Logik für lumi-mcp (MCP über stdio).
 //
 // Eine eingehende Nachricht rein, die Antwort (als JSON-Zeile) oder nil für
 // Notifications/Client-Antworten raus. Keine Ein-/Ausgabe, keine Datenbank:
@@ -109,7 +109,7 @@ public enum MCPProtocol {
       let tools = try backend.listTools()
       return .object(["tools": .array(tools.map(listJSON))])
     } catch {
-      log("taby-mcp: Werkzeugliste nicht verfügbar: \(describe(error))")
+      log("lumi-mcp: Werkzeugliste nicht verfügbar: \(describe(error))")
       return .object(["tools": .array([])])
     }
   }
@@ -131,7 +131,7 @@ public enum MCPProtocol {
     do {
       result = try backend.call(name: name, arguments: arguments)
     } catch {
-      log("taby-mcp: Aufruf \(name) fehlgeschlagen: \(describe(error))")
+      log("lumi-mcp: Aufruf \(name) fehlgeschlagen: \(describe(error))")
       result = MCPToolResult(text: describe(error), isError: true)
     }
     return .object([

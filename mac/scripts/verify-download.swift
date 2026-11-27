@@ -1,4 +1,4 @@
-// Checks download/Taby.dmg against download/version.json (sha256 + Ed25519 signature).
+// Checks download/Lumi.dmg against download/version.json (sha256 + Ed25519 signature).
 // Run from the repo root: swift mac/scripts/verify-download.swift
 import CryptoKit
 import Foundation
@@ -6,7 +6,7 @@ import Foundation
 let publicKey = "99Rh2ragLF1JyXK7pwWAywZ5tGKopMwn+7pMmX6xZP4="
 let info = try JSONSerialization.jsonObject(with: Data(contentsOf: URL(fileURLWithPath: "download/version.json"))) as! [String: Any]
 var ok = true
-for name in ["download/Taby.dmg", "download/Lumi.dmg"] {
+for name in ["download/Lumi.dmg"] {
   let dmg = try Data(contentsOf: URL(fileURLWithPath: name))
   let sha = SHA256.hash(data: dmg).map { String(format: "%02x", $0) }.joined()
   let match = sha == (info["sha256"] as! String).lowercased()

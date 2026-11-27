@@ -1381,8 +1381,8 @@ extension ViewChecks {
         try expectEqual(p.mcpEnabled, true)
         try expectEqual(p.exportFolder, "/tmp/x")
         try expectEqual(p.breakMinutes, nil)
-        try expectEqual(SettingsLogic.claudeSnippet("/A/taby-mcp"), "claude mcp add taby -- \"/A/taby-mcp\"")
-        try expect(SettingsLogic.yamlSnippet("/A/taby-mcp").contains("command: \"/A/taby-mcp\""))
+        try expectEqual(SettingsLogic.claudeSnippet("/A/lumi-mcp"), "claude mcp add lumi -- \"/A/lumi-mcp\"")
+        try expect(SettingsLogic.yamlSnippet("/A/lumi-mcp").contains("command: \"/A/lumi-mcp\""))
       },
       CheckCase("Tagesabschluss über FakeServices: Alles auf morgen verschiebt") {
         let fake = FakeServices()

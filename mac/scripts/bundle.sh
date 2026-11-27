@@ -13,7 +13,6 @@ LDFLAGS=""
 [ -f Vendor/MatrixSDK/lib/libmatrix_sdk_ffi.a ] && LDFLAGS="-Xlinker -ld_classic"
 swift build -c "$CONFIG" --product Taby $LDFLAGS
 swift build -c "$CONFIG" --product taby-hook-relay $LDFLAGS
-swift build -c "$CONFIG" --product taby-mcp $LDFLAGS
 BIN="$(swift build -c "$CONFIG" --show-bin-path)"
 
 APP=build/Lumi.app
@@ -21,9 +20,9 @@ rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN/Taby" "$APP/Contents/MacOS/Taby"
 cp "$BIN/taby-hook-relay" "$APP/Contents/MacOS/taby-hook-relay"
-cp "$BIN/taby-mcp" "$APP/Contents/MacOS/taby-mcp"
+ln -s Taby "$APP/Contents/MacOS/lumi-mcp"  # MCP-Server steckt im Hauptprogramm (siehe MCPStdioServer)
 # Lokale Symbole entfernen (vor dem Signieren): Binary rund 25 % kleiner, Verhalten gleich.
-strip -x "$APP/Contents/MacOS/Taby" "$APP/Contents/MacOS/taby-mcp"
+strip -x "$APP/Contents/MacOS/Taby"
 cp Resources/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
 
 # Kurzer Commit für die Update-Prüfung (leer ohne git). Muss zu publish-dmg.sh passen.
@@ -134,7 +133,6 @@ if [ -z "$SIGN_IDENTITY" ]; then
 fi
 echo "Signatur: $SIGN_IDENTITY"
 codesign --force --sign "$SIGN_IDENTITY" --timestamp=none "$APP/Contents/MacOS/taby-hook-relay"
-codesign --force --sign "$SIGN_IDENTITY" --timestamp=none "$APP/Contents/MacOS/taby-mcp"
 codesign --force --sign "$SIGN_IDENTITY" --timestamp=none "$APP"
 codesign --verify --verbose=1 "$APP"
 echo "gebaut: $(pwd)/$APP"

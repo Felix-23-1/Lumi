@@ -16,12 +16,8 @@ security find-generic-password -s "${TABY_UPDATE_KEY_SERVICE:-taby-update-signin
 OUT=../download
 mkdir -p "$OUT"
 cp build/Lumi.dmg "$OUT/Lumi.dmg"
-# shortcut: Taby.dmg nur für Apps bis Build 1014, entfernen sobald keine ältere App mehr im Umlauf ist
-cp build/Lumi.dmg "$OUT/Taby.dmg"
 cp scripts/friend-setup.command "$OUT/Lumi einrichten.command"
 chmod +x "$OUT/Lumi einrichten.command"
-cp scripts/friend-setup.command "$OUT/Taby einrichten.command"
-chmod +x "$OUT/Taby einrichten.command"
 cp docs/ANLEITUNG-FREUNDE.txt "$OUT/Anleitung.txt"
 VERSION="$(git rev-parse --short HEAD)"
 printf 'Stand: %s (Commit %s)\n' "$(date '+%Y-%m-%d %H:%M')" "$VERSION" > "$OUT/VERSION.txt"

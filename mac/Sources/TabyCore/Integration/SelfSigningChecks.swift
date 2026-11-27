@@ -57,7 +57,7 @@ enum SelfSigningChecks {
         try expectEqual(SelfSigning.findIdentityArgv(keychain: kc), ["find-identity", "-p", "codesigning", kc])
         try expectEqual(SelfSigning.signArgv(target: "/Applications/Lumi.app", keychain: kc, identityHash: hash),
                         ["--force", "--sign", hash, "--keychain", kc, "--timestamp=none", "/Applications/Lumi.app"])
-        try expect(!SelfSigning.signArgv(target: "/x/taby-mcp", keychain: kc, identityHash: hash).contains("--deep"),
+        try expect(!SelfSigning.signArgv(target: "/x/lumi-mcp", keychain: kc, identityHash: hash).contains("--deep"),
                    "kein --deep")
         let p12 = SelfSigning.pkcs12Argv(key: "k", cert: "c", p12: "p")
         try expectEqual(p12.last, "pass:", "leeres Passwort")

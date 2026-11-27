@@ -881,7 +881,7 @@ public final class FakeServices: TabyServices {
     .ok(ExportResult(folder: folder ?? "~/Documents/Lumi", files: current.notes.count + 1))
   }
 
-  public func mcpCommandPath() async -> String? { "/Applications/Lumi.app/Contents/MacOS/taby-mcp" }
+  public func mcpCommandPath() async -> String? { "/Applications/Lumi.app/Contents/MacOS/lumi-mcp" }
 
   public func agentsInstalled() async -> Bool { agentsAreInstalled }
 

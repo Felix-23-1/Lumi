@@ -751,8 +751,8 @@ enum SettingsLogic {
   }
 
   /// Konfigurations-Schnipsel für externe Agenten (MCP).
-  static func claudeSnippet(_ path: String) -> String { "claude mcp add taby -- \"\(path)\"" }
-  static func yamlSnippet(_ path: String) -> String { "mcp_servers:\n  taby:\n    command: \"\(path)\"" }
+  static func claudeSnippet(_ path: String) -> String { "claude mcp add lumi -- \"\(path)\"" }
+  static func yamlSnippet(_ path: String) -> String { "mcp_servers:\n  lumi:\n    command: \"\(path)\"" }
 
   /// Auswahl für Mindestabstand und Kostenlimits (Chips statt freier Zahleneingabe).
   static let bufferChoices = [0, 5, 10, 15, 30]

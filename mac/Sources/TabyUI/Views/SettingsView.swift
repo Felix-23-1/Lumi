@@ -266,6 +266,7 @@ struct SettingsView: View {
         if !settings.hasApiKey && !LlmConnection.isLocalEndpoint(settings.llmBaseUrl) { welcomeCard }
         modelSection
         usageSection
+      case .agents: agentsSection
       case .accounts:
         sourcesSection
         remindersSection

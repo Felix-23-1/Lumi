@@ -1478,7 +1478,7 @@ enum ViewSnapshots {
         AnyView(spec.make().frame(maxHeight: .infinity, alignment: .top))
       }
     } + PackageFourChecks.snapshots + MeetingPrepChecks.snapshots + ListeningChecks.snapshots + MailChecks.snapshots + NetworkChecks.snapshots + NetworkProUIChecks.snapshots + MusicChecks.snapshots + onboardingSpecs
-      + noteSnapshots + ViewChecks.planPickerSnapshots + settingsWindowSnapshots + settingsPageSnapshots
+      + noteSnapshots + ViewChecks.planPickerSnapshots + settingsWindowSnapshots + settingsPageSnapshots + settingsAgentsSnapshots
       + ViewSupportChecks.snapshots
       + TaskNotesChecks.snapshots + TaskStatusChecks.snapshots + TagChecks.snapshots + NoteEditorChecks.snapshots + DrivesChecks.snapshots + HandbookChecks.snapshots + AgentBotChecks.snapshots + NoteFilterChecks.snapshots + TaskCategoryChecks.snapshots + PrivacyViewChecks.snapshots + ObsidianChecks.snapshots
       + UpdatesPageChecks.snapshots
@@ -2287,6 +2287,20 @@ extension ViewSnapshots {
         return wrap(view.tabyPage().frame(maxHeight: .infinity, alignment: .top), model)
       }
     }
+  }
+
+  /// Seite „Agenten“ hoch genug für alle Abschnitte (Name ohne „view-“, damit `settings-agents` als Filter greift).
+  @MainActor static var settingsAgentsSnapshots: [SnapshotSpec] {
+    [
+      SnapshotSpec("settings-agents", size: CGSize(width: TabLayout.contentWidth, height: 1800)) {
+        let fake = FakeServices()
+        let model = AppModel(services: fake)
+        let s = fake.current
+        var view = SettingsView(settings: s.settings, sources: s.calendarSources, jobs: s.jobs, page: .agents, privacyState: s)
+        view.pageHeight = 1780
+        return wrap(view.tabyPage().frame(maxHeight: .infinity, alignment: .top), model)
+      },
+    ]
   }
 
   @MainActor static var settingsWindowSnapshots: [SnapshotSpec] {

@@ -3,7 +3,7 @@
 import SwiftUI
 
 enum SettingsPage: String, CaseIterable, Identifiable {
-  case general, notch, model, accounts, tasks, rhythm, assistant, privacy
+  case general, notch, model, agents, accounts, tasks, rhythm, assistant, privacy
   case connections, music, network, connect, jobs, shortcuts, updates
   var id: String { rawValue }
   /// Seite, die beim Öffnen gewählt wird (z. B. aus dem Chat zum Datenschutz); danach leer.
@@ -12,7 +12,7 @@ enum SettingsPage: String, CaseIterable, Identifiable {
   static let openNotification = Notification.Name("taby.settings.open")
   /// Grundseiten (immer sichtbar), in Anzeigeordnung.
   static let sections: [(label: String, pages: [SettingsPage])] = [
-    ("Lumi", [.general, .notch, .model, .accounts, .connections, .music, .tasks, .rhythm, .assistant, .privacy, .updates]),
+    ("Lumi", [.general, .notch, .model, .agents, .accounts, .connections, .music, .tasks, .rhythm, .assistant, .privacy, .updates]),
   ]
   /// Erweiterte Seiten, nur mit „Erweitert anzeigen“.
   static let advancedSections: [(label: String, pages: [SettingsPage])] = [
@@ -28,6 +28,7 @@ enum SettingsPage: String, CaseIterable, Identifiable {
     case .general: "Allgemein"
     case .notch: "Notch"
     case .model: "KI-Modell"
+    case .agents: "Agenten"
     case .accounts: "Kalender & Konten"
     case .tasks: "Aufgaben"
     case .rhythm: "Tagesablauf"
@@ -49,6 +50,7 @@ enum SettingsPage: String, CaseIterable, Identifiable {
     case .general: "Start, Chatverlauf, Reiter in der Notch und Sicherungen."
     case .notch: "Was die geschlossene Notch zeigt: Wohnort, eigener Text und durchrollende Zeilen."
     case .model: "Welches KI-Modell Lumi nutzt, mit welchem Schlüssel und was es kostet."
+    case .agents: "Welcher Agent arbeitet, wie er sich anmeldet und wo seine Grenzen sind."
     case .accounts: "Kalender, Apple Erinnerungen, Notion-Aufgaben und Mail: woher Lumi Termine und Aufgaben holt."
     case .tasks: "Kategorien für Aufgaben und Ordner: eigene Namen, Symbole und Reihenfolge."
     case .rhythm: "Wann Lumi plant, dich am Abend fragt und wann Fokus und „Nicht stören“ gelten."
@@ -69,6 +71,7 @@ enum SettingsPage: String, CaseIterable, Identifiable {
     case .general: "slider.horizontal.3"
     case .notch: "menubar.rectangle"
     case .model: "cpu"
+    case .agents: "sparkles.rectangle.stack"
     case .accounts: "calendar"
     case .tasks: "checklist"
     case .rhythm: "moon.stars"

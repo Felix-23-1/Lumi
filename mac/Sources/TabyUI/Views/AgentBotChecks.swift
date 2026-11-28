@@ -7,6 +7,13 @@ import TabyCore
 enum AgentBotChecks {
   @MainActor static var cases: [CheckCase] {
     [
+      CheckCase("Agenten-Zustand: Mail wartet bei Ungelesenem, Fehler gewinnt; Aufgaben warten bei Überfälligem") {
+        try expectEqual(AgentBotLogic.mail(unread: 0, error: nil), .idle)
+        try expectEqual(AgentBotLogic.mail(unread: 3, error: nil), .waiting)
+        try expectEqual(AgentBotLogic.mail(unread: 3, error: "Server"), .error)
+        try expectEqual(AgentBotLogic.tasks(overdue: 0), .idle)
+        try expectEqual(AgentBotLogic.tasks(overdue: 2), .waiting)
+      },
       CheckCase("Agenten-Familie: Silhouetten liegen im Zeichenraum, die Augen im Körper, jede Art ist eigen") {
         for kind in AgentKind.allCases {
           let (path, eyeY) = kind.shape

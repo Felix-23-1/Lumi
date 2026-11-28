@@ -94,7 +94,7 @@ struct MailView: View {
 
   private var offView: some View {
     VStack(alignment: .leading, spacing: 10) {
-      PageHeader(title: "Mail")
+      PageHeader(title: "Mail", agent: .mail)
       VStack(spacing: 8) {
         Image(systemName: "envelope")
           .font(.system(size: 26))
@@ -121,7 +121,7 @@ struct MailView: View {
 
   private func failureView(_ text: String, denied: Bool) -> some View {
     VStack(alignment: .leading, spacing: 10) {
-      PageHeader(title: "Mail") { refreshButton }
+      PageHeader(title: "Mail", agent: .mail, agentState: .error) { refreshButton }
       Banner(symbol: denied ? "lock.fill" : "exclamationmark.triangle.fill", text: text, tint: Theme.red)
       if denied {
         Text("Systemeinstellungen → Datenschutz & Sicherheit → Automation → Lumi → Mail anhaken.")
@@ -152,7 +152,7 @@ struct MailView: View {
     let shown = MailLogic.filter(messages, filter)
     let unread = MailLogic.unreadCount(messages)
     return VStack(alignment: .leading, spacing: 10) {
-      PageHeader(title: "Mail") {
+      PageHeader(title: "Mail", agent: .mail, agentState: AgentBotLogic.mail(unread: unread, error: mail?.error)) {
         if unread > 0 {
           Chip(text: "\(unread) ungelesen", tint: Theme.blue)
             .contentTransition(.numericText())

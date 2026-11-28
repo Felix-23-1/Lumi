@@ -765,13 +765,35 @@ private struct OpenBoard: View {
       HStack(spacing: 6) {
         if !model.agentRequests.isEmpty { AgentBot(kind: .code, state: .waiting, size: 24).transition(.scale.combined(with: .opacity)) }
         if store.researchOpen { AgentBot(kind: .research, state: .working, size: 24).transition(.scale.combined(with: .opacity)) }
+        if dockMailWaiting { dockBot(.mail, tab: .mail) }
+        if dockTasksWaiting { dockBot(.tasks, tab: .tasks) }
       }
       .animation(Theme.spring, value: model.agentRequests.count)
       .animation(Theme.spring, value: store.researchOpen)
+      .animation(Theme.spring, value: dockMailWaiting)
+      .animation(Theme.spring, value: dockTasksWaiting)
     }
     .padding(.vertical, 12)
     .frame(width: IslandMetrics.sideColumnWidth, height: height)
     .softTile()
+  }
+
+  private var dockMailWaiting: Bool {
+    guard let s = store.appState, s.settings.mailEnabled else { return false }
+    return (s.mail?.unread ?? 0) > 0 && store.tab != .mail
+  }
+
+  private var dockTasksWaiting: Bool {
+    (store.appState?.overview.overdueTasks.count ?? 0) > 0 && store.tab != .tasks
+  }
+
+  /// Kleiner Agent im Dock, der auf dich wartet; ein Klick öffnet seinen Reiter.
+  private func dockBot(_ kind: AgentKind, tab: TabyTab) -> some View {
+    Button { store.selectTab(tab) } label: { AgentBot(kind: kind, state: .waiting, size: 24) }
+      .buttonStyle(.plain)
+      .help("\(kind.title): wartet auf dich")
+      .accessibilityLabel("\(kind.title)-Agent wartet, \(tab.title) öffnen")
+      .transition(.scale(scale: 0.2, anchor: .top).combined(with: .opacity))
   }
 
   /// Griff an der Naht: auf der einzelnen Fläche am rechten Rand (zweite Fläche aufziehen), geteilt zwischen den Flächen.

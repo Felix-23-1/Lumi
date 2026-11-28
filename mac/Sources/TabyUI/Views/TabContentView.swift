@@ -50,11 +50,17 @@ public struct TabContentView: View {
 struct PageHeader<Trailing: View>: View {
   let title: String
   var subtitle: String? = nil
+  /// Agent dieses Reiters (kleine Figur vor dem Titel, Zustand in den Augen).
+  var agent: AgentKind? = nil
+  var agentState: AgentBotState = .idle
   @ViewBuilder var trailing: () -> Trailing
 
   var body: some View {
     HStack(alignment: .firstTextBaseline, spacing: 8) {
-      Text(title).font(.system(size: 15, weight: .bold)).foregroundStyle(Theme.text)
+      HStack(spacing: 7) {
+        if let agent { AgentBot(kind: agent, state: agentState, size: 24) }
+        Text(title).font(.system(size: 15, weight: .bold)).foregroundStyle(Theme.text)
+      }
       if let subtitle {
         Text(subtitle).font(.system(size: 12)).foregroundStyle(Theme.tertiary).lineLimit(1)
           .contentTransition(.numericText())
@@ -67,7 +73,7 @@ struct PageHeader<Trailing: View>: View {
 }
 
 extension PageHeader where Trailing == EmptyView {
-  init(title: String, subtitle: String? = nil) {
-    self.init(title: title, subtitle: subtitle) { EmptyView() }
+  init(title: String, subtitle: String? = nil, agent: AgentKind? = nil, agentState: AgentBotState = .idle) {
+    self.init(title: title, subtitle: subtitle, agent: agent, agentState: agentState) { EmptyView() }
   }
 }

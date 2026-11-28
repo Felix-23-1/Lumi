@@ -312,7 +312,8 @@ struct TasksView: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: 10) {
-      PageHeader(title: "Aufgaben", subtitle: openTotal == 0 ? nil : "\(openTotal) offen") {
+      PageHeader(title: "Aufgaben", subtitle: openTotal == 0 ? nil : "\(openTotal) offen", agent: .tasks,
+                 agentState: AgentBotLogic.tasks(overdue: model.state?.overview.overdueTasks.count ?? 0)) {
         if !planning {
           Button { planning = true } label: { Label("Heute planen", systemImage: "sun.max") }
             .buttonStyle(PillButtonStyle(kind: .ghost, compact: true))

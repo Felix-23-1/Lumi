@@ -14,6 +14,9 @@ final class ToolWindowController {
 
   init(model: AppModel) { self.model = model }
 
+  /// Chat und Agenten füllen das Fenster (Leiste, Verlauf, Eingabe) statt eines Reiterpolsters.
+  static func fullWindow(_ tab: TabyTab) -> Bool { tab == .chat || tab == .agents }
+
   func open(_ tab: TabyTab) {
     if let existing = windows[tab] {
       existing.makeKeyAndOrderFront(nil)
@@ -23,7 +26,8 @@ final class ToolWindowController {
     let root = ToolWindowRoot(tab: tab).environmentObject(model)
     let hosting = NSHostingView(rootView: root)
     // Einstellungen: Seitenleiste braucht mehr Breite als ein Werkzeugfenster.
-    let size = tab == .settings ? NSSize(width: 760, height: 580) : NSSize(width: 620, height: 640)
+    let size = tab == .settings ? NSSize(width: 760, height: 580)
+      : (Self.fullWindow(tab) ? NSSize(width: 980, height: 680) : NSSize(width: 620, height: 640))
     let window = NSWindow(contentRect: NSRect(origin: .zero, size: size),
                           styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
                           backing: .buffered, defer: false)
@@ -31,7 +35,8 @@ final class ToolWindowController {
     window.titlebarAppearsTransparent = true
     window.isReleasedWhenClosed = false
     window.backgroundColor = NSColor(red: 0.055, green: 0.055, blue: 0.065, alpha: 1)
-    window.minSize = tab == .settings ? NSSize(width: 720, height: 520) : NSSize(width: 460, height: 360)
+    window.minSize = tab == .settings ? NSSize(width: 720, height: 520)
+      : (Self.fullWindow(tab) ? NSSize(width: 640, height: 480) : NSSize(width: 460, height: 360))
     window.contentView = hosting
     window.setFrameAutosaveName("taby.tool.\(tab.rawValue)")
     if window.frame.origin == .zero { window.center() }
@@ -66,6 +71,13 @@ private struct ToolWindowRoot: View {
         DetachedNotesView(notes: model.state?.notes ?? [], tasks: model.state?.tasks ?? [])
       } else if tab == .settings {
         SettingsWindowView()
+      } else if tab == .chat {
+        // Voller Chat: Leiste, Verlauf über die Höhe, Eingabe unten (kein Reiterpolster).
+        DetachedChatView(state: model.state ?? AppState())
+          .frame(maxWidth: .infinity, maxHeight: .infinity)
+      } else if tab == .agents {
+        DetachedAgentsView()
+          .frame(maxWidth: .infinity, maxHeight: .infinity)
       } else {
         // Der Deckel wird auf die Fensterhöhe gesetzt, damit die Listen IM Fenster
         // scrollen (ein fester Riesen-Deckel würde den Scrollbereich größer als das

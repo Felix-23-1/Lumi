@@ -27,6 +27,8 @@ public struct AgentDeps {
   public var getMemories: () async -> [Memory]
   /// Arbeitszeiten für den Systemprompt (nil = nicht genannt).
   public var workSettings: TabySettings?
+  /// Titel und erste Zeilen der letzten Gesprächs-Zusammenfassungen (Obsidian-Gedächtnis); leer = keine.
+  public var conversationNotes: String = ""
 
   public init(llm: LlmClient, tools: [ToolDef], executeTool: @escaping AgentToolExecutor,
               personality: Personality, customInstructions: String,
@@ -104,7 +106,7 @@ public enum AgentLoop {
         content: SystemPrompt.build(
           clock: deps.clock, personality: deps.personality,
           customInstructions: deps.customInstructions, overview: overview, memories: memories,
-          settings: deps.workSettings))
+          settings: deps.workSettings, conversationNotes: deps.conversationNotes))
 
       let request = [system] + trimHistory(conversation, limit: historyLimit)
       let message: ChatMessage

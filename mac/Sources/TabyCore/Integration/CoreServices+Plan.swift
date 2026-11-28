@@ -12,6 +12,7 @@ extension CoreServices {
       if !ids.isEmpty { _ = await moveTasksToTomorrow(ids) }
     }
     _ = await planner.answerDayEnd(answer)
+    if answer != .later { await archiveConversation((try? store.messages.list(limit: Self.historyLimit)) ?? []) }
     if answer != .later { runTriggers(.dayEnded) }
     autoStatusSoon()
     changed()

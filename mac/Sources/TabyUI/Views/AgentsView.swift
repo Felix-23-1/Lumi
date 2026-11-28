@@ -1,64 +1,67 @@
-// Reiter "Agenten": Claude-Code-Hook einrichten/entfernen und offene
-// Freigabe-Anfrage als Karte mit "Ablehnen" (N) / "Erlauben" (Y).
+// Reiter "Agenten": Chat mit Claude Code. Links der Verlauf des gewählten Laufs mit Eingabe,
+// rechts ein kleines Kontrollfeld. Claude-Code-Hook einrichten/entfernen; offene Freigaben erscheinen im Verlauf.
 // docs/decisions/0005-agents-hooks.md
 import SwiftUI
 import TabyCore
 
 struct AgentsView: View {
   @EnvironmentObject private var model: AppModel
+  @ObservedObject private var chat: AgentChatState
   @State private var installed: Bool?
   @State private var busy = false
   @State private var error: String?
   @State private var showDisconnect = false
-  @State private var showPath = false
+  @State private var showMore = false
 
   /// Nur für Snapshots: feste Läufe statt dem Zustand der App.
   private let previewRuns: [AgentRun]?
 
-  init(installed: Bool? = nil, runs: [AgentRun]? = nil) {
+  init(installed: Bool? = nil, runs: [AgentRun]? = nil, chat: AgentChatState = .shared) {
     _installed = State(initialValue: installed)
     previewRuns = runs
+    _chat = ObservedObject(wrappedValue: chat)
   }
 
   private var runs: [AgentRun] { previewRuns ?? model.state?.agentRuns ?? [] }
+  private var selected: AgentRun? { AgentChatLogic.selected(runs, chat: chat) }
 
   var body: some View {
     VStack(alignment: .leading, spacing: 10) {
       PageHeader(title: "Agenten", subtitle: "Claude Code") {
-        installButton
-          .help("Hier bestätigst du Aktionen deiner KI-Programmierer (z. B. Claude Code), ohne das Terminal zu öffnen.")
-      }
-      if let req = model.agentRequests.first {
-        AgentRequestCard(request: req) { decision in
-          Task { await model.resolveAgentRequest(req.id, decision) }
-        }
-        .id(req.id)
-        .transition(.asymmetric(insertion: .scale(scale: 0.92, anchor: .top).combined(with: .opacity),
-                                removal: .opacity.combined(with: .scale(scale: 0.96))))
-      } else {
-        idleCard.transition(.opacity)
-      }
-      CappedScroll(maxHeight: model.agentRequests.isEmpty ? 160 : 136) {
-        VStack(alignment: .leading, spacing: 10) {
-        AgentLauncherCard()
-        if !runs.isEmpty {
-          VStack(spacing: 8) {
-            ForEach(runs.reversed()) { run in
-              AgentRunRow(run: run, approvalPending: !model.agentRequests.isEmpty && run.isRunning) {
-                Task { await model.services.stopAgentRun(run.id); await model.refresh() }
-              }
-              .transition(.asymmetric(insertion: .scale(scale: 0.94, anchor: .top).combined(with: .opacity), removal: .opacity))
-            }
+        HStack(spacing: 6) {
+          Button {
+            withAnimation(Theme.spring) { showMore.toggle() }
+          } label: {
+            Image(systemName: "ellipsis")
           }
-        }
-        noticeCard
-        if let error { Banner(symbol: "exclamationmark.triangle.fill", text: error, tint: Theme.red) }
+          .buttonStyle(PillButtonStyle(kind: .ghost, compact: true))
+          .help("Meldungen aus Claude Code und Hinweise zum Einrichten")
+          installButton
+            .help("Hier bestätigst du Aktionen deiner KI-Programmierer (z. B. Claude Code), ohne das Terminal zu öffnen.")
         }
       }
+      if showMore { noticeCard.transition(.opacity) }
+      if installed == false {
+        Text("Noch nicht eingerichtet. Freigaben fragt Claude Code erst hier, wenn du oben „Einrichten“ wählst.")
+          .font(.system(size: 11))
+          .foregroundStyle(Theme.tertiary)
+          .fixedSize(horizontal: false, vertical: true)
+      }
+      if runs.count > 1 {
+        AgentRunChips(runs: runs, selectedId: selected?.id) { id in chat.select(id) }
+      }
+      HStack(alignment: .top, spacing: 12) {
+        VStack(alignment: .leading, spacing: 8) {
+          AgentTranscript(run: selected)
+          AgentInputBar(chat: chat, run: selected)
+        }
+        .frame(maxWidth: .infinity, alignment: .topLeading)
+        AgentControlPanel(chat: chat, run: selected)
+      }
+      if let error { Banner(symbol: "exclamationmark.triangle.fill", text: error, tint: Theme.red) }
     }
-    .animation(Theme.spring, value: model.agentRequests)
-    .animation(Theme.spring, value: runs.map(\.id))
     .animation(Theme.spring, value: installed)
+    .animation(Theme.spring, value: showMore)
     .task {
       if installed == nil { installed = await model.services.agentsInstalled() }
     }
@@ -81,46 +84,19 @@ struct AgentsView: View {
       }
     }
     .buttonStyle(PillButtonStyle(kind: installed == true ? .ghost : .primary, compact: true))
+    .fixedSize()
     .disabled(busy || installed == nil)
   }
 
-  private var idleCard: some View {
-    HStack(alignment: .top, spacing: 10) {
-      AgentBot(kind: .code, state: .idle, size: 36)
-        .opacity(installed == true ? 1 : 0.4)
-      VStack(alignment: .leading, spacing: 4) {
-        Text(installed == true ? "Bereit – keine offenen Anfragen" : "Noch nicht eingerichtet")
-          .font(.system(size: 13, weight: .semibold))
-          .foregroundStyle(Theme.text)
-        Text(installed == true
-          ? "Lumi wird bei Claude-Code-Freigaben (alle Sitzungen) gefragt. Ist Lumi zu, fragt Claude Code wie gewohnt im Terminal."
-          : "Nach dem Einrichten fragt Claude Code bei jeder Freigabe zuerst hier nach. Lumi ergänzt dafür eine Zeile in den Einstellungen von Claude Code. Du kannst sie jederzeit wieder entfernen.")
-          .font(.system(size: 12))
-          .foregroundStyle(Theme.secondary)
-          .fixedSize(horizontal: false, vertical: true)
-        if installed != true {
-          Button {
-            showPath.toggle()
-          } label: {
-            Label(showPath ? "Details ausblenden" : "Details", systemImage: showPath ? "chevron.up" : "chevron.down")
-              .font(.system(size: 11, weight: .medium)).foregroundStyle(Theme.secondary)
-          }
-          .buttonStyle(.plain)
-          if showPath {
-            Text("Datei: ~/.claude/settings.json")
-              .font(.system(size: 11, design: .monospaced)).foregroundStyle(Theme.tertiary)
-          }
-        }
-      }
-      Spacer(minLength: 0)
-    }
-    .tabyCard()
-  }
-
+  /// Meldungen und Hinweise zum Einrichten (über den „···“-Knopf).
   private var noticeCard: some View {
     VStack(alignment: .leading, spacing: 6) {
       PillToggle(title: "Meldungen aus Claude Code", isOn: noticeBinding)
-      Text("Lumi poppt auf, wenn Claude auf dich wartet oder fertig ist." + (installed == false ? " Dafür oben „Einrichten“ wählen." : ""))
+      Text("Lumi poppt auf, wenn Claude auf dich wartet oder fertig ist.")
+        .font(.system(size: 11))
+        .foregroundStyle(Theme.tertiary)
+        .fixedSize(horizontal: false, vertical: true)
+      Text("Einrichten ergänzt eine Zeile in ~/.claude/settings.json. Du kannst sie jederzeit wieder entfernen.")
         .font(.system(size: 11))
         .foregroundStyle(Theme.tertiary)
         .fixedSize(horizontal: false, vertical: true)

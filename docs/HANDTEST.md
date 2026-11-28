@@ -549,3 +549,7 @@ Ersetzt die Abfrage alle 10 s / 60 s (Zeilen „Leerlauf-Last“ und „Musik: A
 - [ ] Lumi unterbrechen: zwei Wörter sprechen, Vorlesen stoppt; eigene Lautsprecher-Ausgabe löst kein Unterbrechen aus.
 - [ ] Bestätigung per „ja“/„nein“.
 - [ ] 20 s Stille: „Ich bin da, wenn du mich brauchst.“ und Ende.
+## Kurzbefehle, Meeting-Links, Apple Notizen (Handtest)
+- [ ] Kurzbefehl starten: Chat „Starte den Kurzbefehl …“ → Bestätigungskarte mit Name und Eingabe → Bestätigen → Kurzbefehl läuft, die Ausgabe steht (höchstens 4000 Zeichen) im Verlauf. Ablehnen: nichts läuft. Nur-lokal-Modus oder Schalter „Kurzbefehle im Chat“ aus: Lumi kennt das Werkzeug nicht.
+- [ ] Meeting beitreten: Termin mit Zoom-, Meet-, Teams- oder Webex-Link in Titel oder Notizen, 10 Minuten vorher: in der Insel (Peek) und in der Meeting-Karte erscheint „Beitreten“ und öffnet den Link im Browser. Ein Link wie zoom.us.evil.com oder http:// zeigt keinen Knopf.
+- [ ] Apple Notiz: Erste Nutzung fragt nach Automation für „Notizen“ (bei „Nicht erlauben“ klare Meldung mit Weg in die Systemeinstellungen). „Suche in meinen Notizen nach …“ nennt höchstens 20 Treffer. „Lege eine Notiz … an“ → Karte mit Titel und Text → Bestätigen → Notiz liegt im Ordner „Lumi“ in Apple Notizen, Anführungszeichen, Backslash und Zeilenumbrüche stimmen.

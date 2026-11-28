@@ -1341,10 +1341,10 @@ extension ShellChecks {
         let g = NotchGeometry.preview
         let big = IslandMetrics.size(mode: .open, geometry: g, contentHeight: 2000,
                                      contentCap: IslandMetrics.maxContent(screenHeight: 1440))
-        try expectEqual(big.height, 34 + 4 + 820 + 24 + 10)
+        try expectEqual(big.height, 34 + 4 + 820 + 24 + IslandMetrics.bottomInset)
         try expectEqual(big.height, IslandMetrics.maxOpenHeight(screenHeight: 1440, geometry: g))
         let small = IslandMetrics.size(mode: .open, geometry: g, contentHeight: 2000)
-        try expectEqual(small.height, 34 + 4 + 380 + 24 + 10)
+        try expectEqual(small.height, 34 + 4 + 380 + 24 + IslandMetrics.bottomInset)
         try expect(big.height + 20 < 1440, "Panel-Höhe bleibt unter der Bildschirmhöhe")
       },
       CheckCase("Ausgeklappt merken: je Reiter getrennt (islandExpanded.<reiter>)") {

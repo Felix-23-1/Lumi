@@ -1,5 +1,5 @@
-// Die Agenten als Familie flacher Klumpen im Stil von Lumi: eigene Silhouette und Farbe je Agent,
-// zwei längliche Augen, kein Mund. Der Zustand steckt nur in den Augen und in einer leichten Bewegung.
+// Die Agenten als Familie von Klumpen im Material der Glasperle (Verlauf, Randlicht, Glanzpunkt):
+// eigene Silhouette und Farbe je Agent, zwei dunkle Augen mit Lichtpunkten, kein Mund. Der Zustand steckt nur in den Augen und in einer leichten Bewegung.
 import SwiftUI
 
 public enum AgentKind: String, CaseIterable, Sendable {
@@ -16,15 +16,18 @@ public enum AgentKind: String, CaseIterable, Sendable {
     }
   }
 
-  public var color: Color {
+  /// Farbton (OKLCH) in der gemeinsamen Familie mit gleicher Helligkeit und Sättigung.
+  var rgb: MascotSkin.RGB {
     switch self {
-    case .research: Color(shellHex: 0xA78BFA)
-    case .code: Color(shellHex: 0xF5A524)
-    case .mail: Color(shellHex: 0x2DD4BF)
-    case .tasks: Color(shellHex: 0x4ADE80)
-    case .generic: Color(shellHex: 0x7AA7FF)
+    case .research: MascotSkin.oklch(MascotSkin.lightness, MascotSkin.chroma, 300)
+    case .code: MascotSkin.oklch(MascotSkin.lightness, MascotSkin.chroma, 75)
+    case .mail: MascotSkin.oklch(MascotSkin.lightness, MascotSkin.chroma, 190)
+    case .tasks: MascotSkin.oklch(MascotSkin.lightness, MascotSkin.chroma, 150)
+    case .generic: MascotSkin.oklch(MascotSkin.lightness, MascotSkin.chroma, 255)
     }
   }
+
+  public var color: Color { MascotSkin.color(rgb) }
 
   /// Körper im 100er-Raum; `eyeY` ist die Höhe der Augenmitte.
   var shape: (path: Path, eyeY: CGFloat) {
@@ -98,7 +101,7 @@ public struct AgentBot: View {
       let k = canvasSize.width / 100
       var c = ctx
       c.scaleBy(x: k, y: k)
-      AgentBotPainter(kind: kind, state: state, t: t).paint(&c)
+      AgentBotPainter(kind: kind, state: state, t: t, size: size).paint(&c)
     }
   }
 }
@@ -107,6 +110,8 @@ struct AgentBotPainter {
   let kind: AgentKind
   let state: AgentBotState
   let t: Double
+  /// Kantenlänge in Punkt (klein: ohne Randlicht und zweiten Lichtpunkt).
+  var size: CGFloat = 100
   static let face = Color(shellHex: 0x16161A)
 
   func paint(_ ctx: inout GraphicsContext) {
@@ -119,24 +124,30 @@ struct AgentBotPainter {
     c.translateBy(x: 50, y: 90 + bounce)
     c.scaleBy(x: 1 + wobble, y: 1 - wobble)
     c.translateBy(x: -50, y: -90)
-    c.fill(body, with: .color(kind.color))
-    c.fill(Path(ellipseIn: CGRect(x: 30, y: eyeY - 22, width: 14, height: 6)), with: .color(.white.opacity(0.28)))
+    let box = body.boundingRect
+    MascotSkin.fillSurface(&c, body, rgb: kind.rgb, light: CGPoint(x: box.minX + box.width * 0.35, y: box.minY + box.height * 0.3),
+                           radius: max(box.width, box.height) * 0.85)
+    if size >= MascotSkin.compactBelow {
+      // Randlicht: der Umriss, nur oben links sichtbar.
+      let a = CGPoint(x: box.minX, y: box.minY), z = CGPoint(x: box.midX, y: box.midY)
+      c.stroke(body, with: .linearGradient(Gradient(colors: [.white.opacity(0.5), .white.opacity(0)]), startPoint: a, endPoint: z),
+               style: StrokeStyle(lineWidth: 100 / size))
+    }
+    let r = max(2.5, 90 / size)
+    c.fill(Path(ellipseIn: CGRect(x: box.minX + box.width * 0.3 - r, y: box.minY + box.height * 0.22 - r, width: 2 * r, height: 2 * r)),
+           with: .color(.white.opacity(0.9)))
     eyes(&c, y: eyeY, t: t)
   }
 
   private func eyes(_ c: inout GraphicsContext, y: CGFloat, t: Double) {
     let tau = 2 * Double.pi
     let look = state == .working ? 5 * sin(tau * t / 1.6) : 0
-    let ink = GraphicsContext.Shading.color(Self.face)
+    let ink = GraphicsContext.Shading.color(MascotSkin.ink(kind.rgb))
     switch state {
     case .idle, .working:
-      for x in [39 + look, 61 + look] {
-        c.fill(Path(roundedRect: CGRect(x: x - 3.5, y: y - 8, width: 7, height: 16), cornerRadius: 3.5), with: ink)
-      }
+      for x in [39 + look, 61 + look] { eye(&c, x: x, y: y, rx: 3.9, ry: 8.8, degrees: 0) }
     case .waiting:
-      for x: CGFloat in [39, 61] {
-        c.fill(Path(roundedRect: CGRect(x: x - 4, y: y - 11, width: 8, height: 22), cornerRadius: 4), with: ink)
-      }
+      for x: CGFloat in [39, 61] { eye(&c, x: x, y: y, rx: 4.4, ry: 11.6, degrees: 0) }
     case .done:
       for x: CGFloat in [39, 61] {
         var p = Path()
@@ -144,12 +155,22 @@ struct AgentBotPainter {
         c.stroke(p, with: ink, style: StrokeStyle(lineWidth: 4, lineCap: .round))
       }
     case .error:
-      for (x, deg) in [(CGFloat(39), 24.0), (CGFloat(61), -24.0)] {
-        var e = c
-        e.translateBy(x: x, y: y)
-        e.rotate(by: .degrees(deg))
-        e.fill(Path(roundedRect: CGRect(x: -3.5, y: -8, width: 7, height: 16), cornerRadius: 3.5), with: ink)
-      }
+      for (x, deg) in [(CGFloat(39), 24.0), (CGFloat(61), -24.0)] { eye(&c, x: x, y: y, rx: 3.9, ry: 8.8, degrees: deg) }
+    }
+  }
+
+  /// Dunkles Oval mit Lichtpunkten (der zweite nur ab 30 pt).
+  private func eye(_ c: inout GraphicsContext, x: CGFloat, y: CGFloat, rx: CGFloat, ry: CGFloat, degrees: Double) {
+    var e = c
+    e.translateBy(x: x, y: y)
+    e.rotate(by: .degrees(degrees))
+    e.fill(Path(ellipseIn: CGRect(x: -rx, y: -ry, width: 2 * rx, height: 2 * ry)), with: .color(MascotSkin.ink(kind.rgb)))
+    let compact = size < MascotSkin.compactBelow
+    let big = rx * (compact ? 0.5 : 0.4)
+    e.fill(Path(ellipseIn: CGRect(x: -rx * 0.3 - big, y: -ry * 0.42 - big, width: 2 * big, height: 2 * big)), with: .color(.white.opacity(0.95)))
+    if !compact {
+      let small = rx * 0.18
+      e.fill(Path(ellipseIn: CGRect(x: rx * 0.3 - small, y: ry * 0.38 - small, width: 2 * small, height: 2 * small)), with: .color(.white.opacity(0.7)))
     }
   }
 }

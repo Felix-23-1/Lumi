@@ -21,7 +21,7 @@ enum PrivacyViewChecks {
         s.llmModel = "anbieter/modell"
         var st = AppState(settings: s)
         var features = PrivacyLogic.flows(st).map(\.feature)
-        try expectEqual(features, ["Chat & Briefing", "Diktat", "Updates"], "Standard ohne Verbindungen")
+        try expectEqual(features, ["Chat & Briefing", "Bilder im Chat", "Diktat", "Updates"], "Standard ohne Verbindungen")
         try expectEqual(PrivacyLogic.flows(st).first?.destination, "openrouter.ai")
         st.notionTasksConnected = true
         st.messengerAccounts = [MessengerAccount(id: "m1", service: .matrix, server: "https://matrix.example.org", user: "@a:example.org"),
@@ -29,7 +29,7 @@ enum PrivacyViewChecks {
         st.mods = [ModInfo(manifest: ModManifest(id: "wetter", name: "Wetter", description: "Wetter", kind: .script,
                                                  entry: "main.js", permissions: ["http:open-meteo.com"]))]
         features = PrivacyLogic.flows(st).map(\.feature)
-        try expectEqual(features, ["Chat & Briefing", "Diktat", "Notion", "Slack", "Element", "Wetter-Mod", "Updates"],
+        try expectEqual(features, ["Chat & Briefing", "Bilder im Chat", "Diktat", "Notion", "Slack", "Element", "Wetter-Mod", "Updates"],
                         "mit Verbindungen und Wetter-Mod")
         try expectEqual(PrivacyLogic.flows(st).first { $0.feature == "Element" }?.destination, "matrix.example.org")
       },

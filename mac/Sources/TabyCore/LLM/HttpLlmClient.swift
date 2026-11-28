@@ -79,6 +79,9 @@ public final class HttpLlmClient: LlmClient, @unchecked Sendable {
   /// Wird nach jeder erfolgreichen Antwort aufgerufen, die ein `usage`-Objekt
   /// mit `prompt_tokens` und `completion_tokens` enthält. Nie bei Fehlern.
   public var onUsage: ((LlmUsage) -> Void)?
+  /// Bilder für die nächsten Anfragen dieses Clients: hängen an der letzten Nutzernachricht und
+  /// werden nie im Verlauf gespeichert (dort steht nur der Platzhalter „[Bild: name]“).
+  public var attachedImages: [EncodedImage] = []
 
   /// `session` ist injizierbar, damit Prüfungen HTTP per URLProtocol stubben.
   public init(config: LlmClientConfig, session: URLSession = .shared,
@@ -172,7 +175,7 @@ public final class HttpLlmClient: LlmClient, @unchecked Sendable {
 
     var body: [String: JSONValue] = [
       "model": .string(config.model),
-      "messages": .array(messages.map(Self.encodeMessage)),
+      "messages": .array(Self.encodeMessages(messages, images: attachedImages)),
       // OpenRouter liefert dann `usage.cost`; andere Server ignorieren das Feld.
       "usage": .object(["include": .bool(true)]),
     ]
@@ -231,6 +234,18 @@ public final class HttpLlmClient: LlmClient, @unchecked Sendable {
         "parameters": t.parameters,
       ],
     ]
+  }
+
+  /// Wie `encodeMessage` je Nachricht; die letzte Nutzernachricht bekommt `images` als `image_url`-Teile.
+  static func encodeMessages(_ messages: [ChatMessage], images: [EncodedImage]) -> [JSONValue] {
+    var out = messages.map(encodeMessage)
+    guard !images.isEmpty, let i = messages.lastIndex(where: { $0.role == .user }),
+          case .object(var o) = out[i] else { return out }
+    let text = messages[i].content ?? ""
+    o["content"] = .array([.object(["type": "text", "text": .string(text)])]
+      + images.map { .object(["type": "image_url", "image_url": .object(["url": .string($0.dataURL)])]) })
+    out[i] = .object(o)
+    return out
   }
 
   static func encodeMessage(_ m: ChatMessage) -> JSONValue {

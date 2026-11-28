@@ -163,6 +163,8 @@ public final class CoreServices: TabyServices {
   /// die Konfliktprüfung bestehen und beide speichern.
   var addEventTail: Task<Void, Never>?
   var chatInFlight = false
+  /// Bilder für den nächsten Chat-Turn (nur Vision-Modelle); der Turn übernimmt sie und leert die Liste.
+  var pendingVisionImages: [EncodedImage] = []
   /// Vom Modell angefragte Lösch-Aktionen (nur im Speicher: nach einem Neustart
   /// verfallen sie – das Modell muss dann neu fragen).
   var pending: [(confirmation: PendingConfirmation, name: String, args: JSONValue, mcp: MCPPin?)] = []

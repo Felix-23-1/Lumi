@@ -31,6 +31,13 @@ enum PrivacyLogic {
       : host(s.llmBaseUrl).isEmpty ? "Kein Anbieter eingetragen" : host(s.llmBaseUrl)
     out.append(PrivacyFlow(feature: "Chat & Briefing", destination: chatTarget,
                            data: "Chattexte, Aufgaben, Termine"))
+    let imageTarget: String
+    switch VisionSupport.plan(settings: s) {
+    case .vision: imageTarget = chatTarget
+    case .ocr: imageTarget = "Nur auf deinem Mac (Texterkennung)"
+    }
+    out.append(PrivacyFlow(feature: "Bilder im Chat", destination: imageTarget,
+                           data: "Eingefügte Bilder, verkleinert und ohne Ortsdaten – nur wenn das Modell Bilder sieht und du zugestimmt hast"))
     out.append(PrivacyFlow(feature: "Diktat", destination: "Apple (Spracherkennung)",
                            data: "Deine Sprache; Audio kann an Apple gehen"))
     if state.notionTasksConnected || state.calendarSources.contains(where: { $0.kind == .notion }) {

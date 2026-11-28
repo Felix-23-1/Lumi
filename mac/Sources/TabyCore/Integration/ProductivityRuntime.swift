@@ -207,7 +207,43 @@ extension CoreServices {
   /// Apple Intelligence hat nur 4096 Tokens: dort nur der Anfang der Datei.
   static let appleFileChars = 3000
 
+  /// `path` darf mehrere Pfade enthalten (durch Zeilenumbruch getrennt): mehrere Bilder gehen dann in einer Nachricht ab.
+  /// shortcut: Vertrag kennt nur einen Pfad – eigene Methode `askAboutImages(paths:)` wäre sauberer (Vertragsänderung).
   public func askAboutFile(path: String, request: String) async throws -> [ChatMessage] {
+    let paths = path.split(separator: "\n").map(String.init)
+    let images = paths.filter(ImageEncoder.isImage)
+    guard !images.isEmpty else { return try await askAboutTextFile(path: path, request: request) }
+    let reply = try await askAboutImages(images, request: request)
+    // Eingefügte Bilder (Zwischenablage) liegen nur kurz im Temp-Ordner; bei „Einwilligung fehlt“ bleiben sie für den Neuversuch.
+    images.filter { $0.contains("/lumi-paste-") }.forEach { try? FileManager.default.removeItem(atPath: $0) }
+    return reply
+  }
+
+  private func askAboutImages(_ images: [String], request: String) async throws -> [ChatMessage] {
+    // Ohne Einwilligung zuerst fragen (sonst stünde bei Fotos ohne Text nur „nicht lesbar“ da).
+    if VisionSupport.plan(settings: settings) == .vision, PrivacyGate.needsConsent(settings, model: settings.llmModel) {
+      throw LlmError(.unknown, PrivacyGate.consentCode)
+    }
+    if VisionSupport.plan(settings: settings) == .vision, llmClient() is HttpLlmClient {
+      let urls = images.map { URL(fileURLWithPath: $0) }
+      let encoded = await Task.detached(priority: .userInitiated) { ImageEncoder.encodeAll(urls) }.value
+      if !encoded.isEmpty {
+        pendingVisionImages = encoded
+        let names = encoded.map(\.placeholder).joined(separator: "\n")
+        return try await chatSend("Ich habe dir \(encoded.count == 1 ? "ein Bild" : "\(encoded.count) Bilder") gegeben. \(request)\n\(names)")
+      }
+    }
+    // Kein Vision (Modell, Nur-lokal, Apple Intelligence) oder Bild nicht lesbar: wie bisher OCR.
+    if llmClient() != nil {
+      appendMessages([ChatMessage(role: .assistant, content: VisionSupport.ocrHint)])
+      emit(.stateChanged)
+    }
+    var out: [ChatMessage] = []
+    for p in images { out += try await askAboutTextFile(path: p, request: request) }
+    return out
+  }
+
+  private func askAboutTextFile(path: String, request: String) async throws -> [ChatMessage] {
     let url = URL(fileURLWithPath: path)
     let name = url.lastPathComponent
     let text: String

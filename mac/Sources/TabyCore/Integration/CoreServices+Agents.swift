@@ -27,6 +27,8 @@ extension CoreServices {
   }
 
   public func resolveAgentRequest(_ id: String, _ decision: AgentPermissionDecision) async {
+    // Nur wenn die Anfrage noch offen ist, gehört die Entscheidung in den Verlauf eines Laufs.
+    if let req = agentBook.takeRequest(id) { agentBook.attachApproval(req, allowed: decision.behavior == .allow) }
     hookServer?.resolve(id: id, decision: decision)
   }
 }

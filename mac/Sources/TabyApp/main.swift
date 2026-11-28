@@ -241,7 +241,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
   private func applyShortcuts() {
     guard let settings = model?.state?.settings else { return }
     let wanted = [settings.globalShortcut, settings.quickCaptureShortcut, settings.captureSelectionShortcut,
-                  settings.captureContextShortcut, settings.voiceInputShortcut, settings.explainShortcut, settings.circleShortcut]
+                  settings.captureContextShortcut, settings.voiceInputShortcut, settings.voiceChatShortcut,
+                  settings.explainShortcut, settings.circleShortcut]
     guard wanted != registeredShortcuts else { return }
     hotKeys.unregisterAll()
     // Was macOS nicht belegen ließ (z. B. schon von einer anderen App vergeben): die Einstellungen zeigen es rot.
@@ -265,6 +266,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     // Sprechen: gedrückt halten, loslassen schickt den Text an die Schnellerfassung.
     claim(settings.voiceInputShortcut, onPress: { [weak self] in self?.startVoice() },
           onRelease: { [weak self] in self?.stopVoice() })
+    // Gesprächsmodus von überall: Insel im Chat öffnen (oder das Gespräch beenden).
+    claim(settings.voiceChatShortcut) { [weak self] in self?.toggleVoiceChat() }
     // Fest belegt (kein Einstellungsfeld im Vertrag): markierten Text erklären lassen.
     claim(settings.explainShortcut) { [weak self] in self?.explainSelection() }
     // Fest belegt: Bildschirmausschnitt einkreisen und per Stimme dazu fragen.
@@ -412,6 +415,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     voiceActive = true
     island?.openQuickCapture()
     Task { await model.startListening() }
+  }
+
+  /// Gesprächsmodus ein- oder ausschalten; eingeschaltet öffnet sich dafür die Insel im Chat.
+  private func toggleVoiceChat() {
+    guard let model else { return }
+    if !VoiceChatShortcut.isActive { island?.open(tab: .chat) }
+    VoiceChatShortcut.toggle(model)
   }
 
   private func stopVoice() {

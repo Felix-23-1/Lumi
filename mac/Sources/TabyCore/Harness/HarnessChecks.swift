@@ -1,4 +1,5 @@
 // Prüfungen für den Harness: Ausgabe lesen, Regeln, Start/Ende/Stopp/Grenzen – mit einer Attrappe statt echtem `claude`.
+import Darwin
 import Foundation
 
 /// Attrappe für einen Agentenprozess: spielt Zeilen ab; mit `blocking` endet der Strom erst bei `terminate()`.
@@ -74,7 +75,79 @@ enum HarnessChecks {
     return svc.agentBook.runs.first { $0.id == id }
   }
 
+
+  /// Ersatz für `claude`: ein Shell-Skript, das Ordner und Argumente notiert und je nach Wunsch Zeilen ausgibt.
+  static func fakeClaude(_ body: String) throws -> (script: String, out: String, dir: String) {
+    let dir = try folder()
+    let script = dir + "/claude"
+    let out = dir + "/out.txt"
+    let text = "#!/bin/sh\npwd > \"\(out)\"\nfor a in \"$@\"; do printf '%s\\n' \"$a\" >> \"\(out)\"; done\n" + body + "\n"
+    try text.write(toFile: script, atomically: true, encoding: .utf8)
+    try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: script)
+    return (script, out, dir)
+  }
+
+  @MainActor static func realRig(script: String) throws -> (CoreServices, IntegrationEventLog) {
+    var opts = CoreServices.Options(databasePath: nil, socketPath: nil, clock: ControllableClock("2026-10-12T09:00"),
+                                    keyStore: InMemoryApiKeyStore(), systemNotifier: SinkNotifier(), plannerInterval: nil)
+    opts.appleIntelligence = false
+    opts.claudeLocator = { script }   // kein agentProcessFactory: der echte SystemAgentProcess startet das Skript
+    let svc = try CoreServices(options: opts)
+    let log = IntegrationEventLog()
+    svc.subscribe { log.record($0) }
+    return (svc, log)
+  }
+
   @MainActor static var cases: [CheckCase] { [
+    CheckCase("Harness echt: das Skript läuft im gewählten Ordner mit den Argumenten, Ausgabe wird gelesen, auch sehr viel davon") {
+      let body = "i=0; while [ $i -lt 3000 ]; do echo \"Rauschen $i\"; i=$((i+1)); done\n"
+        + "echo '\(assistantTool)'\n" + "echo '\(resultOK)'\n"
+      let fake = try fakeClaude(body)
+      let (svc, log) = try realRig(script: fake.script)
+      let work = try folder()
+      let started = await svc.startAgentRun(prompt: "Zeig mir die Dateien", directory: work)
+      let run = try expectNotNil(started.value, started.errorMessage ?? "kein Lauf")
+      let doneRaw = await settled(svc, run.id)
+      let done = try expectNotNil(doneRaw, "Lauf")
+      try expectEqual(done.status, .done, done.error ?? "")
+      try expectEqual(done.steps, ["Bash: swift test"], "Rauschen zählt nicht als Schritt")
+      try expectEqual(done.result, "Alle Tests laufen.")
+      let written = try String(contentsOfFile: fake.out, encoding: .utf8).split(separator: "\n").map(String.init)
+      let norm: (String?) -> String? = { $0.map { URL(fileURLWithPath: $0).resolvingSymlinksInPath().path } }
+      try expectEqual(norm(written.first), norm(work), "Arbeitsordner")
+      try expectEqual(Array(written.dropFirst()),
+                      ["-p", "--output-format", "stream-json", "--verbose", "--", "Zeig mir die Dateien"], "Argumente")
+      try expect(log.flashes.contains { $0.title == "Agent fertig" })
+    },
+    CheckCase("Harness echt: Fehlerstatus mit Fehlertext, und Stopp beendet den laufenden Prozess wirklich") {
+      let failing = try fakeClaude("echo kaputt >&2\nexit 3")
+      let (svc, _) = try realRig(script: failing.script)
+      let s1 = await svc.startAgentRun(prompt: "x", directory: try folder())
+      let r1 = try expectNotNil(s1.value, "Lauf")
+      let f1 = await settled(svc, r1.id)
+      let failed = try expectNotNil(f1, "Lauf")
+      try expectEqual(failed.status, .failed)
+      try expect((failed.error ?? "").contains("kaputt"), failed.error ?? "")
+      let pidFile = try folder() + "/pid.txt"
+      let sleeper = try fakeClaude("echo $$ > \"\(pidFile)\"\nexec sleep 60")
+      let (svc2, _) = try realRig(script: sleeper.script)
+      let s2start = await svc2.startAgentRun(prompt: "x", directory: try folder())
+      let r2 = try expectNotNil(s2start.value, "Lauf")
+      var pid: Int32 = 0
+      for _ in 0..<200 {
+        if let t = try? String(contentsOfFile: pidFile, encoding: .utf8), let p = Int32(t.trimmingCharacters(in: .whitespacesAndNewlines)) { pid = p; break }
+        try? await Task.sleep(nanoseconds: 20_000_000)
+      }
+      try expect(pid > 0, "Prozess hat sich gemeldet")
+      try expect(kill(pid, 0) == 0, "läuft")
+      await svc2.stopAgentRun(r2.id)
+      let s2 = await settled(svc2, r2.id)
+      let stopped = try expectNotNil(s2, "Lauf")
+      try expectEqual(stopped.status, .stopped)
+      var gone = false
+      for _ in 0..<100 { if kill(pid, 0) != 0 { gone = true; break }; try? await Task.sleep(nanoseconds: 20_000_000) }
+      try expect(gone, "der Prozess ist nach dem Stopp weg")
+    },
     CheckCase("Harness-Ausgabe: Text und Werkzeug werden kurze Schritte, das Ergebnis kommt mit Fehlerkennzeichen, Unsinn ist leer") {
       try expectEqual(AgentStream.parse(assistantText), [.step("Ich lese zuerst die Datei.")])
       try expectEqual(AgentStream.parse(assistantTool), [.step("Bash: swift test")])

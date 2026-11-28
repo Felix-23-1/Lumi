@@ -268,17 +268,11 @@ extension View {
     modifier(CardModifier(tint: tint, padding: padding))
   }
 
-  /// Wurzel eines Reiters: fast schwarze Karte mit großer Rundung.
+  /// Wurzel eines Reiters: Inhalt direkt auf dem Schwarz der Insel (die Kachel malt nur die geteilte Ansicht).
   func tabyPage() -> some View {
     self
       .padding(Theme.pad)
       .frame(width: TabLayout.contentWidth, alignment: .topLeading)
-      .background(
-        RoundedRectangle(cornerRadius: Theme.radius, style: .continuous).fill(Theme.card)
-      )
-      .overlay(
-        RoundedRectangle(cornerRadius: Theme.radius, style: .continuous).strokeBorder(Theme.cardStroke, lineWidth: 1)
-      )
       .environment(\.colorScheme, .dark)
   }
 }

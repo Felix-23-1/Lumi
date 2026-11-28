@@ -36,6 +36,19 @@ public struct FreeDays: Codable, Equatable, Sendable {
     self.letUrgentThrough = letUrgentThrough; self.workMailAccounts = workMailAccounts; self.workCategories = workCategories
   }
 
+  public init(from decoder: Decoder) throws {
+    let d = FreeDays()
+    let c = try decoder.container(keyedBy: CodingKeys.self)
+    func v<T: Decodable>(_ k: CodingKeys, _ fallback: T) -> T { ((try? c.decodeIfPresent(T.self, forKey: k)) ?? nil) ?? fallback }
+    holidays = v(.holidays, d.holidays); region = v(.region, d.region); vacations = v(.vacations, d.vacations)
+    afterHours = v(.afterHours, d.afterHours); hideWorkTasks = v(.hideWorkTasks, d.hideWorkTasks)
+    muteWorkMail = v(.muteWorkMail, d.muteWorkMail); noOverdueAsk = v(.noOverdueAsk, d.noOverdueAsk)
+    quietWorkCalendar = v(.quietWorkCalendar, d.quietWorkCalendar); noWorkDayStart = v(.noWorkDayStart, d.noWorkDayStart)
+    letUrgentThrough = v(.letUrgentThrough, d.letUrgentThrough); workMailAccounts = v(.workMailAccounts, d.workMailAccounts)
+    workCategories = v(.workCategories, d.workCategories)
+    if !Self.regions.contains(where: { $0.code == region }) { region = d.region }
+  }
+
   public static let regions: [(code: String, name: String)] = [
     ("BW", "Baden-Württemberg"), ("BY", "Bayern"), ("BE", "Berlin"), ("BB", "Brandenburg"), ("HB", "Bremen"),
     ("HH", "Hamburg"), ("HE", "Hessen"), ("MV", "Mecklenburg-Vorpommern"), ("NI", "Niedersachsen"),

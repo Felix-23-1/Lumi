@@ -65,6 +65,26 @@ public struct AgentConfig: Codable, Equatable, Sendable {
     self.systemPrompt = systemPrompt; self.rememberPerRun = rememberPerRun
   }
 
+  /// Fehlende oder unbekannte Felder fallen einzeln auf den Standard zurück (nicht die ganze Konfiguration);
+  /// Grenzen werden beim Laden geklemmt.
+  public init(from decoder: Decoder) throws {
+    let d = AgentConfig()
+    let c = try decoder.container(keyedBy: CodingKeys.self)
+    func v<T: Decodable>(_ k: CodingKeys, _ fallback: T) -> T { ((try? c.decodeIfPresent(T.self, forKey: k)) ?? nil) ?? fallback }
+    kind = v(.kind, d.kind); login = v(.login, d.login); model = v(.model, d.model); mode = v(.mode, d.mode)
+    baseURL = v(.baseURL, d.baseURL); sandbox = v(.sandbox, d.sandbox); allowedDirs = v(.allowedDirs, d.allowedDirs)
+    allowedHosts = v(.allowedHosts, d.allowedHosts); denyList = v(.denyList, d.denyList)
+    maxMinutes = min(max(v(.maxMinutes, d.maxMinutes), 0), 1440)
+    let b = v(.maxBudget, d.maxBudget); maxBudget = b.isFinite ? min(max(b, 0), 1000) : d.maxBudget
+    let rawRules = v(.toolRules, [String: String]())
+    var rules = d.toolRules
+    for (k, r) in rawRules { if let rule = ToolRule(rawValue: r) { rules[k] = rule } }
+    toolRules = rules
+    systemPrompt = v(.systemPrompt, d.systemPrompt); rememberPerRun = v(.rememberPerRun, d.rememberPerRun)
+    if !Self.logins(for: kind).contains(login) { login = Self.logins(for: kind)[0] }
+    if !Self.modes(for: kind).contains(mode) { mode = .ask }
+  }
+
   public func rule(_ g: ToolGroup) -> ToolRule { toolRules[g.rawValue] ?? Self.defaultToolRules[g.rawValue] ?? .ask }
 
   /// Anmeldungen, die zu einem Agenten passen.

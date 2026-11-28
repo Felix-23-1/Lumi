@@ -300,21 +300,7 @@ enum StatusRules {
 
   /// Erster https-Link auf einem Konferenz-Host (teams.microsoft.com, zoom.us, meet.google.com,
   /// webex.com, auch deren Subdomains). Andere Schemata und Hosts werden übersprungen.
-  static func meetingLink(in text: String) -> URL? {
-    let hosts = ["teams.microsoft.com", "zoom.us", "meet.google.com", "webex.com"]
-    guard let re = linkExpression else { return nil }
-    let ns = text as NSString
-    for m in re.matches(in: text, range: NSRange(location: 0, length: ns.length)) {
-      var raw = ns.substring(with: m.range)
-      while let last = raw.last, ".,;:!?".contains(last) { raw.removeLast() }
-      guard let url = URL(string: raw), url.scheme == "https", let host = url.host?.lowercased() else { continue }
-      if hosts.contains(where: { host == $0 || host.hasSuffix("." + $0) }) { return url }
-    }
-    return nil
-  }
-
-  /// Muster einmal übersetzt (vorher bei jedem Aufruf neu kompiliert). Fehlt nur, wenn das Muster ungültig ist.
-  private static let linkExpression = try? NSRegularExpression(pattern: #"https://[^\s<>"'\]\)]+"#)
+  static func meetingLink(in text: String) -> URL? { MeetingLinks.find(in: text) }
 
   /// Termin mit Konferenzlink, der jetzt läuft oder höchstens 10 Minuten später beginnt (frühester zuerst).
   /// Ohne Endzeit gilt eine Stunde ab Beginn. Ganztägige Termine zählen nicht.

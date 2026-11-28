@@ -51,6 +51,8 @@ public final class CoreServices: TabyServices {
     public var modsRoot: URL?
     /// Kurzbefehle-Ausführung (nil = /usr/bin/shortcuts).
     public var shortcuts: ShortcutsRunning?
+    /// Apple Notizen (nil = osascript).
+    public var appleNotes: AppleNotesBackend?
     /// Vorlesen (nil = Systemstimmen). Prüfungen setzen SinkSpeaker.
     public var speaker: Speaking?
     /// Apple Intelligence verfügbar? (nil = beim System nachfragen)
@@ -170,6 +172,7 @@ public final class CoreServices: TabyServices {
   var mcpServer: MCPBridgeServer?
   public let mods: ModLibrary
   lazy var shortcutsRunner: ShortcutsRunning = options.shortcuts ?? ShortcutsCLI()
+  lazy var appleNotesBackend: AppleNotesBackend = options.appleNotes ?? OsascriptNotesBackend()
   /// Notifier für Mods (System + Insel), gesetzt in init.
   var modNotifier: Notifier = SinkNotifier()
   private var remindersLoop: Task<Void, Never>?

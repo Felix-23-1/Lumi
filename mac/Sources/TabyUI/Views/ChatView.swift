@@ -371,7 +371,7 @@ struct ChatView: View {
 
   private var inputRow: some View {
     InputCapsule(placeholder: display.isEmpty ? "Frag Lumi…" : "Weiterschreiben…", text: $chat.input,
-                 focusTick: focusTick, grows: true) {
+                 focusTick: focusTick, grows: true, orb: true) {
       // Diktat: Text landet im Eingabefeld, abgeschickt wird erst mit Senden.
       Button {
         Task {

@@ -266,6 +266,7 @@ struct AgentInputBar: View {
           }
           .buttonStyle(.plain)
           .help("Lauf stoppen")
+          .accessibilityLabel("Lauf stoppen")
         } else {
           Button { send() } label: {
             Image(systemName: "arrow.up")
@@ -276,6 +277,7 @@ struct AgentInputBar: View {
           }
           .buttonStyle(.plain)
           .disabled(!canSend)
+          .accessibilityLabel("Nachricht senden")
         }
       }
       .padding(.horizontal, 14)

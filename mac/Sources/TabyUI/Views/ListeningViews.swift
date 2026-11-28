@@ -213,6 +213,8 @@ struct ListeningReviewView: View {
             .foregroundStyle(on ? Theme.amber : Theme.tertiary)
         }
         .buttonStyle(.plain)
+        .accessibilityLabel("Auswählen")
+        .accessibilityAddTraits(on ? .isSelected : [])
         TextField("Aufgabe", text: Binding(
           get: { c.text },
           set: { value in update(c.id) { $0.text = value } }))

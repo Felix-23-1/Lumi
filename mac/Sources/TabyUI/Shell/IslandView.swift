@@ -727,7 +727,7 @@ private struct OpenBoard: View {
                                     removal: .opacity))
         }
       }
-      .overlay(alignment: .topLeading) { if kind == .tab { seamHandle(height: h) } }
+      .overlay(alignment: .topLeading) { if kind == .tab && store.splitAllowed { seamHandle(height: h) } }
       .onPreferenceChange(ContentHeightKey.self) { v in
         MainActor.assumeIsolated { store.setContentHeight(v) }
       }
@@ -755,7 +755,7 @@ private struct OpenBoard: View {
       if kind == .tab {
         VStack(spacing: 6) {
           HStack(spacing: 4) { searchButton; pinButton; windowButton }
-          HStack(spacing: 4) { expandButton; splitButton }
+          HStack(spacing: 4) { expandButton; if store.splitAllowed { splitButton } }
         }.stagger(appeared, 4)
       }
       Spacer(minLength: 0)

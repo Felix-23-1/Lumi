@@ -197,16 +197,19 @@ final class IslandStore: ObservableObject {
 
   /// Die Insel ist geteilt: offen, ein zweiter Reiter gewählt und gerade kein Tagesstart, Rückblick oder Meeting.
   var splitActive: Bool {
-    guard machine.mode == .open, splitTab != nil else { return false }
+    guard machine.mode == .open, splitTab != nil, splitAllowed else { return false }
     let s = appState
     return IslandCardRules.kind(dayStart: s?.dayStartPrompt == true, dayEnd: s?.dayEndPrompt == true,
                                 weeklyReview: IslandCardRules.weeklyShown(s), meeting: meetingCard != nil) == .tab
   }
 
+  /// Hauptschalter „Zwei Felder nebeneinander“ (Standard aus): ohne ihn kein Teilen, kein Griff, kein Teilen-Knopf.
+  var splitAllowed: Bool { appState?.settings.twoPanes == true }
+
   /// Der zweite Reiter, den die Einstellungen (`autoSplit`, `tabPairs`) zu `tab` vorsehen; nil, wenn aus oder nicht sichtbar.
   func autoPartner(for tab: TabyTab) -> TabyTab? {
     let s = appState?.settings
-    guard s?.autoSplit ?? true, let partner = TabPairs.partner(of: tab, in: s?.tabPairs ?? TabPairs.defaults) else { return nil }
+    guard splitAllowed, s?.autoSplit ?? true, let partner = TabPairs.partner(of: tab, in: s?.tabPairs ?? TabPairs.defaults) else { return nil }
     let visible = IslandExpansionRules.visible(OpenBoardTabs.ordered(s?.tabOrder ?? []), settings: s)
     return visible.contains(partner) ? partner : nil
   }
@@ -221,7 +224,7 @@ final class IslandStore: ObservableObject {
 
   /// Zweiten Reiter neben den ersten setzen (nil = Teilung aufheben); derselbe Reiter wie links hebt die Teilung auf.
   func setSplit(_ t: TabyTab?) {
-    let next = t == machine.tab ? nil : t
+    let next = t == machine.tab || !splitAllowed ? nil : t
     guard next != splitTab else { return }
     activity()
     withAnimation(.islandOpen) { splitTab = next }

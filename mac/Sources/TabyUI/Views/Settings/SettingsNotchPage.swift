@@ -25,9 +25,13 @@ extension SettingsView {
     let pairable: [TabyTab] = (OpenBoardTabs.left + OpenBoardTabs.right).filter { $0 != .settings }
     return VStack(alignment: .leading, spacing: 8) {
       SectionHeader(symbol: "rectangle.split.2x1", title: "Geteilte Ansicht")
-      PillToggle(title: "Reiter automatisch teilen", isOn: $form.autoSplit,
-                 info: "Wählst du einen Reiter, zeigt die Insel von selbst einen zweiten daneben und wird dafür breiter. Den zweiten Reiter kannst du auch jederzeit mit dem Knopf in der Seitenspalte wählen oder aufheben.")
-      if form.autoSplit {
+      PillToggle(title: "Zwei Felder nebeneinander", isOn: $form.twoPanes,
+                 info: "Aus: Die Insel zeigt immer ein Feld, das bei Bedarf von selbst breiter wird. An: Zusätzlich kannst du mit dem Griff am Rand oder dem Knopf links ein zweites Feld daneben aufziehen.")
+      if form.twoPanes {
+        PillToggle(title: "Reiter automatisch teilen", isOn: $form.autoSplit,
+                   info: "Wählst du einen Reiter, zeigt die Insel von selbst einen zweiten daneben und wird dafür breiter.")
+      }
+      if form.twoPanes && form.autoSplit {
         ForEach(pairable) { tab in
           HStack {
             Text(tab.title).font(.system(size: 13)).foregroundStyle(Theme.text)
@@ -42,6 +46,7 @@ extension SettingsView {
       }
     }
     .animation(Theme.spring, value: form.autoSplit)
+    .animation(Theme.spring, value: form.twoPanes)
     .tabyCard()
   }
 

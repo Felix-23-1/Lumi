@@ -139,6 +139,8 @@ public struct TabySettings: Codable, Equatable, Sendable {
   /// Ausgeblendete Reiter (TabyTab.rawValue): stehen nicht in der Leiste, nur unter „Mehr“. Leer = alle sichtbar.
   public var hiddenTabs: [String]
   /// Geteilte Ansicht: bestimmte Reiter zeigen von selbst einen zweiten daneben (`TabPairs`), wenn eingeschaltet.
+  /// Hauptschalter „Zwei Felder nebeneinander“: ohne ihn gibt es kein Teilen (Standard aus).
+  public var twoPanes: Bool
   public var autoSplit: Bool
   public var tabPairs: [String]
   /// Arbeitszeiten je Wochentag, Index 0 = Montag … 6 = Sonntag: "HH:mm-HH:mm" oder "" (frei).
@@ -255,7 +257,7 @@ public struct TabySettings: Codable, Equatable, Sendable {
               focusShortcutOff: String = "",
               focusHideApps: [String] = [],
               tabOrder: [String] = [],
-              hiddenTabs: [String] = ["mods", "agents"], autoSplit: Bool = true,
+              hiddenTabs: [String] = ["mods", "agents"], twoPanes: Bool = false, autoSplit: Bool = true,
               tabPairs: [String] = ["notes+tasks", "mail+tasks", "calendar+tasks"],
               workHours: [String] = TabySettings.defaultWorkHours,
               taskCategories: [TaskCategoryDef] = TaskCategoryDef.builtIn,
@@ -327,6 +329,7 @@ public struct TabySettings: Codable, Equatable, Sendable {
     self.focusHideApps = focusHideApps
     self.tabOrder = tabOrder
     self.hiddenTabs = hiddenTabs
+    self.twoPanes = twoPanes
     self.autoSplit = autoSplit
     self.tabPairs = tabPairs
     self.workHours = workHours
@@ -420,6 +423,7 @@ public struct SettingsPatch: Equatable, Sendable {
   public var focusHideApps: [String]?
   public var tabOrder: [String]?
   public var hiddenTabs: [String]?
+  public var twoPanes: Bool?
   public var autoSplit: Bool?
   public var tabPairs: [String]?
   public var workHours: [String]?
@@ -490,7 +494,7 @@ public struct SettingsPatch: Equatable, Sendable {
               focusShortcutOff: String? = nil,
               focusHideApps: [String]? = nil,
               tabOrder: [String]? = nil,
-              hiddenTabs: [String]? = nil, autoSplit: Bool? = nil, tabPairs: [String]? = nil,
+              hiddenTabs: [String]? = nil, twoPanes: Bool? = nil, autoSplit: Bool? = nil, tabPairs: [String]? = nil,
               workHours: [String]? = nil,
               taskCategories: [TaskCategoryDef]? = nil,
               hiddenTickerKinds: [String]? = nil,
@@ -560,6 +564,7 @@ public struct SettingsPatch: Equatable, Sendable {
     self.focusHideApps = focusHideApps
     self.tabOrder = tabOrder
     self.hiddenTabs = hiddenTabs
+    self.twoPanes = twoPanes
     self.autoSplit = autoSplit
     self.tabPairs = tabPairs
     self.workHours = workHours

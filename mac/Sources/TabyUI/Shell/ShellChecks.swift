@@ -1137,8 +1137,8 @@ enum ShellSnapshots {
         fake.emit(.flash(TabyNotification(title: "Zahnarzt anrufen", body: "Fällig um 11:00 – jetzt erledigen?")))
       },
       island("open-today") { s, _ in s.open(tab: .today) },
-      island("open-split-chat-tasks") { s, _ in s.open(tab: .chat); s.setSplit(.tasks) },
-      island("open-split-notes-calendar") { s, _ in s.open(tab: .notes); s.setSplit(.calendar) },
+      island("open-split-chat-tasks") { s, _ in s.previewState?.settings.twoPanes = true; s.open(tab: .chat); s.setSplit(.tasks) },
+      island("open-split-notes-calendar") { s, _ in s.previewState?.settings.twoPanes = true; s.open(tab: .notes); s.setSplit(.calendar) },
       island("open-chat") { s, _ in s.open(tab: .chat); s.model.isThinking = true },
       island("open-agents-request") { _, fake in
         fake.emit(.agentRequest(AgentPermissionRequest(id: "r", toolName: "Bash", toolInput: .string("npm test"))))
@@ -1410,8 +1410,22 @@ extension ShellChecks {
           try expectEqual(store.defaultPartner(for: .tasks), .chat, "Aufgaben links: dann Chat")
         }
       },
+      CheckCase("Zwei Felder: Standard aus – kein automatisches Teilen, Griff und Knopf greifen nicht, Insel bleibt schmal") {
+        let (store, model, _, _) = await MainActor.run { makeStore() }
+        await model.refresh()
+        try await MainActor.run {
+          try expect(!store.splitAllowed, "Standard: aus")
+          store.open(tab: .notes)
+          try expectEqual(store.splitTab, nil, "Notizen öffnen ohne zweites Feld")
+          store.setSplit(.tasks)
+          try expectEqual(store.splitTab, nil, "Teilen geht nur mit Schalter")
+          try expect(!store.splitActive)
+          try expectEqual(store.targetSize.width, IslandMetrics.openWidth)
+        }
+      },
       CheckCase("Geteilte Insel: gepaarte Reiter teilen von selbst, ungepaarte lassen die Wahl stehen, aus heißt aus") {
         let (store, model, fake, _) = await MainActor.run { makeStore() }
+        await MainActor.run { fake.current.settings.twoPanes = true }
         await model.refresh()
         try await MainActor.run {
           store.open(tab: .notes)
@@ -1440,7 +1454,9 @@ extension ShellChecks {
       },
       CheckCase("Geteilte Insel: wird nur offen breiter, derselbe Reiter hebt auf, Wählen des rechten Reiters tauscht beide") {
         try await MainActor.run {
-          let (store, _, _, _) = makeStore()
+          let (store, _, fake, _) = makeStore()
+          fake.current.settings.twoPanes = true
+          store.previewState = fake.current
           let g = NotchGeometry.preview
           let plain = IslandMetrics.size(mode: .open, geometry: g, contentHeight: 200)
           let wide = IslandMetrics.size(mode: .open, geometry: g, contentHeight: 200, split: true)

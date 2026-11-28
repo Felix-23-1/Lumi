@@ -690,10 +690,13 @@ public struct MCPServerConfig: Codable, Equatable, Identifiable, Sendable {
   public var enabled: Bool
   /// Schreibende Werkzeuge erlaubt (immer mit Bestätigung); aus = nur lesende.
   public var allowWrite: Bool
+  /// Umgebungsvariablen mit Geheimnis: Name → Schlüsselbund-Konto. Der Wert wird erst beim Start gelesen,
+  /// steht nie in `args`, Einstellungen oder Logs. Optional, damit gespeicherte Konfigurationen ohne Feld laden.
+  public var secretEnv: [String: String]?
   public init(id: String, name: String, command: String, args: [String] = [], enabled: Bool = true,
-              allowWrite: Bool = false) {
+              allowWrite: Bool = false, secretEnv: [String: String]? = nil) {
     self.id = id; self.name = name; self.command = command; self.args = args; self.enabled = enabled
-    self.allowWrite = allowWrite
+    self.allowWrite = allowWrite; self.secretEnv = secretEnv
   }
 }
 

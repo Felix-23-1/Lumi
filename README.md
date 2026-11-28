@@ -89,3 +89,10 @@ Mit Element: einmal `./scripts/build-matrix-sdk.sh` (braucht Rust), danach baut
 
 Daten bleiben auf dem Mac (`~/Library/Application Support/de.felix.taby`),
 Schlüssel und Tokens im macOS-Schlüsselbund.
+
+## Lizenz
+
+Lumi ist **source-available, nicht Open Source**: Der Code darf angesehen werden,
+Kopieren, Umbauen, eigene Builds, Weitergabe und Verkauf sind ohne schriftliche
+Erlaubnis nicht gestattet. Name, Maskottchen, Logo und Sounds sind geschützt.
+Die offizielle App darf privat genutzt werden. Details: [LICENSE](LICENSE).

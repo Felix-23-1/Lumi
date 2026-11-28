@@ -78,6 +78,7 @@ extension CoreServices {
       undoLabel: currentUndoLabel(),
       vaultNoteCount: vaultCount,
       shareStates: shareStatesNow(s.networkShares),
+      agentRuns: agentBook.runs,
       notionConnectedAccounts: notionConnectedAccountIds(s.notionAccounts),
       // Unabhängig vom Schalter: die Kategorie bleibt, auch wenn der Abgleich aus ist.
       notionTaskCategories: notionCategories,

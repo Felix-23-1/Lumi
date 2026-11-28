@@ -12,19 +12,22 @@ struct AgentsView: View {
   @State private var showDisconnect = false
   @State private var showPath = false
 
-  init(installed: Bool? = nil) {
+  /// Nur für Snapshots: feste Läufe statt dem Zustand der App.
+  private let previewRuns: [AgentRun]?
+
+  init(installed: Bool? = nil, runs: [AgentRun]? = nil) {
     _installed = State(initialValue: installed)
+    previewRuns = runs
   }
+
+  private var runs: [AgentRun] { previewRuns ?? model.state?.agentRuns ?? [] }
 
   var body: some View {
     VStack(alignment: .leading, spacing: 10) {
       PageHeader(title: "Agenten", subtitle: "Claude Code") {
         installButton
+          .help("Hier bestätigst du Aktionen deiner KI-Programmierer (z. B. Claude Code), ohne das Terminal zu öffnen.")
       }
-      Text("Hier bestätigst du Aktionen deiner KI-Programmierer (z. B. Claude Code), ohne das Terminal zu öffnen.")
-        .font(.system(size: 12)).foregroundStyle(Theme.secondary)
-        .fixedSize(horizontal: false, vertical: true)
-        .padding(.horizontal, 2)
       if let req = model.agentRequests.first {
         AgentRequestCard(request: req) { decision in
           Task { await model.resolveAgentRequest(req.id, decision) }
@@ -35,10 +38,26 @@ struct AgentsView: View {
       } else {
         idleCard.transition(.opacity)
       }
-      noticeCard
-      if let error { Banner(symbol: "exclamationmark.triangle.fill", text: error, tint: Theme.red) }
+      CappedScroll(maxHeight: model.agentRequests.isEmpty ? 160 : 136) {
+        VStack(alignment: .leading, spacing: 10) {
+        AgentLauncherCard()
+        if !runs.isEmpty {
+          VStack(spacing: 8) {
+            ForEach(runs.reversed()) { run in
+              AgentRunRow(run: run, approvalPending: !model.agentRequests.isEmpty && run.isRunning) {
+                Task { await model.services.stopAgentRun(run.id); await model.refresh() }
+              }
+              .transition(.asymmetric(insertion: .scale(scale: 0.94, anchor: .top).combined(with: .opacity), removal: .opacity))
+            }
+          }
+        }
+        noticeCard
+        if let error { Banner(symbol: "exclamationmark.triangle.fill", text: error, tint: Theme.red) }
+        }
+      }
     }
     .animation(Theme.spring, value: model.agentRequests)
+    .animation(Theme.spring, value: runs.map(\.id))
     .animation(Theme.spring, value: installed)
     .task {
       if installed == nil { installed = await model.services.agentsInstalled() }

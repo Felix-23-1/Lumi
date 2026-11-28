@@ -168,7 +168,7 @@ enum IntegrationChecks {
   }
 
   @MainActor static var suite: CheckSuite {
-    CheckSuite("Integration", TaskFolderServiceChecks.cases + TimersUndoSearchChecks.cases + SampleDayChecks.cases + SelfSigningChecks.cases + LoadChecks.cases + FilesChecks.cases
+    CheckSuite("Integration", TaskFolderServiceChecks.cases + TimersUndoSearchChecks.cases + SampleDayChecks.cases + SelfSigningChecks.cases + LoadChecks.cases + FilesChecks.cases + HarnessChecks.cases
       + ContactsChecks.cases + DiagnosticsChecks.cases + PrivacyChecks.cases + AuditVaultChecks.cases + VaultWriteChecks.cases + SharesChecks.cases
       + ExplainTextChecks.cases + AskTextChecks.cases + NotionStatusSyncChecks.cases + MailReminderChecks.cases + [
       CheckCase("Mod-Trigger: Eingabe trägt Auslöser, Zeit und ISO-Wochentag") {

@@ -7,6 +7,16 @@ import TabyCore
 enum AgentBotChecks {
   @MainActor static var cases: [CheckCase] {
     [
+      CheckCase("Agentenlauf: Figur wartet bei offener Freigabe, arbeitet sonst; fertig, Fehler und Stopp haben eigene Zustände") {
+        var run = AgentRun(id: "1", prompt: "Erste Zeile\nzweite", directory: "/Users/ich/Projekte/lumi", startedAt: "2026-10-12T09:41")
+        try expectEqual(AgentRunLogic.botState(run, approvalPending: false), .working)
+        try expectEqual(AgentRunLogic.botState(run, approvalPending: true), .waiting)
+        run.status = .done; try expectEqual(AgentRunLogic.botState(run, approvalPending: true), .done, "fertig wartet nicht")
+        run.status = .failed; try expectEqual(AgentRunLogic.botState(run, approvalPending: false), .error)
+        run.status = .stopped; try expectEqual(AgentRunLogic.botState(run, approvalPending: false), .idle)
+        try expectEqual(AgentRunLogic.title(run), "Erste Zeile")
+        try expectEqual(AgentRunLogic.folderName(run.directory), "lumi")
+      },
       CheckCase("Agenten-Zustand: Mail wartet bei Ungelesenem, Fehler gewinnt; Aufgaben warten bei Überfälligem") {
         try expectEqual(AgentBotLogic.mail(unread: 0, error: nil), .idle)
         try expectEqual(AgentBotLogic.mail(unread: 3, error: nil), .waiting)

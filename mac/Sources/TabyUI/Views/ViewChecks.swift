@@ -1589,6 +1589,18 @@ enum ViewSnapshots {
         let model = AppModel(services: FakeServices())
         return wrap(AgentsView(installed: true).tabyPage(), model)
       },
+      SnapshotSpec("view-agents-runs", size: size) {
+        let model = AppModel(services: FakeServices())
+        let runs = [
+          AgentRun(id: "1", prompt: "Lass die Tests laufen und behebe, was fehlschlägt.", directory: "/Users/ich/Projekte/lumi",
+                   startedAt: "2026-10-12T09:41", steps: ["Ich lese die Testausgabe.", "Bash: swift test"]),
+          AgentRun(id: "2", prompt: "Räume den Downloads-Ordner des Projekts auf", directory: "/Users/ich/Projekte/web",
+                   startedAt: "2026-10-12T08:10", status: .done, result: "Fertig: 12 Dateien verschoben, 3 gelöscht."),
+          AgentRun(id: "3", prompt: "Aktualisiere die Abhängigkeiten", directory: "/Users/ich/Projekte/api",
+                   startedAt: "2026-10-11T17:30", status: .failed, error: "Beendet mit Status 1."),
+        ]
+        return wrap(AgentsView(installed: true, runs: runs).tabyPage(), model)
+      },
       SnapshotSpec("view-agents-setup", size: size) {
         let model = AppModel(services: FakeServices())
         return wrap(AgentsView(installed: false).tabyPage(), model)

@@ -73,6 +73,8 @@ public struct AppState: Equatable, Sendable {
   public var vaultNoteCount: Int
   /// Zustand der Netzlaufwerke nach `NetworkShare.id`.
   public var shareStates: [String: ShareState]
+  /// Läufe des Harness (neueste zuletzt).
+  public var agentRuns: [AgentRun]
   /// `NotionAccount.id` der Zugänge mit gespeichertem Zugangscode.
   public var notionConnectedAccounts: [String]
   /// Kategorie je Notion-Aufgabe (Aufgaben-ID → Kategorie-ID), aus Quelle → Zugang berechnet.
@@ -128,7 +130,7 @@ public struct AppState: Equatable, Sendable {
               messengerAccounts: [MessengerAccount] = [], messengerConversations: [MessengerConversation] = [],
               messengerVerification: MessengerVerification? = nil, islandMessages: [IslandMessage] = [],
               update: AppUpdate? = nil, taskFolders: [TaskFolder] = [], timers: [TabyTimer] = [],
-              nowPlaying: NowPlaying? = nil, undoLabel: String? = nil, vaultNoteCount: Int = 0, shareStates: [String: ShareState] = [:],
+              nowPlaying: NowPlaying? = nil, undoLabel: String? = nil, vaultNoteCount: Int = 0, shareStates: [String: ShareState] = [:], agentRuns: [AgentRun] = [],
               notionConnectedAccounts: [String] = [], notionTaskCategories: [String: String] = [:], birthdaysToday: [ContactCard] = [],
               inbox: [InboxItem] = [], undoLabels: [String] = []) {
     self.overview = overview; self.settings = settings; self.dayStartState = dayStartState
@@ -158,7 +160,7 @@ public struct AppState: Equatable, Sendable {
     self.islandMessages = islandMessages
     self.update = update
     self.taskFolders = taskFolders
-    self.timers = timers; self.nowPlaying = nowPlaying; self.undoLabel = undoLabel; self.vaultNoteCount = vaultNoteCount; self.shareStates = shareStates
+    self.timers = timers; self.nowPlaying = nowPlaying; self.undoLabel = undoLabel; self.vaultNoteCount = vaultNoteCount; self.shareStates = shareStates; self.agentRuns = agentRuns
     self.notionConnectedAccounts = notionConnectedAccounts; self.notionTaskCategories = notionTaskCategories
     self.birthdaysToday = birthdaysToday; self.inbox = inbox; self.undoLabels = undoLabels
   }
@@ -776,6 +778,9 @@ public protocol TabyServices: AnyObject {
   func rejectAction(_ id: String) async
 
   func agentsInstalled() async -> Bool
+  /// Harness: startet Claude Code mit `prompt` im Ordner `directory`; Freigaben laufen über den Hook (Agenten-Reiter).
+  func startAgentRun(prompt: String, directory: String) async -> ToolResult<AgentRun>
+  func stopAgentRun(_ id: String) async
   func agentsInstall() async -> ToolResult<Empty>
   func agentsUninstall() async
   func resolveAgentRequest(_ id: String, _ decision: AgentPermissionDecision) async
@@ -920,6 +925,10 @@ extension TabyServices {
 
   public func speakReply(_ text: String) async {}
   public func setVoiceChat(_ on: Bool) async {}
+  public func startAgentRun(prompt: String, directory: String) async -> ToolResult<AgentRun> {
+    .failure(code: "PREVIEW", error: "In der Vorschau startet kein Agent.")
+  }
+  public func stopAgentRun(_ id: String) async {}
   public func stopSpeaking() {}
 
   public func askAboutFile(path: String, request: String) async throws -> [ChatMessage] {

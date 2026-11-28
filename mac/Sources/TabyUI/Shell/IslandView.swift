@@ -763,8 +763,12 @@ private struct OpenBoard: View {
       }
       Spacer(minLength: 0)
       HStack(spacing: 6) {
-        if !model.agentRequests.isEmpty { AgentBot(kind: .code, state: .waiting, size: 24).transition(.scale.combined(with: .opacity)) }
-        if store.researchOpen { AgentBot(kind: .research, state: .working, size: 24).transition(.scale.combined(with: .opacity)) }
+        if !model.agentRequests.isEmpty {
+          AgentBot(kind: .code, state: .waiting, size: 24).transition(.scale(scale: 0.2, anchor: .top).combined(with: .opacity))
+        }
+        if store.researchOpen {
+          AgentBot(kind: .research, state: .working, size: 24).transition(.scale(scale: 0.2, anchor: .top).combined(with: .opacity))
+        }
         if dockMailWaiting { dockBot(.mail, tab: .mail) }
         if dockTasksWaiting { dockBot(.tasks, tab: .tasks) }
       }
@@ -772,6 +776,8 @@ private struct OpenBoard: View {
       .animation(Theme.spring, value: store.researchOpen)
       .animation(Theme.spring, value: dockMailWaiting)
       .animation(Theme.spring, value: dockTasksWaiting)
+      .onChange(of: store.researchOpen) { _, on in if on { store.mascotLaunch() } }
+      .onChange(of: model.agentRequests.count) { old, new in if new > old { store.mascotLaunch() } }
     }
     .padding(.vertical, 12)
     .frame(width: IslandMetrics.sideColumnWidth, height: height)

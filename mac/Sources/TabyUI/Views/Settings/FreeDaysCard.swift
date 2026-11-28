@@ -140,6 +140,7 @@ struct FreeDaysCard: View {
             .frame(width: 22, height: 22).contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .accessibilityLabel("Urlaub entfernen")
       }
       .padding(.vertical, 6)
       Rectangle().fill(Color.white.opacity(0.05)).frame(height: 0.5)

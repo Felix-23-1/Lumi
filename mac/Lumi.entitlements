@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <!-- Mail, Notizen und andere Apps per Apple Events steuern (NSAppleEventsUsageDescription). -->
+  <key>com.apple.security.automation.apple-events</key>
+  <true/>
+  <!-- Mikrofon für Diktat (NSMicrophoneUsageDescription). Kalender, Erinnerungen, Kontakte und
+       Bildschirmaufnahme laufen unter Hardened Runtime über TCC und die Info.plist-Texte, ohne Eintrag. -->
+  <key>com.apple.security.device.audio-input</key>
+  <true/>
+  <!-- Keine Sandbox: die App liest Dateien und Mail-Daten, wie vorher. -->
+</dict>
+</plist>

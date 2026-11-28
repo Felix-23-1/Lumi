@@ -716,6 +716,7 @@ struct NumberStepper: View {
         Image(systemName: "minus")
       }
       .buttonStyle(RoundIconButtonStyle(size: 24))
+      .accessibilityLabel("Weniger")
       Text(value == 0 ? "aus" : "\(value)\(unit)")
         .font(.system(size: 13, weight: .semibold, design: .rounded))
         .foregroundStyle(Theme.text)
@@ -725,6 +726,7 @@ struct NumberStepper: View {
         Image(systemName: "plus")
       }
       .buttonStyle(RoundIconButtonStyle(size: 24))
+      .accessibilityLabel("Mehr")
     }
     .padding(2)
     .background(Capsule().fill(Theme.capsule))
@@ -920,7 +922,7 @@ struct TimeOfDayField: View {
 
   private var liveField: some View {
     HStack(spacing: 2) {
-      stepButton("minus") { time = SettingsLogic.shiftTime(time, by: -15) }
+      stepButton("minus", label: "15 Minuten früher") { time = SettingsLogic.shiftTime(time, by: -15) }
       TextField("HH:mm", text: $text)
         .textFieldStyle(.plain)
         .font(.system(size: 13, weight: .semibold, design: .rounded).monospacedDigit())
@@ -929,7 +931,7 @@ struct TimeOfDayField: View {
         .focused($focused)
         .onSubmit(commit)
         .onChange(of: focused) { _, isFocused in if !isFocused { commit() } }
-      stepButton("plus") { time = SettingsLogic.shiftTime(time, by: 15) }
+      stepButton("plus", label: "15 Minuten später") { time = SettingsLogic.shiftTime(time, by: 15) }
     }
     .padding(.horizontal, 4).padding(.vertical, 3)
     .background(Capsule().fill(Color.white.opacity(0.08)))
@@ -942,7 +944,7 @@ struct TimeOfDayField: View {
     if let t = SettingsLogic.normalizeTime(text) { time = t; text = t } else { text = time }
   }
 
-  private func stepButton(_ symbol: String, _ action: @escaping () -> Void) -> some View {
+  private func stepButton(_ symbol: String, label: String, _ action: @escaping () -> Void) -> some View {
     Button(action: action) {
       Image(systemName: symbol)
         .font(.system(size: 10, weight: .bold))

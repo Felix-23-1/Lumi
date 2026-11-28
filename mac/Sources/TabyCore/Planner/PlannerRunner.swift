@@ -14,16 +14,19 @@ public final class PlannerRunner {
   private let lock = NSLock()
   private var loop: Task<Void, Never>?
   private var wakeObserver: NSObjectProtocol?
+  private let power: PowerState
 
-  /// - interval: Sekunden zwischen Ticks (BAUPLAN: 30).
+  /// - interval: Sekunden zwischen Ticks (BAUPLAN: 30); im Energiesparmodus das Doppelte.
   /// - observeSystemWake: bei `NSWorkspace.didWakeNotification` sofort ticken.
   /// - onTick: nach jedem Tick (Hintergrund-Task; für die UI selbst auf den MainActor wechseln).
+  /// - power: Energiesparmodus; wird vor jedem Warten neu gelesen.
   public init(planner: Planner, interval: TimeInterval = 30, observeSystemWake: Bool = true,
-              onTick: TickHandler? = nil) {
+              onTick: TickHandler? = nil, power: PowerState = SystemPowerState.shared) {
     self.planner = planner
     self.interval = max(0.01, interval)
     self.observeSystemWake = observeSystemWake
     self.onTick = onTick
+    self.power = power
   }
 
   deinit { stop() }
@@ -35,12 +38,13 @@ public final class PlannerRunner {
 
   public func start() {
     stop()
-    let planner = planner, interval = interval, onTick = onTick
+    let planner = planner, interval = interval, onTick = onTick, power = power
     let task = Task.detached {
       while !Task.isCancelled {
         let report = await planner.tick()
         if let onTick, !Task.isCancelled { await onTick(report) }
-        try? await Task.sleep(nanoseconds: UInt64(interval * 1_000_000_000))
+        let wait = PowerPace.delay(interval: interval, lowPower: power.isLowPowerMode)
+        try? await Task.sleep(nanoseconds: UInt64(wait * 1_000_000_000))
       }
     }
     var observer: NSObjectProtocol?

@@ -68,9 +68,30 @@ public enum DiagnosticsExport {
     }
   }
 
+  /// Ordner der macOS-Absturzberichte.
+  public static let crashFolder = FileManager.default.homeDirectoryForCurrentUser
+    .appendingPathComponent("Library/Logs/DiagnosticReports", isDirectory: true)
+
+  /// Neueste Absturzberichte von Lumi/Taby (.ips/.crash), höchstens `limit`, höchstens `maxAgeDays` alt.
+  /// Nur lesen; nichts wird automatisch übertragen.
+  public static func crashReports(in dir: URL = crashFolder, clock: Clock, limit: Int = 5, maxAgeDays: Double = 30) -> [URL] {
+    let cutoff = clock.now().addingTimeInterval(-maxAgeDays * 86_400)
+    let items = (try? FileManager.default.contentsOfDirectory(
+      at: dir, includingPropertiesForKeys: [.contentModificationDateKey], options: [.skipsHiddenFiles])) ?? []
+    let matching: [(url: URL, date: Date)] = items.compactMap { url in
+      let name = url.lastPathComponent
+      guard name.hasPrefix("Lumi") || name.hasPrefix("Taby"), ["ips", "crash"].contains(url.pathExtension) else { return nil }
+      guard let date = try? url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate,
+            date >= cutoff else { return nil }
+      return (url, date)
+    }
+    return matching.sorted { $0.date > $1.date }.prefix(limit).map(\.url)
+  }
+
   /// Schreibt den Zip in `folder` (nil = Schreibtisch) und liefert dessen Pfad.
+  /// `crashes`: Absturzberichte, die in einen Unterordner kopiert werden (Fehler dabei sind nicht fatal).
   public static func export(folder: String?, clock: Clock, settings: Data, logText: String, versionText: String,
-                            statsText: String, runner: ProcessRunner) async -> ToolResult<String> {
+                            statsText: String, runner: ProcessRunner, crashes: [URL] = []) async -> ToolResult<String> {
     let fm = FileManager.default
     let base: URL
     if let folder {
@@ -89,6 +110,11 @@ public enum DiagnosticsExport {
       try versionText.write(to: staging.appendingPathComponent("version.txt"), atomically: true, encoding: .utf8)
       try settings.write(to: staging.appendingPathComponent("settings.json"))
       try statsText.write(to: staging.appendingPathComponent("stats.txt"), atomically: true, encoding: .utf8)
+      if !crashes.isEmpty {
+        let crashDir = staging.appendingPathComponent("Absturzberichte", isDirectory: true)
+        try fm.createDirectory(at: crashDir, withIntermediateDirectories: true)
+        for url in crashes { try? fm.copyItem(at: url, to: crashDir.appendingPathComponent(url.lastPathComponent)) }
+      }
     } catch {
       TabyLog.error(.core, "Diagnose: Dateien nicht geschrieben (\(TabyLog.code(error)))")
       return .failure(code: "WRITE", error: "Diagnose konnte nicht vorbereitet werden.")
@@ -127,6 +153,7 @@ extension CoreServices {
     return await DiagnosticsExport.export(
       folder: folder, clock: clock, settings: settingsData,
       logText: TabyLog.buffer.snapshot().joined(separator: "\n") + "\n",
-      versionText: version, statsText: stats, runner: DiagnosticsExport.processRunner)
+      versionText: version, statsText: stats, runner: DiagnosticsExport.processRunner,
+      crashes: DiagnosticsExport.crashReports(clock: clock))
   }
 }

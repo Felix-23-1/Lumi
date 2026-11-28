@@ -78,6 +78,8 @@ enum MascotChecks {
         try expect(!MascotPace.animates(still: true, play: jump, now: 105, reduceMotion: false), "Sprung vorbei: wieder ruhend")
         try expect(MascotPace.animates(still: false, play: nil, now: 100, reduceMotion: false), "offen/Peek animiert")
         try expect(!MascotPace.animates(still: false, play: jump, now: 100.2, reduceMotion: true), "Reduce Motion nie")
+        try expect(!MascotPace.animates(still: false, play: nil, now: 100, reduceMotion: false, saving: true), "Energiesparmodus ruht")
+        try expect(MascotPace.animates(still: false, play: jump, now: 100.2, reduceMotion: false, saving: true), "Energiesparmodus: Reaktion läuft")
       },
       CheckCase("Maskottchen: Feiertagsmützen mit Grenzdaten") {
         try expectEqual(MascotDecor.for(date: "2026-12-01T09:00", birthday: "", enabled: true), .santa)

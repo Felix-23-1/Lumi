@@ -560,29 +560,55 @@ private struct OpenBoard: View {
     let (primary, more) = OpenBoardTabs.bar(visible, hidden: settings?.hiddenTabs ?? [])
     let (left, right) = OpenBoardTabs.split(primary)
     let count = primary.count + (more.isEmpty ? 0 : 1)
-    let w = IslandMetrics.tabButtonWidth(count: count, notchWidth: 0)
+    let w = IslandMetrics.tabButtonWidth(count: count, notchWidth: g.notchWidth)
     // Name neben dem aktiven Reiter nur, wenn die Leiste Platz hat (sonst Hilfetext wie bisher).
-    let nameFits = IslandMetrics.activeLabelFits(store.tab.title, count: count, notchWidth: 0)
+    let nameFits = IslandMetrics.activeLabelFits(store.tab.title, count: count, notchWidth: g.notchWidth)
     VStack(spacing: 0) {
-      Color.clear.frame(height: IslandMetrics.bandHeight(g))
+      // Reiter oben: links und rechts der Notch, je Seite eine Schiene.
+      HStack(spacing: 0) {
+        rail(left, more: [], primary: primary, width: w, named: nameFits, first: 0)
+          .frame(maxWidth: .infinity, alignment: .trailing)
+        Spacer(minLength: g.notchWidth + 28)
+        rail(right, more: more, primary: primary, width: w, named: nameFits, first: left.count)
+          .frame(maxWidth: .infinity, alignment: .leading)
+      }
+      .padding(.horizontal, 8)
+      .frame(height: IslandMetrics.bandHeight(g))
       card
         .padding(.horizontal, IslandMetrics.cardInset)
         .padding(.top, IslandMetrics.cardTopGap)
       Spacer(minLength: 0)
-      HStack(spacing: 2) {
-        ForEach(Array((left + right).enumerated()), id: \.element) { i, t in tabButton(t, width: w, named: nameFits, number: primary.firstIndex(of: t).map { $0 + 1 }).stagger(appeared, i) }
-        if !more.isEmpty { moreButton(more, width: w).stagger(appeared, primary.count) }
-      }
-      .padding(.horizontal, 8).padding(.vertical, 3)
-      .background(Capsule().fill(Color.white.opacity(0.07)))
-      .frame(height: 38)
-      .frame(maxWidth: .infinity)
-      .padding(.bottom, 10)
     }
+    .padding(.bottom, IslandMetrics.bottomInset)
     .onAppear {
       guard !appeared else { return }
       appeared = true
     }
+  }
+
+  /// Eine Seite der Notch als Schiene: Reiter (rechts zusätzlich „Mehr“) auf einer Kapsel.
+  private func rail(_ tabs: [TabyTab], more: [TabyTab], primary: [TabyTab], width w: CGFloat, named: Bool, first: Int) -> some View {
+    HStack(spacing: 4) {
+      ForEach(Array(tabs.enumerated()), id: \.element) { i, t in
+        tabButton(t, width: w, named: named, number: primary.firstIndex(of: t).map { $0 + 1 }).stagger(appeared, first + i)
+      }
+      if !more.isEmpty { moreButton(more, width: w).stagger(appeared, primary.count) }
+    }
+    .padding(.horizontal, 2)
+    .frame(height: 28)
+    .background(Capsule().fill(Color.white.opacity(0.07)))
+    .animation(.spring(response: 0.34, dampingFraction: 0.78), value: store.tab)
+    .simultaneousGesture(scrub(tabs, width: w))
+  }
+
+  /// Ziehen über die Schiene wählt den Reiter unter dem Zeiger (4 pt Abstand, 2 pt Rand).
+  private func scrub(_ tabs: [TabyTab], width w: CGFloat) -> some Gesture {
+    DragGesture(minimumDistance: 6)
+      .onChanged { value in
+        let i = Int(floor((value.location.x - 2) / (w + 4)))
+        guard tabs.indices.contains(i), tabs[i] != store.tab else { return }
+        store.selectTab(tabs[i])
+      }
   }
 
   private func tabButton(_ t: TabyTab, width: CGFloat, named: Bool, number: Int? = nil) -> some View {
@@ -609,7 +635,7 @@ private struct OpenBoard: View {
         }
         .background {
           if active {
-            Capsule().fill(Color.white.opacity(0.17))
+            Capsule().fill(Color.white.opacity(0.18))
               .matchedGeometryEffect(id: "activeTab", in: tabNS)
           }
         }
@@ -660,7 +686,7 @@ private struct OpenBoard: View {
         .frame(width: width, height: 24)
         .background {
           if active {
-            Capsule().fill(Color.white.opacity(0.17))
+            Capsule().fill(Color.white.opacity(0.18))
               .matchedGeometryEffect(id: "activeTab", in: tabNS)
           }
         }

@@ -44,8 +44,8 @@ enum IslandMetrics {
   static let cardInset: CGFloat = 10
   static let cardTopGap: CGFloat = 4
   static let cardPadding: CGFloat = 12
-  /// Platz unter der Karte: Symbolleiste (38) plus Rand.
-  static let bottomInset: CGFloat = 50
+  /// Platz unter der Karte: nur noch Rand (die Reiter sitzen oben im Streifen).
+  static let bottomInset: CGFloat = 12
   /// Zusätzliche Breite beim kurzen "Anstupsen" (Reaktion bei geschlossener Insel).
   static let bumpWidth: CGFloat = 18
   /// Schnellerfassung: feste Breite und Grenzen der gemessenen Inhaltshöhe.
@@ -83,7 +83,7 @@ enum IslandMetrics {
   static let expandedFraction: CGFloat = 0.7
   /// Obergrenze der ausgeklappten Inhaltshöhe (auch auf sehr hohen Bildschirmen).
   static let expandedMaxContent: CGFloat = 820
-  /// Platz außerhalb des Inhalts: Streifen oben (Notchhöhe), Symbolleiste unten (`bottomInset`, 50), Kartenrand dazwischen.
+  /// Platz außerhalb des Inhalts: Streifen oben (Notchhöhe, mit den Reitern), Kartenrand unten (`bottomInset`, 12).
   static let expandedChrome: CGFloat = 70
 
   /// Höchstens sichtbare Inhaltshöhe im ausgeklappten Zustand:

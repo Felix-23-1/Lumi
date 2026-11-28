@@ -234,10 +234,9 @@ struct AgentInputBar: View {
   private var reply: Bool { AgentChatLogic.canReply(run) }
   private var running: Bool { run?.isRunning ?? false }
   private var placeholder: String { reply ? "Antwort an Claude …" : "Neue Aufgabe …" }
-  private var text: String { chat.draft.trimmingCharacters(in: .whitespacesAndNewlines) }
   /// Neue Aufgaben starten im Ordner des gewählten Laufs, sonst im globalen Ordner.
   private var folder: String { AgentChatLogic.newTaskFolder(run, global: directory) }
-  private var canSend: Bool { !running && !chat.sending && !text.isEmpty }
+  private var canSend: Bool { AgentSend.canSend(run, chat: chat) }
 
   var body: some View {
     VStack(alignment: .leading, spacing: 6) {
@@ -299,8 +298,23 @@ struct AgentInputBar: View {
     }
   }
 
-  private func send() {
-    guard canSend else { return }
+  private func send() { AgentSend.send(run, folder: folder, chat: chat, model: model) }
+
+  private func stop() { AgentSend.stop(run, model: model) }
+}
+
+/// Senden und Stopp für das Eingabefeld. Reiter und eigenes Fenster teilen diese Logik.
+@MainActor
+enum AgentSend {
+  static func canSend(_ run: AgentRun?, chat: AgentChatState) -> Bool {
+    let text = chat.draft.trimmingCharacters(in: .whitespacesAndNewlines)
+    return !(run?.isRunning ?? false) && !chat.sending && !text.isEmpty
+  }
+
+  /// Antwort an einen fertigen Lauf (`continue`), sonst neue Aufgabe im Ordner `folder`.
+  static func send(_ run: AgentRun?, folder: String, chat: AgentChatState, model: AppModel) {
+    guard canSend(run, chat: chat) else { return }
+    let reply = AgentChatLogic.canReply(run)
     if !reply && folder.isEmpty {
       chat.error = "Wähle zuerst einen Ordner für den Agenten."
       return
@@ -308,7 +322,7 @@ struct AgentInputBar: View {
     chat.sending = true
     chat.error = nil
     let target = reply ? run?.id : nil
-    let prompt = text, dir = folder
+    let prompt = chat.draft.trimmingCharacters(in: .whitespacesAndNewlines), dir = folder
     chat.draft = ""
     Task {
       let result: ToolResult<AgentRun>
@@ -328,7 +342,7 @@ struct AgentInputBar: View {
     }
   }
 
-  private func stop() {
+  static func stop(_ run: AgentRun?, model: AppModel) {
     guard let run else { return }
     Task {
       await model.services.stopAgentRun(run.id)

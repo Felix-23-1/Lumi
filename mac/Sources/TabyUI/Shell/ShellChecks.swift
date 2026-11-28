@@ -500,19 +500,20 @@ enum ShellChecks {
         let b = IslandMetrics.size(mode: .closed, geometry: g, contentHeight: 0, bumped: true)
         try expectEqual(b.width, s.width + IslandMetrics.bumpWidth)
       },
-      CheckCase("Offen: Breite 640, Höhe folgt dem Inhalt (begrenzt)") {
+      CheckCase("Offen: Breite openWidth (622), Höhe folgt dem Inhalt mit Kopfzeile (begrenzt)") {
         let g = NotchGeometry(hasNotch: true, notchWidth: 209, notchHeight: 38, screenFrame: .zero)
-        let fixed = IslandMetrics.bandHeight(g) + IslandMetrics.cardTopGap + 2 * IslandMetrics.cardPadding
-          + IslandMetrics.bottomInset
+        // Kopfzeile (40) zählt zur Kartenhöhe mit; die Karte zwingt den Inhalt nicht mehr auf 172.
+        let fixed = IslandMetrics.bandHeight(g) + IslandMetrics.cardTopGap + IslandMetrics.headerHeight
+          + 2 * IslandMetrics.cardPadding + IslandMetrics.bottomInset
         let mid = IslandMetrics.size(mode: .open, geometry: g, contentHeight: 250)
-        try expectEqual(mid, CGSize(width: 640, height: fixed + 250))
+        try expectEqual(mid, CGSize(width: IslandMetrics.openWidth, height: fixed + 250))
         let tiny = IslandMetrics.size(mode: .open, geometry: g, contentHeight: 10)
-        try expectEqual(tiny.height, fixed + max(TabLayout.minContentHeight, IslandMetrics.sideColumnHeight),
-                        "nie niedriger als Minimum bzw. Seitenspalte")
+        try expectEqual(tiny.height, fixed + TabLayout.minContentHeight,
+                        "nie niedriger als das Inhaltsminimum (Seitenspalte 172 gibt es nicht mehr)")
         let huge = IslandMetrics.size(mode: .open, geometry: g, contentHeight: 2000)
         try expectEqual(huge.height, fixed + TabLayout.maxContentHeight)
         try expect(huge.height + 20 < IslandWindowController.panelSize.height, "größte Insel passt ins Panel")
-        try expect(640 + 2 * IslandMetrics.earRadius(.open) < IslandWindowController.panelSize.width)
+        try expect(IslandMetrics.openWidth + 2 * IslandMetrics.earRadius(.open) < IslandWindowController.panelSize.width)
       },
       CheckCase("Schnellerfassung: 520 breit, Höhe = Reiterleiste + Inhalt (90…420)") {
         let g = NotchGeometry(hasNotch: true, notchWidth: 209, notchHeight: 38, screenFrame: .zero)
@@ -531,10 +532,12 @@ enum ShellChecks {
         try expectEqual(IslandMetrics.earRadius(.capture), 14)
         try expectEqual(IslandMetrics.bottomRadius(.capture), IslandMetrics.bottomRadius(.open))
       },
-      CheckCase("Inhaltsspalte + Seitenspalte füllen die Karte") {
-        try expect(IslandMetrics.sideColumnWidth >= 100, "Seitenspalte \(IslandMetrics.sideColumnWidth)")
-        try expectEqual(IslandMetrics.sideColumnWidth + IslandMetrics.dockGap + TabLayout.contentWidth + 2 * IslandMetrics.cardPadding
-                          + 2 * IslandMetrics.cardInset, IslandMetrics.openWidth)
+      CheckCase("Offene Insel: Inhalt (470) mittig, links und rechts gleicher Rand, keine Dock-Spalte") {
+        // Rand bis zur Inselkante: Karteninset + Kartenpolster, der Rest der Breite wird gleich verteilt.
+        let inner = IslandMetrics.openWidth - 2 * IslandMetrics.cardInset - 2 * IslandMetrics.cardPadding
+        try expect(inner >= TabLayout.contentWidth, "Inhalt passt in die Karte: \(inner)")
+        try expectEqual((inner - TabLayout.contentWidth).truncatingRemainder(dividingBy: 2), 0,
+                        "Rest gleichmäßig verteilbar")
       },
       CheckCase("Flash und Begrüßung: unter der Notch, schmaler als offen") {
         let g = NotchGeometry.preview
@@ -1392,22 +1395,23 @@ extension ShellChecks {
 
   @MainActor static var expansionCases: [CheckCase] {
     [
-      CheckCase("Ausgeklappt: Höhe je Bildschirm (900 px → 560, 1440 px → 820, nie unter 380)") {
-        try expectEqual(IslandMetrics.maxContent(screenHeight: 900), 560)
+      CheckCase("Ausgeklappt: Höhe je Bildschirm (900 px → 520, 1440 px → 820, nie unter 380)") {
+        // Chrome 110 = Reiterleiste/Rand 70 + Kopfzeile 40, damit die Insel bei 70 % Bildschirmhöhe bleibt.
+        try expectEqual(IslandMetrics.maxContent(screenHeight: 900), 520)
         try expectEqual(IslandMetrics.maxContent(screenHeight: 1440), 820)
-        try expectEqual(IslandMetrics.maxContent(screenHeight: 1000), 630)
+        try expectEqual(IslandMetrics.maxContent(screenHeight: 1000), 590)
         try expectEqual(IslandMetrics.maxContent(screenHeight: 300), 380)
         try expectEqual(IslandMetrics.contentCap(expanded: false, screenHeight: 1440), 380)
-        try expectEqual(IslandMetrics.contentCap(expanded: true, screenHeight: 900), 560)
+        try expectEqual(IslandMetrics.contentCap(expanded: true, screenHeight: 900), 520)
       },
       CheckCase("Ausgeklappt: Insel wächst, eingeklappt bleibt bei 380") {
         let g = NotchGeometry.preview
         let big = IslandMetrics.size(mode: .open, geometry: g, contentHeight: 2000,
                                      contentCap: IslandMetrics.maxContent(screenHeight: 1440))
-        try expectEqual(big.height, 34 + 4 + 820 + 24 + IslandMetrics.bottomInset)
+        try expectEqual(big.height, 34 + 4 + IslandMetrics.headerHeight + 820 + 24 + IslandMetrics.bottomInset)
         try expectEqual(big.height, IslandMetrics.maxOpenHeight(screenHeight: 1440, geometry: g))
         let small = IslandMetrics.size(mode: .open, geometry: g, contentHeight: 2000)
-        try expectEqual(small.height, 34 + 4 + 380 + 24 + IslandMetrics.bottomInset)
+        try expectEqual(small.height, 34 + 4 + IslandMetrics.headerHeight + 380 + 24 + IslandMetrics.bottomInset)
         try expect(big.height + 20 < 1440, "Panel-Höhe bleibt unter der Bildschirmhöhe")
       },
       CheckCase("Ausgeklappt merken: je Reiter getrennt (islandExpanded.<reiter>)") {

@@ -542,3 +542,10 @@ Ersetzt die Abfrage alle 10 s / 60 s (Zeilen „Leerlauf-Last“ und „Musik: A
 - [ ] Freigabe im Verlauf: Erlauben/Ablehnen erscheint danach als Zeile „Erlaubt …“/„Abgelehnt …“ im richtigen Lauf (auch bei Unterordnern).
 - [ ] Notch zu und wieder auf: Verlauf, gewählter Lauf und halb getippte Antwort bleiben.
 - [ ] Stopp beendet den Lauf sofort; Kontrollfeld zeigt Ordner, Laufzeit, geänderte Dateien, offene Freigaben.
+
+## Gesprächsmodus (Handtest mit Mikrofon)
+- [ ] Control+Option+G öffnet die Insel im Chat und startet das Gespräch; nochmal drücken beendet.
+- [ ] Notch zeigt den Hör-Punkt (ohne Puls bei „Bewegung reduzieren“).
+- [ ] Lumi unterbrechen: zwei Wörter sprechen, Vorlesen stoppt; eigene Lautsprecher-Ausgabe löst kein Unterbrechen aus.
+- [ ] Bestätigung per „ja“/„nein“.
+- [ ] 20 s Stille: „Ich bin da, wenn du mich brauchst.“ und Ende.

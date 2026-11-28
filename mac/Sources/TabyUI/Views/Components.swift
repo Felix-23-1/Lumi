@@ -8,28 +8,30 @@ import TabyCore
 
 enum Theme {
   /// Fast schwarze Karte auf der schwarzen Insel.
-  static let card = Color(red: 0.055, green: 0.059, blue: 0.067)
+  // Ruhiges Design (Mockup "5 Ruhig"): warmes Weiß, gedämpfte Farben, eine Akzentfarbe (blue).
+  static let card = Color(red: 0.063, green: 0.067, blue: 0.078)  // #101114
   static let cardStroke = Color.white.opacity(0.08)
   static let raised = Color.white.opacity(0.06)
   static let raisedHover = Color.white.opacity(0.10)
   static let capsule = Color.white.opacity(0.09)
   static let capsuleHover = Color.white.opacity(0.15)
 
-  static let text = Color.white.opacity(0.94)
-  static let secondary = Color.white.opacity(0.74)
-  static let tertiary = Color.white.opacity(0.62)
+  static let text = Color(red: 0.957, green: 0.945, blue: 0.918)  // #F4F1EA
+  static let secondary = Color(red: 0.706, green: 0.722, blue: 0.753)  // #B4B8C0
+  static let tertiary = Color(red: 0.557, green: 0.576, blue: 0.612)  // #8E939C
 
-  static let red = Color(red: 1.0, green: 0.42, blue: 0.40)
-  static let amber = Color(red: 1.0, green: 0.74, blue: 0.32)
-  static let green = Color(red: 0.32, green: 0.86, blue: 0.54)
-  static let blue = Color(red: 0.38, green: 0.64, blue: 1.0)
-  static let purple = Color(red: 0.70, green: 0.56, blue: 1.0)
-  static let teal = Color(red: 0.30, green: 0.83, blue: 0.80)
-  static let orange = Color(red: 1.0, green: 0.56, blue: 0.24)
+  static let red = Color(red: 0.88, green: 0.55, blue: 0.50)
+  static let amber = Color(red: 0.85, green: 0.69, blue: 0.44)
+  static let green = Color(red: 0.49, green: 0.75, blue: 0.62)
+  static let blue = Color(red: 0.48, green: 0.62, blue: 0.83)  // Akzent #7B9FD4
+  static let purple = Color(red: 0.65, green: 0.61, blue: 0.82)
+  static let teal = Color(red: 0.49, green: 0.74, blue: 0.73)
+  static let orange = Color(red: 0.86, green: 0.60, blue: 0.42)
 
-  static let spring = Animation.spring(response: 0.38, dampingFraction: 0.78)
-  static let snappy = Animation.spring(response: 0.24, dampingFraction: 0.72)
-  static let pop = Animation.spring(response: 0.30, dampingFraction: 0.45)
+  // Eine Bewegungsfamilie: weich, kaum Überschwingen.
+  static let spring = Animation.spring(response: 0.42, dampingFraction: 0.86)
+  static let snappy = Animation.spring(response: 0.26, dampingFraction: 0.84)
+  static let pop = Animation.spring(response: 0.32, dampingFraction: 0.62)
 
   /// Innenabstand des Inhaltsbereichs.
   static let pad: CGFloat = 12
@@ -532,6 +534,28 @@ struct EmptyState: View {
 
 // MARK: - Eingabe
 
+/// Kleine Lumi-Kugel (flach, blau, zwei weiße Striche) als Marke in Eingabefeldern; die große Figur ist `TabyMascot`.
+struct LumiOrb: View {
+  var size: CGFloat = 18
+
+  var body: some View {
+    let rgb = MascotSkin.bodyRGB(.idle)
+    let top = MascotSkin.color(MascotSkin.mix(rgb, (0, 0, 0), 0.06))
+    let bottom = MascotSkin.color(MascotSkin.mix(rgb, (1, 1, 1), 0.26))
+    Circle()
+      .fill(LinearGradient(colors: [top, bottom], startPoint: .top, endPoint: .bottom))
+      .frame(width: size, height: size)
+      .overlay {
+        HStack(spacing: size * 0.2) {
+          Capsule().fill(MascotSkin.eye).frame(width: size * 0.1, height: size * 0.28)
+          Capsule().fill(MascotSkin.eye).frame(width: size * 0.1, height: size * 0.28)
+        }
+        .offset(x: size * 0.08, y: -size * 0.1)
+      }
+      .accessibilityHidden(true)
+  }
+}
+
 /// Eingabekapsel mit eigenem Platzhalter (bleibt auch in Snapshots sichtbar)
 /// und dezentem Fokusring. Enter: `.onSubmit` am Aufrufer (wirkt auf das Feld).
 struct InputCapsule<Trailing: View>: View {
@@ -543,12 +567,15 @@ struct InputCapsule<Trailing: View>: View {
   var focusTick = 0
   /// Wächst mit dem Text bis zu 6 Zeilen (Chat); Return sendet weiter, Option+Return macht eine neue Zeile.
   var grows = false
+  /// Kleine Lumi-Kugel links im Feld (Chat), wie in der Referenz.
+  var orb = false
   @ViewBuilder var trailing: () -> Trailing
   @FocusState private var focused: Bool
   @Environment(\.tabySnapshot) private var snapshot
 
   var body: some View {
     HStack(alignment: grows ? .bottom : .center, spacing: 6) {
+      if orb { LumiOrb(size: 18).padding(.trailing, 2).padding(.bottom, grows ? 7 : 0) }
       ZStack(alignment: .leading) {
         if text.isEmpty {
           Text(placeholder).foregroundStyle(Theme.tertiary).lineLimit(1).allowsHitTesting(false)

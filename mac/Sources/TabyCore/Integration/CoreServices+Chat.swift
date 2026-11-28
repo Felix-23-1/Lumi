@@ -67,7 +67,7 @@ extension CoreServices {
     let s = settings
     let ctx = toolContext(actor: .assistant)
     let mcpRoutes = await mcpRoutesForTurn(s.mcpServers)
-    let offered = ToolRegistry.definitions + modToolDefs() + [ModRuntime.createModTool, SkillCreation.tool] + mailToolDefs()
+    let offered = ToolRegistry.definitions + modToolDefs() + [ModRuntime.createModTool, SkillCreation.tool] + mailToolDefs() + connectorToolDefs()
       + CoreServices.timerSearchToolDefs + filesToolDefs() + PrivateListTools.definitions + mcpToolDefs(mcpRoutes)
       + vaultToolDefs + secretToolDefs
     var deps = AgentDeps(
@@ -82,6 +82,7 @@ extension CoreServices {
         if let self, let out = await self.timerSearchTool(name, argsJson) { return out.jsonString() }
         if let self, let out = self.vaultTool(name, argsJson) { return out.jsonString() }
         if let self, let out = await self.filesTool(name, argsJson) { return out.jsonString() }
+        if let self, let out = await self.connectorTool(name, argsJson) { return out.jsonString() }
         if let self, MailTools.definitions.contains(where: { $0.name == name }) {
           guard self.mailToolsAllowed else {
             return JSONValue.object(["ok": false, "code": "MAIL_OFF",

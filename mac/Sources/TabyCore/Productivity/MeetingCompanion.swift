@@ -25,6 +25,7 @@ public enum MeetingCompanion {
   /// erste https-Link. Satzzeichen am Ende werden entfernt.
   public static func extractLink(_ text: String?) -> String? {
     guard let text = text, !text.isEmpty else { return nil }
+    if let meeting = MeetingLinks.find(in: text) { return meeting.absoluteString }
     let links = matches(of: #"https://[^\s<>"']+"#, in: text)
       .map(trimLink)
       .filter { URL(string: $0)?.host?.isEmpty == false }

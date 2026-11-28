@@ -160,16 +160,8 @@ public enum MascotMood: String, CaseIterable, Sendable {
   case idle, thinking, alert, happy, love, error, sleepy
 
   /// Akzentfarbe (Glow, Abzeichen) – wie moods.ts der Electron-Version.
-  public var color: Color {
-    switch self {
-    case .idle, .thinking: Color(shellHex: 0x7AA7FF)
-    case .alert: Color(shellHex: 0xF5A524)
-    case .happy: Color(shellHex: 0x4ADE80)
-    case .love: Color(shellHex: 0x2DD4BF)
-    case .error: Color(shellHex: 0xF87171)
-    case .sleepy: Color(shellHex: 0xA78BFA)
-    }
-  }
+  /// Stimmungsfarbe aus der Glasperlen-Familie (gleiche Helligkeit, nur der Farbton wechselt).
+  public var color: Color { skin }
 }
 
 enum MoodRules {

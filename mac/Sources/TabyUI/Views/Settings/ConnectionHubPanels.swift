@@ -210,7 +210,11 @@ struct WebhooksPanel: View {
           HStack(spacing: 8) {
             InputCapsule(placeholder: "Name, z. B. n8n: Rechnung anlegen", text: $hook.name) { EmptyView() }
             OnOffChip(isOn: $hook.enabled)
-            Button { webhooks.removeAll { $0.id == hook.id } } label: { Image(systemName: "trash") }
+            Button {
+              let id = hook.id
+              // Erst das Geheimnis im Schlüsselbund löschen (braucht den Eintrag noch), dann den Webhook.
+              Task { _ = await model.services.setWebhookSecret(id, secret: ""); webhooks.removeAll { $0.id == id } }
+            } label: { Image(systemName: "trash") }
               .buttonStyle(PillButtonStyle(kind: .ghost, compact: true))
               .help("Webhook entfernen")
           }

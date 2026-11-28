@@ -211,6 +211,14 @@ final class IslandStore: ObservableObject {
     return visible.contains(partner) ? partner : nil
   }
 
+  /// Zweiter Reiter beim Ziehen am Griff: das Paar aus den Einstellungen, sonst der erste passende Standard.
+  func defaultPartner(for tab: TabyTab) -> TabyTab? {
+    if let paired = autoPartner(for: tab) { return paired }
+    let s = appState?.settings
+    let visible = IslandExpansionRules.visible(OpenBoardTabs.ordered(s?.tabOrder ?? []), settings: s)
+    return [TabyTab.tasks, .chat, .notes, .calendar].first { $0 != tab && visible.contains($0) }
+  }
+
   /// Zweiten Reiter neben den ersten setzen (nil = Teilung aufheben); derselbe Reiter wie links hebt die Teilung auf.
   func setSplit(_ t: TabyTab?) {
     let next = t == machine.tab ? nil : t

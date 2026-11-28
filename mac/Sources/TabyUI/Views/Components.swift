@@ -115,6 +115,20 @@ private struct TabyContentCapKey: EnvironmentKey {
   static let defaultValue: CGFloat = TabLayout.maxContentHeight
 }
 
+/// Abschnittsstil: `.card` (Fläche mit Rahmen, Standard) oder `.plain` (Linie und Abstand, ohne Fläche).
+enum TabyCardStyle { case card, plain }
+
+private struct TabyCardStyleKey: EnvironmentKey {
+  static let defaultValue: TabyCardStyle = .card
+}
+
+extension EnvironmentValues {
+  var tabyCardStyle: TabyCardStyle {
+    get { self[TabyCardStyleKey.self] }
+    set { self[TabyCardStyleKey.self] = newValue }
+  }
+}
+
 extension View {
   /// Fester Zeitpunkt für die Ansichten (Vorschau, Snapshots, Integrator mit Clock).
   public func tabyNow(_ iso: String?) -> some View { environment(\.tabyNow, iso) }
@@ -241,24 +255,41 @@ struct KeyCap: View {
 struct CardModifier: ViewModifier {
   var tint: Color? = nil
   var padding: CGFloat = 12
-  func body(content: Content) -> some View {
-    content
-      .padding(padding)
-      .frame(maxWidth: .infinity, alignment: .leading)
-      .background(
-        ZStack {
-          RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Theme.raised)
-          if let tint {
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-              .fill(RadialGradient(colors: [tint.opacity(0.16), .clear], center: .bottom, startRadius: 0,
-                                   endRadius: 260))
+  @Environment(\.tabyCardStyle) private var style
+
+  @ViewBuilder func body(content: Content) -> some View {
+    if style == .plain {
+      // Ohne Karte: Abstand nach oben und eine feine Linie über die volle Breite; Hinweise behalten eine leise Fläche.
+      if let tint {
+        content
+          .padding(padding)
+          .frame(maxWidth: .infinity, alignment: .leading)
+          .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(tint.opacity(0.08)))
+      } else {
+        content
+          .padding(.top, 18)
+          .frame(maxWidth: .infinity, alignment: .leading)
+          .overlay(alignment: .top) { Rectangle().fill(Color.white.opacity(0.06)).frame(height: 0.5) }
+      }
+    } else {
+      content
+        .padding(padding)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(
+          ZStack {
+            RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Theme.raised)
+            if let tint {
+              RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .fill(RadialGradient(colors: [tint.opacity(0.16), .clear], center: .bottom, startRadius: 0,
+                                     endRadius: 260))
+            }
           }
-        }
-      )
-      .overlay(
-        RoundedRectangle(cornerRadius: 14, style: .continuous)
-          .strokeBorder((tint ?? .white).opacity(tint == nil ? 0.06 : 0.22), lineWidth: 1)
-      )
+        )
+        .overlay(
+          RoundedRectangle(cornerRadius: 14, style: .continuous)
+            .strokeBorder((tint ?? .white).opacity(tint == nil ? 0.06 : 0.22), lineWidth: 1)
+        )
+    }
   }
 }
 
@@ -284,8 +315,33 @@ struct SectionHeader: View {
   var tint: Color = Theme.secondary
   /// Erklärung hinter dem ⓘ neben der Überschrift (statt einer losen Hinweiszeile darunter).
   var info: String? = nil
+  @Environment(\.tabyCardStyle) private var style
 
-  var body: some View {
+  @ViewBuilder var body: some View {
+    if style == .plain { plainTitle } else { cardTitle }
+  }
+
+  /// Stil `.plain`: kleine Großbuchstaben ohne Symbol.
+  private var plainTitle: some View {
+    HStack(spacing: 6) {
+      Text(title)
+        .font(.system(size: 10, weight: .semibold))
+        .foregroundStyle(Color.white.opacity(0.35))
+        .textCase(.uppercase)
+        .kerning(0.6)
+      if let count {
+        Text("\(count)")
+          .font(.system(size: 10, weight: .bold, design: .rounded))
+          .foregroundStyle(Color.white.opacity(0.35))
+          .contentTransition(.numericText())
+          .animation(Theme.spring, value: count)
+      }
+      if let info { InfoTip(text: info) }
+      Spacer(minLength: 0)
+    }
+  }
+
+  private var cardTitle: some View {
     HStack(spacing: 6) {
       Image(systemName: symbol)
         .font(.system(size: 11, weight: .semibold))

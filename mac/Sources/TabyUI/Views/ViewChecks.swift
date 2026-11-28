@@ -962,18 +962,15 @@ enum ViewChecks {
         try expectEqual(chat.input, "Entwurf", "Eingabe bleibt erhalten")
         try expectEqual(chat.error, nil)
       },
-      CheckCase("Einstellungen: jede Seite steht in der Seitenleiste, Erweitertes nur auf Wunsch") {
-        let listed = SettingsPage.visibleSections(advanced: true).flatMap(\.pages)
+      CheckCase("Einstellungen: jede Seite steht in der Seitenleiste, in vier Gruppen") {
+        let listed = SettingsPage.sections.flatMap(\.pages)
         for page in SettingsPage.allCases {
           try expect(listed.contains(page), "\(page.title) fehlt in der Seitenleiste")
           try expect(!page.summary.isEmpty, "\(page.title) ohne Erklärung")
         }
-        let basic = SettingsPage.visibleSections(advanced: false).flatMap(\.pages)
-        try expect(basic.contains(.model) && basic.contains(.accounts) && basic.contains(.rhythm), "Grundseiten fehlen")
-        try expect(basic.contains(.updates), "Updates sind von der Grundseite aus erreichbar")
-        try expect(basic.contains(.connections), "Verbindungen ist eine Grundseite")
-        try expect(SettingsPage.updates.isAdvanced == false && SettingsPage.connections.isAdvanced == false, "Erweitert-Zuordnung")
-        try expect(SettingsPage.network.isAdvanced && !basic.contains(.network), "Netzwerk bleibt erweitert")
+        try expectEqual(listed.count, SettingsPage.allCases.count, "Seite doppelt oder fehlt")
+        try expectEqual(SettingsPage.sections.map(\.label), ["Lumi", "Assistent", "Verbindungen", "System"], "Gruppen")
+        try expectEqual(SettingsPage.sections.last?.pages ?? [], [.updates], "Updates allein unter System")
         try expectEqual(Set(SettingsPage.allCases.map(\.title)).count, SettingsPage.allCases.count, "Titel doppelt")
       },
       CheckCase("Chat: leere Eingabe sendet nicht") {

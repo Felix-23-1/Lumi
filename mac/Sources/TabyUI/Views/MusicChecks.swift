@@ -141,13 +141,12 @@ enum MusicChecks {
         guard case .text(let lines) = MusicLogic.lyricsState(r) else { try expect(false, "Text erwartet"); return }
         try expect(lines.count >= 5, "Mehrere Zeilen")
       },
-      CheckCase("Einstellungen: Seite Musik ist Grundseite unter Lumi, direkt nach Verbindungen") {
-        let basic = SettingsPage.visibleSections(advanced: false).flatMap(\.pages)
+      CheckCase("Einstellungen: Seite Musik steht in der Gruppe Verbindungen, nach Konten") {
+        let basic = SettingsPage.sections.flatMap(\.pages)
         try expect(basic.contains(.music), "Musik in der Seitenleiste")
-        try expect(!SettingsPage.music.isAdvanced, "Musik ist nicht erweitert")
         try expectEqual(SettingsPage.music.title, "Musik")
         let i = basic.firstIndex(of: .connections)!
-        try expectEqual(basic[i + 1], .music)
+        try expectEqual(basic[i + 2], .music)
       },
       CheckCase("Musik verbinden: ohne Client-ID meldet der Fehlerpfad den Grund, danach klappt es") {
         let fake = FakeServices(sample: false)

@@ -7,7 +7,7 @@ extension CoreServices {
   /// Kennzeichen der Vault-Treffer in `SearchHit.id` (danach der absolute Pfad der Datei).
   public static let vaultHitPrefix = MarkdownVault.hitPrefix
 
-  static let noVaultMessage = "Kein Obsidian-Ordner verbunden – Einstellungen → Verbindungen (mit „Erweitert anzeigen“) → Obsidian."
+  static let noVaultMessage = "Kein Obsidian-Ordner verbunden – Einstellungen → Verbindungen → Obsidian."
 
   /// Der Lumi-Ordner im Vault (Vorgabe „Lumi“, wenn leer).
   static func vaultLumiFolder(_ configured: String) -> String {

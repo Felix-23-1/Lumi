@@ -194,8 +194,8 @@ struct SidebarRow: View {
           .lineLimit(1)
         Spacer(minLength: 0)
       }
-      .padding(.horizontal, 10).padding(.vertical, 5)
-      .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(selected ? Theme.capsuleHover : Color.clear))
+      .padding(.horizontal, 10).frame(height: 30)
+      .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(selected ? Color.white.opacity(0.08) : Color.clear))
       .contentShape(Rectangle())
     }
     .buttonStyle(.plain)

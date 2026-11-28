@@ -100,7 +100,7 @@ enum VaultWriteChecks {
         try expect(svc.vaultTool("save_vault_note", "{\"title\":\"A\",\"content\":\"x\"}") == nil, "geht zur Bestätigung")
         let (plain, _, _) = try TimersUndoSearchChecks.rig()
         let none = await plain.saveVaultNote(title: "A", content: "x", append: false)
-        try expectEqual(none.errorMessage, "Kein Obsidian-Ordner verbunden – Einstellungen → Verbindungen (mit „Erweitert anzeigen“) → Obsidian.", "ohne Ordner")
+        try expectEqual(none.errorMessage, "Kein Obsidian-Ordner verbunden – Einstellungen → Verbindungen → Obsidian.", "ohne Ordner")
       },
       CheckCase("Vault: Chat-Notiz nur nach Bestätigung, Zählung im Zustand, Protokoll") {
         let (svc, _, _) = try TimersUndoSearchChecks.rig()

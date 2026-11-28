@@ -294,7 +294,9 @@ public actor Planner {
   private func checkDailyStart(_ now: Date, trigger: DayStartTrigger) -> Bool {
     let result = DayStartMachine.evaluate(dailyState, now: now, trigger: trigger)
     // Nur an Arbeitstagen fragen; an freien Tagen bleibt der Zustand unverändert.
-    if result.showQuestion && !WorkWeek.isWorkday(workSettings(), date: LocalTime.formatDate(now)) { return false }
+    let ws = workSettings(), day = LocalTime.formatDate(now)
+    if result.showQuestion, !WorkWeek.isWorkday(ws, date: day)
+        || (ws.freeDays.noWorkDayStart && FreeDayRules.isFreeDay(settings: ws, date: day)) { return false }
     setDailyState(result.state)
     return result.showQuestion
   }

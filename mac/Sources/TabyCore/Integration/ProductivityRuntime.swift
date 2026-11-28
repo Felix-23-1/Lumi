@@ -137,6 +137,7 @@ extension CoreServices {
 
   private func checkMeetings(_ events: [CalendarEvent], _ s: TabySettings) async {
     guard s.meetingCompanion, p4.meeting == nil else { return }
+    if s.freeDays.quietWorkCalendar, FreeDayRules.isFreeDay(settings: s, date: todayString) { return }
     let now = nowString
     let phase: MeetingBrief.Phase
     let event: CalendarEvent

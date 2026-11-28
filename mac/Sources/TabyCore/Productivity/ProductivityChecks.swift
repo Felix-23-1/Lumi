@@ -42,7 +42,7 @@ private func prTempFile(_ name: String, _ data: Data) throws -> URL {
 public enum ProductivityChecks {
   @MainActor public static var suite: CheckSuite {
     CheckSuite("Productivity", autoPlannerChecks + replanChecks + meetingChecks + weeklyChecks + repositoryChecks
-      + fileTextChecks + reasonChecks + whatNowChecks + workWeekChecks)
+      + fileTextChecks + reasonChecks + whatNowChecks + workWeekChecks + FreeDayChecks.cases)
   }
 
   // MARK: Begründung je Block und „Was jetzt?“

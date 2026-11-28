@@ -18,7 +18,14 @@ extension CoreServices {
     }
     // Abruffehler sagen nichts über die Mails aus: Uhr nicht zurücksetzen.
     guard overview.error == nil else { return }
-    guard overview.unread > 0 else {
+    // Außerhalb der Arbeit zählen Arbeitsmails nicht (markierte nur, wenn `letUrgentThrough` aus ist).
+    var unread = overview.unread
+    if s.freeDays.muteWorkMail, FreeDayRules.isOffWork(settings: s, now: LocalTime.format(clock.now())) {
+      unread -= overview.messages.filter {
+        !$0.read && FreeDayRules.isWorkMail($0, free: s.freeDays) && !($0.flagged && s.freeDays.letUrgentThrough)
+      }.count
+    }
+    guard unread > 0 else {
       mailReminderLastAt = nil  // nichts offen: beim nächsten Mal wieder bei null anfangen
       return
     }
@@ -29,7 +36,7 @@ extension CoreServices {
     guard let last = mailReminderLastAt else { mailReminderLastAt = now; return }
     guard now.timeIntervalSince(last) >= TimeInterval(s.mailReminderHours) * 3600 else { return }
     mailReminderLastAt = now
-    let count = overview.unread == 1 ? "1 ungelesene Mail" : "\(overview.unread) ungelesene Mails"
+    let count = unread == 1 ? "1 ungelesene Mail" : "\(unread) ungelesene Mails"
     let line = MailTriage.briefingLine(overview) ?? count
     emit(.flash(TabyNotification(title: "Du hast \(count) offen", body: "\(line). Sollen wir sie durchgehen?",
                                  mailReminder: true)))

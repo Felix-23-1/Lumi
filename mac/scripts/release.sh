@@ -40,8 +40,18 @@ for bin in Taby taby-hook-relay; do
     *) echo "Abbruch: $bin ist nicht universal (enthält: $archs)." >&2; exit 1 ;;
   esac
 done
-codesign --force --sign - --timestamp=none "$APP/Contents/MacOS/taby-hook-relay"
-codesign --force --sign - --timestamp=none "$APP"
+# NOTARIZE=1: Entwickler-ID mit Hardened Runtime und Rechte-Datei (mac/Lumi.entitlements); Anleitung in docs/NOTARIZE.md.
+if [ "${NOTARIZE:-0}" = 1 ]; then
+  : "${DEVELOPER_ID:?NOTARIZE=1 braucht DEVELOPER_ID, z. B. \"Developer ID Application: Name (TEAMID)\"}"
+  : "${NOTARY_PROFILE:?NOTARIZE=1 braucht NOTARY_PROFILE (Profil aus notarytool store-credentials)}"
+  ENTITLEMENTS=Lumi.entitlements
+  [ -f "$ENTITLEMENTS" ] || { echo "Abbruch: $ENTITLEMENTS fehlt." >&2; exit 1; }
+  codesign --force --options runtime --timestamp --sign "$DEVELOPER_ID" "$APP/Contents/MacOS/taby-hook-relay"
+  codesign --force --options runtime --timestamp --entitlements "$ENTITLEMENTS" --sign "$DEVELOPER_ID" "$APP"
+else
+  codesign --force --sign - --timestamp=none "$APP/Contents/MacOS/taby-hook-relay"
+  codesign --force --sign - --timestamp=none "$APP"
+fi
 codesign --verify --verbose=1 "$APP"
 lipo -info "$APP/Contents/MacOS/Taby"
 
@@ -57,6 +67,12 @@ cp docs/HANDBUCH.txt "$STAGE/Handbuch.txt"
 
 hdiutil create -volname "Lumi" -srcfolder "$STAGE" -ov -format UDZO build/Lumi.dmg >/dev/null
 rm -rf "$STAGE"
+if [ "${NOTARIZE:-0}" = 1 ]; then
+  # Die DMG signieren, bei Apple notarisieren (wartet auf das Ergebnis) und den Beleg anheften.
+  codesign --force --timestamp --sign "$DEVELOPER_ID" build/Lumi.dmg
+  xcrun notarytool submit build/Lumi.dmg --keychain-profile "$NOTARY_PROFILE" --wait
+  xcrun stapler staple build/Lumi.dmg
+fi
 echo "fertig: $(pwd)/build/Lumi.dmg ($(du -h build/Lumi.dmg | cut -f1))"
 
 # Deine eigene build/Lumi.app wieder mit dem lokalen Zertifikat signieren

@@ -192,7 +192,8 @@ final class IslandStore: ObservableObject {
   var targetSize: CGSize {
     IslandMetrics.size(mode: machine.mode, geometry: geometry, contentHeight: contentHeight, bumped: bumped,
                        captureHeight: captureHeight, contentCap: contentCap, ticker: !tickerLines.isEmpty,
-                       peekControls: machine.mode == .peek && peekActions != nil, split: splitActive)
+                       peekControls: machine.mode == .peek && peekActions != nil, split: splitActive,
+                       side: sidePaneTab != nil)
   }
 
   /// Die Insel ist geteilt: offen, ein zweiter Reiter gewählt und gerade kein Tagesstart, Rückblick oder Meeting.
@@ -201,6 +202,17 @@ final class IslandStore: ObservableObject {
     let s = appState
     return IslandCardRules.kind(dayStart: s?.dayStartPrompt == true, dayEnd: s?.dayEndPrompt == true,
                                 weeklyReview: IslandCardRules.weeklyShown(s), meeting: meetingCard != nil) == .tab
+  }
+
+  /// Reiter, dessen Feld gerade um die ruhige Seitenspalte breiter wird (Kalender, Mail); nil = schmal.
+  /// Nie zusammen mit dem zweiten Feld, der Suche oder einer Vorschau.
+  var sidePaneTab: TabyTab? {
+    guard machine.mode == .open, !splitActive, !searchOpen, previewContent == nil else { return nil }
+    let s = appState
+    guard IslandCardRules.kind(dayStart: s?.dayStartPrompt == true, dayEnd: s?.dayEndPrompt == true,
+                               weeklyReview: IslandCardRules.weeklyShown(s), meeting: meetingCard != nil) == .tab
+    else { return nil }
+    return SidePane.wants(machine.tab, state: s) ? machine.tab : nil
   }
 
   /// Hauptschalter „Zwei Felder nebeneinander“ (Standard aus): ohne ihn kein Teilen, kein Griff, kein Teilen-Knopf.

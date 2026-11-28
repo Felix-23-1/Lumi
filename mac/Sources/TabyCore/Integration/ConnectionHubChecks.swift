@@ -78,7 +78,7 @@ enum ConnectionHubChecks {
       let ok = dir + "/hermes"
       try "#!/bin/sh\necho \"args: $@\"\nexit 3\n".write(toFile: ok, atomically: true, encoding: .utf8)
       let slow = dir + "/slow"
-      try "#!/bin/sh\nsleep 30\n".write(toFile: slow, atomically: true, encoding: .utf8)
+      try "#!/bin/sh\nexec sleep 30\n".write(toFile: slow, atomically: true, encoding: .utf8)
       for p in [ok, slow] { try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: p) }
       let r = await HermesConnector.test(binary: ok, timeout: 5)
       try expectEqual(r, HermesConnector.TestResult(output: "args: mcp test lumi", exitCode: 3))
@@ -101,7 +101,8 @@ enum ConnectionHubChecks {
     CheckCase("Katalog: Konfiguration nur lesen, mit Werten, Linear ohne Token") {
       let gh = MCPCatalog.config(MCPCatalog.entry("github")!, values: ["GITHUB_PERSONAL_ACCESS_TOKEN": " abc "])
       try expectEqual(gh.command, "/usr/bin/env")
-      try expectEqual(gh.args, ["GITHUB_PERSONAL_ACCESS_TOKEN=abc", "github-mcp-server", "stdio", "--read-only"])
+      try expectEqual(gh.args, ["github-mcp-server", "stdio", "--read-only"])
+      try expectEqual(gh.secretEnv, ["GITHUB_PERSONAL_ACCESS_TOKEN": "mcp-catalog-github-GITHUB_PERSONAL_ACCESS_TOKEN"])
       try expect(!gh.allowWrite && MCPCatalog.isReadOnly(gh) && gh.id == "catalog-github")
       let rw = MCPCatalog.config(MCPCatalog.entry("github")!, readOnly: false)
       try expect(rw.allowWrite && !rw.args.contains("--read-only"))
@@ -109,6 +110,52 @@ enum ConnectionHubChecks {
       try expectEqual(lin.args, ["npx", "-y", "mcp-remote", "https://mcp.linear.app/sse"])
       try expect(MCPCatalog.isInstalled(MCPCatalog.entry("linear")!, home: "/h", exists: { $0 == "/opt/homebrew/bin/npx" }))
       try expect(!MCPCatalog.isInstalled(MCPCatalog.entry("linear")!, home: "/h", exists: { _ in false }))
+    },
+    CheckCase("MCP-Geheimnisse: Katalog legt nie ein Geheimnis in args, Start gibt den Wert in die Umgebung") {
+      let gitea = MCPCatalog.entry("gitea")!
+      let values = ["GITEA_HOST": "https://git.example", "GITEA_ACCESS_TOKEN": "tok-SECRET-123"]
+      try MCPCatalog.storeSecrets(gitea, values: values)
+      let c = MCPCatalog.config(gitea, values: values)
+      try expect(!c.args.joined().contains("tok-SECRET-123"), "Geheimnis in args")
+      try expect(c.args.contains("GITEA_HOST=https://git.example"), "offener Wert bleibt")
+      for e in MCPCatalog.entries {
+        let cfg = MCPCatalog.config(e, values: Dictionary(uniqueKeysWithValues: e.env.map { ($0.name, "wert-xyz") }))
+        for v in e.env where v.secret { try expect(!cfg.args.contains { $0.contains(v.name + "=") }, "\(e.id): \(v.name) in args") }
+      }
+      let env = try MCPSecrets.resolve(c)
+      try expectEqual(env, ["GITEA_ACCESS_TOKEN": "tok-SECRET-123"])
+      // Echter Kurzprozess: die Umgebung des Kindes enthält den Wert.
+      let p = Process(), out = Pipe()
+      p.executableURL = URL(fileURLWithPath: "/usr/bin/env"); p.standardOutput = out
+      p.environment = MCPProcessTransport.environment.merging(env) { _, n in n }
+      try p.run(); p.waitUntilExit()
+      try expect(String(decoding: out.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self).contains("GITEA_ACCESS_TOKEN=tok-SECRET-123"))
+    },
+    CheckCase("MCP-Geheimnisse: fehlender Wert verhindert den Start mit deutscher Meldung") {
+      let c = MCPServerConfig(id: "x1", name: "GitHub", command: "/usr/bin/env", secretEnv: ["T": "mcp-x1-T-fehlt"])
+      do { _ = try MCPSecrets.resolve(c); try expect(false, "kein Fehler") } catch let e as MCPClientError {
+        try expectEqual(e.errorDescription, "Zugangscode für GitHub fehlt – in Verbindungen neu eintragen")
+      }
+      let manager = MCPManager(clock: ControllableClock("2026-10-16T10:00"))
+      let routes = await manager.offeredTools(for: [c])
+      try expect(routes.isEmpty && manager.launchCount == 0, "kein Prozess gestartet")
+    },
+    CheckCase("MCP-Geheimnisse: Migration räumt args auf, Entfernen löscht den Eintrag") {
+      let old = MCPServerConfig(id: "m1", name: "Alt", command: "/usr/bin/env",
+                                args: ["HA_URL=http://h:8123", "HA_TOKEN=geheim-1", "uvx", "hass-mcp"])
+      let m = MCPSecrets.migrate([old, MCPServerConfig(id: "m2", name: "Plain", command: "/bin/echo", args: ["A_KEY=1"])])
+      try expect(m.changed)
+      try expectEqual(m.servers[0].args, ["HA_URL=http://h:8123", "uvx", "hass-mcp"])
+      try expectEqual(m.servers[0].secretEnv, ["HA_TOKEN": "mcp-m1-HA_TOKEN"])
+      try expectEqual(m.servers[1].args, ["A_KEY=1"], "kein /usr/bin/env: unverändert")
+      try expectEqual(try MCPSecrets.resolve(m.servers[0]), ["HA_TOKEN": "geheim-1"])
+      try expect(!MCPSecrets.migrate(m.servers).changed, "zweiter Lauf ändert nichts")
+      let store = try Store.inMemory(clock: ControllableClock("2026-10-16T10:00"))
+      var patch = SettingsPatch(); patch.mcpServers = m.servers
+      try store.settings.update(patch)
+      patch.mcpServers = [m.servers[1]]
+      try store.settings.update(patch)
+      do { _ = try MCPSecrets.resolve(m.servers[0]); try expect(false, "Eintrag blieb") } catch is MCPClientError {}
     },
   ]
 }

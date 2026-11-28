@@ -193,7 +193,7 @@ public final class MCPManager: @unchecked Sendable {
   private var launches = 0
 
   public init(clock: Clock, launcher: @escaping Launcher = { c in
-    try MCPSession.launch(command: c.command, args: c.args)
+    try MCPSession.launch(command: c.command, args: c.args, extraEnv: try MCPSecrets.resolve(c))
   }) {
     self.clock = clock
     self.launcher = launcher

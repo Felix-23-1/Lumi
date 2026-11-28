@@ -82,7 +82,7 @@ struct ModsView: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: 10) {
-      PageHeader(title: "Mods", subtitle: "\(state.mods.filter { ModsLogic.status($0) == .active }.count) aktiv") {
+      PageHeader(title: "Mods", subtitle: "\(state.mods.filter { ModsLogic.status($0) == .active }.count) aktiv", agent: .generic) {
         Button { importMod() } label: { Label("Importieren", systemImage: "square.and.arrow.down") }
           .buttonStyle(PillButtonStyle(kind: .secondary, compact: true))
           .help("Mod importieren (.tabymod)")

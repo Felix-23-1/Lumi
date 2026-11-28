@@ -54,6 +54,17 @@ public enum AgentBotState: Equatable, Sendable {
   case idle, working, waiting, done, error
 }
 
+/// Zustand der Agenten aus dem, was Lumi weiß (rein, prüfbar).
+public enum AgentBotLogic {
+  /// Mail: Fehler beim Abruf, sonst wartend, solange Mails ungelesen sind.
+  public static func mail(unread: Int, error: String?) -> AgentBotState {
+    error != nil ? .error : (unread > 0 ? .waiting : .idle)
+  }
+
+  /// Aufgaben: wartend, solange etwas überfällig ist.
+  public static func tasks(overdue: Int) -> AgentBotState { overdue > 0 ? .waiting : .idle }
+}
+
 public struct AgentBot: View {
   let kind: AgentKind
   var state: AgentBotState

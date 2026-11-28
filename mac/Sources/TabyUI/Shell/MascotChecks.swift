@@ -16,6 +16,61 @@ enum MascotChecks {
           try expect(abs(p.sx - 1) < 0.05 && abs(p.sy - 1) < 0.05, "\(mood): \(p.sx) × \(p.sy)")
         }
       },
+      CheckCase("Glasperle: alle Stimmungen haben dieselbe Helligkeit (±5 %), Farbtöne sind verschieden") {
+        let base = MascotSkin.lightness(of: MascotSkin.rgb(.idle))
+        for mood in MascotMood.allCases {
+          let l = MascotSkin.lightness(of: MascotSkin.rgb(mood))
+          try expect(abs(l - base) / base < 0.05, "\(mood): L \(l) statt \(base)")
+        }
+        try expectEqual(Set(MascotMood.allCases.map { "\(MascotSkin.rgb($0))" }).count, MascotMood.allCases.count)
+        for kind in AgentKind.allCases {
+          let l = MascotSkin.lightness(of: kind.rgb)
+          try expect(abs(l - base) / base < 0.05, "\(kind): L \(l)")
+        }
+      },
+      CheckCase("Glasperle: kleine Größe (< 30 pt) ohne Randlicht und zweiten Lichtpunkt") {
+        try expect(MascotSkin.compactBelow == 30)
+        let scene = MascotScene.make(mood: .idle, waving: false, t: 1, now: 1, look: nil, play: nil, context: MascotContext())
+        let small = MascotPainter(pose: scene.pose, mood: .idle, badge: false, scene: scene, size: 24)
+        let large = MascotPainter(pose: scene.pose, mood: .idle, badge: false, scene: scene, size: 62)
+        try expect(small.isCompact && !large.isCompact, "Randlicht nur ab 30 pt")
+      },
+      CheckCase("Glasperle: Lidschlag alle 3 bis 6 s, deterministisch") {
+        var last = MascotBlink.center(block: 0)
+        for k in 1..<2000 {
+          let c = MascotBlink.center(block: k)
+          try expect(c - last >= 3 - 1e-9 && c - last <= 6 + 1e-9, "Abstand \(c - last) bei Block \(k)")
+          last = c
+        }
+        try expectEqual(MascotBlink.center(block: 7), MascotBlink.center(block: 7))
+        let c = MascotBlink.center(block: 3)
+        try expect(MascotBlink.value(at: c) < 0.2, "Lid zu in der Mitte")
+        try expectEqual(MascotBlink.value(at: c + 0.5), 1, "sonst offen")
+      },
+      CheckCase("Glasperle: Klick – erst Squash, dann Stretch, dann Ausschwingen auf 1") {
+        let squash = MascotClick.scale(at: MascotClick.squashTime)
+        try expect(squash.sx > 1.09 && squash.sy < 0.89, "Squash \(squash)")
+        let stretch = MascotClick.scale(at: MascotClick.squashTime + MascotClick.stretchTime)
+        try expect(stretch.sx < 0.95 && stretch.sy > 1.09, "Stretch \(stretch)")
+        try expect(MascotClick.scale(at: 0.04).sy < 1 && MascotClick.scale(at: 0.14).sy > MascotClick.scale(at: 0.04).sy, "Reihenfolge")
+        let end = MascotClick.scale(at: 2)
+        try expect(abs(end.sx - 1) < 0.005 && abs(end.sy - 1) < 0.005, "ausgeschwungen")
+        let jump = MascotPose.at(0, mood: .idle, waving: false, play: (.jump, 0.08))
+        try expect(jump.sx > 1.05, "Klick-Einlage nutzt den Squash")
+      },
+      CheckCase("Glasperle: Federn – Blick folgt, Hover streckt, ohne Überschwingen ins Chaos") {
+        var eye = MascotSpring()
+        var peak: CGFloat = 0
+        for _ in 0..<120 { eye.step(to: CGPoint(x: 1, y: 0), dt: 1.0 / 60, response: 0.25, damping: 0.8); peak = max(peak, eye.pos.x) }
+        try expect(abs(eye.pos.x - 1) < 0.01 && peak < 1.1, "Auge \(eye.pos.x) Spitze \(peak)")
+        var body = MascotSpring()
+        for _ in 0..<15 { body.step(to: CGPoint(x: 1, y: 0), dt: 1.0 / 60, response: 0.45, damping: 0.8) }
+        var fast = MascotSpring()
+        for _ in 0..<15 { fast.step(to: CGPoint(x: 1, y: 0), dt: 1.0 / 60, response: 0.25, damping: 0.8) }
+        try expect(body.pos.x < fast.pos.x, "Körper träger als Augen")
+        try expect(MascotSpring.rise(0, response: 0.3, damping: 0.6) == 0 && abs(MascotSpring.rise(3, response: 0.3, damping: 0.6) - 1) < 0.001)
+        try expectEqual(MascotPose.at(1, mood: .idle, waving: false).hover, 0)
+      },
       CheckCase("Maskottchen ruht geschlossen: kein Takt, außer während einer Reaktion") {
         let jump = MascotPlay(action: .jump, startedAt: 100)
         try expect(!MascotPace.animates(still: true, play: nil, now: 100, reduceMotion: false), "ruhend ohne Reaktion")
@@ -236,3 +291,4 @@ enum MascotChecks {
     )
   }
 }
+

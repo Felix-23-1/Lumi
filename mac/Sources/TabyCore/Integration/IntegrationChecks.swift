@@ -1006,7 +1006,7 @@ enum IntegrationChecks {
         try expectEqual(again.jobRuns.count, 0, "nicht ein zweites Mal nachholen")
         try expectEqual(r.sink.sent.count, 1)
       },
-    ] + AppUpdateChecks.cases + AppUpdateNoticeChecks.cases + QuickCaptureChecks.cases + MediaAndBackupsChecks.cases + MusicLocalChecks.cases + LyricsChecks.cases + InboxChecks.cases + CaptureChecks.cases + SettingsSaveChecks.cases)
+    ] + AppUpdateChecks.cases + AppUpdateNoticeChecks.cases + QuickCaptureChecks.cases + MediaAndBackupsChecks.cases + MusicLocalChecks.cases + LyricsChecks.cases + InboxChecks.cases + CaptureChecks.cases + SettingsSaveChecks.cases + LicenseChecks.cases)
   }
 }
 

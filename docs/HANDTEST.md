@@ -535,3 +535,10 @@ Ersetzt die Abfrage alle 10 s / 60 s (Zeilen „Leerlauf-Last“ und „Musik: A
 - [ ] Feiertag (Bundesland gewählt): keine Nachfrage zu Überfälligem, kein Tagesstart mit Arbeitsplan.
 - [ ] Mail-Konto als Arbeit markiert: am Wochenende keine Erinnerung, markierte Mail kommt trotzdem (Notfall an).
 - [ ] Urlaub eintragen per Datumswahl, Eintrag mit × löschen.
+
+## Agenten-Chat (Handtest mit echtem Claude Code)
+- [ ] Lauf starten: Verlauf zeigt Auftrag als Blase, Schritte als leise Zeilen, Ergebnis am Ende.
+- [ ] Sitzung: Nach dem Lauf „Antwort an Claude …“ eingeben, Lauf setzt mit `--resume` im selben Verlauf fort.
+- [ ] Freigabe im Verlauf: Erlauben/Ablehnen erscheint danach als Zeile „Erlaubt …“/„Abgelehnt …“ im richtigen Lauf (auch bei Unterordnern).
+- [ ] Notch zu und wieder auf: Verlauf, gewählter Lauf und halb getippte Antwort bleiben.
+- [ ] Stopp beendet den Lauf sofort; Kontrollfeld zeigt Ordner, Laufzeit, geänderte Dateien, offene Freigaben.

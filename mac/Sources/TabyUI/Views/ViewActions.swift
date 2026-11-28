@@ -286,7 +286,10 @@ final class ChatController: ObservableObject {
             self?.showPartial(partial)
           }
         } else {
-          for path in files { _ = try await model.services.askAboutFile(path: path, request: text) }
+          // Bilder gehen zusammen in einer Nachricht ab (Pfade durch Zeilenumbruch getrennt), der Rest einzeln.
+          let images = files.filter(ImageEncoder.isImage)
+          if !images.isEmpty { _ = try await model.services.askAboutFile(path: images.joined(separator: "\n"), request: text) }
+          for path in files where !ImageEncoder.isImage(path) { _ = try await model.services.askAboutFile(path: path, request: text) }
         }
         try Task.checkCancellation()
         self?.partialText = nil

@@ -504,7 +504,7 @@ enum LlmChecks {
       try expectEqual(m, ChatMessage(role: .assistant, content: "Hallo!"))
       try expectEqual(deltas.value, [])
     },
-  ] + AppleToolChecks.cases + LlmProviderChecks.cases)
+  ] + AppleToolChecks.cases + LlmProviderChecks.cases + VisionChecks.cases)
 
   /// SSE-Körper aus JSON-Stücken: je `data:`-Zeile, am Ende `[DONE]`.
   static func sse(_ events: [String]) -> String {

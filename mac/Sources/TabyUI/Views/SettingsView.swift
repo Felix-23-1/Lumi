@@ -76,15 +76,12 @@ struct SettingsView: View {
   @State var showAdvanced = false
   /// „Eigener Anbieter“ gewählt: keine Voreinstellung markieren, auch wenn die URL eine trifft.
   @State var customProvider = false
-  /// Erweiterte Seiten in der Seitenleiste zeigen (bleibt über Starts hinweg).
-  @AppStorage("taby.settings.advanced") var advancedPages = false
 
-  /// Gewünschte Seite übernehmen; liegt sie unter „Erweitert“, wird der Schalter dafür eingeschaltet.
+  /// Gewünschte Seite übernehmen.
   private func applyRequestedPage() {
     guard let wanted = SettingsPage.requested else { return }
     page = wanted
     SettingsPage.requested = nil
-    if wanted.isAdvanced { advancedPages = true }
   }
   /// Bestätigungen für Aktionen ohne Rückgängig: Auftrag stoppen, MCP-Server entfernen, Notion trennen.
   @State var pendingJob: Job?
@@ -122,6 +119,7 @@ struct SettingsView: View {
     Group {
       if layout == .window { windowLayout } else { compactLayout }
     }
+    .environment(\.tabyCardStyle, .plain)
     .animation(Theme.spring, value: status)
     .animation(Theme.spring, value: error)
     .animation(Theme.spring, value: addKind)
@@ -144,34 +142,39 @@ struct SettingsView: View {
     }
   }
 
-  /// Eigenes Fenster: Seitenleiste mit allen Themen links, Inhalt rechts.
+  /// Eigenes Fenster: Seitenleiste mit allen Themen links, Inhalt rechts (Spalte mit 640 pt, zentriert).
   var windowLayout: some View {
     HStack(spacing: 0) {
       // Seitenleiste aus Zeilen statt List: eine List rendert in den Snapshots nicht.
       SettingsScroll {
-        VStack(alignment: .leading, spacing: 14) {
-          ForEach(SettingsPage.visibleSections(advanced: advancedPages), id: \.label) { section in
+        VStack(alignment: .leading, spacing: 18) {
+          ForEach(SettingsPage.sections, id: \.label) { section in
             VStack(alignment: .leading, spacing: 2) {
               Text(section.label)
                 .font(.system(size: 10, weight: .semibold)).foregroundStyle(Theme.tertiary)
                 .textCase(.uppercase).kerning(0.4).padding(.leading, 10).padding(.bottom, 2)
               ForEach(section.pages) { p in
                 SidebarRow(title: p.title, symbol: p.symbol, selected: page == p) {
-                  withAnimation(Theme.spring) { page = p }
+                  withAnimation(.easeInOut(duration: 0.15)) { page = p }
                 }
               }
             }
           }
-          PillToggle(title: "Erweitert anzeigen", isOn: $advancedPages)
-            .padding(.leading, 6).padding(.top, 4)
         }
         .padding(8)
       }
       .frame(width: 196, alignment: .top).frame(maxHeight: .infinity, alignment: .top)
-      .background(Color.white.opacity(0.03))
-      Divider()
+      .background(Color.white.opacity(0.02))
       VStack(alignment: .leading, spacing: 10) {
-        PageHeader(title: page.title) { savedNote }
+        HStack(alignment: .top, spacing: 8) {
+          VStack(alignment: .leading, spacing: 4) {
+            Text(page.title).font(.system(size: 22, weight: .semibold)).foregroundStyle(Theme.text)
+            Text(page.summary).font(.system(size: 12.5)).foregroundStyle(Color.white.opacity(0.5))
+              .fixedSize(horizontal: false, vertical: true)
+          }
+          Spacer(minLength: 0)
+          savedNote
+        }
         if let error { Banner(symbol: "exclamationmark.circle.fill", text: error, tint: Theme.red) }
         SettingsScroll {
           VStack(alignment: .leading, spacing: 10) { pageContent }
@@ -180,7 +183,8 @@ struct SettingsView: View {
             .padding(.bottom, 12)
         }
       }
-      .padding(16)
+      .frame(maxWidth: 640, maxHeight: .infinity, alignment: .topLeading)
+      .padding(28)
       .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
     .frame(minWidth: 720, minHeight: 520)
@@ -202,7 +206,7 @@ struct SettingsView: View {
       CappedScroll(maxHeight: pageHeight) {
         VStack(alignment: .leading, spacing: 10) { pageContent }
           .id(page)
-          .transition(.opacity.combined(with: .move(edge: .trailing)))
+          .transition(.opacity)
       }
     }
   }
@@ -221,10 +225,10 @@ struct SettingsView: View {
         label
       } else {
         Menu {
-          ForEach(SettingsPage.visibleSections(advanced: advancedPages), id: \.label) { section in
+          ForEach(SettingsPage.sections, id: \.label) { section in
             Section(section.label) {
               ForEach(section.pages) { p in
-                Button { withAnimation(Theme.spring) { page = p } } label: { Label(p.title, systemImage: p.symbol) }
+                Button { withAnimation(.easeInOut(duration: 0.15)) { page = p } } label: { Label(p.title, systemImage: p.symbol) }
               }
             }
           }
@@ -253,9 +257,12 @@ struct SettingsView: View {
 
   @ViewBuilder var pageContent: some View {
     VStack(alignment: .leading, spacing: 10) {
-      Text(page.summary)
-        .font(.system(size: 11)).foregroundStyle(Theme.tertiary)
-        .fixedSize(horizontal: false, vertical: true)
+      // Im eigenen Fenster steht der Untertitel schon unter dem Seitentitel.
+      if layout == .compact {
+        Text(page.summary)
+          .font(.system(size: 11)).foregroundStyle(Theme.tertiary)
+          .fixedSize(horizontal: false, vertical: true)
+      }
       switch page {
       case .general:
         generalSection

@@ -31,7 +31,7 @@ extension CoreServices {
 
   private var networkOn: Bool { settings.networkToolsEnabled }
   private func networkOff<T>() -> ToolResult<T> {
-    .failure(code: "NETWORK_OFF", error: "Netzwerk-Werkzeuge sind ausgeschaltet (Einstellungen → Netzwerk, mit „Erweitert anzeigen“).")
+    .failure(code: "NETWORK_OFF", error: "Netzwerk-Werkzeuge sind ausgeschaltet (Einstellungen → Netzwerk).")
   }
   private var nowString: String { LocalTime.format(clock.now()) }
 

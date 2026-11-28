@@ -25,7 +25,7 @@ enum NetworkLogic {
   static let scanRunning = "Suche Geräte… (ca. 10 s)"
   static let publicIPButton = "Anzeigen (fragt ipify.org)"
   static let offTitle = "Netzwerk-Werkzeuge sind aus"
-  static let offHint = "Einschalten unter Einstellungen → Netzwerk (mit „Erweitert anzeigen“)."
+  static let offHint = "Einschalten unter Einstellungen → Netzwerk."
 
   // MARK: Signal
 

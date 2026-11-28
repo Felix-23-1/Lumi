@@ -5,7 +5,7 @@ import Foundation
 
 extension CoreServices {
   private func net7Off<T>() -> ToolResult<T> {
-    .failure(code: "NETWORK_OFF", error: "Netzwerk-Werkzeuge sind ausgeschaltet (Einstellungen → Netzwerk, mit „Erweitert anzeigen“).")
+    .failure(code: "NETWORK_OFF", error: "Netzwerk-Werkzeuge sind ausgeschaltet (Einstellungen → Netzwerk).")
   }
 
   // MARK: Gründlicher Scan

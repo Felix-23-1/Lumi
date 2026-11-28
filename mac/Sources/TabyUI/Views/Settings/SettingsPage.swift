@@ -1,5 +1,4 @@
 // Seiten der Einstellungen. Die Seitenleiste im eigenen Fenster und die Menüs in der Notch nutzen dieselben Seiten.
-// „Erweitert“ blendet die zweite Gruppe nur ein, wenn der Schalter in der Seitenleiste an ist.
 import SwiftUI
 
 enum SettingsPage: String, CaseIterable, Identifiable {
@@ -10,18 +9,13 @@ enum SettingsPage: String, CaseIterable, Identifiable {
   @MainActor static var requested: SettingsPage?
   /// Löst aus, wenn Einstellungen schon offen sind und eine Seite gewünscht wird (Menüleiste).
   static let openNotification = Notification.Name("taby.settings.open")
-  /// Grundseiten (immer sichtbar), in Anzeigeordnung.
+  /// Seitenleiste in vier Gruppen; alle Seiten sind immer sichtbar.
   static let sections: [(label: String, pages: [SettingsPage])] = [
-    ("Lumi", [.general, .notch, .model, .agents, .accounts, .connections, .music, .tasks, .rhythm, .assistant, .privacy, .updates]),
+    ("Lumi", [.general, .notch, .rhythm, .tasks, .shortcuts]),
+    ("Assistent", [.model, .assistant, .agents, .jobs, .privacy]),
+    ("Verbindungen", [.connections, .accounts, .music, .network, .connect]),
+    ("System", [.updates]),
   ]
-  /// Erweiterte Seiten, nur mit „Erweitert anzeigen“.
-  static let advancedSections: [(label: String, pages: [SettingsPage])] = [
-    ("Erweitert", [.network, .connect, .jobs, .shortcuts]),
-  ]
-  var isAdvanced: Bool { Self.advancedSections.contains { $0.pages.contains(self) } }
-  static func visibleSections(advanced: Bool) -> [(label: String, pages: [SettingsPage])] {
-    advanced ? sections + advancedSections : sections
-  }
 
   var title: String {
     switch self {

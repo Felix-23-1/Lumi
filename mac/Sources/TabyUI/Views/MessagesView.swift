@@ -52,7 +52,7 @@ struct MessagesView: View {
       }
       if conversations.isEmpty {
         EmptyState(symbol: "bubble.left.and.bubble.right", title: "Keine Unterhaltungen",
-                   subtitle: "Verbinde einen Messenger unter Einstellungen → Verbindungen (mit „Erweitert anzeigen“). Danach erscheinen hier deine Chats.")
+                   subtitle: "Verbinde einen Messenger unter Einstellungen → Verbindungen. Danach erscheinen hier deine Chats.")
       } else {
         CappedScroll(maxHeight: 360) {
           VStack(spacing: 6) {

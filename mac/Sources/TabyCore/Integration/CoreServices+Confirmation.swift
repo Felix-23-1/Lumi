@@ -30,7 +30,9 @@ extension CoreServices {
     }
     let summary: String
     var mcpPin: MCPPin?
-    if MailTools.confirmationRequired.contains(name) {
+    if ConnectorTools.confirmationRequired.contains(name) {
+      summary = ConnectorTools.summary(name, args)
+    } else if MailTools.confirmationRequired.contains(name) {
       do {
         summary = try await MailTools.confirmationSummary(name: name, argumentsJSON: args.jsonString(), backend: mailBackend)
       } catch {
@@ -140,7 +142,9 @@ extension CoreServices {
     let p = pending.remove(at: i)
     if p.name == "find_secret" { return await confirmedSecretLookup(p.args) }
     let result: ToolResult<Empty>
-    if MailTools.confirmationRequired.contains(p.name) {
+    if ConnectorTools.confirmationRequired.contains(p.name) {
+      result = await confirmedConnector(p.name, p.args)
+    } else if MailTools.confirmationRequired.contains(p.name) {
       let out = await MailTools.executeConfirmed(name: p.name, argumentsJSON: p.args.jsonString(), backend: mailBackend)
       result = out["ok"]?.boolValue == true
         ? .ok(Empty()) : .failure(code: "MAIL", error: out["error"]?.stringValue ?? "Mail-Aktion fehlgeschlagen.")

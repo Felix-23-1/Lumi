@@ -18,6 +18,8 @@ struct TodayView: View {
   /// Tag, an dem das Briefing als gelesen eingeklappt wurde (nur Bequemlichkeit, pro Mac).
   @AppStorage("taby.briefingReadDay") private var briefingReadDay = ""
   @State private var briefingOpen = false
+  @AppStorage("taby.licenseHintDay") private var licenseHintDay = ""
+  @State private var licenseKey: String?
   /// Tagesplan-Ansicht im Reiter (ersetzt die Liste, wie die Suche).
   @State private var planOpen: Bool
 
@@ -38,6 +40,20 @@ struct TodayView: View {
   private var overview: Overview { state.overview.forDisplay(settings: state.settings, now: now) }
   private var now: String { NowResolver.now(nowEnv) }
   private var today: String { LocalTime.datePart(now) }
+  /// Die Testphase beginnt beim ersten Lesen; der Schlüssel kommt aus dem Schlüsselbund.
+  private func startLicense() async {
+    guard !snapshot else { return }
+    let store = KeychainApiKeyStore(account: LicenseConfig.keychainAccount)
+    if store.hasKey() { licenseKey = try? store.get() }
+    var c = state.settings.connections
+    guard c.trialStartedOn.isEmpty else { return }
+    c.trialStartedOn = today
+    _ = await model.services.updateSettings(SettingsPatch(connections: c), apiKey: nil)
+  }
+  private var licenseState: LicenseState {
+    LicenseRules.state(trialStartedOn: state.settings.connections.trialStartedOn, today: today,
+                       key: licenseKey, publicKey: LicenseConfig.publicKey)
+  }
 
   var body: some View {
     VStack(alignment: .leading, spacing: 10) {
@@ -73,6 +89,7 @@ struct TodayView: View {
                    selected: planOpen) { withAnimation(Theme.spring) { planOpen = true } }
         nowPlayingRow(state.nowPlaying)
       }
+      .task { await startLicense() }
       nowPlayingCaption(state.nowPlaying)
       if planOpen {
         planView
@@ -83,6 +100,16 @@ struct TodayView: View {
               Text(hint)
                 .font(.system(size: 12)).foregroundStyle(Theme.tertiary)
                 .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            if LicenseRules.showsHint(licenseState, dismissedOn: licenseHintDay, today: today) {
+              HStack(spacing: 8) {
+                Text(LicenseConfig.trialOverHint)
+                  .font(.system(size: 12)).foregroundStyle(Theme.tertiary)
+                Spacer(minLength: 0)
+                Button { licenseHintDay = today } label: { Image(systemName: "xmark").font(.system(size: 9)) }
+                  .buttonStyle(.plain).foregroundStyle(Theme.tertiary)
+                  .accessibilityLabel("Hinweis ausblenden")
+              }
             }
             if customTimerOpen { CustomTimerRow(onStart: startTimer).transition(Theme.rowTransition) }
             if !state.timers.isEmpty {

@@ -1,0 +1,54 @@
+import CryptoKit
+import Foundation
+
+enum LicenseChecks {
+  private static func issue(_ owner: Curve25519.Signing.PrivateKey, name: String = "Anna", email: String = "a@b.de") throws -> String {
+    let payload = try JSONEncoder().encode(LicensePayload(email: email, name: name, issued: "2026-11-01", edition: "standard"))
+    return payload.base64EncodedString() + "." + (try owner.signature(for: payload)).base64EncodedString()
+  }
+
+  @MainActor static var cases: [CheckCase] {
+    let owner = Curve25519.Signing.PrivateKey()
+    let pub = owner.publicKey.rawRepresentation.base64EncodedString()
+    func state(_ start: String, _ today: String, key: String? = nil, pub: String = pub) -> LicenseState {
+      LicenseRules.state(trialStartedOn: start, today: today, key: key, publicKey: pub)
+    }
+    return [
+      CheckCase("Lizenz: Testtage zählen über Monats- und Jahreswechsel, 14 Tage dann vorbei") {
+        try expectEqual(state("2026-12-25", "2026-12-25"), .trial(daysLeft: 14))
+        try expectEqual(state("2026-12-25", "2027-01-03"), .trial(daysLeft: 5))
+        try expectEqual(state("2026-02-20", "2026-03-01"), .trial(daysLeft: 5))
+        try expectEqual(state("2026-12-25", "2027-01-07"), .trial(daysLeft: 1))
+        try expectEqual(state("2026-12-25", "2027-01-08"), .trialOver)
+      },
+      CheckCase("Lizenz: nicht gestartet oder Uhr zurückgestellt gibt volle Testphase") {
+        try expectEqual(state("", "2026-11-28"), .trial(daysLeft: 14))
+        try expectEqual(state("2026-12-01", "2026-11-28"), .trial(daysLeft: 14))
+      },
+      CheckCase("Lizenz: gültiger Schlüssel, auch nach der Testphase") {
+        let key = try issue(owner)
+        try expectEqual(state("2026-01-01", "2026-11-28", key: key), .licensed(name: "Anna", email: "a@b.de"))
+      },
+      CheckCase("Lizenz: manipulierter oder fremder Schlüssel gilt als ungültig, mit Meldung") {
+        let key = try issue(owner)
+        let parts = key.split(separator: ".").map(String.init)
+        let forged = try JSONEncoder().encode(LicensePayload(email: "x@y.de", name: "Eve", issued: "2026-11-01", edition: "standard"))
+        let tampered = forged.base64EncodedString() + "." + parts[1]
+        let stranger = Curve25519.Signing.PrivateKey().publicKey.rawRepresentation.base64EncodedString()
+        for (k, p) in [(tampered, pub), (key, stranger), ("müll", pub), ("", pub), (key, LicenseConfig.publicKey)] {
+          try expectEqual(LicenseRules.validate(key: k, publicKey: p), .failure(LicenseError(message: LicenseRules.invalidMessage)))
+          try expectEqual(state("2026-01-01", "2026-11-28", key: k, pub: p), .trialOver)
+        }
+      },
+      CheckCase("Lizenz: sanft – nach der Testphase nur ein Hinweis, einmal am Tag") {
+        let over = state("2026-01-01", "2026-11-28")
+        try expectEqual(over, .trialOver)
+        try expect(LicenseRules.showsHint(over, dismissedOn: "", today: "2026-11-28"))
+        try expect(!LicenseRules.showsHint(over, dismissedOn: "2026-11-28", today: "2026-11-28"))
+        try expect(LicenseRules.showsHint(over, dismissedOn: "2026-11-28", today: "2026-11-29"))
+        try expect(!LicenseRules.showsHint(.trial(daysLeft: 3), dismissedOn: "", today: "2026-11-28"))
+        try expectEqual(LicenseRules.statusText(.trial(daysLeft: 9)), "Testphase: noch 9 Tage")
+      },
+    ]
+  }
+}

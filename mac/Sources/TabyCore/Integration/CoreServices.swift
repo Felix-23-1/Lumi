@@ -91,6 +91,8 @@ public final class CoreServices: TabyServices {
     /// Ort von `claude` und Prozessstart des Harness (nil = die echten); für Prüfungen.
     public var claudeLocator: (@Sendable () -> String?)?
     public var agentProcessFactory: AgentProcessFactory?
+    /// Warten der Zeitgrenze eines Agentenlaufs, in Nanosekunden (nil = echtes Warten); Prüfungen setzen eine Attrappe.
+    public var agentSleep: (@Sendable (UInt64) async throws -> Void)?
     public var fileSearchHome: String?
     /// Merk dir das: vorderste App (nil = echte, über FrontAppTracker) und AppleScript-Lauf (nil = osascript).
     public var captureFrontApp: (() -> CaptureFrontApp?)?

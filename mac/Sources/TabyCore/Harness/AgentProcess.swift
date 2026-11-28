@@ -11,7 +11,8 @@ public protocol AgentProcess: AnyObject, Sendable {
   func terminate()
 }
 
-public typealias AgentProcessFactory = @Sendable (_ executable: String, _ arguments: [String], _ directory: String) throws -> AgentProcess
+public typealias AgentProcessFactory = @Sendable (_ executable: String, _ arguments: [String], _ directory: String,
+                                          _ setEnv: [String: String], _ removeEnv: [String]) throws -> AgentProcess
 
 /// Findet das Programm `claude` auf diesem Mac (bekannte Orte, sonst über die Anmelde-Shell).
 public enum HarnessLocator {
@@ -41,7 +42,8 @@ public final class SystemAgentProcess: AgentProcess, @unchecked Sendable {
   private var errText = ""
   public let lines: AsyncStream<String>
 
-  public init(executable: String, arguments: [String], directory: String) throws {
+  public init(executable: String, arguments: [String], directory: String,
+              setEnv: [String: String] = [:], removeEnv: [String] = []) throws {
     let out = Pipe(), err = Pipe()
     process.executableURL = URL(fileURLWithPath: executable)
     process.arguments = arguments
@@ -50,6 +52,8 @@ public final class SystemAgentProcess: AgentProcess, @unchecked Sendable {
     env["PATH"] = ["/opt/homebrew/bin", "/usr/local/bin", (("~/.local/bin") as NSString).expandingTildeInPath, env["PATH"] ?? "/usr/bin:/bin"]
       .joined(separator: ":")
     env["TERM"] = "dumb"
+    for name in removeEnv { env[name] = nil }
+    for (name, value) in setEnv { env[name] = value }
     process.environment = env
     process.standardOutput = out
     process.standardError = err

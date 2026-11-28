@@ -35,7 +35,7 @@ final class ScriptedAgentProcess: AgentProcess, @unchecked Sendable {
 }
 
 enum HarnessChecks {
-  struct Launch: @unchecked Sendable { var exe = ""; var args: [String] = []; var dir = "" }
+  struct Launch: @unchecked Sendable { var exe = ""; var args: [String] = []; var dir = ""; var set: [String: String] = [:]; var remove: [String] = [] }
   final class Box<T>: @unchecked Sendable { var value: T; init(_ v: T) { value = v } }
 
   static func line(_ json: String) -> String { json }
@@ -57,8 +57,8 @@ enum HarnessChecks {
                                     keyStore: InMemoryApiKeyStore(), systemNotifier: SinkNotifier(), plannerInterval: nil)
     opts.appleIntelligence = false
     opts.claudeLocator = locator
-    opts.agentProcessFactory = { exe, args, dir in
-      launches.value.append(Launch(exe: exe, args: args, dir: dir))
+    opts.agentProcessFactory = { exe, args, dir, set, remove in
+      launches.value.append(Launch(exe: exe, args: args, dir: dir, set: set, remove: remove))
       return process()
     }
     let svc = try CoreServices(options: opts)
@@ -115,8 +115,9 @@ enum HarnessChecks {
       let written = try String(contentsOfFile: fake.out, encoding: .utf8).split(separator: "\n").map(String.init)
       let norm: (String?) -> String? = { $0.map { URL(fileURLWithPath: $0).resolvingSymlinksInPath().path } }
       try expectEqual(norm(written.first), norm(work), "Arbeitsordner")
-      try expectEqual(Array(written.dropFirst()),
-                      ["-p", "--output-format", "stream-json", "--verbose", "--", "Zeig mir die Dateien"], "Argumente")
+      let got = Array(written.dropFirst())
+      try expect(got.starts(with: ["-p", "--output-format", "stream-json", "--verbose", "--permission-mode", "default"]), "Argumente \(got)")
+      try expectEqual(Array(got.suffix(2)), ["--", "Zeig mir die Dateien"], "Auftrag hinter „--“")
       try expect(log.flashes.contains { $0.title == "Agent fertig" })
     },
     CheckCase("Harness echt: Fehlerstatus mit Fehlertext, und Stopp beendet den laufenden Prozess wirklich") {
@@ -187,6 +188,110 @@ enum HarnessChecks {
       try expectEqual(l.args.suffix(2), ["--", "-rf Tests laufen lassen"], "Auftrag steht hinter „--“, getrimmt")
       try expect(l.args.starts(with: ["-p", "--output-format", "stream-json"]))
       try expect(log.flashes.contains { $0.title == "Agent fertig" }, "Meldung")
+    },
+    CheckCase("Harness-Start: Modus nie ohne Rückfrage-Schutz, Werkzeug-Regeln, deny, Sandbox, Reihenfolge vor dem Auftrag") {
+      func plan(_ c: AgentConfig, key: String? = nil) throws -> AgentLaunch.Plan {
+        switch AgentLaunch.claude(c, prompt: "Tu es", directory: "/tmp", key: key) {
+        case .success(let p): return p
+        case .failure(let e): throw CheckFailure(message: e.message, location: "HarnessChecks")
+        }
+      }
+      let expected: [AgentConfig.Mode: String] = [.ask: "default", .edits: "acceptEdits", .plan: "plan", .auto: "auto"]
+      for m in AgentConfig.Mode.allCases {
+        let a = try plan(AgentConfig(mode: m)).arguments
+        let i = try expectNotNil(a.firstIndex(of: "--permission-mode"), "Modus")
+        try expectEqual(a[i + 1], expected[m], "\(m)")
+        try expect(!a.joined(separator: " ").contains("bypassPermissions") && !a.contains("dontAsk") && !a.contains("--dangerously-skip-permissions"), "nie ohne Schutz")
+      }
+      let p = try plan(AgentConfig(model: " opus ", systemPrompt: " Sei kurz. "))
+      let a = p.arguments
+      try expectEqual(Array(a.suffix(2)), ["--", "Tu es"], "„--“ direkt vor dem Auftrag")
+      try expect(a.contains("--model") && a[a.firstIndex(of: "--model")! + 1] == "opus", "Modell getrimmt")
+      try expect(a[a.firstIndex(of: "--append-system-prompt")! + 1] == "Sei kurz.", "Systemprompt")
+      let at = a.firstIndex(of: "--allowedTools")!
+      try expectEqual(Array(a[(at + 1)...].prefix(5)), ["Read", "Glob", "Grep", "WebFetch", "WebSearch"], "erlaubt")
+      let dt = a.firstIndex(of: "--disallowedTools")!
+      try expectEqual(a[dt + 1], "Task", "verboten")
+      try expect(!a.contains("--max-budget-usd"), "Abo hat kein Budget")
+      let json = a[a.firstIndex(of: "--settings")! + 1]
+      let obj = try expectNotNil(try? JSONSerialization.jsonObject(with: Data(json.utf8)) as? [String: Any], "JSON")
+      let perms = try expectNotNil(obj["permissions"] as? [String: Any], "permissions")
+      try expectEqual(perms["deny"] as? [String], AgentConfig.defaultDenyList, "deny aus der Liste")
+      try expectEqual(perms["ask"] as? [String], ["Edit", "Write", "NotebookEdit", "Bash", "mcp__*"], "ask")
+      let sb = try expectNotNil(obj["sandbox"] as? [String: Any], "sandbox")
+      try expectEqual(sb["enabled"] as? Bool, true)
+      try expectEqual(sb["allowUnsandboxedCommands"] as? Bool, false)
+      var off = AgentConfig(sandbox: false, denyList: [" ", ""])
+      off.toolRules = [:]
+      let b = try plan(off).arguments
+      try expect(b.contains("--settings"), "ask-Regeln bleiben")
+      try expect(!(b[b.firstIndex(of: "--settings")! + 1]).contains("sandbox"), "ohne Sandbox")
+      try expect(!(b[b.firstIndex(of: "--settings")! + 1]).contains("deny"), "leere deny-Einträge fallen weg")
+      let w = try plan(AgentConfig(allowedHosts: ["example.com"]))
+      try expect(w.arguments.joined(separator: " ").contains(#""allowedDomains":["example.com"]"#), "Hosts")
+    },
+    CheckCase("Harness-Start: Ordner, Abo, Schlüssel, Gateways, Budget und Codex") {
+      func run(_ c: AgentConfig, key: String? = nil) -> Result<AgentLaunch.Plan, AgentLaunch.LaunchProblem> {
+        AgentLaunch.claude(c, prompt: "x", directory: "/tmp", key: key)
+      }
+      let work = try folder()
+      guard case .success(let withDir) = run(AgentConfig(allowedDirs: [work])) else { throw CheckFailure(message: "Ordner", location: "HarnessChecks") }
+      try expect(withDir.arguments.contains("--add-dir") && withDir.arguments.contains(work), "add-dir")
+      let wj = try expectNotNil(try? JSONSerialization.jsonObject(with: Data(withDir.arguments[withDir.arguments.firstIndex(of: "--settings")! + 1].utf8)) as? [String: Any], "JSON")
+      let wfs = try expectNotNil((wj["sandbox"] as? [String: Any])?["filesystem"] as? [String: Any], "filesystem")
+      try expectEqual(wfs["allowWrite"] as? [String], [work], "allowWrite")
+      try expect(run(AgentConfig(allowedDirs: ["/System"])) == .failure(.init(message: "Zusätzlicher Ordner „/System“: In Systemordnern startet Lumi keinen Agenten.")), "/System")
+      guard case .success(let sub) = run(AgentConfig(login: .subscription), key: "geheim-abo") else { throw CheckFailure(message: "Abo", location: "HarnessChecks") }
+      try expectEqual(Set(sub.remove), ["ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_BASE_URL"], "Abo entfernt")
+      try expect(sub.set.isEmpty, "Abo setzt nichts")
+      for login in [AgentConfig.Login.apiKey, .langdock, .custom] {
+        let r = run(AgentConfig(login: login, baseURL: "https://gw.example.com"), key: nil)
+        guard case .failure(let e) = r else { throw CheckFailure(message: "\(login) ohne Schlüssel", location: "HarnessChecks") }
+        try expect(e.message.hasPrefix("Für diese Anmeldung fehlt der Schlüssel"), e.message)
+      }
+      let secret = "sk-test-GEHEIM-123"
+      guard case .success(let api) = run(AgentConfig(login: .apiKey, maxBudget: 2.5), key: secret) else { throw CheckFailure(message: "apiKey", location: "HarnessChecks") }
+      try expectEqual(api.set, ["ANTHROPIC_API_KEY": secret])
+      try expectEqual(Set(api.remove), ["ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_BASE_URL"])
+      try expect(!api.arguments.joined(separator: "\n").contains(secret), "Schlüssel nie in den Argumenten")
+      let bi = try expectNotNil(api.arguments.firstIndex(of: "--max-budget-usd"), "Budget")
+      try expectEqual(api.arguments[bi + 1], "2.50")
+      guard case .success(let ld) = run(AgentConfig(login: .langdock), key: secret) else { throw CheckFailure(message: "langdock", location: "HarnessChecks") }
+      try expectEqual(ld.set["ANTHROPIC_AUTH_TOKEN"], secret)
+      try expectEqual(ld.set["ANTHROPIC_BASE_URL"], AgentLaunch.langdockBaseURL)
+      try expect(!ld.arguments.joined(separator: "\n").contains(secret))
+      guard case .success(let cu) = run(AgentConfig(login: .custom, baseURL: "http://localhost:4000"), key: secret) else { throw CheckFailure(message: "custom", location: "HarnessChecks") }
+      try expectEqual(cu.set["ANTHROPIC_BASE_URL"], "http://localhost:4000")
+      for bad in ["", "ftp://x.de", "kein url"] {
+        guard case .failure = run(AgentConfig(login: .custom, baseURL: bad), key: secret) else { throw CheckFailure(message: "custom \(bad)", location: "HarnessChecks") }
+      }
+      guard case .failure(let cx) = run(AgentConfig(kind: .codex, login: .chatgpt)) else { throw CheckFailure(message: "codex", location: "HarnessChecks") }
+      try expectEqual(cx.message, "Codex kann Lumi noch nicht starten. Wähle Claude Code.")
+    },
+    CheckCase("Harness: Zeitgrenze stoppt den Lauf mit Fehlertext; ohne Schlüssel startet kein Lauf; Abo-Umgebung geht an den Start") {
+      let launches = Box<[Launch]>([])
+      var opts = CoreServices.Options(databasePath: nil, socketPath: nil, clock: ControllableClock("2026-10-12T09:00"),
+                                      keyStore: InMemoryApiKeyStore(), systemNotifier: SinkNotifier(), plannerInterval: nil)
+      opts.appleIntelligence = false
+      opts.claudeLocator = { "/usr/local/bin/claude" }
+      opts.agentSleep = { _ in }   // die Grenze läuft sofort ab
+      opts.agentProcessFactory = { exe, args, dir, set, remove in
+        launches.value.append(Launch(exe: exe, args: args, dir: dir, set: set, remove: remove))
+        return ScriptedAgentProcess(lines: [assistantText], blocking: true)
+      }
+      let svc = try await MainActor.run { try CoreServices(options: opts) }
+      let started = await svc.startAgentRun(prompt: "x", directory: try folder())
+      let run = try expectNotNil(started.value, started.errorMessage ?? "kein Lauf")
+      let doneRaw = await settled(svc, run.id)
+      let done = try expectNotNil(doneRaw, "Lauf")
+      try expectEqual(done.status, .stopped)
+      try expectEqual(done.error, "Zeitgrenze erreicht (30 Min)")
+      let l = try expectNotNil(launches.value.first, "Start")
+      try expectEqual(Set(l.remove), ["ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_BASE_URL"])
+      _ = try svc.store.settings.update(SettingsPatch(agent: AgentConfig(login: .apiKey)))
+      let none = await svc.startAgentRun(prompt: "x", directory: try folder())
+      try expect((none.errorMessage ?? "").contains("fehlt der Schlüssel"), none.errorMessage ?? "")
+      try expectEqual(launches.value.count, 1, "kein zweiter Start")
     },
     CheckCase("Harness: ohne claude, mit Fehlerstatus und bei Startfehler kommen klare deutsche Meldungen") {
       let (none, _) = try rig(locator: { nil }, process: { ScriptedAgentProcess(lines: []) })

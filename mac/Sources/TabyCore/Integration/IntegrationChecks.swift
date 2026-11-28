@@ -395,7 +395,8 @@ enum IntegrationChecks {
         let (svc, _, stub) = try modRig(modelReplies: [StubServer.text("Wochenblick fertig.")])
         _ = await svc.updateSettings(SettingsPatch(llmBaseUrl: stub!.baseUrl, llmModel: "m", cloudConsentAt: PrivacyChecks.consent(for: stub!.baseUrl)), apiKey: "k")
         @MainActor func code(_ a: [String: JSONValue]) -> String? { svc.createSkillFromChat(JSONValue.object(a).jsonString())["code"]?.stringValue }
-        let base: [String: JSONValue] = ["name": "X", "command": "xx", "prompt": "p"]
+        let base: [String: JSONValue] = ["name": "X", "command": "xx", "prompt": "p", "tools": ["list_tasks"]]
+        try expectEqual(code(["name": "X", "command": "xx", "prompt": "p"]), "INVALID_ARGS", "ohne Werkzeuge")
         try expectEqual(code(base.merging(["command": "A"]) { $1 }), "INVALID_MOD", "Großbuchstabe/zu kurz")
         try expectEqual(code(base.merging(["command": "a b"]) { $1 }), "INVALID_MOD", "Leerzeichen")
         try expectEqual(code(base.merging(["command": .string(String(repeating: "a", count: 31))]) { $1 }), "INVALID_MOD", "zu lang")
@@ -407,7 +408,7 @@ enum IntegrationChecks {
         try expect(svc.createSkillFromChat(ok)["ok"]?.boolValue == true, "gültiger Skill")
         let info = try expectNotNil(try svc.mods.all().first, "Skill da")
         try expect(!info.enabled && !info.approved, "Skill ist aus")
-        try expect(code(["name": "Anders", "command": "wochenblick", "prompt": "Überschreibe."]) == "INVALID_MOD", "kein Überschreiben")
+        try expect(code(["name": "Anders", "command": "wochenblick", "prompt": "Überschreibe.", "tools": ["list_tasks"]]) == "INVALID_MOD", "kein Überschreiben")
         try expectEqual(try svc.mods.manifest(info.id)?.prompt, "Fasse die Woche zusammen.")
         let jobs = await svc.state().jobs
         try expectEqual(jobs.count, 1)

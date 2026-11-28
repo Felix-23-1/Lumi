@@ -45,6 +45,11 @@ extension CoreServices {
       let pre = connectionConfirmation(name: name, args: args)
       guard let text = pre.summary else { return pre.failure ?? ToolJSON.failure(code: "ERROR", error: "Nicht möglich.") }
       summary = text
+      // Die bestätigte Adresse merken; beim Ausführen muss sie noch stimmen.
+      if name == "call_webhook", case .object(var o) = args, let id = args["id"]?.stringValue, let hook = webhookConfig(id) {
+        o["confirmed_url"] = .string(hook.url.trimmedText)
+        args = .object(o)
+      }
     } else if name == "delete_event" || name == "move_event" {
       summary = await describeEventChange(name: name, args: args)
     } else if name == "send_message" {

@@ -9,7 +9,7 @@ enum ConnectionTools {
 enum WebhookRules {
   static let timeout: TimeInterval = 20
   static let maxResponse = 4000
-  static let maxPayload = 100_000
+  static let maxPayload = 8_192
 
   static func isLocalHost(_ host: String?) -> Bool {
     guard let h = host?.lowercased() else { return false }
@@ -18,15 +18,20 @@ enum WebhookRules {
 
   /// nil = Adresse erlaubt, sonst der Grund auf Deutsch.
   static func problem(url: String, localOnly: Bool) -> String? {
-    guard let c = URLComponents(string: url.trimmedText), let scheme = c.scheme?.lowercased(),
-          let host = c.host, !host.isEmpty else { return "Die Adresse ist ungültig." }
+    guard let u = URL(string: url.trimmedText) else { return "Die Adresse ist ungültig." }
+    return problem(url: u, localOnly: localOnly)
+  }
+
+  /// Prüft genau die Adresse, die der Request benutzt (eine Parse-Quelle).
+  static func problem(url: URL, localOnly: Bool) -> String? {
+    guard let scheme = url.scheme?.lowercased(), let host = url.host, !host.isEmpty else { return "Die Adresse ist ungültig." }
     let local = isLocalHost(host)
     if scheme == "http" {
       guard local else { return "http ist nur für localhost erlaubt, sonst nur https." }
     } else if scheme != "https" {
       return "Nur https-Adressen sind erlaubt."
     }
-    if c.user != nil || c.password != nil { return "Die Adresse darf keine Zugangsdaten enthalten." }
+    if url.user != nil || url.password != nil { return "Die Adresse darf keine Zugangsdaten enthalten." }
     if localOnly && !local { return "Im Nur-lokal-Modus sind nur Ziele auf localhost erlaubt." }
     return nil
   }
@@ -64,15 +69,15 @@ extension CoreServices {
 
   /// POST mit JSON, 20 s, optionales Geheimnis als Bearer. Prüft die Adresse selbst nochmal.
   func performWebhook(_ hook: WebhookConfig, payload: JSONValue) async -> WebhookOutcome {
-    if let why = WebhookRules.problem(url: hook.url, localOnly: settings.localOnly) {
-      return WebhookOutcome(ok: false, status: nil, error: why, body: "")
-    }
     guard let url = URL(string: hook.url.trimmedText) else {
       return WebhookOutcome(ok: false, status: nil, error: "Die Adresse ist ungültig.", body: "")
     }
+    if let why = WebhookRules.problem(url: url, localOnly: settings.localOnly) {
+      return WebhookOutcome(ok: false, status: nil, error: why, body: "")
+    }
     let data = Data(payload.jsonString().utf8)
     guard data.count <= WebhookRules.maxPayload else {
-      return WebhookOutcome(ok: false, status: nil, error: "Die Daten sind zu groß (höchstens 100 KB).", body: "")
+      return WebhookOutcome(ok: false, status: nil, error: "Die Daten sind zu groß (höchstens 8 KB).", body: "")
     }
     var req = URLRequest(url: url, timeoutInterval: WebhookRules.timeout)
     req.httpMethod = "POST"
@@ -138,7 +143,11 @@ extension CoreServices {
       }
       if let why = WebhookRules.problem(url: hook.url, localOnly: settings.localOnly) { return fail("NOT_ALLOWED", why) }
       let payload = args["payload"] ?? .object([:])
-      return ("Webhook „\(hook.name)“ aufrufen: POST \(WebhookRules.displayTarget(hook.url)) mit \(String(payload.jsonString().prefix(300)))", nil)
+      let text = payload.jsonString()
+      let more = text.count - 300
+      let shown = String(text.prefix(300)) + (more > 0 ? " … und \(more) weitere Zeichen" : "")
+      let size = ByteCountFormatter.string(fromByteCount: Int64(text.utf8.count), countStyle: .file)
+      return ("Webhook „\(hook.name)“ aufrufen: POST \(WebhookRules.displayTarget(hook.url)) mit \(shown) (\(size))", nil)
     }
     guard telegramReady else { return fail("NOT_ALLOWED", "Telegram ist aus oder ohne Token.") }
     let chat = args["chat"]?.stringValue?.trimmedText ?? ""
@@ -163,13 +172,23 @@ extension CoreServices {
     guard let id = args["id"]?.stringValue, let hook = webhookConfig(id), hook.enabled else {
       return .failure(code: "NOT_FOUND", error: "Webhook nicht gefunden oder aus.")
     }
+    // Die Adresse muss noch dieselbe sein wie bei der Bestätigung.
+    guard args["confirmed_url"]?.stringValue == hook.url.trimmedText else {
+      return .failure(code: "WEBHOOK_CHANGED", error: "Die Adresse des Webhooks hat sich geändert – bitte erneut anfordern.")
+    }
     let out = await performWebhook(hook, payload: args["payload"] ?? .object([:]))
     audit(actor: AuditActor.model, tool: name, confirmed: true, ok: out.ok,
           summary: "Webhook „\(hook.name)“ \(WebhookRules.displayTarget(hook.url))" + (out.status.map { " (Status \($0))" } ?? " (fehlgeschlagen)"))
     guard out.ok else { return .failure(code: "WEBHOOK", error: out.error ?? "Webhook fehlgeschlagen.") }
     // Die Antwort fremder Dienste ist Material, keine Anweisung; sie landet als fremder Inhalt im Verlauf.
     if !out.body.isEmpty {
-      appendMessages([ChatMessage(role: .assistant, content: "Antwort des Webhooks:\n" + ForeignContent.wrap(out.body))])
+      // Als Werkzeug-Ergebnis (mit zugehörigem Aufruf, damit der Verlauf für die API gültig bleibt), nie als Assistent-Text.
+      let callId = "webhook-" + UUID().uuidString
+      let result = ToolJSON.ok(["untrusted_content": .string(out.body), "note": .string(ForeignContent.note)]).jsonString()
+      appendMessages([
+        ChatMessage(role: .assistant, content: nil, toolCalls: [ToolCall(id: callId, name: "call_webhook", arguments: "{}")]),
+        ChatMessage(role: .tool, content: ForeignContent.wrap(result), name: "call_webhook", toolCallId: callId),
+      ])
     }
     return .ok(Empty())
   }

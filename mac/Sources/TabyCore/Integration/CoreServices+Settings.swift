@@ -120,6 +120,7 @@ extension CoreServices {
     if let problem { emit(.flash(TabyNotification(title: "Nicht gespeichert", body: problem))) }
     if let start = patch.startOnLogin, start != before.startOnLogin { options.applyStartOnLogin?(start) }
     if patch.mcpEnabled != nil || patch.localOnly != nil { applyMcp() }
+    if patch.connections != nil || patch.localOnly != nil { applyConnections() }
     changed()
     return updated
   }

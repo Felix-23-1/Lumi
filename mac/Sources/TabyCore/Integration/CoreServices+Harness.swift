@@ -34,8 +34,7 @@ final class AgentRunBook: @unchecked Sendable {
 
 extension CoreServices {
   static let maxRunningAgents = 2
-  static let agentRunSeconds: UInt64 = 30 * 60
-
+  
   public func startAgentRun(prompt rawPrompt: String, directory rawDirectory: String) async -> ToolResult<AgentRun> {
     let prompt = rawPrompt.trimmingCharacters(in: .whitespacesAndNewlines)
     if let problem = HarnessRules.promptProblem(prompt) { return .failure(code: "INVALID", error: problem) }
@@ -51,17 +50,28 @@ extension CoreServices {
     guard let executable = await Task.detached(operation: { locate() }).value else {
       return .failure(code: "NOT_FOUND", error: "Claude Code ist auf diesem Mac nicht installiert (der Befehl „claude“ fehlt).")
     }
-    let factory = options.agentProcessFactory ?? { try SystemAgentProcess(executable: $0, arguments: $1, directory: $2) }
-    // „--“ vor dem Auftrag: ein Auftrag, der mit „-“ beginnt, gilt nie als Option.
-    let arguments = ["-p", "--output-format", "stream-json", "--verbose", "--", prompt]
+    let factory = options.agentProcessFactory ?? {
+      try SystemAgentProcess(executable: $0, arguments: $1, directory: $2, setEnv: $3, removeEnv: $4)
+    }
+    let cfg = settings.agent
+    let key = AgentConfig.keychainAccount(cfg.login).flatMap {
+      try? KeychainApiKeyStore(service: KeychainApiKeyStore.defaultService, account: $0).get()
+    }
+    // Die Startoptionen kommen aus den Einstellungen; „--“ vor dem Auftrag bleibt (ein Auftrag mit „-“ ist nie eine Option).
+    let plan: AgentLaunch.Plan
+    switch AgentLaunch.claude(cfg, prompt: prompt, directory: dir, key: key) {
+    case .success(let p): plan = p
+    case .failure(let p): return .failure(code: "INVALID", error: p.message)
+    }
     let proc: AgentProcess
-    do { proc = try factory(executable, arguments, dir) } catch {
+    do { proc = try factory(executable, plan.arguments, dir, plan.set, plan.remove) } catch {
       return .failure(code: "START", error: "Claude Code konnte nicht gestartet werden.")
     }
     let run = AgentRun(id: UUID().uuidString, prompt: prompt, directory: dir, startedAt: LocalTime.format(clock.now()))
     agentBook.add(run, proc)
     emit(.stateChanged)
-    Task { [weak self] in await self?.followAgentRun(run.id, proc) }
+    let minutes = cfg.maxMinutes
+    Task { [weak self] in await self?.followAgentRun(run.id, proc, maxMinutes: minutes) }
     return .ok(run)
   }
 
@@ -71,13 +81,16 @@ extension CoreServices {
   }
 
   /// Liest die Ausgabe eines Laufs, bis der Prozess endet, und schließt den Lauf ab.
-  private func followAgentRun(_ id: String, _ proc: AgentProcess) async {
+  private func followAgentRun(_ id: String, _ proc: AgentProcess, maxMinutes: Int) async {
     let book = agentBook
-    let limit = Task {
-      try await Task.sleep(nanoseconds: Self.agentRunSeconds * 1_000_000_000)
-      book.update(id) { $0.error = "Zeitlimit von 30 Minuten erreicht." }
+    let sleep = options.agentSleep ?? { try await Task.sleep(nanoseconds: $0) }
+    // Zeitgrenze: wie „Stopp“ (Status gestoppt), aber mit Fehlertext.
+    let limit: Task<Void, Error>? = maxMinutes > 0 ? Task {
+      try await sleep(UInt64(maxMinutes) * 60 * 1_000_000_000)
+      book.update(id) { $0.error = "Zeitgrenze erreicht (\(maxMinutes) Min)" }
+      book.markStopped(id)
       proc.terminate()
-    }
+    } : nil
     for await line in proc.lines {
       for event in AgentStream.parse(line) {
         book.update(id) { run in
@@ -94,7 +107,7 @@ extension CoreServices {
       }
     }
     let (status, stderr) = await proc.wait()
-    limit.cancel()
+    limit?.cancel()
     let stopped = book.wasStopped(id)
     book.update(id) { run in
       if stopped { run.status = .stopped }

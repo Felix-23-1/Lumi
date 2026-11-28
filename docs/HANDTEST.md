@@ -518,3 +518,14 @@ Ersetzt die Abfrage alle 10 s / 60 s (Zeilen „Leerlauf-Last“ und „Musik: A
 - [ ] Kalender/Mail: Insel wird weich breiter, rechts erscheint die Spalte „Im Blick“ bzw. „Wichtig“.
 - [ ] Langer Inhalt blendet unten weich aus statt hart abzuschneiden.
 - [ ] Einstellungen → Notch: „Zwei Felder nebeneinander“ aus = kein Teilen-Knopf, kein Griff; an = beides da.
+
+## Agenten-Einstellungen (Handtest)
+- [ ] Claude-Abo: Lauf startet ohne Schlüssel, Claude Code nutzt die Terminal-Anmeldung.
+- [ ] Anthropic-API: mit Schlüssel im Schlüsselbund läuft der Lauf; Budgetgrenze stoppt bei Überschreitung.
+- [ ] Langdock: Vorgabe-Adresse `https://api.langdock.com/anthropic/eu` ist UNBESTÄTIGT. Prüfen, ob Claude Code damit antwortet; sonst richtige Adresse eintragen.
+- [ ] Eigener Server (Anthropic-kompatibel): Lauf geht an die eingetragene Adresse.
+- [ ] Modus Auto: Lauf startet mit `--permission-mode auto` (braucht passendes Modell).
+- [ ] Sandbox an: Befehl, der außerhalb der erlaubten Ordner schreibt, wird blockiert.
+- [ ] Verbotsliste: `sudo …` wird in jedem Modus abgelehnt.
+- [ ] Zeitgrenze: Lauf stoppt nach der eingestellten Zeit mit „Zeitgrenze erreicht“.
+- [ ] Codex gewählt: klare Meldung, dass Lumi Codex noch nicht starten kann.

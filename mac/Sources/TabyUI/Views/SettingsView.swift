@@ -292,6 +292,7 @@ struct SettingsView: View {
       case .assistant:
         voiceSection
         assistantSection
+        memoryRemindSection
         memorySection
       case .privacy:
         privacyRouteBanner

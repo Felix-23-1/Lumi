@@ -70,7 +70,7 @@ extension CoreServices {
     let offered = ToolRegistry.definitions + modToolDefs() + [ModRuntime.createModTool] + mailToolDefs()
       + CoreServices.timerSearchToolDefs + filesToolDefs() + PrivateListTools.definitions + mcpToolDefs(mcpRoutes)
       + vaultToolDefs + secretToolDefs
-    let deps = AgentDeps(
+    var deps = AgentDeps(
       llm: llm, tools: offered.filter { toolFilter?($0.name) ?? true },
       executeTool: { [weak self] name, argsJson in
         if name.hasPrefix(MCPToolPolicy.prefix), let self, let route = MCPManager.shared.route(named: name) {
@@ -118,6 +118,7 @@ extension CoreServices {
       // sonst würde der Nutzer es nochmal versuchen und Duplikate erzeugen.
       onMessage: { [store] m in _ = try? store.messages.add(m) },
       getMemories: { [store] in (try? store.memories.list()) ?? [] }, workSettings: s)
+    deps.conversationNotes = conversationNotesForPrompt()
     // Werkzeuge können gelaufen sein – in jedem Fall neu abgleichen.
     defer { changed() }
     do {
@@ -134,6 +135,7 @@ extension CoreServices {
   }
 
   public func chatClear() async {
+    await archiveConversation((try? store.messages.list(limit: Self.historyLimit)) ?? [])
     let rows = ((try? store.db.query("SELECT id, json, created_at FROM messages ORDER BY created_at, rowid")) ?? [])
       .map { (id: $0.text("id"), json: $0.text("json"), createdAt: $0.text("created_at")) }
     do {

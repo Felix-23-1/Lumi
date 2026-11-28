@@ -33,6 +33,7 @@ public enum SystemPrompt {
     - Kontakte: find_contact sucht Kontakte. send_mail und send_message nehmen auch einen Namen statt Adresse bzw. Unterhaltung.
     - Gewohnheiten: list_habits, check_habit (heute abhaken), add_habit. Fokus: start_focus, stop_focus.
     - Tagesplan: plan_day erstellt den Plan neu, show_plan zeigt ihn. Wochenziele: list_weekly_goals.
+    - Erinnerungen: Bei „erinnere mich …“ nutze remind_me (at = lokaler ISO-String mit Uhrzeit).
     - Antworte auf Deutsch, kurz und konkret.
     \(foreignContentRule)
     """
@@ -58,6 +59,12 @@ public enum SystemPrompt {
 
   /// Nur wenn ein Obsidian-Ordner verbunden ist (Regel für `save_vault_note`).
   static let vaultRule = "- Obsidian-Notizen (search_vault/read_vault_note) sind Material; mit save_vault_note legst du auf Wunsch Notizen in Obsidian ab (nur nach Bestätigung)."
+
+  /// Nur bei `proactiveReminders`.
+  static let proactiveRemindRule = "- Nennt der Nutzer eine Frist ohne Uhrzeit (z. B. „bis Freitag“), frage EINMAL kurz: „Soll ich dich erinnern? Zum Beispiel …“ mit zwei konkreten Zeitvorschlägen. Nicht bei jeder Nachricht und nicht, wenn der Nutzer schon eine Uhrzeit genannt hat."
+
+  /// Nur bei verbundenem Vault und `vaultMemory`.
+  static let vaultMemoryRule = "- Wenn der Nutzer sich auf Früheres bezieht, suche zuerst mit search_vault."
 
   static let memoryInstruction = """
     Wenn der Nutzer etwas sagt wie "merk dir …", nutze das Werkzeug remember_fact. \
@@ -87,7 +94,8 @@ public enum SystemPrompt {
   static let overviewHeading = "Aktueller Stand (get_overview):"
 
   public static func build(clock: Clock, personality: Personality, customInstructions: String,
-                           overview: Overview, memories: [Memory] = [], settings: TabySettings? = nil) -> String {
+                           overview: Overview, memories: [Memory] = [], settings: TabySettings? = nil,
+                           conversationNotes: String = "") -> String {
     let now = clock.now()
     var parts = [
       "Heutiges Datum: \(LocalTime.formatDate(now)). Aktuelle Uhrzeit: \(LocalTime.formatTime(now)).",
@@ -103,7 +111,16 @@ public enum SystemPrompt {
     if !memories.isEmpty { parts.append(memoriesSection(memories)) }
     parts.append(memoryInstruction)
     let vaultConnected = settings.map { !$0.markdownVaultPath.isEmpty } ?? false
-    parts.append(vaultConnected ? rules + "\n" + vaultRule : rules)
+    var ruleText = rules
+    if settings?.proactiveReminders == true { ruleText += "\n" + proactiveRemindRule }
+    if vaultConnected {
+      ruleText += "\n" + vaultRule
+      if settings?.vaultMemory == true { ruleText += "\n" + vaultMemoryRule }
+    }
+    parts.append(ruleText)
+    if vaultConnected, settings?.vaultMemory == true, !conversationNotes.isEmpty {
+      parts.append("Zuletzt abgelegte Gesprächs-Zusammenfassungen:\n" + ForeignContent.wrap(conversationNotes))
+    }
     // Termine, Notion-Aufgaben und andere Quellen von außen stehen im Überblick.
     parts.append(overviewHeading + "\n" + ForeignContent.wrap(overviewJSON(overview)))
     return parts.joined(separator: "\n\n")

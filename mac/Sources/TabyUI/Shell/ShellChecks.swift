@@ -22,7 +22,7 @@ final class ManualClock {
 enum ShellChecks {
   @MainActor static var suite: CheckSuite {
     CheckSuite("Shell", machineCases + sizeCases + moodCases + storeCases + miscCases + packageTwoCases
-               + expansionCases + tabBarCases + liveCases + hotPathCases + MascotChecks.cases)
+               + expansionCases + tabBarCases + liveCases + hotPathCases + sidePaneCases + MascotChecks.cases)
   }
 
   // MARK: - Leerlauf und Zwischenspeicher (Takt, Konferenzlink, ruhendes Maskottchen)
@@ -1052,6 +1052,59 @@ enum ShellChecks {
   }
 }
 
+// MARK: - Seitenspalte (Kalender, Mail)
+
+extension ShellChecks {
+  @MainActor static var sidePaneCases: [CheckCase] {
+    [
+      CheckCase("Seitenspalte: Kalender immer, Mail nur mit Konto und Nachrichten, andere nie") {
+        let fake = FakeServices(sample: true)
+        var s = fake.current
+        try expect(SidePane.wants(.calendar, state: nil), "Kalender ohne Zustand")
+        try expect(!SidePane.wants(.today, state: s) && !SidePane.wants(.tasks, state: s), "andere Reiter")
+        s.settings.mailEnabled = false
+        s.mail = fake.sampleMail()
+        try expect(!SidePane.wants(.mail, state: s), "Mail aus → keine Spalte")
+        s.settings.mailEnabled = true
+        try expect(SidePane.wants(.mail, state: s), "Mail an, Nachrichten da")
+        s.mail = MailOverview()
+        try expect(!SidePane.wants(.mail, state: s), "Mail an, aber leer")
+      },
+      CheckCase("Seitenspalte: Mail-Auswahl zeigt nur Ungelesene, Markierte zuerst, höchstens 4") {
+        func msg(_ id: String, read: Bool = false, flagged: Bool = false, _ date: String) -> MailMessage {
+          MailMessage(id: id, senderName: id, senderAddress: "\(id)@example.com", subject: id, date: date,
+                      read: read, flagged: flagged)
+        }
+        let all = [msg("a", "2026-10-10T08:00"), msg("b", "2026-10-11T09:00"), msg("c", read: true, "2026-10-11T10:00"),
+                   msg("d", flagged: true, "2026-10-09T07:00"), msg("e", "2026-10-11T11:00"), msg("f", "2026-10-11T12:00")]
+        let picked = SidePane.mailHighlights(all).map(\.id)
+        try expectEqual(picked, ["d", "f", "e", "b"])
+        try expectEqual(SidePane.mailHighlights([]).count, 0)
+      },
+      CheckCase("Seitenspalte: nächster Termin ab jetzt, Uhrzeit nur HH:mm, ganztägig ohne Zeit") {
+        let events = [
+          CalendarEvent(id: "1", sourceId: "s", title: "Früh", start: "2026-10-11T09:00"),
+          CalendarEvent(id: "2", sourceId: "s", title: "Gleich", start: "2026-10-11T14:57"),
+          CalendarEvent(id: "3", sourceId: "s", title: "Spät", start: "2026-10-11T16:00"),
+        ]
+        try expectEqual(SidePane.nextEvent(events, now: "2026-10-11T14:52")?.title, "Gleich")
+        try expectEqual(SidePane.nextEvent(events, now: "2026-10-11T17:00")?.title, nil)
+        try expectEqual(SidePane.eventTime(events[1]), "14:57")
+        let allDay = CalendarEvent(id: "4", sourceId: "s", title: "Urlaub", start: "2026-10-11", allDay: true)
+        try expectEqual(SidePane.eventTime(allDay), "ganztägig")
+      },
+      CheckCase("Seitenspalte: Insel wird um 220 pt + Abstand breiter, Höhe bleibt") {
+        let g = NotchGeometry.preview
+        let plain = IslandMetrics.size(mode: .open, geometry: g, contentHeight: 250)
+        let side = IslandMetrics.size(mode: .open, geometry: g, contentHeight: 250, side: true)
+        try expectEqual(side.width, IslandMetrics.openWidth + IslandMetrics.sideExtra)
+        try expectEqual(side.height, plain.height)
+        try expectEqual(IslandMetrics.sidePaneWidth, 220)
+      },
+    ]
+  }
+}
+
 // MARK: - Snapshots
 
 enum ShellSnapshots {
@@ -1139,6 +1192,12 @@ enum ShellSnapshots {
       island("open-today") { s, _ in s.open(tab: .today) },
       island("open-split-chat-tasks") { s, _ in s.previewState?.settings.twoPanes = true; s.open(tab: .chat); s.setSplit(.tasks) },
       island("open-split-notes-calendar") { s, _ in s.previewState?.settings.twoPanes = true; s.open(tab: .notes); s.setSplit(.calendar) },
+      island("open-calendar-side") { s, _ in s.open(tab: .calendar) },
+      island("open-mail-side") { s, fake in
+        s.previewState?.settings.mailEnabled = true
+        s.previewState?.mail = fake.sampleMail()
+        s.open(tab: .mail)
+      },
       island("open-chat") { s, _ in s.open(tab: .chat); s.model.isThinking = true },
       island("open-agents-request") { _, fake in
         fake.emit(.agentRequest(AgentPermissionRequest(id: "r", toolName: "Bash", toolInput: .string("npm test"))))

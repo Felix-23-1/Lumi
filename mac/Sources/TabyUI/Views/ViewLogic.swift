@@ -12,6 +12,14 @@ struct DisplayMessage: Equatable, Identifiable {
   let text: String
   var isAction = false
   var isFailure = false
+  /// Erfolgreich angelegter Skill: der Chat zeigt dafür eine Karte statt der Textzeile.
+  var skill: SkillCard?
+}
+
+struct SkillCard: Equatable {
+  /// Mod-ID aus dem Werkzeug-Ergebnis; fehlt sie, sucht die Karte den Mod über den Befehl.
+  let id: String?
+  let command: String
 }
 
 enum ChatLogic {
@@ -49,10 +57,22 @@ enum ChatLogic {
     }
   }
 
+  /// Erfolgreiches create_skill → Karte (Ansehen/Freigeben); sonst nil.
+  static func createdSkill(_ msg: ChatMessage) -> SkillCard? {
+    guard msg.role == .tool, msg.name == "create_skill",
+          let result = JSONValue.parse(ForeignContent.unwrap(msg.content ?? "{}")), result["ok"]?.boolValue == true,
+          let command = result["command"]?.stringValue, !command.isEmpty else { return nil }
+    return SkillCard(id: result["skill"]?.stringValue, command: command)
+  }
+
   static func display(_ messages: [ChatMessage]) -> [DisplayMessage] {
     var out: [DisplayMessage] = []
     for m in messages {
       if m.role == .system { continue }
+      if let card = createdSkill(m) {
+        out.append(DisplayMessage(id: out.count, role: m.role, text: "Neuer Skill · /\(card.command)", isAction: true, skill: card))
+        continue
+      }
       if let line = actionLine(m) {
         out.append(DisplayMessage(id: out.count, role: m.role, text: line, isAction: true,
                                   isFailure: line.hasPrefix("Aktion fehlgeschlagen")))
@@ -96,6 +116,15 @@ enum ChatLogic {
     let trimmed = model.trimmingCharacters(in: .whitespaces)
     if trimmed.isEmpty { return "Kein Modell" }
     return String(trimmed.split(separator: "/").last ?? Substring(trimmed))
+  }
+
+  /// Abzeichen neben der Modell-Kapsel: „Lokal“ (grün) bei Apple Intelligence, lokalem Endpunkt
+  /// oder Nur-lokal-Modus, sonst „Cloud · <host>“ (neutral).
+  static func connectionBadge(model: String, baseUrl: String, localOnly: Bool) -> (text: String, isLocal: Bool) {
+    if model == TabySettings.appleIntelligenceModel || localOnly || LlmConnection.isLocalEndpoint(baseUrl) {
+      return ("Lokal", true)
+    }
+    return ("Cloud · \(LlmConnection.host(of: baseUrl) ?? "Anbieter")", false)
   }
 }
 
@@ -1487,4 +1516,15 @@ extension PlanPickerLogic {
   }
 
   static func sortedPick(_ ts: [TabyTask], now: String) -> [TabyTask] { ts.sorted { pickOrder($0, $1, now: now) } }
+}
+
+// MARK: - Tastatur in Listen
+
+enum KeyNavLogic {
+  /// Nächste Auswahl: ohne Auswahl ab oben (Pfeil ab) bzw. unten (Pfeil auf), sonst ein Schritt, am Rand bleibt sie stehen.
+  static func move(current: String?, ids: [String], delta: Int) -> String? {
+    guard !ids.isEmpty else { return nil }
+    guard let current, let i = ids.firstIndex(of: current) else { return delta > 0 ? ids.first : ids.last }
+    return ids[min(max(i + delta, 0), ids.count - 1)]
+  }
 }

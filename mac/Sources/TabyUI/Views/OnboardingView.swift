@@ -521,6 +521,8 @@ public struct OnboardingView: View {
         Text("Lässt sich mit einem Klick entfernen – auch im Menü der Menüleiste.")
           .font(.system(size: 11)).foregroundStyle(Theme.tertiary)
       }
+      Button("Erste Aufgabe diktieren") { finish(celebrate: true, dictate: true) }
+        .buttonStyle(PillButtonStyle(kind: .secondary, compact: true))
       Text("Alles lässt sich später in den Einstellungen ändern.")
         .font(.system(size: 12)).foregroundStyle(Theme.tertiary)
       Spacer(minLength: 0)
@@ -686,13 +688,20 @@ public struct OnboardingView: View {
   }
 
   /// „Lumi starten“ oder „Später“: Einrichtung ist erledigt, es kommt keine Erinnerung mehr.
-  private func finish(celebrate: Bool) {
+  /// `dictate`: Chat in der Notch öffnen und, wenn Mikrofon und Spracherkennung erlaubt sind, gleich diktieren.
+  private func finish(celebrate: Bool, dictate: Bool = false) {
+    let micOK = perm[.microphone] == .granted && perm[.speechRecognition] == .granted
     Task {
       _ = await model.services.updateSettings(SettingsPatch(onboardingDone: true), apiKey: nil)
       OnboardingResume.clear()
       await model.refresh()
       if celebrate { model.react(.celebrate) }
+      if dictate {
+        ChatController.shared.input = micOK ? "" : "Neue Aufgabe: "
+        model.onOpenTab?(.chat)
+      }
       onFinish()
+      if dictate && micOK { await model.startListening() }
     }
   }
 }

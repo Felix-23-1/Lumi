@@ -192,6 +192,16 @@ struct ChatView: View {
       .padding(.vertical, 4)
       .background(Capsule().fill(Theme.capsule))
       .help(state.settings.llmModel)
+      let badge = ChatLogic.connectionBadge(model: state.settings.llmModel, baseUrl: state.settings.llmBaseUrl,
+                                            localOnly: state.settings.localOnly)
+      Text(badge.text)
+        .font(.system(size: 11, weight: .medium))
+        .foregroundStyle(badge.isLocal ? Theme.green : Theme.tertiary)
+        .lineLimit(1)
+        .padding(.horizontal, 8)
+        .padding(.vertical, 3)
+        .background(Capsule().strokeBorder(badge.isLocal ? Theme.green.opacity(0.5) : Theme.tertiary.opacity(0.4), lineWidth: 1))
+        .accessibilityLabel("Modell: \(badge.text)")
       Spacer()
       if chat.thinking {
         Button("Abbrechen") { chat.cancel(model) }
@@ -273,7 +283,9 @@ struct ChatView: View {
   }
 
   @ViewBuilder private func bubble(_ m: DisplayMessage) -> some View {
-    if m.isAction {
+    if let skill = m.skill {
+      SkillCreatedCard(card: skill)
+    } else if m.isAction {
       HStack(spacing: 5) {
         Image(systemName: m.isFailure ? "xmark.circle" : "checkmark.circle")
           .font(.system(size: 10, weight: .semibold))
@@ -400,5 +412,57 @@ private struct ExampleRow: View {
     .animation(.easeOut(duration: 0.12), value: hovered)
     .accessibilityLabel(prompt)
     .accessibilityHint("Setzt den Text ins Eingabefeld")
+  }
+}
+
+/// Karte nach einem angelegten Skill: aus, bis der Nutzer ihn im Reiter „Mods“ freigibt.
+private struct SkillCreatedCard: View {
+  let card: SkillCard
+  @EnvironmentObject private var model: AppModel
+  @State private var busy = false
+  @State private var approved = false
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 8) {
+      Text("Neuer Skill · /\(card.command)")
+        .font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.text)
+      Text(approved ? "Freigegeben. Er läuft jetzt." : "Ist aus. Erst nach deiner Freigabe läuft er.")
+        .font(.system(size: 12)).foregroundStyle(Theme.secondary)
+      if !approved {
+        HStack(spacing: 8) {
+          Button("Ansehen") { model.onOpenTab?(.mods) }
+            .buttonStyle(PillButtonStyle(kind: .secondary, compact: true))
+          Button("Freigeben", action: approve)
+            .buttonStyle(PillButtonStyle(kind: .primary, compact: true))
+            .disabled(busy)
+        }
+      }
+    }
+    .padding(12)
+    .frame(maxWidth: .infinity, alignment: .leading)
+    .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Theme.purple.opacity(0.12)))
+    .accessibilityElement(children: .contain)
+  }
+
+  private func approve() {
+    busy = true
+    Task {
+      let id = card.id ?? model.state?.mods.first { $0.manifest.command == card.command }?.id
+      guard let id else {
+        busy = false
+        model.showFlash(TabyNotification(title: "Skill nicht gefunden", body: "Im Reiter „Mods“ suchen und freigeben."))
+        return
+      }
+      let r = await model.services.setModEnabled(id, true)
+      await model.refresh()
+      busy = false
+      switch r {
+      case .ok:
+        approved = true
+        model.react(.celebrate)
+      case .failure(_, let e):
+        model.showFlash(TabyNotification(title: "Freigabe fehlgeschlagen", body: e))
+      }
+    }
   }
 }

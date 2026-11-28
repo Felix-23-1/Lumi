@@ -78,3 +78,24 @@ struct ListeningStrip: View {
     }
   }
 }
+
+/// Gesprächsmodus läuft: kleiner roter Punkt, der pulsiert, damit man weiß, dass Lumi zuhört.
+/// Bei „Bewegung reduzieren“ steht er still.
+struct VoiceListeningDot: View {
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
+  @State private var pulse = false
+
+  var body: some View {
+    Circle()
+      .fill(Theme.red)
+      .frame(width: 7, height: 7)
+      .shadow(color: Theme.red.opacity(0.6), radius: 3)
+      .scaleEffect(pulse && !reduceMotion ? 1.3 : 0.9)
+      .opacity(pulse && !reduceMotion ? 1 : 0.7)
+      .animation(reduceMotion ? nil : .easeInOut(duration: 0.8).repeatForever(autoreverses: true), value: pulse)
+      .onAppear { pulse = true }
+      .padding(.horizontal, 7).padding(.vertical, 3)
+      .help("Lumi hört zu")
+      .accessibilityLabel("Gespräch mit Lumi läuft, Lumi hört zu")
+  }
+}

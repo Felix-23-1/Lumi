@@ -8,7 +8,7 @@ struct ChatView: View {
   let state: AppState
   @EnvironmentObject private var model: AppModel
   @StateObject private var chat: ChatController
-  @StateObject private var voice = VoiceChat()
+  @ObservedObject private var voice = VoiceChat.shared
   @State private var focusTick = 0
   @State private var showMore = false
   @Environment(\.tabyNow) private var nowEnv
@@ -372,7 +372,6 @@ struct ChatView: View {
     }
     .frame(minHeight: 34)
     .onSubmit { chat.send(model) }
-    .onDisappear { voice.stop(model) }
     .onChange(of: chat.input) { _, new in if new.isEmpty { chat.dictated = false } }
   }
 }

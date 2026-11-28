@@ -5,9 +5,11 @@ import SwiftUI
 import TabyCore
 
 enum IslandMetrics {
-  static let openWidth: CGFloat = 640
+  /// Kleinste Breite, bei der alle 13 Reiter mit je 24 pt neben einer 210 pt breiten Notch passen
+  /// (Formel in `tabButtonWidth`). Der Inhalt (470) steht mittig, links und rechts je 76 pt Abstand zur Kante.
+  static let openWidth: CGFloat = 622
   /// Zusatzbreite, wenn ein zweiter Reiter neben dem ersten steht (Breite des Reiters plus Abstand).
-  /// Abstand zwischen Dock und Fläche sowie zwischen zwei Flächen (die Kacheln ragen je 8 pt hinaus).
+  /// Abstand zwischen Inhalt und Seitenspalte sowie zwischen zwei Flächen (die Kacheln ragen je 8 pt hinaus).
   static let dockGap: CGFloat = 26
   static var splitGap: CGFloat { dockGap }
   static var splitExtra: CGFloat { TabLayout.contentWidth + splitGap }
@@ -42,6 +44,8 @@ enum IslandMetrics {
   static let greetingBodyHeight: CGFloat = 82
   /// Inhaltskarte im offenen Zustand.
   static let cardInset: CGFloat = 10
+  /// Kopfzeile über dem Inhalt (Maskottchen 34, Titel, Knöpfe, wartende Agenten).
+  static let headerHeight: CGFloat = 40
   static let cardTopGap: CGFloat = 4
   static let cardPadding: CGFloat = 12
   /// Platz unter der Karte: nur noch Rand (die Reiter sitzen oben im Streifen).
@@ -83,11 +87,11 @@ enum IslandMetrics {
   static let expandedFraction: CGFloat = 0.7
   /// Obergrenze der ausgeklappten Inhaltshöhe (auch auf sehr hohen Bildschirmen).
   static let expandedMaxContent: CGFloat = 820
-  /// Platz außerhalb des Inhalts: Streifen oben (Notchhöhe, mit den Reitern), Kartenrand unten (`bottomInset`, 12).
-  static let expandedChrome: CGFloat = 70
+  /// Platz außerhalb des Inhalts: Streifen oben (Notchhöhe, mit den Reitern), Kopfzeile (40), Kartenrand unten (`bottomInset`, 12).
+  static let expandedChrome: CGFloat = 110
 
   /// Höchstens sichtbare Inhaltshöhe im ausgeklappten Zustand:
-  /// min(70 % der Bildschirmhöhe − Reiterleiste/Rand, 820), nie unter 380.
+  /// min(70 % der Bildschirmhöhe − Reiterleiste/Kopfzeile/Rand, 820), nie unter 380.
   static func maxContent(screenHeight: CGFloat) -> CGFloat {
     let fitted = min(expandedFraction * screenHeight - expandedChrome, expandedMaxContent)
     return max(TabLayout.maxContentHeight, fitted)
@@ -100,7 +104,7 @@ enum IslandMetrics {
 
   /// Höhe der offenen Insel bei der größten zulässigen Inhaltshöhe (Panel muss sie fassen).
   static func maxOpenHeight(screenHeight: CGFloat, geometry g: NotchGeometry) -> CGFloat {
-    bandHeight(g) + cardTopGap + maxContent(screenHeight: screenHeight) + 2 * cardPadding + bottomInset
+    bandHeight(g) + cardTopGap + headerHeight + maxContent(screenHeight: screenHeight) + 2 * cardPadding + bottomInset
   }
 
   /// Höhe des Inhaltsbereichs der Schnellerfassung (ohne Reiterleiste).
@@ -108,18 +112,10 @@ enum IslandMetrics {
     min(max(measured, captureMinHeight), captureMaxHeight)
   }
 
-  /// Natürliche Höhe der Seitenspalte (Maskottchen 80 + Titel + 2 Statuszeilen).
-  /// Die Karte wird nie niedriger, sonst würde die Spalte abgeschnitten.
-  static let sideColumnHeight: CGFloat = 172
-
-  /// Höhe des Inhaltsbereichs der Karte.
+  /// Höhe des Inhaltsbereichs der Karte (ohne Kopfzeile): gemessen, begrenzt auf Minimum und Obergrenze.
+  /// Die Kopfzeile hat ihre eigene Höhe (`headerHeight`) und zwingt den Inhalt nicht mehr.
   static func cardContentHeight(_ measured: CGFloat, cap: CGFloat = TabLayout.maxContentHeight) -> CGFloat {
-    max(clampContent(measured, cap: cap), sideColumnHeight)
-  }
-
-  /// Linke Spalte der offenen Karte (Maskottchen + Titel + Status).
-  static var sideColumnWidth: CGFloat {
-    openWidth - 2 * cardInset - 2 * cardPadding - dockGap - TabLayout.contentWidth
+    clampContent(measured, cap: cap)
   }
 
   /// Sichtbare Inselgröße ohne Ohren.
@@ -144,7 +140,7 @@ enum IslandMetrics {
     case .capture:
       return CGSize(width: captureWidth, height: bandHeight(g) + captureContentHeight(captureHeight))
     case .open:
-      let card = cardContentHeight(contentHeight, cap: contentCap) + 2 * cardPadding
+      let card = cardContentHeight(contentHeight, cap: contentCap) + headerHeight + 2 * cardPadding
       return CGSize(width: openWidth + (split ? splitExtra : side ? sideExtra : 0), height: bandHeight(g) + cardTopGap + card + bottomInset)
     }
   }

@@ -10,7 +10,7 @@ enum ViewChecks {
   @MainActor static var suite: CheckSuite {
     CheckSuite("Views", MicrosoftCardChecks.cases + PrivacyViewChecks.cases + logicCases + actionCases + layoutCases + packageOneCases + packageTwoCases + packageThreeCases + onboardingCases + PackageFourChecks.cases + MeetingPrepChecks.cases + ListeningChecks.cases + MusicChecks.cases + TodayLayoutChecks.cases + MailChecks.cases
                + NetworkChecks.cases + NetworkProUIChecks.cases + noteCheckboxCases + planPickerCases + planReorderCases
-               + taskFolderCases + TaskCategoryChecks.cases + ViewSupportChecks.cases + DrivesChecks.cases + HandbookChecks.cases + AgentBotChecks.cases + TaskNotesChecks.cases + TaskStatusChecks.cases + TagChecks.cases + NoteEditorChecks.cases + NoteFilterChecks.cases + ObsidianChecks.cases + UpdatesPageChecks.cases
+               + taskFolderCases + TaskCategoryChecks.cases + ViewSupportChecks.cases + DrivesChecks.cases + HandbookChecks.cases + AgentBotChecks.cases + AgentChatChecks.cases + TaskNotesChecks.cases + TaskStatusChecks.cases + TagChecks.cases + NoteEditorChecks.cases + NoteFilterChecks.cases + ObsidianChecks.cases + UpdatesPageChecks.cases
                + NotionAccountViewChecks.cases + ExplainChecks.cases + CircleChecks.cases + NotionStatusMapChecks.cases + NotionSectionChecks.cases + ResearchUIChecks.cases)
   }
 
@@ -1613,6 +1613,21 @@ enum ViewSnapshots {
       SnapshotSpec("view-agents-setup", size: size) {
         let model = AppModel(services: FakeServices())
         return wrap(AgentsView(installed: false).tabyPage(), model)
+      },
+      SnapshotSpec("view-agents-chat", size: size) {
+        let model = AppModel(services: FakeServices())
+        let runs = [AgentChatPreview.earlier, AgentChatPreview.run(running: false)]
+        return wrap(AgentsView(installed: true, runs: runs, chat: AgentChatState()).tabyPage(), model)
+      },
+      SnapshotSpec("view-agents-chat-running", size: size) {
+        let fake = FakeServices()
+        let model = AppModel(services: fake)
+        fake.emit(.agentRequest(AgentPermissionRequest(
+          id: "req-chat", toolName: "Bash",
+          toolInput: ["command": "swift test", "description": "Tests"],
+          cwd: NSHomeDirectory() + "/Projekte/lumi")))
+        let runs = [AgentChatPreview.earlier, AgentChatPreview.run(running: true)]
+        return wrap(AgentsView(installed: true, runs: runs, chat: AgentChatState()).tabyPage(), model)
       },
       tab("view-tasks", .tasks),
       SnapshotSpec("view-tasks-done-due", size: size) {

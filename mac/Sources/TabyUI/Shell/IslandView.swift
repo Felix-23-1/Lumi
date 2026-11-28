@@ -746,7 +746,9 @@ private struct OpenBoard: View {
     return HStack(alignment: .top, spacing: IslandMetrics.dockGap) {
       dock(kind: kind, title: title, mood: mood, height: h)
       HStack(alignment: .top, spacing: IslandMetrics.splitGap) {
-        content(kind).softTile(boxed: store.splitActive)
+        content(kind)
+          .environment(\.agentControlsInSidePane, store.sidePaneTab == .agents)
+          .softTile(boxed: store.splitActive)
         if let side = store.sidePaneTab {
           SidePaneView(tab: side, state: store.appState)
             .frame(width: IslandMetrics.sidePaneWidth, height: h, alignment: .topLeading)

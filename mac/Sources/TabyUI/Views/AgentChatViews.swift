@@ -337,7 +337,8 @@ struct AgentInputBar: View {
   }
 }
 
-/// Kontrollfeld rechts: Ordner, Laufzeit, geänderte Dateien, Freigaben; darunter Stopp und Neu.
+/// Kontrollfeld: Ordner, Laufzeit, geänderte Dateien, Freigaben; darunter Stopp und Neu.
+/// Breite setzt der Aufrufer (Reiter: 130 pt rechts; Seitenspalte: ganze Spaltenbreite).
 struct AgentControlPanel: View {
   @EnvironmentObject private var model: AppModel
   @Environment(\.tabyNow) private var nowEnv
@@ -400,7 +401,6 @@ struct AgentControlPanel: View {
       .buttonStyle(.plain)
       .help("Eine neue Aufgabe beginnen")
     }
-    .frame(width: 130, alignment: .topLeading)
     .frame(maxHeight: .infinity, alignment: .topLeading)
   }
 

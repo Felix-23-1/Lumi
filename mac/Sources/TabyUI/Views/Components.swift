@@ -109,10 +109,20 @@ extension EnvironmentValues {
     get { self[TabyContentCapKey.self] }
     set { self[TabyContentCapKey.self] = newValue }
   }
+
+  /// true, wenn die Seitenspalte der Insel das Kontrollfeld des Agenten-Reiters zeigt (sonst steht es im Reiter).
+  var agentControlsInSidePane: Bool {
+    get { self[AgentControlsInSidePaneKey.self] }
+    set { self[AgentControlsInSidePaneKey.self] = newValue }
+  }
 }
 
 private struct TabyContentCapKey: EnvironmentKey {
   static let defaultValue: CGFloat = TabLayout.maxContentHeight
+}
+
+private struct AgentControlsInSidePaneKey: EnvironmentKey {
+  static let defaultValue = false
 }
 
 /// Abschnittsstil: `.card` (Fläche mit Rahmen, Standard) oder `.plain` (Linie und Abstand, ohne Fläche).

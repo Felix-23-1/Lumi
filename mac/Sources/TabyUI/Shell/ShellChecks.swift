@@ -1059,10 +1059,11 @@ enum ShellChecks {
 extension ShellChecks {
   @MainActor static var sidePaneCases: [CheckCase] {
     [
-      CheckCase("Seitenspalte: Kalender immer, Mail nur mit Konto und Nachrichten, andere nie") {
+      CheckCase("Seitenspalte: Kalender und Agenten immer, Mail nur mit Konto und Nachrichten, andere nie") {
         let fake = FakeServices(sample: true)
         var s = fake.current
         try expect(SidePane.wants(.calendar, state: nil), "Kalender ohne Zustand")
+        try expect(SidePane.wants(.agents, state: nil), "Agenten ohne Zustand")
         try expect(!SidePane.wants(.today, state: s) && !SidePane.wants(.tasks, state: s), "andere Reiter")
         s.settings.mailEnabled = false
         s.mail = fake.sampleMail()
@@ -1200,6 +1201,7 @@ enum ShellSnapshots {
         s.previewState?.mail = fake.sampleMail()
         s.open(tab: .mail)
       },
+      island("open-agents-side") { s, _ in s.open(tab: .agents) },
       island("open-chat") { s, _ in s.open(tab: .chat); s.model.isThinking = true },
       island("open-agents-request") { _, fake in
         fake.emit(.agentRequest(AgentPermissionRequest(id: "r", toolName: "Bash", toolInput: .string("npm test"))))

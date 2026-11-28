@@ -8,7 +8,7 @@ enum SidePane {
   /// Braucht dieser Reiter gerade die Seitenspalte?
   static func wants(_ tab: TabyTab, state: AppState?) -> Bool {
     switch tab {
-    case .calendar: true
+    case .calendar, .agents: true
     case .mail: state?.settings.mailEnabled == true && state?.mail?.messages.isEmpty == false
     default: false
     }
@@ -40,6 +40,8 @@ struct SidePaneView: View {
     Group {
       switch tab {
       case .mail: mailColumn
+      case .agents: AgentControlPanel(chat: AgentChatState.shared,
+                                      run: AgentChatLogic.selected(state?.agentRuns ?? [], chat: AgentChatState.shared))
       default: calendarColumn
       }
     }

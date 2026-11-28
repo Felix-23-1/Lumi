@@ -4,7 +4,7 @@ import Darwin
 import Foundation
 
 enum MCPChecks {
-  static let suite = CheckSuite("MCP", MCPClientChecks.cases + [
+  static let suite = CheckSuite("MCP", MCPClientChecks.cases + ConnectionHubChecks.cases + [
     CheckCase("MCP-Brücke: höchstens 8 gleichzeitige Verbindungen, danach Platz nach Abschluss") {
       let gate = ConnectionGate(limit: MCPBridgeServer.maxConcurrentConnections)
       try expectEqual(MCPBridgeServer.maxConcurrentConnections, 8)

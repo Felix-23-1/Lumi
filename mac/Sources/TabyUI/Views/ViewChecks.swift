@@ -1492,7 +1492,7 @@ enum ViewSnapshots {
       + TaskNotesChecks.snapshots + TaskStatusChecks.snapshots + TagChecks.snapshots + NoteEditorChecks.snapshots + DrivesChecks.snapshots + HandbookChecks.snapshots + AgentBotChecks.snapshots + NoteFilterChecks.snapshots + TaskCategoryChecks.snapshots + PrivacyViewChecks.snapshots + ObsidianChecks.snapshots
       + UpdatesPageChecks.snapshots
       + NotionAccountViewChecks.snapshots + ExplainChecks.snapshots + NotionStatusMapChecks.snapshots + NotionSectionChecks.snapshots
-      + ShareSnapshots.all + MicrosoftSnapshots.all
+      + ShareSnapshots.all + MicrosoftSnapshots.all + WindowSnapshots.all
   }
 
   /// Notizen mit Checkboxen: Insel-Ansicht und eigenes Fenster (800 × 600), das die Fläche füllt.

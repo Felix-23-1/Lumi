@@ -110,6 +110,12 @@ extension EnvironmentValues {
     set { self[TabyContentCapKey.self] = newValue }
   }
 
+  /// true im eigenen Fenster für Chat und Agenten: Listen füllen die Höhe und scrollen, statt zu deckeln.
+  var tabyFillHeight: Bool {
+    get { self[TabyFillHeightKey.self] }
+    set { self[TabyFillHeightKey.self] = newValue }
+  }
+
   /// true, wenn die Seitenspalte der Insel das Kontrollfeld des Agenten-Reiters zeigt (sonst steht es im Reiter).
   var agentControlsInSidePane: Bool {
     get { self[AgentControlsInSidePaneKey.self] }
@@ -122,6 +128,10 @@ private struct TabyContentCapKey: EnvironmentKey {
 }
 
 private struct AgentControlsInSidePaneKey: EnvironmentKey {
+  static let defaultValue = false
+}
+
+private struct TabyFillHeightKey: EnvironmentKey {
   static let defaultValue = false
 }
 
@@ -806,13 +816,34 @@ struct CappedScroll<Content: View>: View {
   @ViewBuilder var content: () -> Content
   @Environment(\.tabySnapshot) private var snapshot
   @Environment(\.tabyContentCap) private var contentCap
+  @Environment(\.tabyFillHeight) private var fillHeight
 
   /// Ausgeklappt wächst die Grenze um den Zuwachs der Inhaltshöhe.
   static func limit(_ maxHeight: CGFloat, contentCap: CGFloat) -> CGFloat {
     maxHeight + max(0, contentCap - TabLayout.maxContentHeight)
   }
 
-  var body: some View {
+  @ViewBuilder var body: some View {
+    if fillHeight {
+      // Eigenes Fenster: die Liste nimmt den ganzen Platz, ohne Deckel.
+      Group {
+        if snapshot {
+          content().frame(maxWidth: .infinity, alignment: .topLeading)
+            .frame(maxHeight: .infinity, alignment: .top)
+        } else {
+          ScrollView(.vertical, showsIndicators: true) {
+            content().frame(maxWidth: .infinity, alignment: .topLeading)
+          }
+          .scrollBounceBehavior(.basedOnSize)
+          .frame(maxHeight: .infinity)
+        }
+      }
+    } else {
+      insetScroll
+    }
+  }
+
+  private var insetScroll: some View {
     CappedHeight(maxHeight: Self.limit(maxHeight, contentCap: contentCap)) {
       if snapshot {
         content().frame(maxWidth: .infinity, alignment: .topLeading)

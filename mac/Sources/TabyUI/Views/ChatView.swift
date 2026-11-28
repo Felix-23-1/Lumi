@@ -13,6 +13,8 @@ struct ChatView: View {
   @State private var showMore = false
   @Environment(\.tabyNow) private var nowEnv
   @Environment(\.tabySnapshot) private var snapshot
+  /// Eigenes Fenster: der Verlauf füllt die Höhe statt der Insel-Deckelung.
+  @Environment(\.tabyFillHeight) private var fillHeight
 
   init(state: AppState, controller: ChatController? = nil) {
     self.state = state
@@ -64,6 +66,7 @@ struct ChatView: View {
       if !model.droppedFiles.isEmpty { fileCard }
       inputRow
     }
+    .frame(maxHeight: fillHeight ? .infinity : nil, alignment: .top)
     .animation(Theme.spring, value: display.count)
     .animation(Theme.spring, value: chat.thinking)
     .animation(Theme.spring, value: chat.error)
@@ -253,6 +256,7 @@ struct ChatView: View {
       .onChange(of: chat.partialText) { _, _ in scrollToEnd(proxy, animated: false) }
       .onAppear { scrollToEnd(proxy, animated: false) }
     }
+    .frame(maxHeight: fillHeight ? .infinity : nil, alignment: .top)
   }
 
   private func exampleRow(_ prompt: String) -> some View {

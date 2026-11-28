@@ -309,6 +309,9 @@ struct TasksView: View {
   /// Von „Heute“ gesetzt, bevor der Reiter öffnet: das Eingabefeld für neue Aufgaben bekommt den Fokus.
   @MainActor static var focusInputOnAppear = false
   @State private var focusTick = 0
+  /// Tastatur: die mit Pfeiltasten gewählte offene Aufgabe (Enter hakt sie ab).
+  @State private var keySelection: String?
+  @FocusState private var listFocused: Bool
 
   var body: some View {
     VStack(alignment: .leading, spacing: 10) {
@@ -361,6 +364,12 @@ struct TasksView: View {
             if !done.isEmpty { doneSection }
           }
           .onAppear { focusTask() }
+          .focusable()
+          .focusEffectDisabled()
+          .focused($listFocused)
+          .onKeyPress(.downArrow) { moveKeySelection(1) }
+          .onKeyPress(.upArrow) { moveKeySelection(-1) }
+          .onKeyPress(.return) { activateKeySelection() }
           .onChange(of: model.focusedTaskId) { _, _ in focusTask() }
           .onChange(of: scrollTarget) { _, id in
             guard let id else { return }
@@ -416,9 +425,35 @@ struct TasksView: View {
             knownTags: tagNames)
       .id(t.id)
       .background(RoundedRectangle(cornerRadius: 10, style: .continuous)
-        .fill(Theme.blue.opacity(flashTaskId == t.id ? 0.22 : 0)))
+        .fill(Theme.blue.opacity(flashTaskId == t.id ? 0.22 : (keySelection == t.id ? 0.12 : 0))))
       .animation(Theme.spring, value: flashTaskId)
       .transition(Theme.rowTransition)
+  }
+
+  /// Sichtbare offene Aufgaben in Anzeigereihenfolge (zugeklappte Abschnitte fehlen).
+  private var visibleOpen: [TabyTask] {
+    guard let groups else { return open }
+    return groups.flatMap { g -> [TabyTask] in
+      let folded = notionView
+        ? NotionSectionLogic.isFolded(g.id, collapsed: notionCollapsed, filterActive: anyFilterActive)
+        : collapsed.contains(g.id)
+      return folded ? [] : g.tasks
+    }
+  }
+
+  private func moveKeySelection(_ delta: Int) -> KeyPress.Result {
+    let ids = visibleOpen.map(\.id)
+    guard !ids.isEmpty else { return .ignored }
+    keySelection = KeyNavLogic.move(current: keySelection, ids: ids, delta: delta)
+    scrollTarget = keySelection
+    return .handled
+  }
+
+  private func activateKeySelection() -> KeyPress.Result {
+    guard let id = keySelection, let t = visibleOpen.first(where: { $0.id == id }) else { return .ignored }
+    keySelection = nil
+    toggle(t)
+    return .handled
   }
 
   /// Von außen gewählte Aufgabe (Suche): Filter und Zuklappen heben, die Aufgabe hervorheben und hinscrollen.

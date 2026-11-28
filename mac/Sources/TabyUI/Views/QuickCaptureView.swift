@@ -80,9 +80,17 @@ private struct QuickCaptureContent: View {
         }
         .buttonStyle(.plain)
         .disabled(!capture.canSend)
+        .accessibilityLabel("Senden")
       }
       .padding(.leading, 12).padding(.trailing, 4).padding(.vertical, 4)
       .background(Capsule().fill(Theme.raised))
+      if capture.canSend {
+        HStack {
+          Spacer()
+          Button("Im Chat fragen") { askInChat() }
+            .buttonStyle(PillButtonStyle(kind: .ghost, compact: true))
+        }
+      }
       statusLine
     }
     .padding(12)
@@ -125,6 +133,13 @@ private struct QuickCaptureContent: View {
         .onSubmit { send() }
         .disabled(capture.phase == .sending)
     }
+  }
+
+  /// Den Text als Entwurf in den Chat holen; abgeschickt wird dort vom Nutzer.
+  private func askInChat() {
+    ChatController.shared.input = ExplainCardState.chatPrompt(for: capture.text.trimmingCharacters(in: .whitespacesAndNewlines))
+    capture.text = ""
+    model.onOpenTab?(.chat)
   }
 
   private func consumeDraft() {

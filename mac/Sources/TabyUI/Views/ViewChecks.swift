@@ -244,6 +244,36 @@ enum ViewChecks {
         try expectEqual(ChatLogic.modelLabel("anthropic/claude-sonnet-4.5"), "claude-sonnet-4.5")
         try expectEqual(ChatLogic.modelLabel(""), "Kein Modell")
       },
+      CheckCase("Skill-Karte nur bei erfolgreichem create_skill") {
+        let ok = ChatMessage(role: .tool, content: #"{"ok":true,"skill":"mod-123","command":"wetter-check"}"#, name: "create_skill")
+        try expectEqual(ChatLogic.createdSkill(ok), SkillCard(id: "mod-123", command: "wetter-check"))
+        let noId = ChatMessage(role: .tool, content: #"{"ok":true,"command":"wetter"}"#, name: "create_skill")
+        try expectEqual(ChatLogic.createdSkill(noId), SkillCard(id: nil, command: "wetter"))
+        let failed = ChatMessage(role: .tool, content: #"{"ok":false,"error":"x"}"#, name: "create_skill")
+        try expectEqual(ChatLogic.createdSkill(failed), nil)
+        let other = ChatMessage(role: .tool, content: #"{"ok":true,"command":"x"}"#, name: "add_task")
+        try expectEqual(ChatLogic.createdSkill(other), nil)
+        try expectEqual(ChatLogic.display([ok]).first?.skill, SkillCard(id: "mod-123", command: "wetter-check"))
+      },
+      CheckCase("Tastatur-Auswahl in Listen") {
+        let ids = ["a", "b", "c"]
+        try expectEqual(KeyNavLogic.move(current: nil, ids: ids, delta: 1), "a")
+        try expectEqual(KeyNavLogic.move(current: nil, ids: ids, delta: -1), "c")
+        try expectEqual(KeyNavLogic.move(current: "a", ids: ids, delta: 1), "b")
+        try expectEqual(KeyNavLogic.move(current: "c", ids: ids, delta: 1), "c")
+        try expectEqual(KeyNavLogic.move(current: "a", ids: ids, delta: -1), "a")
+        try expectEqual(KeyNavLogic.move(current: "x", ids: ids, delta: 1), "a")
+        try expectEqual(KeyNavLogic.move(current: nil, ids: [], delta: 1), nil)
+      },
+      CheckCase("Lokal-Abzeichen: Apple, lokal, Nur-lokal, Cloud") {
+        let apple = ChatLogic.connectionBadge(model: TabySettings.appleIntelligenceModel, baseUrl: "https://openrouter.ai/api/v1", localOnly: false)
+        try expectEqual(apple.text, "Lokal")
+        try expectEqual(ChatLogic.connectionBadge(model: "m", baseUrl: "http://localhost:11434/v1", localOnly: false).text, "Lokal")
+        try expectEqual(ChatLogic.connectionBadge(model: "m", baseUrl: "https://openrouter.ai/api/v1", localOnly: true).isLocal, true)
+        let cloud = ChatLogic.connectionBadge(model: "m", baseUrl: "https://openrouter.ai/api/v1", localOnly: false)
+        try expectEqual(cloud.text, "Cloud · openrouter.ai")
+        try expectEqual(cloud.isLocal, false)
+      },
       CheckCase("Fälligkeits-Chips") {
         try expectEqual(TaskLogic.dueChip(nil, now: now), nil)
         try expectEqual(TaskLogic.dueChip("2026-10-09", now: now)?.kind, .overdue)

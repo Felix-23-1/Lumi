@@ -251,7 +251,8 @@ enum StatusRules {
     if isThinking { return .thinking }
     if let f = state?.focus { return .focus(f) }
     if let t = nearestTimer(state?.timers ?? [], now: now) { return .timer(remaining: t) }
-    if let o = state?.overview {
+    if let st = state {
+      let o = st.overview.forDisplay(settings: st.settings, now: LocalTime.format(now))
       let n = o.overdueTasks.count + o.todayTasks.count
       if n > 0 {
         return .count(n, overdue: !o.overdueTasks.isEmpty)
@@ -420,10 +421,10 @@ enum StatusRules {
   }
 
   /// 1–2 kurze Statuszeilen unter dem Reitertitel.
-  static func lines(tab: TabyTab, state: AppState?, agentRequests: Int, isThinking: Bool) -> [String] {
+  static func lines(tab: TabyTab, state: AppState?, agentRequests: Int, isThinking: Bool, now: Date = Date()) -> [String] {
     if tab == .agents { return agentRequests > 0 ? ["Freigabe nötig"] : ["Keine offenen Anfragen"] }
     guard let s = state else { return ["Lädt …"] }
-    let o = s.overview
+    let o = s.overview.forDisplay(settings: s.settings, now: LocalTime.format(now))
     func plural(_ n: Int, _ one: String, _ many: String) -> String { "\(n) \(n == 1 ? one : many)" }
     switch tab {
     case .today:

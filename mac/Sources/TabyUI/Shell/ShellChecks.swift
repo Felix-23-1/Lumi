@@ -990,7 +990,8 @@ enum ShellChecks {
       },
       CheckCase("Statuszeilen: Zahlen kommen aus denselben Feldern wie der Reiter") {
         try await MainActor.run {
-          let s = FakeServices(sample: true).current
+          var s = FakeServices(sample: true).current
+          s.settings.freeDays.hideWorkTasks = false   // sonst fehlen Arbeitsaufgaben an freien Tagen in der Anzeige
           let notes = s.notes.count
           try expectEqual(StatusRules.lines(tab: .notes, state: s, agentRequests: 0, isThinking: false),
                           ["\(notes) \(notes == 1 ? "Notiz" : "Notizen")"])
@@ -1018,7 +1019,8 @@ enum ShellChecks {
       CheckCase("Statusanzeige rechts und Statuszeilen") {
         try await MainActor.run {
           let fake = FakeServices(sample: true)
-          let s = fake.current
+          var s = fake.current
+          s.settings.freeDays.hideWorkTasks = false   // fixedNow ist ein Sonntag
           try expectEqual(StatusRules.indicator(state: s, agentPending: true, isThinking: true, now: fixedNow), .attention)
           try expectEqual(StatusRules.indicator(state: s, agentPending: false, isThinking: true, now: fixedNow), .thinking)
           guard case .count(3, overdue: true) = StatusRules.indicator(state: s, agentPending: false, isThinking: false, now: fixedNow) else {

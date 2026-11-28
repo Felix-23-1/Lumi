@@ -53,7 +53,7 @@ enum SkillChecks {
       try expectEqual(CoreServices.skillNote(m), "Skill „Wochenplanung“: Plane gut.")
     },
     CheckCase("Skill: Eingabe wird geprüft (Anleitung, Befehl, Dubletten)") {
-      let base = FileManager.default.temporaryDirectory
+      let base = CheckTemp.root
         .appendingPathComponent("taby-skillcheck-\(UUID().uuidString)", isDirectory: true)
       defer { try? FileManager.default.removeItem(at: base) }
       var opts = CoreServices.Options(databasePath: nil, socketPath: nil, clock: ControllableClock("2026-10-16T08:00"),
@@ -73,7 +73,7 @@ enum SkillChecks {
       try expect(!dup.isOk, "doppelter Befehl wird abgelehnt")
     },
     CheckCase("Skill: ungeprüfter Skill läuft nicht und wird im Chat nicht geroutet") {
-      let base = FileManager.default.temporaryDirectory
+      let base = CheckTemp.root
         .appendingPathComponent("taby-skillrefuse-\(UUID().uuidString)", isDirectory: true)
       defer { try? FileManager.default.removeItem(at: base) }
       var opts = CoreServices.Options(databasePath: nil, socketPath: nil, clock: ControllableClock("2026-10-16T08:00"),

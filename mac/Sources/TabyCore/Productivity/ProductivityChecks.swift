@@ -31,7 +31,7 @@ private func prInitialPlan() -> DayPlan {
 
 /// Schreibt eine Datei in ein frisches Verzeichnis im Temp-Ordner.
 private func prTempFile(_ name: String, _ data: Data) throws -> URL {
-  let dir = FileManager.default.temporaryDirectory.appendingPathComponent("taby-prod-\(UUID().uuidString)",
+  let dir = CheckTemp.root.appendingPathComponent("taby-prod-\(UUID().uuidString)",
                                                                            isDirectory: true)
   try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
   let url = dir.appendingPathComponent(name)

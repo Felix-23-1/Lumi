@@ -727,7 +727,8 @@ final class IslandStore: ObservableObject {
     }
     importantUnread = important
 
-    let open = s.overview.todayTasks.count + s.overview.overdueTasks.count
+    let shown = s.overview.forDisplay(settings: s.settings, now: LocalTime.format(wallClock()))
+    let open = shown.todayTasks.count + shown.overdueTasks.count
     if let prev = openTodayCount, prev > 0, open == 0 {
       if let a = awaitingDone, now() - a < 4 {
         awaitingDone = nil

@@ -100,5 +100,16 @@ public enum FreeDayRules {
     task.category.map { free.workCategories.contains($0.rawValue) } ?? false
   }
 
+  /// Nur für die Anzeige (Heute, Notch): blendet Arbeitsaufgaben aus, wenn `hideWorkTasks` gilt und der Tag frei ist
+  /// oder (afterHours) schon Feierabend ist. Vor Arbeitsbeginn an einem Arbeitstag bleibt alles sichtbar.
+  public static func displayTasks(_ tasks: [TabyTask], settings: TabySettings, now: String) -> [TabyTask] {
+    let free = settings.freeDays
+    guard free.hideWorkTasks else { return tasks }
+    let day = LocalTime.datePart(now)
+    var hide = isFreeDay(settings: settings, date: day)
+    if !hide, free.afterHours, let h = WorkWeek.hours(settings, date: day) { hide = String(now.suffix(5)) >= h.end }
+    return hide ? tasks.filter { !isWorkTask($0, free: free) } : tasks
+  }
+
   public static func isWorkMail(_ m: MailMessage, free: FreeDays) -> Bool { free.workMailAccounts.contains(m.account) }
 }

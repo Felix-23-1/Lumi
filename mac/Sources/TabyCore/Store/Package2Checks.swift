@@ -133,7 +133,7 @@ extension StoreChecks {
       try p2Equal(try store.memories.list().map(\.text), ["Zweiter"])
     },
     CheckCase("Migrationen 5–7 (Tagesabschluss, Fokus, Fakten): Tabellen da, idempotent beim erneuten Öffnen") {
-      let dir = FileManager.default.temporaryDirectory.appendingPathComponent("taby-p2-\(StoreIds.make())")
+      let dir = CheckTemp.root.appendingPathComponent("taby-p2-\(StoreIds.make())")
       defer { try? FileManager.default.removeItem(at: dir) }
       let path = dir.appendingPathComponent("taby.db").path
       let clock = ControllableClock("2024-03-04T08:00")

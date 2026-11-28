@@ -44,6 +44,21 @@ enum FreeDayChecks {
       try expectEqual(FreeDayRules.nextWorkStart(settings: s, after: "2026-10-12T07:00"), "2026-10-12T08:00")
       try expectEqual(FreeDayRules.nextWorkStart(settings: s, after: "2026-10-12T09:00"), "2026-10-13T08:00")
     },
+    CheckCase("Freie Tage: displayTasks blendet vor Arbeitsbeginn nichts aus, nach Feierabend mit afterHours schon, am Samstag immer") {
+      let work = TabyTask(id: "a", title: "w", createdAt: "", category: .arbeit)
+      let own = TabyTask(id: "b", title: "p", createdAt: "")
+      var s = TabySettings.defaults
+      s.freeDays = FreeDays(afterHours: true, hideWorkTasks: true)
+      let show = { (now: String) in FreeDayRules.displayTasks([work, own], settings: s, now: now).map(\.id) }
+      try expectEqual(show("2026-10-12T07:30"), ["a", "b"], "vor Arbeitsbeginn nichts ausblenden")
+      try expectEqual(show("2026-10-12T12:00"), ["a", "b"], "mitten am Arbeitstag")
+      try expectEqual(show("2026-10-12T18:00"), ["b"], "nach Feierabend mit afterHours")
+      try expectEqual(show("2026-10-10T10:00"), ["b"], "Samstag")
+      s.freeDays.afterHours = false
+      try expectEqual(show("2026-10-12T18:00"), ["a", "b"], "ohne afterHours bleibt es am Arbeitstag sichtbar")
+      s.freeDays = FreeDays(afterHours: true, hideWorkTasks: false)
+      try expectEqual(show("2026-10-10T10:00"), ["a", "b"], "hideWorkTasks aus")
+    },
     CheckCase("Freie Tage: Arbeitsaufgabe und Arbeitsmail erkannt") {
       let free = FreeDays(workMailAccounts: ["Firma"], workCategories: ["arbeit"])
       try expect(FreeDayRules.isWorkTask(TabyTask(id: "a", title: "x", createdAt: "", category: .arbeit), free: free))

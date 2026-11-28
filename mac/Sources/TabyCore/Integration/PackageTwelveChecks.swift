@@ -29,7 +29,7 @@ enum PackageTwelveChecks {
   }
 
   static func tempPath(_ name: String) -> String {
-    FileManager.default.temporaryDirectory.appendingPathComponent("taby-\(name)-\(UUID().uuidString).sqlite").path
+    CheckTemp.root.appendingPathComponent("taby-\(name)-\(UUID().uuidString).sqlite").path
   }
 
   static let chat1 = "iMessage;-;+491701234567"

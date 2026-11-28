@@ -9,13 +9,35 @@ final class AgentRunBook: @unchecked Sendable {
   private var items: [AgentRun] = []
   private var procs: [String: AgentProcess] = [:]
   private var stoppedIds: Set<String> = []
+  private var reserved = 0
   static let keep = 10
 
   var runs: [AgentRun] { lock.lock(); defer { lock.unlock() }; return items }
   var runningCount: Int { lock.lock(); defer { lock.unlock() }; return items.filter(\.isRunning).count }
 
+  /// Reserviert atomar einen Platz (laufende plus reservierte Läufe unter der Grenze), bevor der Start wartet.
+  func reserve(limit: Int) -> Bool {
+    lock.lock(); defer { lock.unlock() }
+    guard items.filter(\.isRunning).count + reserved < limit else { return false }
+    reserved += 1
+    return true
+  }
+
+  func cancelReservation() { lock.lock(); reserved = max(0, reserved - 1); lock.unlock() }
+
+  /// Zeitgrenze: setzt Fehlertext und „gestoppt“ nur, wenn der Lauf noch läuft. true = wurde gesetzt.
+  func expire(_ id: String, message: String) -> Bool {
+    lock.lock(); defer { lock.unlock() }
+    guard let i = items.firstIndex(where: { $0.id == id }), items[i].isRunning else { return false }
+    items[i].error = message
+    stoppedIds.insert(id)
+    return true
+  }
+
+  /// Nimmt die Reservierung (falls vorhanden) in den Lauf auf.
   func add(_ run: AgentRun, _ proc: AgentProcess) {
     lock.lock(); defer { lock.unlock() }
+    reserved = max(0, reserved - 1)
     items.append(run); procs[run.id] = proc
     // Die ältesten fertigen Läufe fallen weg.
     while items.count > Self.keep, let i = items.firstIndex(where: { !$0.isRunning }) { items.remove(at: i) }
@@ -43,9 +65,12 @@ extension CoreServices {
     if let problem = HarnessRules.directoryProblem(dir, home: NSHomeDirectory(), isFolder: folder) {
       return .failure(code: "INVALID", error: problem)
     }
-    guard agentBook.runningCount < Self.maxRunningAgents else {
+    // Platz vor dem ersten `await` reservieren, sonst starten parallele Aufrufe mehr als zwei Läufe.
+    guard agentBook.reserve(limit: Self.maxRunningAgents) else {
       return .failure(code: "BUSY", error: "Es laufen schon zwei Agenten. Warte, bis einer fertig ist, oder stoppe einen.")
     }
+    var reserved = true
+    defer { if reserved { agentBook.cancelReservation() } }
     let locate = options.claudeLocator ?? { HarnessLocator.claudePath() }
     guard let executable = await Task.detached(operation: { locate() }).value else {
       return .failure(code: "NOT_FOUND", error: "Claude Code ist auf diesem Mac nicht installiert (der Befehl „claude“ fehlt).")
@@ -54,8 +79,10 @@ extension CoreServices {
       try SystemAgentProcess(executable: $0, arguments: $1, directory: $2, setEnv: $3, removeEnv: $4)
     }
     let cfg = settings.agent
-    let key = AgentConfig.keychainAccount(cfg.login).flatMap {
-      try? KeychainApiKeyStore(service: KeychainApiKeyStore.defaultService, account: $0).get()
+    var key: String?
+    if let account = AgentConfig.keychainAccount(cfg.login) {
+      do { key = try (options.agentKeyStore?(account) ?? KeychainApiKeyStore(service: KeychainApiKeyStore.defaultService, account: account)).get() }
+      catch { return .failure(code: "KEYCHAIN", error: "Der Schlüsselbund hat den Schlüssel nicht herausgegeben.") }
     }
     // Die Startoptionen kommen aus den Einstellungen; „--“ vor dem Auftrag bleibt (ein Auftrag mit „-“ ist nie eine Option).
     let plan: AgentLaunch.Plan
@@ -69,6 +96,7 @@ extension CoreServices {
     }
     let run = AgentRun(id: UUID().uuidString, prompt: prompt, directory: dir, startedAt: LocalTime.format(clock.now()))
     agentBook.add(run, proc)
+    reserved = false
     emit(.stateChanged)
     let minutes = cfg.maxMinutes
     Task { [weak self] in await self?.followAgentRun(run.id, proc, maxMinutes: minutes) }
@@ -87,9 +115,7 @@ extension CoreServices {
     // Zeitgrenze: wie „Stopp“ (Status gestoppt), aber mit Fehlertext.
     let limit: Task<Void, Error>? = maxMinutes > 0 ? Task {
       try await sleep(UInt64(maxMinutes) * 60 * 1_000_000_000)
-      book.update(id) { $0.error = "Zeitgrenze erreicht (\(maxMinutes) Min)" }
-      book.markStopped(id)
-      proc.terminate()
+      if book.expire(id, message: "Zeitgrenze erreicht (\(maxMinutes) Min)") { proc.terminate() }
     } : nil
     for await line in proc.lines {
       for event in AgentStream.parse(line) {

@@ -358,7 +358,7 @@ enum PackageNineIntegrationChecks {
       CheckCase("Zurückschreiben: lokale Änderung vor einem Neustart geht nach dem Neustart noch als PATCH raus") {
         let dbId = String(repeating: "eea4", count: 8)
         let stub = NotionWriteBackStub()
-        let path = FileManager.default.temporaryDirectory
+        let path = CheckTemp.root
           .appendingPathComponent("taby-notion-restart-\(UUID().uuidString).sqlite").path
         defer { try? FileManager.default.removeItem(atPath: path) }
         let (first, _) = try rig(session: stub.session(dbId: dbId), databasePath: path)

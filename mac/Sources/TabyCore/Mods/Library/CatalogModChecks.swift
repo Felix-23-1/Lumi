@@ -235,7 +235,7 @@ private func catalogRun(_ id: String, input: JSONValue, host: CatalogFakeHost,
 }
 
 private func catalogTempDir(_ name: String) throws -> URL {
-  let u = FileManager.default.temporaryDirectory
+  let u = CheckTemp.root
     .appendingPathComponent("taby-catalogcheck-\(name)-\(UUID().uuidString)", isDirectory: true)
   try FileManager.default.createDirectory(at: u, withIntermediateDirectories: true)
   return u

@@ -15,9 +15,6 @@ public func buildOverview(store: Store, clock: Clock, calendar: ToolCalendarAcce
   // Kategorie wie in der Oberfläche: die wirksame (Notion-Zugang, eigene, Ordner), nicht die gespeicherte.
   let settings = try store.settings.get()
   let defs = settings.taskCategories
-  // Nur die Übersicht: Arbeitsaufgaben an freien Tagen ausblenden (Daten und Aufgaben-Reiter bleiben unberührt).
-  let hideWork = settings.freeDays.hideWorkTasks
-    && FreeDayRules.isOffWork(settings: settings, now: StoreDates.now(clock))
   let folders = try store.taskFolders.list()
   let notionCategories = NotionTaskOwnership.categories(store: store)
   // Einheitliche Reihenfolge überall (Heute, Island, Briefing): Fälligkeit (mit Uhrzeit) aufsteigend, ohne Datum zuletzt, dann Titel.
@@ -30,7 +27,7 @@ public func buildOverview(store: Store, clock: Clock, calendar: ToolCalendarAcce
     shown.category = TaskCategoryRules.effective(task, folders: folders, defs: defs,
                                                  notionCategories: notionCategories).map { TaskCategory(rawValue: $0) }
     return shown
-  }.filter { !(hideWork && FreeDayRules.isWorkTask($0, free: settings.freeDays)) }
+  }
   func dueDay(_ t: TabyTask) -> String? { t.due.map(LocalTime.datePart) }
   let overdueTasks = openTasks.filter { dueDay($0).map { $0 < today } ?? false }
   let todayTasks = openTasks.filter { dueDay($0) == today }

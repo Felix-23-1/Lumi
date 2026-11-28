@@ -269,7 +269,7 @@ enum MessengerChecks {
 
   /// Legt eine Datei mit dem Schema-Ausschnitt von chat.db und drei Chats/Nachrichten an.
   static func makeChatDb() throws -> String {
-    let path = FileManager.default.temporaryDirectory.appendingPathComponent("taby-chat-\(UUID().uuidString).db").path
+    let path = CheckTemp.root.appendingPathComponent("taby-chat-\(UUID().uuidString).db").path
     let archived = NSArchiver.archivedData(withRootObject: NSAttributedString(string: "Hallo"))
     let hex = archived.map { String(format: "%02X", $0) }.joined()
     try execRaw(path, """

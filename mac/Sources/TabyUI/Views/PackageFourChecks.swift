@@ -214,7 +214,7 @@ enum PackageFourChecks {
       CheckCase("Datei als Notiz zu einem Termin: ohne Modell, Titel mit Termin") {
         let fake = FakeServices(sample: false)
         let model = AppModel(services: fake)
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("lumi-drop-\(UUID().uuidString).txt")
+        let url = CheckTemp.root.appendingPathComponent("lumi-drop-\(UUID().uuidString).txt")
         try "Agenda: Budget".write(to: url, atomically: true, encoding: .utf8)
         defer { try? FileManager.default.removeItem(at: url) }
         await model.ingestFiles([url.path])

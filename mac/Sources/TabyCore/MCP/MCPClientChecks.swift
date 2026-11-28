@@ -314,7 +314,7 @@ enum MCPClientChecks {
       },
       // MARK: Echter Prozess
       CheckCase("MCP-Client: echter Prozess – Skript spricht JSON-RPC über stdio") {
-        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("mcp-check-\(UUID().uuidString)")
+        let dir = CheckTemp.root.appendingPathComponent("mcp-check-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: dir) }
         let script = dir.appendingPathComponent("fake-mcp.sh")

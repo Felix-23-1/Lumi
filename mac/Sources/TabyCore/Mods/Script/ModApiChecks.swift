@@ -185,7 +185,7 @@ private func apiManifest(id: String = "api-test", settings: [ModSetting]? = nil)
 }
 
 private func apiTempDir(_ name: String) throws -> URL {
-  let url = FileManager.default.temporaryDirectory
+  let url = CheckTemp.root
     .appendingPathComponent("taby-apicheck-\(name)-\(UUID().uuidString)", isDirectory: true)
   try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
   return url

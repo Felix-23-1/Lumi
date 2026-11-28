@@ -401,7 +401,7 @@ private func libScriptManifest(id: String = "tagesgruss") -> ModManifest {
 }
 
 private func libTempDir(_ name: String) throws -> URL {
-  let u = FileManager.default.temporaryDirectory
+  let u = CheckTemp.root
     .appendingPathComponent("taby-modcheck-\(name)-\(UUID().uuidString)", isDirectory: true)
   try FileManager.default.createDirectory(at: u, withIntermediateDirectories: true)
   return u

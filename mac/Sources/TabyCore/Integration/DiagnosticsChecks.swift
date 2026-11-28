@@ -62,7 +62,7 @@ enum DiagnosticsChecks {
         FileManager.default.createFile(atPath: args[4], contents: Data())
         return true
       }
-      let folder = FileManager.default.temporaryDirectory.appendingPathComponent("taby-diag-check-\(StoreIds.make())")
+      let folder = CheckTemp.root.appendingPathComponent("taby-diag-check-\(StoreIds.make())")
       defer { try? FileManager.default.removeItem(at: folder) }
       let clock = ControllableClock("2026-10-16T15:30")
       let first = await DiagnosticsExport.export(folder: folder.path, clock: clock, settings: Data("{}".utf8),
@@ -78,7 +78,7 @@ enum DiagnosticsChecks {
       try expect(secondPath.hasSuffix("/Lumi-Diagnose-2026-10-16-1530-2.zip"), "Eindeutig \(secondPath)")
     },
     CheckCase("Diagnose-Zip: fehlgeschlagener Zip-Lauf meldet Fehler") {
-      let folder = FileManager.default.temporaryDirectory.appendingPathComponent("taby-diag-fail-\(StoreIds.make())")
+      let folder = CheckTemp.root.appendingPathComponent("taby-diag-fail-\(StoreIds.make())")
       defer { try? FileManager.default.removeItem(at: folder) }
       let result = await DiagnosticsExport.export(folder: folder.path, clock: ControllableClock("2026-10-16T15:30"),
                                                   settings: Data("{}".utf8), logText: "", versionText: "",

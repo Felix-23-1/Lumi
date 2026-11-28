@@ -65,7 +65,7 @@ private struct Rig {
 
   init(script: [ChatMessage], config: ResearchConfig = .standard, costPerCall: Double? = 0.01,
        answer: String? = "Stichpunkt-Antwort", fetchText: String = "Seiteninhalt") {
-    let dir = FileManager.default.temporaryDirectory.appendingPathComponent("lumi-research-check-\(UUID().uuidString)")
+    let dir = CheckTemp.root.appendingPathComponent("lumi-research-check-\(UUID().uuidString)")
     self.dir = dir
     let meter = ResearchCostMeter()
     let llm = ScriptedLlm(script, meter: meter, costPerCall: costPerCall)
@@ -154,7 +154,7 @@ enum ResearchChecks {
       try expectEqual(ResearchCost.format(usd: 0, eurPerUsd: 0.92), "0,00 $ (ca. 0,00 €)")
     },
     CheckCase("Dateien: Prompt und Einstellungen werden angelegt, Änderungen bleiben, leer = Standard") {
-      let dir = FileManager.default.temporaryDirectory.appendingPathComponent("lumi-research-files-\(UUID().uuidString)")
+      let dir = CheckTemp.root.appendingPathComponent("lumi-research-files-\(UUID().uuidString)")
       defer { try? FileManager.default.removeItem(at: dir) }
       let files = ResearchFiles(directory: dir)
       files.ensure()
@@ -489,7 +489,7 @@ enum ResearchChecks {
       let perms = (try FileManager.default.attributesOfItem(atPath: rig.log.url.path)[.posixPermissions] as? NSNumber)?.intValue
       try expectEqual(perms, 0o600, "Rechte")
 
-      let dir = FileManager.default.temporaryDirectory.appendingPathComponent("lumi-research-prune-\(UUID().uuidString)")
+      let dir = CheckTemp.root.appendingPathComponent("lumi-research-prune-\(UUID().uuidString)")
       defer { try? FileManager.default.removeItem(at: dir) }
       try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
       for i in 0..<105 { FileManager.default.createFile(atPath: dir.appendingPathComponent("2020-01-01-\(1000 + i).jsonl").path, contents: Data()) }

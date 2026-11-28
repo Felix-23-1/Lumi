@@ -6,7 +6,7 @@ import Foundation
 @MainActor
 enum AuditVaultChecks {
   static func tempDir() throws -> String {
-    let url = FileManager.default.temporaryDirectory.appendingPathComponent("lumi-check-" + UUID().uuidString)
+    let url = CheckTemp.root.appendingPathComponent("lumi-check-" + UUID().uuidString)
     try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
     return url.path
   }

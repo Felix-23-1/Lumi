@@ -67,7 +67,7 @@ extension CoreServices {
     let s = settings
     let ctx = toolContext(actor: .assistant)
     let mcpRoutes = await mcpRoutesForTurn(s.mcpServers)
-    let offered = ToolRegistry.definitions + modToolDefs() + [ModRuntime.createModTool] + mailToolDefs()
+    let offered = ToolRegistry.definitions + modToolDefs() + [ModRuntime.createModTool, SkillCreation.tool] + mailToolDefs()
       + CoreServices.timerSearchToolDefs + filesToolDefs() + PrivateListTools.definitions + mcpToolDefs(mcpRoutes)
       + vaultToolDefs + secretToolDefs
     let deps = AgentDeps(
@@ -99,6 +99,9 @@ extension CoreServices {
         }
         if name == ModRuntime.createModTool.name, let self {
           return await self.createModFromChat(argsJson).jsonString()
+        }
+        if name == SkillCreation.tool.name, let self {
+          return self.createSkillFromChat(argsJson).jsonString()
         }
         if ModRuntime.modId(fromTool: name) != nil, let self {
           // Jeder Mod, den das Modell aufruft, braucht die Bestätigung des Nutzers

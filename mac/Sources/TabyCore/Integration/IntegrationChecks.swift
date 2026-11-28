@@ -389,6 +389,39 @@ enum IntegrationChecks {
         try expectEqual(out.value, "Aufgaben: 1")
       },
 
+      CheckCase("Skills: create_skill – Regeln, Erlaubnisliste, aus, kein Überschreiben, Auftrag nur mit Freigabe") {
+        let ok = JSONValue.object(["name": "Wochenblick", "command": "wochenblick", "prompt": "Fasse die Woche zusammen.",
+                                   "tools": ["list_tasks"], "schedule": "weekly(Mo,Di;08:30)"]).jsonString()
+        let (svc, _, stub) = try modRig(modelReplies: [StubServer.text("Wochenblick fertig.")])
+        _ = await svc.updateSettings(SettingsPatch(llmBaseUrl: stub!.baseUrl, llmModel: "m", cloudConsentAt: PrivacyChecks.consent(for: stub!.baseUrl)), apiKey: "k")
+        @MainActor func code(_ a: [String: JSONValue]) -> String? { svc.createSkillFromChat(JSONValue.object(a).jsonString())["code"]?.stringValue }
+        let base: [String: JSONValue] = ["name": "X", "command": "xx", "prompt": "p"]
+        try expectEqual(code(base.merging(["command": "A"]) { $1 }), "INVALID_MOD", "Großbuchstabe/zu kurz")
+        try expectEqual(code(base.merging(["command": "a b"]) { $1 }), "INVALID_MOD", "Leerzeichen")
+        try expectEqual(code(base.merging(["command": .string(String(repeating: "a", count: 31))]) { $1 }), "INVALID_MOD", "zu lang")
+        try expectEqual(code(base.merging(["tools": ["delete_task"]]) { $1 }), "TOOL_NOT_ALLOWED", "Löschwerkzeug")
+        try expectEqual(code(base.merging(["tools": ["add_task"]]) { $1 }), "TOOL_NOT_ALLOWED", "Schreibwerkzeug")
+        try expectEqual(code(base.merging(["tools": ["gibt_es_nicht"]]) { $1 }), "TOOL_NOT_ALLOWED", "unbekannt")
+        try expectEqual(code(base.merging(["schedule": "jeden Tag"]) { $1 }), "INVALID_ARGS", "Zeitplan")
+        try expectEqual(try svc.mods.all().count, 0, "Fehler legen nichts an")
+        try expect(svc.createSkillFromChat(ok)["ok"]?.boolValue == true, "gültiger Skill")
+        let info = try expectNotNil(try svc.mods.all().first, "Skill da")
+        try expect(!info.enabled && !info.approved, "Skill ist aus")
+        try expect(code(["name": "Anders", "command": "wochenblick", "prompt": "Überschreibe."]) == "INVALID_MOD", "kein Überschreiben")
+        try expectEqual(try svc.mods.manifest(info.id)?.prompt, "Fasse die Woche zusammen.")
+        let jobs = await svc.state().jobs
+        try expectEqual(jobs.count, 1)
+        try expectEqual(jobs[0].rule, JobRule.weekly(days: [1, 2], time: "08:30"))
+        let skipped = await svc.runJob(jobs[0])
+        try expect(!skipped.ok && skipped.output == "Skill nicht freigegeben", "ohne Freigabe übersprungen")
+        _ = await svc.setModEnabled(info.id, true)
+        let ran = await svc.runJob(jobs[0])
+        try expect(ran.ok && ran.output == "Wochenblick fertig.", "mit Freigabe läuft er: \(ran.output ?? "nil")")
+        try expectEqual(SkillCreation.parseSchedule("daily(07:05)"), JobRule.daily(time: "07:05"))
+        try expectEqual(SkillCreation.parseSchedule("once(2026-12-01T09:00)"), JobRule.once(at: "2026-12-01T09:00"))
+        try expect(SkillCreation.parseSchedule("daily(25:00)") == nil && SkillCreation.parseSchedule("weekly(Xx;08:00)") == nil)
+      },
+
       CheckCase("P3: Geänderter Mod ist wieder gesperrt") {
         let (svc, _, _) = try modRig()
         let m = ModManifest(id: "echo-mod", name: "Echo", description: "x", kind: .script, entry: "main.js")

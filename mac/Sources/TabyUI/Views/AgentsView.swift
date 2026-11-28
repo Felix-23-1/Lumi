@@ -12,6 +12,8 @@ struct AgentsView: View {
   @State private var error: String?
   @State private var showDisconnect = false
   @State private var showMore = false
+  /// Kontrollfeld liegt in der Seitenspalte der Insel; dann bleibt im Reiter nur der Chat.
+  @Environment(\.agentControlsInSidePane) private var controlsInSidePane
 
   /// Nur für Snapshots: feste Läufe statt dem Zustand der App.
   private let previewRuns: [AgentRun]?
@@ -56,7 +58,9 @@ struct AgentsView: View {
           AgentInputBar(chat: chat, run: selected)
         }
         .frame(maxWidth: .infinity, alignment: .topLeading)
-        AgentControlPanel(chat: chat, run: selected)
+        if !controlsInSidePane {
+          AgentControlPanel(chat: chat, run: selected).frame(width: 130)
+        }
       }
       if let error { Banner(symbol: "exclamationmark.triangle.fill", text: error, tint: Theme.red) }
     }

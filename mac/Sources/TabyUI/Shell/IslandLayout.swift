@@ -83,7 +83,7 @@ enum IslandMetrics {
   static let expandedFraction: CGFloat = 0.7
   /// Obergrenze der ausgeklappten Inhaltshöhe (auch auf sehr hohen Bildschirmen).
   static let expandedMaxContent: CGFloat = 820
-  /// Platz, der außerhalb des Inhalts gebraucht wird: Reiterleiste (~32) + Kartenrand (~38).
+  /// Platz außerhalb des Inhalts: Streifen oben (Notchhöhe), Symbolleiste unten (`bottomInset`, 50), Kartenrand dazwischen.
   static let expandedChrome: CGFloat = 70
 
   /// Höchstens sichtbare Inhaltshöhe im ausgeklappten Zustand:

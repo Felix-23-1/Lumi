@@ -358,7 +358,7 @@ final class IslandStore: ObservableObject {
   func selectTab(_ t: TabyTab) {
     guard t != machine.tab else { return }
     searchOpen = false
-    if t == splitTab { splitTab = machine.tab }  // gewählter Reiter war rechts: die beiden tauschen
+    if !splitAllowed { splitTab = nil } else if t == splitTab { splitTab = machine.tab }  // gewählter Reiter war rechts: die beiden tauschen
     activity()
     let all = TabyTab.allCases
     tabDirection = (all.firstIndex(of: t) ?? 0) >= (all.firstIndex(of: machine.tab) ?? 0) ? 1 : -1

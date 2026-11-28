@@ -10,6 +10,7 @@ struct ChatView: View {
   @StateObject private var chat: ChatController
   @StateObject private var voice = VoiceChat()
   @State private var focusTick = 0
+  @State private var showMore = false
   @Environment(\.tabyNow) private var nowEnv
   @Environment(\.tabySnapshot) private var snapshot
 
@@ -18,15 +19,17 @@ struct ChatView: View {
     _chat = StateObject(wrappedValue: controller ?? ChatController.shared)
   }
 
-  /// Beispiele im leeren Chat: ein Tipp schickt sie direkt ab.
-  /// Ein Tipp füllt nur das Eingabefeld und setzt den Cursor hinein; abgeschickt wird vom Nutzer.
+  /// Beispiele im leeren Chat. Ein Tipp füllt nur das Eingabefeld und setzt den Cursor hinein; abgeschickt wird vom Nutzer.
   static let examplePrompts = [
     "Was steht heute an?",
     "Plan meinen Tag",
+    "Habe ich heute Konflikte im Kalender?",
+  ]
+  /// Weitere Beispiele, sichtbar nach „Mehr Beispiele“.
+  static let morePrompts = [
     "Verschieb alles Offene auf morgen",
     "Merk dir: Mittagspause von 12 bis 13 Uhr",
     "Neue Aufgabe: Angebot schreiben morgen 10 Uhr",
-    "Habe ich heute Konflikte im Kalender?",
   ]
 
   private var display: [DisplayMessage] {
@@ -216,11 +219,21 @@ struct ChatView: View {
                 Button("KI-Zugang einrichten") { model.onOpenTab?(.settings) }
                   .buttonStyle(PillButtonStyle(kind: .primary, compact: true))
               }
-              Text("Frag mich etwas, zum Beispiel:")
-                .font(.system(size: 12, weight: .medium)).foregroundStyle(Theme.secondary)
+              Text("Zum Beispiel:")
+                .font(.system(size: 12)).foregroundStyle(Theme.tertiary)
               ForEach(Self.examplePrompts, id: \.self) { prompt in
-                Button { chat.input = prompt; focusTick += 1 } label: { Text(prompt) }
-                  .buttonStyle(PillButtonStyle(kind: .secondary, compact: true))
+                exampleRow(prompt)
+              }
+              if showMore {
+                ForEach(Self.morePrompts, id: \.self) { prompt in
+                  exampleRow(prompt).transition(.opacity)
+                }
+              } else {
+                Button("Mehr Beispiele") { withAnimation(Theme.spring) { showMore = true } }
+                  .buttonStyle(.plain)
+                  .font(.system(size: 12)).foregroundStyle(Theme.tertiary)
+                  .frame(minHeight: 28, alignment: .leading)
+                  .contentShape(Rectangle())
               }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -240,6 +253,10 @@ struct ChatView: View {
       .onChange(of: chat.partialText) { _, _ in scrollToEnd(proxy, animated: false) }
       .onAppear { scrollToEnd(proxy, animated: false) }
     }
+  }
+
+  private func exampleRow(_ prompt: String) -> some View {
+    ExampleRow(prompt: prompt) { chat.input = prompt; focusTick += 1 }
   }
 
   private func scrollToEnd(_ proxy: ScrollViewProxy, animated: Bool = true) {
@@ -353,5 +370,31 @@ struct ChatView: View {
     .onSubmit { chat.send(model) }
     .onDisappear { voice.stop(model) }
     .onChange(of: chat.input) { _, new in if new.isEmpty { chat.dictated = false } }
+  }
+}
+
+/// Leise Textzeile für ein Beispiel; ein Tipp setzt den Text ins Eingabefeld.
+private struct ExampleRow: View {
+  let prompt: String
+  let action: () -> Void
+  @State private var hovered = false
+
+  var body: some View {
+    Button(action: action) {
+      HStack(spacing: 8) {
+        Text("›").foregroundStyle(Color.white.opacity(0.3))
+        Text(prompt)
+      }
+      .font(.system(size: 13))
+      .foregroundStyle(Color.white.opacity(hovered ? 0.85 : 0.55))
+      .frame(minHeight: 28, alignment: .leading)
+      .frame(maxWidth: .infinity, alignment: .leading)
+      .contentShape(Rectangle())
+    }
+    .buttonStyle(.plain)
+    .onHover { hovered = $0 }
+    .animation(.easeOut(duration: 0.12), value: hovered)
+    .accessibilityLabel(prompt)
+    .accessibilityHint("Setzt den Text ins Eingabefeld")
   }
 }

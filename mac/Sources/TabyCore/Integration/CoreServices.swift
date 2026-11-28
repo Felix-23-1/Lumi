@@ -378,8 +378,8 @@ public final class CoreServices: TabyServices {
     if let socketPath = options.socketPath {
       let server = AgentHookServer(
         socketPath: socketPath,
-        onRequest: { [weak self] req in Task { @MainActor in self?.emit(.agentRequest(req)) } },
-        onClosed: { [weak self] id, _ in Task { @MainActor in self?.emit(.agentRequestClosed(id: id)) } },
+        onRequest: { [weak self] req in self?.agentBook.noteRequest(req); Task { @MainActor in self?.emit(.agentRequest(req)) } },
+        onClosed: { [weak self] id, _ in self?.agentBook.takeRequest(id); Task { @MainActor in self?.emit(.agentRequestClosed(id: id)) } },
         onNotice: { [weak self] notice in
           Task { @MainActor in
             guard let self, self.settings.claudeNotify else { return }

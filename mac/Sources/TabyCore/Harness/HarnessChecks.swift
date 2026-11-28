@@ -98,6 +98,15 @@ enum HarnessChecks {
     return (svc, log)
   }
 
+  @MainActor static func begin(_ svc: CoreServices, _ prompt: String, _ dir: String?, continuing id: String? = nil) async -> AgentRun {
+    let r = if let id { await svc.continueAgentRun(id, prompt: prompt) } else { await svc.startAgentRun(prompt: prompt, directory: dir ?? "") }
+    return r.value ?? AgentRun(id: "", prompt: r.errorMessage ?? "kein Lauf", directory: "", startedAt: "")
+  }
+
+  @MainActor static func finished(_ svc: CoreServices, _ id: String) async -> AgentRun {
+    await settled(svc, id) ?? AgentRun(id: "", prompt: "Lauf fehlt", directory: "", startedAt: "")
+  }
+
   @MainActor static var cases: [CheckCase] { [
     CheckCase("Harness echt: das Skript läuft im gewählten Ordner mit den Argumenten, Ausgabe wird gelesen, auch sehr viel davon") {
       let body = "i=0; while [ $i -lt 3000 ]; do echo \"Rauschen $i\"; i=$((i+1)); done\n"
@@ -150,9 +159,16 @@ enum HarnessChecks {
       try expect(gone, "der Prozess ist nach dem Stopp weg")
     },
     CheckCase("Harness-Ausgabe: Text und Werkzeug werden kurze Schritte, das Ergebnis kommt mit Fehlerkennzeichen, Unsinn ist leer") {
-      try expectEqual(AgentStream.parse(assistantText), [.step("Ich lese zuerst die Datei.")])
-      try expectEqual(AgentStream.parse(assistantTool), [.step("Bash: swift test")])
+      try expectEqual(AgentStream.parse(assistantText), [.step("Ich lese zuerst die Datei."), .text("Ich lese zuerst die Datei.\nDann ändere ich sie.")])
+      try expectEqual(AgentStream.parse(assistantTool), [.step("Bash: swift test"), .tool(name: "Bash", target: "swift test")])
       try expectEqual(AgentStream.parse(resultOK), [.result("Alle Tests laufen.", isError: false)])
+      try expectEqual(AgentStream.parse(#"{"type":"result","subtype":"success","session_id":"abc-12345678","result":"ok"}"#), [.session("abc-12345678"), .result("ok", isError: false)])
+      try expectEqual(AgentStream.parse(#"{"type":"system","subtype":"init","session_id":"abc-12345678"}"#), [.session("abc-12345678")])
+      let edit = #"{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Edit","input":{"file_path":"/p/a.swift"}},{"type":"tool_use","name":"Grep","input":{"pattern":"foo"}}]}}"#
+      try expectEqual(AgentStream.parse(edit), [.step("Edit: /p/a.swift"), .tool(name: "Edit", target: "/p/a.swift"), .changed("/p/a.swift"),
+                                                .step("Grep: foo"), .tool(name: "Grep", target: "foo")])
+      let longCmd = #"{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Bash","input":{"command":"\#(String(repeating: "c", count: 200))"}}]}}"#
+      if case .tool(_, let t?)? = AgentStream.parse(longCmd).last { try expect(t.count <= AgentStream.maxCommandChars, "Befehl gekürzt") } else { try expect(false, "Werkzeug") }
       try expectEqual(AgentStream.parse(resultBad), [.result("", isError: true)])
       try expectEqual(AgentStream.parse("kein json"), [])
       try expectEqual(AgentStream.parse(#"{"type":"system","subtype":"init"}"#), [])
@@ -405,6 +421,101 @@ enum HarnessChecks {
       let again = await svc.startAgentRun(prompt: "d", directory: dir)
       try expect(again.isOk, "nach dem Ende ist wieder Platz")
       if let id = again.value?.id { await svc.stopAgentRun(id); _ = await settled(svc, id) }
+    },
+    CheckCase("Harness echt: Verlauf in Reihenfolge, Sitzung gelesen, geänderte Dateien eindeutig und relativ, Fortsetzung mit --resume") {
+      let work = try folder()
+      func tool(_ name: String, _ input: String) -> String { #"{"type":"assistant","message":{"content":[{"type":"tool_use","name":"\#(name)","input":\#(input)}]}}"# }
+      let lines = [
+        #"{"type":"system","subtype":"init","session_id":"sess-1234abcd"}"#, assistantText,
+        tool("Read", #"{"file_path":"\#(work)/a.swift"}"#), tool("Edit", #"{"file_path":"\#(work)/a.swift"}"#),
+        tool("Write", #"{"file_path":"\#(work)/sub/b.txt"}"#), tool("Edit", #"{"file_path":"\#(work)/a.swift"}"#),
+        tool("Bash", #"{"command":"swift test"}"#), tool("WebFetch", #"{"url":"https://example.org"}"#), tool("TodoWrite", "{}"),
+        #"{"type":"result","subtype":"success","is_error":false,"session_id":"sess-1234abcd","result":"Fertig."}"#,
+      ]
+      let fake = try fakeClaude(lines.map { "printf '%s\\n' '\($0)'" }.joined(separator: "\n"))
+      let (svc, _) = try realRig(script: fake.script)
+      let run = (await begin(svc, "Mach es", work))
+      let done = (await finished(svc, run.id))
+      try expectEqual(done.status, .done, done.error ?? "")
+      try expectEqual(done.messages.map(\.kind), [.user, .text, .tool, .tool, .tool, .tool, .tool, .tool, .tool, .result])
+      try expectEqual(done.messages.map(\.id), Array(0..<10), "fortlaufende ids")
+      try expectEqual(done.messages.first?.text, "Mach es")
+      try expectEqual(done.messages[2].text, "Gelesen"); try expectEqual(done.messages[2].detail, "a.swift")
+      try expectEqual(done.messages[3].text, "Geändert"); try expectEqual(done.messages[4].detail, "sub/b.txt")
+      try expectEqual(done.messages[6].text, "Befehl"); try expectEqual(done.messages[6].detail, "swift test")
+      try expectEqual(done.messages[7].text, "Web")
+      try expectEqual(done.messages[8].text, "TodoWrite")
+      try expectEqual(done.messages.last?.text, "Fertig.")
+      try expectEqual(done.sessionId, "sess-1234abcd")
+      try expectEqual(done.changedFiles, ["a.swift", "sub/b.txt"])
+      let again = (await begin(svc, "Und jetzt Tests", nil, continuing: run.id))
+      try expectEqual(again.id, run.id, "derselbe Lauf")
+      let done2 = (await finished(svc, run.id))
+      try expectEqual(done2.messages.filter { $0.kind == .user }.map(\.text), ["Mach es", "Und jetzt Tests"])
+      try expectEqual(svc.agentBook.runs.count, 1)
+      let written = try String(contentsOfFile: fake.out, encoding: .utf8).split(separator: "\n").map(String.init)
+      let r = try expectNotNil(written.firstIndex(of: "--resume"), "--resume \(written)")
+      try expectEqual(written[r + 1], "sess-1234abcd")
+      try expectEqual(Array(written.suffix(2)), ["--", "Und jetzt Tests"])
+      try expect(r < written.count - 2, "--resume steht vor „--“")
+    },
+    CheckCase("Harness: höchstens 200 Nachrichten (die ältesten fallen weg), ids bleiben aufsteigend") {
+      let many = (0..<250).map { #"{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Bash","input":{"command":"echo \#($0)"}}]}}"# } + [resultOK]
+      let (svc, _) = try rig(process: { ScriptedAgentProcess(lines: many) })
+      let run = (await begin(svc, "viel", try folder()))
+      let done = (await finished(svc, run.id))
+      try expectEqual(done.messages.count, AgentRun.maxMessages)
+      try expectEqual(done.messages.last?.kind, .result)
+      try expectEqual(done.messages.last?.id, 251)
+      try expect(zip(done.messages, done.messages.dropFirst()).allSatisfy { $0.id < $1.id }, "aufsteigend")
+    },
+    CheckCase("Harness: Freigabe-Entscheidung landet im Verlauf des Laufs mit passendem Ordner, sonst nirgends") {
+      let (svc, _) = try rig(process: { ScriptedAgentProcess(lines: [assistantText], blocking: true) })
+      let dir = try folder()
+      let run = (await begin(svc, "a", dir))
+      let input = try expectNotNil(JSONValue.parse(#"{"command":"rm -rf build"}"#), "json")
+      svc.agentBook.noteRequest(AgentPermissionRequest(id: "r1", toolName: "Bash", toolInput: input, cwd: dir))
+      await svc.resolveAgentRequest("r1", AgentPermissionDecision(behavior: .allow))
+      svc.agentBook.noteRequest(AgentPermissionRequest(id: "r2", toolName: "Bash", toolInput: input, cwd: dir + "/sub"))
+      await svc.resolveAgentRequest("r2", AgentPermissionDecision(behavior: .deny, message: "Nein"))
+      svc.agentBook.noteRequest(AgentPermissionRequest(id: "r3", toolName: "Bash", toolInput: input, cwd: "/Volumes/anderswo"))
+      await svc.resolveAgentRequest("r3", AgentPermissionDecision(behavior: .allow))
+      await svc.resolveAgentRequest("unbekannt", AgentPermissionDecision(behavior: .allow))
+      let cur = try expectNotNil(svc.agentBook.runs.first { $0.id == run.id }, "Lauf")
+      try expectEqual(cur.messages.filter { $0.kind == .approval }.map(\.text), ["Erlaubt: Bash rm -rf build", "Abgelehnt: Bash rm -rf build"])
+      await svc.stopAgentRun(run.id); _ = await settled(svc, run.id)
+    },
+    CheckCase("Harness: Fortsetzen scheitert bei laufendem Lauf, ohne Sitzung, mit ungültiger Sitzung oder leerem Auftrag") {
+      let resultWith = { (sid: String) in #"{"type":"result","subtype":"success","session_id":"\#(sid)","result":"ok"}"# }
+      let launches = Box<[Launch]>([])
+      let (svc, _) = try rig(process: { ScriptedAgentProcess(lines: [assistantText], blocking: true) }, launches: launches)
+      let dir = try folder()
+      let live = (await begin(svc, "a", dir))
+      let busy = await svc.continueAgentRun(live.id, prompt: "weiter")
+      try expect((busy.errorMessage ?? "").contains("arbeitet noch"), busy.errorMessage ?? "")
+      await svc.stopAgentRun(live.id); _ = await settled(svc, live.id)
+      let none = await svc.continueAgentRun(live.id, prompt: "weiter")
+      try expect((none.errorMessage ?? "").contains("keine Sitzung"), none.errorMessage ?? "")
+      let (svc2, _) = try rig(process: { ScriptedAgentProcess(lines: [resultWith("x y;--bad")]) }, launches: launches)
+      let bad = (await begin(svc2, "a", dir))
+      _ = await settled(svc2, bad.id)
+      let before = launches.value.count
+      let invalid = await svc2.continueAgentRun(bad.id, prompt: "weiter")
+      try expect(!invalid.isOk, "ungültige Sitzung")
+      let (svc3, _) = try rig(process: { ScriptedAgentProcess(lines: [resultWith("sess-1234abcd")]) }, launches: launches)
+      let good = (await begin(svc3, "a", dir))
+      _ = await settled(svc3, good.id)
+      let empty = await svc3.continueAgentRun(good.id, prompt: "  ")
+      try expect(!empty.isOk, "leerer Auftrag")
+      try expectEqual(launches.value.count, before + 1, "bei Fehlern wird nichts gestartet")
+      let ok = await svc3.continueAgentRun(good.id, prompt: "weiter")
+      try expect(ok.isOk, ok.errorMessage ?? "")
+      let args = try expectNotNil(launches.value.last?.args, "Start")
+      let r = try expectNotNil(args.firstIndex(of: "--resume"), "--resume")
+      try expectEqual(args[r + 1], "sess-1234abcd")
+      try expectEqual(Array(args.suffix(2)), ["--", "weiter"])
+      try expect(r < args.count - 2)
+      _ = await settled(svc3, good.id)
     },
   ] }
 }

@@ -16,6 +16,8 @@ public enum AgentLaunch {
   static let authVariables = ["ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_BASE_URL"]
   static let cloudVariables = ["CLAUDE_CODE_USE_BEDROCK", "CLAUDE_CODE_USE_VERTEX", "CLAUDE_CODE_USE_FOUNDRY"]
 
+  static func validSession(_ s: String) -> Bool { s.range(of: #"^[A-Za-z0-9-]{8,64}$"#, options: .regularExpression) != nil }
+
   static func validModel(_ m: String) -> Bool {
     m.range(of: #"^[A-Za-z0-9][A-Za-z0-9._:\[\]-]*$"#, options: .regularExpression) != nil
   }
@@ -42,7 +44,8 @@ public enum AgentLaunch {
     }
   }
 
-  public static func claude(_ cfg: AgentConfig, prompt: String, directory: String, key: String?) -> Result<Plan, LaunchProblem> {
+  public static func claude(_ cfg: AgentConfig, prompt: String, directory: String, key: String?,
+                            resume: String? = nil) -> Result<Plan, LaunchProblem> {
     func problem(_ m: String) -> Result<Plan, LaunchProblem> { .failure(LaunchProblem(message: m)) }
     if cfg.kind == .codex { return problem("Codex kann Lumi noch nicht starten. Wähle Claude Code.") }
 
@@ -126,6 +129,10 @@ public enum AgentLaunch {
 
     if cfg.maxBudget > 0, needsKey { args += ["--max-budget-usd", String(format: "%.2f", cfg.maxBudget)] }
     // Nur Nutzereinstellungen: `.claude/settings*.json` fremder Projekte (env, Hooks, apiKeyHelper) wirken nicht.
+    if let resume {
+      guard validSession(resume) else { return problem("Ungültige Sitzung.") }
+      args += ["--resume", resume]
+    }
     args += ["--setting-sources", "user", "--", prompt]
     return .success(Plan(arguments: args, set: set, remove: remove))
   }

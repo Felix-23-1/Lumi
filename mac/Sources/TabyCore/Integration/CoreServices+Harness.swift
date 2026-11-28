@@ -10,6 +10,7 @@ final class AgentRunBook: @unchecked Sendable {
   private var procs: [String: AgentProcess] = [:]
   private var stoppedIds: Set<String> = []
   private var reserved = 0
+  private var requests: [String: AgentPermissionRequest] = [:]
   static let keep = 10
 
   var runs: [AgentRun] { lock.lock(); defer { lock.unlock() }; return items }
@@ -30,6 +31,7 @@ final class AgentRunBook: @unchecked Sendable {
     lock.lock(); defer { lock.unlock() }
     guard let i = items.firstIndex(where: { $0.id == id }), items[i].isRunning else { return false }
     items[i].error = message
+    items[i].append(.error, message)
     stoppedIds.insert(id)
     return true
   }
@@ -48,14 +50,123 @@ final class AgentRunBook: @unchecked Sendable {
     if let i = items.firstIndex(where: { $0.id == id }) { change(&items[i]) }
   }
 
+  /// Merkt sich offene Freigabe-Anfragen, damit die Entscheidung später einem Lauf zugeordnet werden kann.
+  func noteRequest(_ r: AgentPermissionRequest) { lock.lock(); requests[r.id] = r; lock.unlock() }
+  @discardableResult func takeRequest(_ id: String) -> AgentPermissionRequest? { lock.lock(); defer { lock.unlock() }; return requests.removeValue(forKey: id) }
+
+  /// Hängt eine Freigabe-Entscheidung an den einen laufenden Lauf, dessen Ordner zum `cwd` passt (sonst nichts).
+  func attachApproval(_ r: AgentPermissionRequest, allowed: Bool) {
+    guard let cwd = r.cwd else { return }
+    let norm = URL(fileURLWithPath: cwd).standardizedFileURL.resolvingSymlinksInPath().path
+    lock.lock(); defer { lock.unlock() }
+    let hits = items.indices.filter { items[$0].isRunning && (norm == items[$0].directory || norm.hasPrefix(items[$0].directory + "/")) }
+    guard hits.count == 1 else { return }
+    let target = AgentStream.firstLine(r.toolInput["command"]?.stringValue ?? r.toolInput["file_path"]?.stringValue
+                                       ?? r.toolInput["pattern"]?.stringValue ?? r.toolInput["url"]?.stringValue ?? "")
+    let short = target.map { " " + AgentStream.clip($0) } ?? ""
+    items[hits[0]].append(.approval, (allowed ? "Erlaubt: " : "Abgelehnt: ") + r.toolName + short)
+  }
+
+  /// Setzt einen beendeten Lauf für die Fortsetzung wieder auf „läuft“ (nimmt die Reservierung auf). false = läuft schon.
+  func resume(_ id: String, prompt: String, startedAt: String, _ proc: AgentProcess) -> Bool {
+    lock.lock(); defer { lock.unlock() }
+    guard let i = items.firstIndex(where: { $0.id == id }), !items[i].isRunning else { return false }
+    reserved = max(0, reserved - 1)
+    stoppedIds.remove(id)
+    procs[id] = proc
+    items[i].status = .running; items[i].result = nil; items[i].error = nil; items[i].startedAt = startedAt
+    items[i].append(.user, prompt)
+    return true
+  }
+
   func process(_ id: String) -> AgentProcess? { lock.lock(); defer { lock.unlock() }; return procs[id] }
   func markStopped(_ id: String) { lock.lock(); stoppedIds.insert(id); lock.unlock() }
   func wasStopped(_ id: String) -> Bool { lock.lock(); defer { lock.unlock() }; return stoppedIds.contains(id) }
   func release(_ id: String) { lock.lock(); procs[id] = nil; lock.unlock() }
 }
 
+extension AgentRun {
+  mutating func append(_ kind: AgentMessage.Kind, _ text: String, detail: String? = nil) {
+    messages.append(AgentMessage(id: (messages.last?.id ?? -1) + 1, kind: kind, text: text, detail: detail))
+    if messages.count > Self.maxMessages { messages.removeFirst(messages.count - Self.maxMessages) }
+  }
+
+  /// Pfad relativ zum Arbeitsordner (auch wenn Claude ihn über einen Symlink nennt).
+  func relative(_ path: String) -> String {
+    for p in [path, URL(fileURLWithPath: path).resolvingSymlinksInPath().path] where p.hasPrefix(directory + "/") {
+      return String(p.dropFirst(directory.count + 1))
+    }
+    return path
+  }
+}
+
 extension CoreServices {
   static let maxRunningAgents = 2
+  struct HarnessFailure: Error { var code: String; var message: String }
+
+  static func toolLabel(_ name: String) -> String {
+    switch name {
+    case "Read", "Glob", "Grep": "Gelesen"
+    case "Edit", "Write", "NotebookEdit": "Geändert"
+    case "Bash": "Befehl"
+    case "WebFetch", "WebSearch": "Web"
+    default: name
+    }
+  }
+
+  /// Gemeinsamer Start von Auftrag und Fortsetzung: Claude finden, Schlüssel holen, Argumente bauen, Prozess starten.
+  private func launchAgent(prompt: String, dir: String, resume: String?) async -> Result<(AgentProcess, Int), HarnessFailure> {
+    let locate = options.claudeLocator ?? { HarnessLocator.claudePath() }
+    guard let executable = await Task.detached(operation: { locate() }).value else {
+      return .failure(.init(code: "NOT_FOUND", message: "Claude Code ist auf diesem Mac nicht installiert (der Befehl „claude“ fehlt)."))
+    }
+    let factory = options.agentProcessFactory ?? {
+      try SystemAgentProcess(executable: $0, arguments: $1, directory: $2, setEnv: $3, removeEnv: $4)
+    }
+    let cfg = settings.agent
+    var key: String?
+    if let account = AgentConfig.keychainAccount(cfg.login) {
+      do { key = try (options.agentKeyStore?(account) ?? KeychainApiKeyStore(service: KeychainApiKeyStore.defaultService, account: account)).get() }
+      catch { return .failure(.init(code: "KEYCHAIN", message: "Der Schlüsselbund hat den Schlüssel nicht herausgegeben.")) }
+    }
+    // Die Startoptionen kommen aus den Einstellungen; „--“ vor dem Auftrag bleibt (ein Auftrag mit „-“ ist nie eine Option).
+    let plan: AgentLaunch.Plan
+    switch AgentLaunch.claude(cfg, prompt: prompt, directory: dir, key: key, resume: resume) {
+    case .success(let p): plan = p
+    case .failure(let p): return .failure(.init(code: "INVALID", message: p.message))
+    }
+    do { return .success((try factory(executable, plan.arguments, dir, plan.set, plan.remove), cfg.maxMinutes)) }
+    catch { return .failure(.init(code: "START", message: "Claude Code konnte nicht gestartet werden.")) }
+  }
+
+  public func continueAgentRun(_ id: String, prompt rawPrompt: String) async -> ToolResult<AgentRun> {
+    let prompt = rawPrompt.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard let run = agentBook.runs.first(where: { $0.id == id }) else { return .failure(code: "NOT_FOUND", error: "Den Lauf gibt es nicht mehr.") }
+    if run.isRunning { return .failure(code: "BUSY", error: "Der Agent arbeitet noch. Warte, bis er fertig ist, oder stoppe ihn.") }
+    guard let session = run.sessionId, AgentLaunch.validSession(session) else {
+      return .failure(code: "INVALID", error: "Dieser Lauf hat keine Sitzung, die sich fortsetzen lässt.")
+    }
+    if let problem = HarnessRules.promptProblem(prompt) { return .failure(code: "INVALID", error: problem) }
+    guard agentBook.reserve(limit: Self.maxRunningAgents) else {
+      return .failure(code: "BUSY", error: "Es laufen schon zwei Agenten. Warte, bis einer fertig ist, oder stoppe einen.")
+    }
+    var reserved = true
+    defer { if reserved { agentBook.cancelReservation() } }
+    let proc: AgentProcess, minutes: Int
+    switch await launchAgent(prompt: prompt, dir: run.directory, resume: session) {
+    case .success(let r): (proc, minutes) = r
+    case .failure(let f): return .failure(code: f.code, error: f.message)
+    }
+    guard agentBook.resume(id, prompt: prompt, startedAt: LocalTime.format(clock.now()), proc) else {
+      proc.terminate()
+      return .failure(code: "BUSY", error: "Der Agent arbeitet noch. Warte, bis er fertig ist, oder stoppe ihn.")
+    }
+    reserved = false
+    emit(.stateChanged)
+    Task { [weak self] in await self?.followAgentRun(id, proc, maxMinutes: minutes) }
+    guard let updated = agentBook.runs.first(where: { $0.id == id }) else { return .failure(code: "NOT_FOUND", error: "Den Lauf gibt es nicht mehr.") }
+    return .ok(updated)
+  }
   
   public func startAgentRun(prompt rawPrompt: String, directory rawDirectory: String) async -> ToolResult<AgentRun> {
     let prompt = rawPrompt.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -71,34 +182,16 @@ extension CoreServices {
     }
     var reserved = true
     defer { if reserved { agentBook.cancelReservation() } }
-    let locate = options.claudeLocator ?? { HarnessLocator.claudePath() }
-    guard let executable = await Task.detached(operation: { locate() }).value else {
-      return .failure(code: "NOT_FOUND", error: "Claude Code ist auf diesem Mac nicht installiert (der Befehl „claude“ fehlt).")
+    let proc: AgentProcess, minutes: Int
+    switch await launchAgent(prompt: prompt, dir: dir, resume: nil) {
+    case .success(let r): (proc, minutes) = r
+    case .failure(let f): return .failure(code: f.code, error: f.message)
     }
-    let factory = options.agentProcessFactory ?? {
-      try SystemAgentProcess(executable: $0, arguments: $1, directory: $2, setEnv: $3, removeEnv: $4)
-    }
-    let cfg = settings.agent
-    var key: String?
-    if let account = AgentConfig.keychainAccount(cfg.login) {
-      do { key = try (options.agentKeyStore?(account) ?? KeychainApiKeyStore(service: KeychainApiKeyStore.defaultService, account: account)).get() }
-      catch { return .failure(code: "KEYCHAIN", error: "Der Schlüsselbund hat den Schlüssel nicht herausgegeben.") }
-    }
-    // Die Startoptionen kommen aus den Einstellungen; „--“ vor dem Auftrag bleibt (ein Auftrag mit „-“ ist nie eine Option).
-    let plan: AgentLaunch.Plan
-    switch AgentLaunch.claude(cfg, prompt: prompt, directory: dir, key: key) {
-    case .success(let p): plan = p
-    case .failure(let p): return .failure(code: "INVALID", error: p.message)
-    }
-    let proc: AgentProcess
-    do { proc = try factory(executable, plan.arguments, dir, plan.set, plan.remove) } catch {
-      return .failure(code: "START", error: "Claude Code konnte nicht gestartet werden.")
-    }
-    let run = AgentRun(id: UUID().uuidString, prompt: prompt, directory: dir, startedAt: LocalTime.format(clock.now()))
+    var run = AgentRun(id: UUID().uuidString, prompt: prompt, directory: dir, startedAt: LocalTime.format(clock.now()))
+    run.append(.user, prompt)
     agentBook.add(run, proc)
     reserved = false
     emit(.stateChanged)
-    let minutes = cfg.maxMinutes
     Task { [weak self] in await self?.followAgentRun(run.id, proc, maxMinutes: minutes) }
     return .ok(run)
   }
@@ -126,7 +219,16 @@ extension CoreServices {
             if run.steps.count > AgentRun.maxSteps { run.steps.removeFirst(run.steps.count - AgentRun.maxSteps) }
           case .result(let text, let isError):
             run.result = text.isEmpty ? nil : String(text.prefix(4000))
-            if isError, run.error == nil { run.error = "Claude Code meldet einen Fehler." }
+            if !text.isEmpty { run.append(.result, String(text.prefix(4000))) }
+            if isError, run.error == nil { run.error = "Claude Code meldet einen Fehler."; run.append(.error, run.error ?? "") }
+          case .text(let t): run.append(.text, t)
+          case .tool(let name, let target):
+            let isPath = target.map { $0.hasPrefix("/") } ?? false
+            run.append(.tool, Self.toolLabel(name), detail: target.map { isPath ? run.relative($0) : $0 } ?? (Self.toolLabel(name) == name ? nil : name))
+          case .session(let sid): run.sessionId = sid
+          case .changed(let path):
+            let rel = run.relative(path)
+            if !run.changedFiles.contains(rel) { run.changedFiles.append(rel) }
           }
         }
         emit(.stateChanged)
@@ -145,6 +247,8 @@ extension CoreServices {
           run.error = t.isEmpty ? "Beendet mit Status \(status)." : t
         }
       }
+      let since = run.messages.lastIndex { $0.kind == .user } ?? 0
+      if let e = run.error, !run.messages[since...].contains(where: { $0.kind == .error && $0.text == e }) { run.append(.error, e) }
     }
     book.release(id)
     emit(.stateChanged)

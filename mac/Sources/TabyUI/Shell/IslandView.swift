@@ -513,6 +513,17 @@ enum OpenBoardTabs {
     return (visible.filter { !h.contains($0.rawValue) }, visible.filter { h.contains($0.rawValue) })
   }
 
+  /// Gruppe eines Reiters für die feine Trennlinie in der Leiste: Tag, Kommunikation, Arbeit, Mehr, Einstellungen.
+  static func group(_ t: TabyTab) -> Int {
+    switch t {
+    case .today, .chat: 0
+    case .messages, .mail, .agents: 1
+    case .tasks, .notes, .calendar: 2
+    case .music, .mods, .network, .notion: 3
+    case .settings: 4
+    }
+  }
+
   /// Kleiner Punkt am Reiter: dort wartet etwas („Antwort nötig“ im Eingang, ungelesene Chats, Update am Zahnrad).
   static func needsAttention(_ t: TabyTab, state: AppState?) -> Bool {
     guard let s = state else { return false }
@@ -595,6 +606,12 @@ private struct OpenBoard: View {
     HStack(spacing: 4) {
       ForEach(Array(tabs.enumerated()), id: \.element) { i, t in
         tabButton(t, width: w, named: named, number: primary.firstIndex(of: t).map { $0 + 1 }).stagger(appeared, first + i)
+          .overlay(alignment: .leading) {
+            // Feine Trennlinie zwischen Gruppen; als Overlay, damit sich Breiten und Ziehen nicht verschieben.
+            if i > 0, OpenBoardTabs.group(tabs[i - 1]) != OpenBoardTabs.group(t) {
+              Capsule().fill(Color.white.opacity(0.18)).frame(width: 1, height: 12).offset(x: -3)
+            }
+          }
       }
       if !more.isEmpty { moreButton(more, width: w).stagger(appeared, primary.count) }
     }
@@ -878,7 +895,8 @@ private struct OpenBoard: View {
     }
     .buttonStyle(RoundIconButtonStyle(size: 24, filled: store.searchOpen))
     .padding(.top, 2)
-    .help("Suchen in Aufgaben, Notizen, Terminen und Dateien")
+    .keyboardShortcut("k", modifiers: .command)
+    .help("Suchen in Aufgaben, Notizen, Terminen und Dateien  ⌘K")
     .accessibilityLabel("Suchen")
   }
 

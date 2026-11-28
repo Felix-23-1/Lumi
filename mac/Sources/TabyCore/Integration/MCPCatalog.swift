@@ -77,13 +77,23 @@ public enum MCPCatalog {
     (searchDirs + [home + "/.local/bin", home + "/go/bin"]).contains { exists($0 + "/" + entry.command) }
   }
 
-  /// Der Eintrag für die Server-Liste. Die Werte kommen über `/usr/bin/env NAME=WERT`, weil der MCP-Client
-  /// dem Server nur HOME, PATH und LANG mitgibt. `values` fehlende Werte bleiben leer (der Nutzer ergänzt sie im Formular).
+  /// Der Eintrag für die Server-Liste. `/usr/bin/env` sucht das Programm im PATH. Offene Werte (Adressen) stehen als
+  /// `NAME=WERT` davor; Geheimnisse nie: sie stehen im Schlüsselbund (`secretEnv`, Konto je Variable), siehe `storeSecrets`.
   public static func config(_ entry: MCPCatalogEntry, values: [String: String] = [:], readOnly: Bool = true) -> MCPServerConfig {
-    let assigns = entry.env.map { $0.name + "=" + (values[$0.name] ?? "").trimmingCharacters(in: .whitespacesAndNewlines) }
-    return MCPServerConfig(id: serverId(entry), name: entry.name, command: "/usr/bin/env",
+    let id = serverId(entry)
+    let assigns = entry.env.filter { !$0.secret }.map { $0.name + "=" + (values[$0.name] ?? "").trimmingCharacters(in: .whitespacesAndNewlines) }
+    let secrets = entry.env.filter(\.secret).map { ($0.name, MCPSecrets.account(serverId: id, env: $0.name)) }
+    return MCPServerConfig(id: id, name: entry.name, command: "/usr/bin/env",
                            args: assigns + [entry.command] + entry.args + (readOnly ? entry.readOnlyArgs : []),
-                           enabled: true, allowWrite: !readOnly)
+                           enabled: true, allowWrite: !readOnly,
+                           secretEnv: secrets.isEmpty ? nil : Dictionary(uniqueKeysWithValues: secrets))
+  }
+
+  /// Schreibt die Zugangscodes aus `values` in den Schlüsselbund (Konten wie in `config`).
+  public static func storeSecrets(_ entry: MCPCatalogEntry, values: [String: String]) throws {
+    for v in entry.env where v.secret {
+      try MCPSecrets.save(values[v.name] ?? "", account: MCPSecrets.account(serverId: serverId(entry), env: v.name))
+    }
   }
 
   /// Vorgabe „nur lesen“ gilt, wenn der Server nicht schreiben darf.

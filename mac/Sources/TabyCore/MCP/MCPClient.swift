@@ -5,6 +5,8 @@ import Foundation
 
 public enum MCPClientError: Error, Equatable, LocalizedError {
   case launchFailed
+  /// Zugangscode fehlt im Schlüsselbund (Name des Dienstes).
+  case secretMissing(String)
   case timeout
   case closed
   case protocolError(String)
@@ -13,6 +15,7 @@ public enum MCPClientError: Error, Equatable, LocalizedError {
   public var errorDescription: String? {
     switch self {
     case .launchFailed: "Der MCP-Server konnte nicht gestartet werden. Befehl und Pfad prüfen."
+    case .secretMissing(let n): "Zugangscode für \(n) fehlt – in Verbindungen neu eintragen"
     case .timeout: "Der MCP-Server hat nicht rechtzeitig geantwortet."
     case .closed: "Die Verbindung zum MCP-Server ist beendet."
     case .protocolError(let m): "Ungültige Antwort des MCP-Servers: \(m)"
@@ -77,9 +80,12 @@ public final class MCPProcessTransport: MCPTransport, @unchecked Sendable {
   private var onReceive: ((Data) -> Void)?
   private var onClosed: (() -> Void)?
 
-  public init(command: String, args: [String]) {
+  private let extraEnv: [String: String]
+
+  public init(command: String, args: [String], extraEnv: [String: String] = [:]) {
     self.command = command
     self.args = args
+    self.extraEnv = extraEnv
   }
 
   public func connect(receive: @escaping (Data) -> Void, closed: @escaping () -> Void) {
@@ -103,7 +109,7 @@ public final class MCPProcessTransport: MCPTransport, @unchecked Sendable {
     signal(SIGPIPE, SIG_IGN)
     process.executableURL = URL(fileURLWithPath: command)
     process.arguments = args
-    process.environment = Self.environment
+    process.environment = Self.environment.merging(extraEnv) { _, new in new }
     process.standardInput = stdin
     process.standardOutput = stdout
     process.standardError = FileHandle.nullDevice
@@ -165,8 +171,8 @@ public final class MCPSession: @unchecked Sendable {
   }
 
   /// Startet einen Prozess für `command args`. Der Aufrufer ruft danach `initialize()`.
-  public static func launch(command: String, args: [String]) throws -> MCPSession {
-    let transport = MCPProcessTransport(command: command, args: args)
+  public static func launch(command: String, args: [String], extraEnv: [String: String] = [:]) throws -> MCPSession {
+    let transport = MCPProcessTransport(command: command, args: args, extraEnv: extraEnv)
     let session = MCPSession(transport: transport)
     try transport.start()
     return session

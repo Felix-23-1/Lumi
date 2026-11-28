@@ -429,7 +429,11 @@ public final class SettingsRepository: @unchecked Sendable {
     if let v = s["backupRetentionDays"]?.numberValue { out.backupRetentionDays = Int(v) }
     if let v = s["auditRetentionDays"]?.numberValue { out.auditRetentionDays = Int(v) }
     if let v = s["mcpServers"], let data = v.jsonString().data(using: .utf8),
-       let list = try? JSONDecoder().decode([MCPServerConfig].self, from: data) { out.mcpServers = list }
+       let list = try? JSONDecoder().decode([MCPServerConfig].self, from: data) {
+      let m = MCPSecrets.migrate(list)
+      out.mcpServers = m.servers
+      if m.changed { var p = SettingsPatch(); p.mcpServers = m.servers; _ = try? update(p, hasApiKey: hasApiKey) }
+    }
     // Ungültig gespeichert: die eingebauten Kategorien bleiben (Standardwert).
     if let v = s["taskCategories"], let data = v.jsonString().data(using: .utf8),
        let list = try? JSONDecoder().decode([TaskCategoryDef].self, from: data),
@@ -563,6 +567,12 @@ public final class SettingsRepository: @unchecked Sendable {
     if let v = patch.chatHistoryDays { pairs.append(("chatHistoryDays", .number(Double(v)))) }
     if let v = patch.backupRetentionDays { pairs.append(("backupRetentionDays", .number(Double(min(max(v, 1), 365))))) }
     if let v = patch.auditRetentionDays { pairs.append(("auditRetentionDays", .number(Double(min(max(v, 1), 365))))) }
+    if let v = patch.mcpServers, let old = try? stored()["mcpServers"],
+       let list = try? JSONDecoder().decode([MCPServerConfig].self, from: Data(old.jsonString().utf8)) {
+      // Entfernte Server: ihre Schlüsselbund-Einträge gehen mit.
+      let kept = Set(v.map(\.id))
+      for server in list where !kept.contains(server.id) { MCPSecrets.delete(server) }
+    }
     if let v = patch.mcpServers, let data = try? JSONEncoder().encode(v), let json = JSONValue.parse(String(decoding: data, as: UTF8.self)) {
       pairs.append(("mcpServers", json))
     }

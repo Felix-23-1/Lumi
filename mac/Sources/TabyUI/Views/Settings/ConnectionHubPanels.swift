@@ -425,11 +425,14 @@ struct CatalogPanel: View {
           OnOffChip(isOn: $readOnly)
         }
         if !entry.env.isEmpty {
-          Text("Der Zugangscode landet in den Startargumenten des Servers (siehe „Export & Schnittstellen“), nicht im Schlüsselbund.")
+          Text("Der Zugangscode liegt im Schlüsselbund und wird nur beim Start an den Server übergeben.")
             .font(.system(size: 10.5)).foregroundStyle(Theme.tertiary).fixedSize(horizontal: false, vertical: true)
         }
         HStack {
-          Button("Hinzufügen") { onAdd(MCPCatalog.config(entry, values: values, readOnly: readOnly)) }
+          Button("Hinzufügen") {
+            try? MCPCatalog.storeSecrets(entry, values: values)
+            onAdd(MCPCatalog.config(entry, values: values, readOnly: readOnly))
+          }
             .buttonStyle(PillButtonStyle(kind: .primary, compact: true))
             .disabled(!complete)
           Spacer(minLength: 0)

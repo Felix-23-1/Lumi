@@ -230,5 +230,41 @@ enum MailReminderChecks {
       try expectEqual(svc.settings.overdueAskHours, 12, "höchstens 12 Stunden")
       try expectEqual(svc.settings.mailReminderHours, 1, "mindestens 1 Stunde")
     },
+    CheckCase("Freie Tage: Überfällig-Frage an Feiertagen still, mit Schalter aus kommt sie") {
+      let (svc, clock, log, _) = try rig([])
+      _ = try svc.store.tasks.add(title: "Steuer", due: "2026-05-20")
+      try goTo(clock, "2026-05-25T10:00")  // Pfingstmontag
+      svc.overdueAskTick()
+      await settle()
+      try expectEqual(log.flashes.count, 0, "Feiertag: still")
+      var free = svc.settings.freeDays
+      free.noOverdueAsk = false
+      _ = await svc.updateSettings(SettingsPatch(freeDays: free), apiKey: nil)
+      svc.overdueAskTick()
+      await settle()
+      try expectEqual(log.flashes.count, 1, "Schalter aus: Frage kommt")
+    },
+    CheckCase("Freie Tage: Arbeitsmail still, markierte kommt bei letUrgentThrough durch") {
+      let work = { (id: String, flagged: Bool) in
+        MailMessage(id: id, senderName: "Chef", senderAddress: "c@firma.de", subject: id, date: "2026-10-10T07:30",
+                    flagged: flagged, account: "Firma")
+      }
+      let (svc, clock, log, _) = try rig([work("m1", false), work("m2", true)])
+      try goTo(clock, "2026-10-10T08:00")  // Samstag
+      var free = FreeDays(workMailAccounts: ["Firma"])
+      _ = await svc.updateSettings(SettingsPatch(mailEnabled: true, freeDays: free), apiKey: nil)
+      _ = await svc.refreshMail()
+      svc.mailReminderTick()
+      try goTo(clock, "2026-10-10T10:00")
+      svc.mailReminderTick()
+      await settle()
+      try expectEqual(reminders(log).map(\.title), ["Du hast 1 ungelesene Mail offen"], "nur die markierte")
+      free.letUrgentThrough = false
+      _ = await svc.updateSettings(SettingsPatch(freeDays: free), apiKey: nil)
+      try goTo(clock, "2026-10-10T12:00")
+      svc.mailReminderTick()
+      await settle()
+      try expectEqual(reminders(log).count, 1, "ohne letUrgentThrough ganz still")
+    },
   ] }
 }

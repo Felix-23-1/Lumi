@@ -10,6 +10,7 @@ extension CoreServices {
     let stamp = LocalTime.format(now)
     let today = LocalTime.formatDate(now)
     let window = AutoPlanner.window(s, date: today)
+    if s.freeDays.noOverdueAsk, FreeDayRules.isOffWork(settings: s, now: stamp) { return }
     let hhmm = String(stamp.suffix(5))
     guard hhmm >= window.start, hhmm < window.end else { return }
     if let last = overdueAskLastAt, now.timeIntervalSince(last) < TimeInterval(s.overdueAskHours) * 3600 { return }

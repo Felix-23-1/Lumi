@@ -156,6 +156,12 @@ public struct TabySettings: Codable, Equatable, Sendable {
   public var notchText: String
   /// Paket „Merk dir das“: holt den Kontext der vordersten App (Safari-Seite, Mail, Finder, markierter Text).
   public var captureContextShortcut: String
+  /// Lumi fragt bei Fristen von sich aus, ob es erinnern soll.
+  public var proactiveReminders: Bool
+  /// Obsidian-Vault als Langzeitgedächtnis: Gesprächs-Zusammenfassungen im Lumi-Ordner, Suche vor Antworten.
+  public var vaultMemory: Bool
+  /// Tastenkürzel für den Gesprächsmodus von überall ("" = aus).
+  public var voiceChatShortcut: String
   /// „Mit Lumi erklären“ (markierten Text erklären).
   public var explainShortcut: String
   /// Bereich einkreisen und per Sprache fragen.
@@ -269,6 +275,7 @@ public struct TabySettings: Codable, Equatable, Sendable {
               messengerEnabled: Bool = false,
               notchText: String = "",
               captureContextShortcut: String = "Control+Option+M",
+              proactiveReminders: Bool = true, vaultMemory: Bool = true, voiceChatShortcut: String = "Control+Option+Space",
               explainShortcut: String = "Control+Option+E",
               circleShortcut: String = "Control+Option+K",
               notionStatusMap: [String: String] = [:],
@@ -344,6 +351,7 @@ public struct TabySettings: Codable, Equatable, Sendable {
     self.messengerEnabled = messengerEnabled
     self.notchText = notchText
     self.captureContextShortcut = captureContextShortcut
+    self.proactiveReminders = proactiveReminders; self.vaultMemory = vaultMemory; self.voiceChatShortcut = voiceChatShortcut
     self.explainShortcut = explainShortcut
     self.circleShortcut = circleShortcut
     self.notionStatusMap = notionStatusMap
@@ -440,6 +448,9 @@ public struct SettingsPatch: Equatable, Sendable {
   public var messengerEnabled: Bool?
   public var notchText: String?
   public var captureContextShortcut: String?
+  public var proactiveReminders: Bool?
+  public var vaultMemory: Bool?
+  public var voiceChatShortcut: String?
   public var explainShortcut: String?
   public var circleShortcut: String?
   public var notionStatusMap: [String: String]?
@@ -511,6 +522,7 @@ public struct SettingsPatch: Equatable, Sendable {
               messengerEnabled: Bool? = nil,
               notchText: String? = nil,
               captureContextShortcut: String? = nil,
+              proactiveReminders: Bool? = nil, vaultMemory: Bool? = nil, voiceChatShortcut: String? = nil,
               explainShortcut: String? = nil,
               circleShortcut: String? = nil,
               notionStatusMap: [String: String]? = nil,
@@ -585,6 +597,7 @@ public struct SettingsPatch: Equatable, Sendable {
     self.messengerEnabled = messengerEnabled
     self.notchText = notchText
     self.captureContextShortcut = captureContextShortcut
+    self.proactiveReminders = proactiveReminders; self.vaultMemory = vaultMemory; self.voiceChatShortcut = voiceChatShortcut
     self.explainShortcut = explainShortcut
     self.circleShortcut = circleShortcut
     self.notionStatusMap = notionStatusMap

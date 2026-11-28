@@ -32,7 +32,7 @@ struct TodayView: View {
   @Environment(\.tabySnapshot) private var snapshot
   @State private var error: String?
 
-  private var overview: Overview { state.overview }
+  private var overview: Overview { state.overview.forDisplay(settings: state.settings, now: now) }
   private var now: String { NowResolver.now(nowEnv) }
   private var today: String { LocalTime.datePart(now) }
 
@@ -327,7 +327,7 @@ struct TodayView: View {
 
   /// Kompakt und ohne Rahmen: drei Zeilen, Tipp auf den Text klappt auf, Haken = gelesen (dann eine Zeile).
   private var briefingCard: some View {
-    let text = model.briefing?.text ?? TodayLogic.fallbackBriefing(overview)
+    let text = model.briefing?.text ?? TodayLogic.fallbackBriefing(state.overview)
     let read = briefingReadDay == today
     let limit = TodayLayoutLogic.briefingLineLimit(readToday: read, expanded: briefingOpen)
     return HStack(alignment: .top, spacing: 10) {

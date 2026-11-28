@@ -531,9 +531,9 @@ public enum NetworkProChecks {
         try expect(system.promptsSeen.last?.contains("port 443") == true, "Filter fehlt im Dialog")
       },
       CheckCase("Mitschnitt: der Arbeitsordner des alten Mitschnitts wird beim nächsten Start gelöscht") {
-        let old = FileManager.default.temporaryDirectory.appendingPathComponent("taby-capture-old-\(UUID().uuidString)")
+        let old = CheckTemp.root.appendingPathComponent("taby-capture-old-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: old, withIntermediateDirectories: true)
-        let new = FileManager.default.temporaryDirectory.appendingPathComponent("taby-capture-new-\(UUID().uuidString)")
+        let new = CheckTemp.root.appendingPathComponent("taby-capture-new-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: new, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: new) }
         CaptureWorkDirs.replace(with: old.path)

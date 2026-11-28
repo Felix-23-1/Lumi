@@ -51,7 +51,10 @@ extension SettingsView {
       row(title: "Anmeldung") {
         WrapLayout(spacing: 6) {
           ForEach(logins, id: \.self) { login in
-            ChoiceChip(text: loginName(login), selected: form.agent.login == login) { form.agent.login = login }
+            ChoiceChip(text: loginName(login), selected: form.agent.login == login) {
+              form.agent.login = login
+              form.agent.baseURL = ""
+            }
           }
         }
       }
@@ -60,6 +63,10 @@ extension SettingsView {
         row(title: "Schlüssel") {
           AgentKeyField(account: account).id(account)
         }
+        Text("Der Schlüssel liegt nur im Schlüsselbund. Während eines Laufs kann der Agent ihn über Befehle lesen; lass „Befehle ausführen“ auf „Fragen“.")
+          .font(.system(size: 11)).foregroundStyle(Theme.tertiary)
+          .fixedSize(horizontal: false, vertical: true)
+          .padding(.bottom, 8)
       }
       if form.agent.login == .langdock || form.agent.login == .custom {
         rowLine
@@ -171,7 +178,7 @@ extension SettingsView {
         AgentChipList(items: $form.agent.allowedHosts, placeholder: "Adresse hinzufügen", noSpaces: true, mono: true)
       }
       rowLine
-      block("Immer verboten", hint: "Gilt in jedem Modus. Regeln im Format von Claude Code.") {
+      block("Immer verboten", hint: "Gilt in jedem Modus. Die Regeln vergleichen Text; die Sandbox ist der eigentliche Schutz.") {
         VStack(alignment: .leading, spacing: 8) {
           AgentChipList(items: $form.agent.denyList, placeholder: "Regel hinzufügen, z. B. Bash(npm publish *)",
                         danger: true, mono: true)
@@ -211,6 +218,12 @@ extension SettingsView {
             ruleChip("Fragen", .ask, tint: Theme.amber, group: group)
             ruleChip("Verboten", .deny, tint: Theme.red, group: group)
           }
+        }
+        if group == .bash && form.agent.rule(group) == .allow {
+          Text("Befehle laufen dann ohne Rückfrage. Lass die Sandbox an.")
+            .font(.system(size: 12)).foregroundStyle(Theme.amber)
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.bottom, 8)
         }
       }
     }

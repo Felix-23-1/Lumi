@@ -191,7 +191,7 @@ enum IntegrationChecks {
         try expectEqual(given["now"]?.stringValue, "2026-01-06T08:00")
       },
       CheckCase("Reste: Einträge älter als 24 h gehen, neuere und fremde bleiben") {
-        let dir = FileManager.default.temporaryDirectory
+        let dir = CheckTemp.root
           .appendingPathComponent("taby-leftovers-\(UUID().uuidString)", isDirectory: true)
         defer { try? FileManager.default.removeItem(at: dir) }
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
@@ -212,7 +212,7 @@ enum IntegrationChecks {
         try expectEqual(Leftovers.removeOlder(in: dir.appendingPathComponent("gibt-es-nicht"), now: now), 0, "fehlender Ordner ist kein Fehler")
       },
       CheckCase("Mods löschen: ungültige ID wird abgewiesen, bevor Papierkorb-Pfade berührt werden") {
-        let root = FileManager.default.temporaryDirectory
+        let root = CheckTemp.root
           .appendingPathComponent("taby-del-\(UUID().uuidString)", isDirectory: true)
         defer { try? FileManager.default.removeItem(at: root) }
         // „../x“ würde ohne Prüfung genau diesen Ordner neben „Mods“ treffen.
@@ -229,7 +229,7 @@ enum IntegrationChecks {
         try expect(!FileManager.default.fileExists(atPath: root.appendingPathComponent("Papierkorb-Mods").path), "kein Papierkorb angelegt")
       },
       CheckCase("Bibliothek im echten Kern: Installieren legt den Mod ausgeschaltet an, ohne Dubletten") {
-        let root = FileManager.default.temporaryDirectory
+        let root = CheckTemp.root
           .appendingPathComponent("taby-catalog-\(UUID().uuidString)", isDirectory: true)
         defer { try? FileManager.default.removeItem(at: root) }
         var opts = CoreServices.Options(databasePath: nil, socketPath: nil, clock: ControllableClock("2026-10-12T08:00"),
@@ -456,6 +456,24 @@ enum IntegrationChecks {
         try expect(!s.dayEndPrompt, "nach der Antwort nicht erneut fragen")
       },
 
+      CheckCase("Freie Tage: Tagesabschluss an einem freien Abend verschiebt auch Arbeitsaufgaben; die Übersicht für Werkzeuge bleibt am Samstag vollständig") {
+        let r = try IntegrationRig(start: "2026-10-12T20:30")
+        _ = try r.svc.store.settings.update(SettingsPatch(freeDays: FreeDays(afterHours: true, hideWorkTasks: true)))
+        guard case .ok(let work) = await r.svc.addTask(title: "Bericht", notes: nil, due: "2026-10-12T15:00") else { throw fail("Aufgabe") }
+        _ = try r.svc.store.tasks.update(work.id, category: .set(.arbeit))
+        let shown = await r.svc.state().overview
+        try expect(shown.todayTasks.contains { $0.title == "Bericht" }, "die Übersicht enthält die Arbeitsaufgabe auch am freien Abend")
+        await r.svc.answerDayEnd(.moveAllToTomorrow)
+        let moved = try expectNotNil(try r.svc.store.tasks.get(work.id), "Aufgabe")
+        try expectEqual(moved.due, "2026-10-13T15:00", "Arbeitsaufgabe am freien Abend auch verschoben")
+        let sat = try IntegrationRig(start: "2026-10-10T10:00")
+        _ = try sat.svc.store.settings.update(SettingsPatch(freeDays: FreeDays(hideWorkTasks: true)))
+        guard case .ok(let w2) = await sat.svc.addTask(title: "Bericht", notes: nil, due: "2026-10-10T15:00") else { throw fail("Aufgabe") }
+        _ = try sat.svc.store.tasks.update(w2.id, category: .set(.arbeit))
+        let ov = await sat.svc.overview()
+        try expect(ov.todayTasks.contains { $0.title == "Bericht" }, "get_overview enthält Arbeitsaufgaben am Samstag")
+      },
+
       CheckCase("P2: Fokus – Start, Ende meldet und startet Pause, Minuten zählen") {
         let r = try IntegrationRig()
         guard case .ok(let f) = await r.svc.startFocus(taskId: nil, minutes: 25) else { throw fail("Fokus") }
@@ -583,7 +601,7 @@ enum IntegrationChecks {
         let r = try IntegrationRig()
         _ = await r.svc.addNote(title: "Ideen", content: "Fokus-Timer")
         _ = await r.svc.addTask(title: "Export testen", notes: nil, due: nil)
-        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("taby-export-\(UUID().uuidString)")
+        let dir = CheckTemp.root.appendingPathComponent("taby-export-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: dir) }
         let res = await r.svc.exportMarkdown(to: dir.path)
         guard case .ok(let out) = res else { throw fail("Export: \(String(describing: res.errorMessage))") }
@@ -1070,7 +1088,7 @@ enum AppUpdateChecks {
         try expect(!DownloadState.exceeds(total: 900, completed: 900, limit: 1_000), "angekündigte Länge darunter")
       },
       CheckCase("Update-Merkdatei: liegt sie beim Start noch da und ist der Build älter, wird der Fehler gemeldet") {
-        let marker = FileManager.default.temporaryDirectory
+        let marker = CheckTemp.root
           .appendingPathComponent("taby-update-marker-\(UUID().uuidString).txt")
         defer { try? FileManager.default.removeItem(at: marker) }
         try CoreServices.writeUpdateMarker(marker, build: 9)
@@ -1108,7 +1126,7 @@ enum AppUpdateChecks {
         try expect(script.contains("$HOME/.Trash"), "Alte App wird in den Papierkorb verschoben")
         try expect(script.contains("friend-setup.command"), "Einrichtung wird aufgerufen")
         try expect(script.contains("\nopen \"$APP\"\n"), "Neue App wird gestartet")
-        let file = FileManager.default.temporaryDirectory.appendingPathComponent("taby-update-check-\(UUID().uuidString).sh")
+        let file = CheckTemp.root.appendingPathComponent("taby-update-check-\(UUID().uuidString).sh")
         try script.write(to: file, atomically: true, encoding: .utf8)
         defer { try? FileManager.default.removeItem(at: file) }
         try CoreServices.runTool("/bin/sh", ["-n", file.path])

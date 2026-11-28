@@ -91,6 +91,8 @@ public final class CoreServices: TabyServices {
     /// Ort von `claude` und Prozessstart des Harness (nil = die echten); für Prüfungen.
     public var claudeLocator: (@Sendable () -> String?)?
     public var agentProcessFactory: AgentProcessFactory?
+    /// Schlüsselspeicher des Agenten je Konto (nil = der echte Schlüsselbund); für Prüfungen.
+    public var agentKeyStore: (@Sendable (String) -> ApiKeyStore)?
     /// Warten der Zeitgrenze eines Agentenlaufs, in Nanosekunden (nil = echtes Warten); Prüfungen setzen eine Attrappe.
     public var agentSleep: (@Sendable (UInt64) async throws -> Void)?
     public var fileSearchHome: String?

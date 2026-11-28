@@ -1011,7 +1011,7 @@ enum PlannerChecks {
 
   static let notifiers: [CheckCase] = [
     CheckCase("FileSinkNotifier schreibt JSON-Zeilen") {
-      let dir = FileManager.default.temporaryDirectory.appendingPathComponent("taby-planner-\(UUID().uuidString)")
+      let dir = CheckTemp.root.appendingPathComponent("taby-planner-\(UUID().uuidString)")
       defer { try? FileManager.default.removeItem(at: dir) }
       let url = dir.appendingPathComponent("sub/notify.jsonl")
       let n = FileSinkNotifier(url: url)

@@ -3,7 +3,7 @@
 import Foundation
 
 private func exportDir() -> URL {
-  FileManager.default.temporaryDirectory.appendingPathComponent("taby-export-\(StoreIds.make())")
+  CheckTemp.root.appendingPathComponent("taby-export-\(StoreIds.make())")
 }
 
 private func readText(_ url: URL) throws -> String {

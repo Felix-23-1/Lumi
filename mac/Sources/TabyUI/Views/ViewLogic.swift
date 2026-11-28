@@ -974,6 +974,16 @@ enum TodayLogic {
 
 // MARK: - Freie Tage (Einstellungen und Hinweis in der Insel)
 
+extension Overview {
+  /// Für die Anzeige (Heute, Notch): Arbeitsaufgaben je nach freien Tagen ausgeblendet; die Daten bleiben vollständig.
+  func forDisplay(settings: TabySettings, now: String) -> Overview {
+    var o = self
+    o.overdueTasks = FreeDayRules.displayTasks(overdueTasks, settings: settings, now: now)
+    o.todayTasks = FreeDayRules.displayTasks(todayTasks, settings: settings, now: now)
+    return o
+  }
+}
+
 enum FreeDayLogic {
   static let weekdayNames = ["Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag", "Sonntag"]
 

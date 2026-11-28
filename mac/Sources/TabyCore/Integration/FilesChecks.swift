@@ -10,7 +10,7 @@ enum FilesChecks {
 
   /// Leerer Startordner in einem temporären Verzeichnis.
   static func makeHome() throws -> URL {
-    let home = FileManager.default.temporaryDirectory
+    let home = CheckTemp.root
       .appendingPathComponent("taby-files-\(UUID().uuidString)", isDirectory: true)
     try FileManager.default.createDirectory(at: home, withIntermediateDirectories: true)
     return home

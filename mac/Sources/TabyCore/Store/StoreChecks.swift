@@ -23,7 +23,7 @@ enum StoreChecks {
 
   static let backupChecks: [CheckCase] = [
     CheckCase("Sicherung: erstes Öffnen einer bestehenden Datei legt eine Sicherung an") {
-      let dir = FileManager.default.temporaryDirectory.appendingPathComponent("taby-bak-\(StoreIds.make())")
+      let dir = CheckTemp.root.appendingPathComponent("taby-bak-\(StoreIds.make())")
       defer { try? FileManager.default.removeItem(at: dir) }
       let path = dir.appendingPathComponent("taby.sqlite").path
       let clock = ControllableClock("2024-03-04T08:00")
@@ -39,7 +39,7 @@ enum StoreChecks {
       try expect(try copy.tableNames().contains("tasks"), "Sicherung enthält Tabellen")
     },
     CheckCase("Sicherung: notion-lokal.json geht mit und kommt bei der Wiederherstellung zurück, Rotation räumt sie weg") {
-      let dir = FileManager.default.temporaryDirectory.appendingPathComponent("taby-bak-\(StoreIds.make())")
+      let dir = CheckTemp.root.appendingPathComponent("taby-bak-\(StoreIds.make())")
       defer { try? FileManager.default.removeItem(at: dir) }
       let path = dir.appendingPathComponent("taby.sqlite").path
       let clock = ControllableClock("2024-03-04T08:00")
@@ -66,7 +66,7 @@ enum StoreChecks {
       try expect(!FileManager.default.fileExists(atPath: sidecar), "Begleitdatei mit der Sicherung entfernt")
     },
     CheckCase("Tagesprüfung: quick_check höchstens einmal pro Tag, Befund wird je Tag einmal gemeldet") {
-      let dir = FileManager.default.temporaryDirectory.appendingPathComponent("taby-bak-\(StoreIds.make())")
+      let dir = CheckTemp.root.appendingPathComponent("taby-bak-\(StoreIds.make())")
       defer { try? FileManager.default.removeItem(at: dir) }
       let path = dir.appendingPathComponent("taby.sqlite").path
       let clock = ControllableClock("2024-03-04T08:00")
@@ -86,7 +86,7 @@ enum StoreChecks {
       try expectEqual(notes.count, 1, "in Ordnung wird nicht gemeldet")
     },
     CheckCase("Sicherung: höchstens einmal pro Tag, bei Schema-Migration trotzdem") {
-      let dir = FileManager.default.temporaryDirectory.appendingPathComponent("taby-bak-\(StoreIds.make())")
+      let dir = CheckTemp.root.appendingPathComponent("taby-bak-\(StoreIds.make())")
       defer { try? FileManager.default.removeItem(at: dir) }
       let path = dir.appendingPathComponent("taby.sqlite").path
       let clock = ControllableClock("2024-03-04T08:00")
@@ -106,7 +106,7 @@ enum StoreChecks {
       try expectEqual(DatabaseBackup.backups(dir: backupDir).count, 2, "offene Migration: Sicherung")
     },
     CheckCase("Sicherung: Rotation nach Alter, die neueste bleibt immer") {
-      let dir = FileManager.default.temporaryDirectory.appendingPathComponent("taby-bak-\(StoreIds.make())")
+      let dir = CheckTemp.root.appendingPathComponent("taby-bak-\(StoreIds.make())")
       defer { try? FileManager.default.removeItem(at: dir) }
       let path = dir.appendingPathComponent("taby.sqlite").path
       let clock = ControllableClock("2024-03-01T08:00")
@@ -132,7 +132,7 @@ enum StoreChecks {
       try expectEqual(DatabaseBackup.backups(dir: backupDir).count, 1, "neueste bleibt, Tagessicherung legt eine an")
     },
     CheckCase("Sicherung: Rotation behält die neuesten 7 (alt)") {
-      let dir = FileManager.default.temporaryDirectory.appendingPathComponent("taby-bak-\(StoreIds.make())")
+      let dir = CheckTemp.root.appendingPathComponent("taby-bak-\(StoreIds.make())")
       defer { try? FileManager.default.removeItem(at: dir) }
       let path = dir.appendingPathComponent("taby.sqlite").path
       let clock = ControllableClock("2024-03-01T08:00")
@@ -150,7 +150,7 @@ enum StoreChecks {
       try expectEqual(kept.last, "taby-2024-03-09-0800.sqlite")
     },
     CheckCase("Sicherung: quick_check-Fehler hebt die defekte Datei auf") {
-      let dir = FileManager.default.temporaryDirectory.appendingPathComponent("taby-bak-\(StoreIds.make())")
+      let dir = CheckTemp.root.appendingPathComponent("taby-bak-\(StoreIds.make())")
       defer { try? FileManager.default.removeItem(at: dir) }
       let path = dir.appendingPathComponent("taby.sqlite").path
       let clock = ControllableClock("2024-03-04T08:00")
@@ -170,7 +170,7 @@ enum StoreChecks {
       try expectEqual(broken, ["taby-broken-2024-03-04-0800.sqlite"])
     },
     CheckCase("Sicherung: Tagessicherung im Betrieb höchstens einmal pro Tag") {
-      let dir = FileManager.default.temporaryDirectory.appendingPathComponent("taby-bak-\(StoreIds.make())")
+      let dir = CheckTemp.root.appendingPathComponent("taby-bak-\(StoreIds.make())")
       defer { try? FileManager.default.removeItem(at: dir) }
       let path = dir.appendingPathComponent("taby.sqlite").path
       let clock = ControllableClock("2024-03-04T08:00")
@@ -186,7 +186,7 @@ enum StoreChecks {
       try expectEqual(DatabaseBackup.backups(dir: backupDir).count, 2, "neuer Tag: wieder eine")
     },
     CheckCase("Sicherung: defekte Kopien werden auf 3 begrenzt, die ältesten fallen weg") {
-      let dir = FileManager.default.temporaryDirectory.appendingPathComponent("taby-bak-\(StoreIds.make())")
+      let dir = CheckTemp.root.appendingPathComponent("taby-bak-\(StoreIds.make())")
       defer { try? FileManager.default.removeItem(at: dir) }
       let path = dir.appendingPathComponent("taby.sqlite").path
       let clock = ControllableClock("2024-03-04T08:00")
@@ -216,7 +216,7 @@ enum StoreChecks {
       try expectEqual(try store.db.appliedMigrations(), Migrations.all.map(\.version))
     },
     CheckCase("Migrationen: Paket-1-Migrationen laufen auf frischer DB und sind idempotent") {
-      let dir = FileManager.default.temporaryDirectory.appendingPathComponent("taby-mig-\(StoreIds.make())")
+      let dir = CheckTemp.root.appendingPathComponent("taby-mig-\(StoreIds.make())")
       defer { try? FileManager.default.removeItem(at: dir) }
       let path = dir.appendingPathComponent("taby.db").path
       let clock = ControllableClock("2024-03-04T08:00")
@@ -239,7 +239,7 @@ enum StoreChecks {
       }
     },
     CheckCase("Migrationen: erneutes Öffnen derselben Datei ist idempotent und erhält Daten") {
-      let dir = FileManager.default.temporaryDirectory.appendingPathComponent("taby-store-\(StoreIds.make())")
+      let dir = CheckTemp.root.appendingPathComponent("taby-store-\(StoreIds.make())")
       defer { try? FileManager.default.removeItem(at: dir) }
       let path = dir.appendingPathComponent("sub/taby.db").path
       let clock = ControllableClock("2024-03-04T08:00")
@@ -498,7 +498,7 @@ enum StoreChecks {
                       DatabaseBackup.StartupPlan(quickCheck: true, backupNow: true))
     },
     CheckCase("Start: ohne Migration keine Sicherung beim Öffnen, die tägliche läuft danach im Hintergrund") {
-      let dir = FileManager.default.temporaryDirectory.appendingPathComponent("taby-backup-\(UUID().uuidString)")
+      let dir = CheckTemp.root.appendingPathComponent("taby-backup-\(UUID().uuidString)")
       try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
       defer { try? FileManager.default.removeItem(at: dir) }
       let path = dir.appendingPathComponent("taby.sqlite").path

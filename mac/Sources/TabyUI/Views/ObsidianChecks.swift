@@ -61,7 +61,7 @@ enum ObsidianChecks {
         let fake = FakeServices(sample: false)
         fake.current.settings.markdownVaultPath = "/Users/x/Vault"
         let model = AppModel(services: fake)
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("Angebot-Pruefung.txt")
+        let url = CheckTemp.root.appendingPathComponent("Angebot-Pruefung.txt")
         try "Hallo Welt".write(to: url, atomically: true, encoding: .utf8)
         defer { try? FileManager.default.removeItem(at: url) }
         model.droppedFiles = [url.path]

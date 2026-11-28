@@ -737,7 +737,7 @@ private struct OpenBoard: View {
       }
     case .tab:
       lines = StatusRules.lines(tab: store.tab, state: state, agentRequests: model.agentRequests.count,
-                                isThinking: model.isThinking)
+                                isThinking: model.isThinking, now: store.wallClock())
     }
     if let focus = state?.focus, kind == .tab {
       lines = [FocusClock.statusLine(focus, now: Date())] + lines.prefix(1)
@@ -817,7 +817,8 @@ private struct OpenBoard: View {
   }
 
   private var dockTasksWaiting: Bool {
-    (store.appState?.overview.overdueTasks.count ?? 0) > 0 && store.tab != .tasks
+    guard let s = store.appState else { return false }
+    return !s.overview.forDisplay(settings: s.settings, now: LocalTime.format(store.wallClock())).overdueTasks.isEmpty && store.tab != .tasks
   }
 
   /// Kleiner Agent im Dock, der auf dich wartet; ein Klick öffnet seinen Reiter.

@@ -13,7 +13,7 @@ struct DiagnosticsCard: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: 8) {
-      SectionHeader(symbol: "stethoscope", title: "Diagnose", count: nil, info: "Protokoll, Version und Einstellungen ohne Geheimnisse – nie Schlüssel oder Nachrichtentexte.")
+      SectionHeader(symbol: "stethoscope", title: "Diagnose", count: nil, info: "Protokoll, Version und Einstellungen ohne Geheimnisse – nie Schlüssel oder Nachrichtentexte. Vorhandene Absturzberichte gehen mit.")
         .onAppear { crashCount = DiagnosticsExport.crashReports(clock: SystemClock()).count }
       HStack(spacing: 8) {
         Button("Diagnose exportieren") { export() }
@@ -27,7 +27,7 @@ struct DiagnosticsCard: View {
         }
       }
       if crashCount > 0 {
-        Text("\(crashCount) Absturzberichte gefunden – werden nur mit dem Export mitgeschickt.")
+        Text("\(crashCount) Absturzberichte gefunden – sie gehen im Export mit (Prüfe sie vorher, wenn du magst).")
           .font(.system(size: 11)).foregroundStyle(Theme.secondary)
       }
       if let path {

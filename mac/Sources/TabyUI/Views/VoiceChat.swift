@@ -91,16 +91,19 @@ final class VoiceChat: ObservableObject {
       if let q = question {
         question = nil
         switch VoiceChatLogic.answer(text) {
-        case .yes: await resolve(q, confirm: true, model)
+        case .yes:
+          if VoiceChatLogic.canConfirmByVoice(q, now: Date()) { await resolve(q, confirm: true, model) }
+          else { echo = await speakAndWatch(VoiceChatLogic.clickOnlyLine, model, bargeIn: false) }
         case .no: await resolve(q, confirm: false, model)
         case .unclear:
           question = q
-          echo = await speakAndWatch("Bitte sag ja oder nein.", model)
+          echo = await speakAndWatch("Bitte sag ja oder nein.", model, bargeIn: false)
         }
         continue
       }
 
       if Self.isEnd(text) { active = false; return }
+      let before = Set((model.state?.pendingConfirmations ?? []).map(\.id))
       chat.ask(text, model)
       await chat.wait()
       guard active, !Task.isCancelled else { return }
@@ -109,9 +112,13 @@ final class VoiceChat: ObservableObject {
         echo = await speakAndWatch(line, model)
         if echo != nil { continue }   // Zwischenruf: sofort dem Nutzer zuhören
       }
-      if let p = model.state?.pendingConfirmations.first {
-        question = p
-        echo = await speakAndWatch(Self.question(p), model)
+      if let p = VoiceChatLogic.newConfirmation(before: before, after: model.state?.pendingConfirmations ?? []) {
+        if VoiceChatLogic.canConfirmByVoice(p, now: Date()) {
+          question = p
+          echo = await speakAndWatch(Self.question(p), model, bargeIn: false)
+        } else {
+          echo = await speakAndWatch(VoiceChatLogic.clickOnlyLine, model)
+        }
       }
     }
   }
@@ -141,7 +148,7 @@ final class VoiceChat: ObservableObject {
 
   /// Liest vor und hört dabei zu. Hält bei einem Zwischenruf an und liefert den Satz, dessen Echo
   /// beim nächsten Zuhören herausfällt; sonst nil (und das Zuhören beginnt sauber neu).
-  private func speakAndWatch(_ text: String, _ model: AppModel) async -> String? {
+  private func speakAndWatch(_ text: String, _ model: AppModel, bargeIn: Bool = true) async -> String? {
     if !model.listening { await model.startListening() }
     speakingDone = false
     let task = Task { [weak self] in
@@ -150,13 +157,14 @@ final class VoiceChat: ObservableObject {
     }
     while !speakingDone, active, !Task.isCancelled {
       try? await Task.sleep(for: .milliseconds(200))
-      if VoiceChatLogic.isBargeIn(heard: model.transcript, spoken: text) {
+      if bargeIn, VoiceChatLogic.isBargeIn(heard: model.transcript, spoken: text) {
         task.cancel()
         await model.services.stopSpeaking()
         return text
       }
     }
     await task.value
+    try? await Task.sleep(for: .milliseconds(VoiceChatLogic.afterSpeechIgnoreMs))
     if active, !Task.isCancelled { await restartListening(model) }
     return nil
   }

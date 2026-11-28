@@ -23,8 +23,12 @@ if found.status == 0, let raw = Data(base64Encoded: found.out), let key = try? C
   print(key.publicKey.rawRepresentation.base64EncodedString())
   exit(0)
 }
+// 44 = nicht vorhanden. Alles andere (gesperrt, verweigert, unlesbarer Eintrag): nie einen neuen Schlüssel erzeugen.
+guard found.status == 44 else {
+  FileHandle.standardError.write(Data("Vorhandener Signierschlüssel nicht lesbar (Status \(found.status)). Abbruch, damit er nie ersetzt wird.\n".utf8)); exit(1)
+}
 let key = Curve25519.Signing.PrivateKey()
-let added = security(["-i"], stdin: "add-generic-password -U -T \"\" -s \(service) -a \(account) -w \(key.rawRepresentation.base64EncodedString())\n")
+let added = security(["-i"], stdin: "add-generic-password -T \"\" -s \(service) -a \(account) -w \(key.rawRepresentation.base64EncodedString())\n")
 guard added.status == 0 else {
   FileHandle.standardError.write(Data("Schlüssel konnte nicht im Schlüsselbund gespeichert werden.\n".utf8)); exit(1)
 }

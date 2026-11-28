@@ -23,15 +23,30 @@ enum VoiceChatChecks {
         try expectEqual(VoiceChatLogic.inputText(heard: "Ich bin da wenn du mich brauchst", spoken: spoken), "")
       },
       CheckCase("Gespräch Bestätigung per Stimme: ja und Verwandte bestätigen, nein und Stopp lehnen ab, sonst nachfragen") {
-        for yes in ["ja", "Ja!", "ok", "Okay, mach", "mach das", "bestätigen", "Ja, bitte"] {
+        for yes in ["ja", "Ja!", "bestätigen", "Ja, bitte"] {
           try expectEqual(VoiceChatLogic.answer(yes), .yes, yes)
         }
         for no in ["nein", "Nein danke", "stopp", "Abbrechen", "lieber nicht", "ja, stopp"] {
           try expectEqual(VoiceChatLogic.answer(no), .no, no)
         }
-        for unclear in ["vielleicht", "wie bitte", ""] {
+        for unclear in ["vielleicht", "wie bitte", "", "ok", "okay", "genau", "mach das", "ja das ist doch eine gute Idee"] {
           try expectEqual(VoiceChatLogic.answer(unclear), .unclear, unclear)
         }
+      },
+      CheckCase("Gespräch Bestätigung per Stimme nur für harmlose, frische, neue Aktionen") {
+        let now = Date()
+        func p(_ tool: String, age: TimeInterval) -> PendingConfirmation {
+          PendingConfirmation(id: "1", tool: tool, summary: "x", createdAt: LocalTime.format(now.addingTimeInterval(-age)))
+        }
+        try expect(VoiceChatLogic.canConfirmByVoice(p("remember_fact", age: 10), now: now), "harmlos und frisch")
+        try expect(!VoiceChatLogic.canConfirmByVoice(p("remember_fact", age: 200), now: now), "zu alt")
+        for t in ["send_mail", "call_webhook", "send_telegram", "run_shortcut", "find_secret", "delete_task", "mcp__x__y"] {
+          try expect(!VoiceChatLogic.canConfirmByVoice(p(t, age: 1), now: now), "nur per Klick: \(t)")
+        }
+        let old = PendingConfirmation(id: "a", tool: "remember_fact", summary: "", createdAt: "")
+        let new = PendingConfirmation(id: "b", tool: "remember_fact", summary: "", createdAt: "")
+        try expectEqual(VoiceChatLogic.newConfirmation(before: ["a"], after: [old, new])?.id, "b", "nur die neue")
+        try expect(VoiceChatLogic.newConfirmation(before: ["a"], after: [old]) == nil, "keine neue, nichts vorlesen")
       },
       CheckCase("Gespräch Leerlauf: nach 20 s ohne Eingabe endet er, davor nicht; Abschiedssatz steht fest") {
         try expect(!VoiceChatLogic.shouldEndForIdle(silentSeconds: 19.9), "vor 20 s bleibt er")

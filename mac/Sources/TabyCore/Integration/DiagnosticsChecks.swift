@@ -47,6 +47,14 @@ enum DiagnosticsChecks {
       try expect(!text.contains("pw@") && !text.contains("abc") && !text.contains("frag"), "URL-Teile")
       try expect(text.contains("https://api.example.com/v1"), "URL ohne Zugangsdaten bleibt")
     },
+    CheckCase("Einstellungen: Webhooks nur mit Name und Host, keine Telegram-Chats") {
+      var settings = TabySettings.defaults
+      settings.connections.webhooks = [WebhookConfig(id: "h", name: "n8n", url: "https://hook.example.com/geheim/pfad", purpose: "Rechnung")]
+      settings.connections.telegramAllowedChats = ["424242"]
+      let text = String(decoding: try DiagnosticsExport.settingsJSON(settings), as: UTF8.self)
+      try expect(text.contains("hook.example.com") && text.contains("n8n"), "Name und Host bleiben")
+      try expect(!text.contains("geheim") && !text.contains("Rechnung") && !text.contains("424242"), "Pfad, Zweck, Chats weg")
+    },
     CheckCase("Einstellungen: Geburtstag fällt weg") {
       var settings = TabySettings.defaults
       settings.birthday = "10-15"

@@ -14,6 +14,8 @@ public enum LicenseConfig {
   public static let buyURL = "https://example.com/lumi-kaufen"
   /// Schlüsselbund-Konto (Dienst: `KeychainApiKeyStore.defaultService`).
   public static let keychainAccount = "license-key"
+  /// Schlüsselbund-Konto für das früheste Startdatum der Testphase.
+  public static let trialStartAccount = "trial-started-on"
   public static let trialOverHint = "Testphase vorbei – Lumi kaufen oder Lizenz eintragen"
 }
 
@@ -58,6 +60,11 @@ public enum LicenseRules {
     guard let start = dayNumber(trialStartedOn), let now = dayNumber(today) else { return .trial(daysLeft: LicenseConfig.trialDays) }
     let left = LicenseConfig.trialDays - max(0, now - start)
     return left > 0 ? .trial(daysLeft: left) : .trialOver
+  }
+
+  /// Frühestes gültiges Startdatum; leer nur, wenn keines gültig ist. Ein gesetztes Datum wird so nie wieder geleert oder verschoben.
+  public static func earliestStart(_ dates: [String]) -> String {
+    dates.filter { dayNumber($0) != nil }.min() ?? ""
   }
 
   /// Ob die leise Zeile in Heute gilt: Testphase vorbei und heute noch nicht weggeklickt.

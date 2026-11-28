@@ -95,6 +95,16 @@ extension CoreServices {
   }
 
   public func updateSettings(_ patch: SettingsPatch, apiKey: String?) async -> TabySettings {
+    var patch = patch
+    // Das Startdatum der Testphase wird nie geleert oder später: frühester Wert aus Patch, Einstellungen und Schlüsselbund.
+    if var conn = patch.connections {
+      let vault = connectionSecret(LicenseConfig.trialStartAccount)
+      let remembered = ((try? vault.get()) ?? nil) ?? ""
+      let earliest = LicenseRules.earliestStart([conn.trialStartedOn, settings.connections.trialStartedOn, remembered])
+      conn.trialStartedOn = earliest
+      patch.connections = conn
+      if !earliest.isEmpty, earliest != remembered { try? vault.set(earliest) }
+    }
     var problem: String?
     // Ungültige Kategorien werden nicht gespeichert; das soll man sehen, nicht still verlieren.
     if let categories = patch.taskCategories, let reason = TaskCategoryRules.problem(categories) {

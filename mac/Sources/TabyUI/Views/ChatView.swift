@@ -127,7 +127,7 @@ struct ChatView: View {
           } else {
             RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Theme.capsule).frame(width: 48, height: 48)
           }
-          Button { model.droppedFiles.removeAll { $0 == path } } label: { Image(systemName: "xmark") }
+          Button { Self.discardPasted([path]); model.droppedFiles.removeAll { $0 == path } } label: { Image(systemName: "xmark") }
             .buttonStyle(RoundIconButtonStyle(size: 18))
             .offset(x: 6, y: -6)
             .accessibilityLabel("Bild entfernen")
@@ -149,7 +149,7 @@ struct ChatView: View {
           .font(.system(size: 12, weight: .medium)).foregroundStyle(Theme.text)
           .fixedSize(horizontal: false, vertical: true)
         Spacer(minLength: 0)
-        Button { model.droppedFiles = [] } label: { Image(systemName: "xmark") }
+        Button { Self.discardPasted(model.droppedFiles); model.droppedFiles = [] } label: { Image(systemName: "xmark") }
           .buttonStyle(RoundIconButtonStyle(size: 22))
           .accessibilityLabel("Dateien verwerfen")
       }
@@ -411,8 +411,14 @@ struct ChatView: View {
     .onChange(of: chat.input) { _, new in if new.isEmpty { chat.dictated = false } }
     .background(ImagePasteCatcher { path in
       // Höchstens 4 Bilder; zuerst die schon abgelegten behalten.
-      if model.droppedFiles.filter(ImageEncoder.isImage).count < ImageEncoder.maxImages { model.droppedFiles.append(path) }
+      if model.droppedFiles.filter(ImageEncoder.isImage).count < ImageEncoder.maxImages { model.droppedFiles.append(path) } else { Self.discardPasted([path]) }
     })
+  }
+
+  /// Nur eigene eingefügte Bilder im Temp-Ordner löschen, nie andere Dateien.
+  private static func discardPasted(_ paths: [String]) {
+    let prefix = NSTemporaryDirectory() + "lumi-paste-"
+    paths.filter { $0.hasPrefix(prefix) }.forEach { try? FileManager.default.removeItem(atPath: $0) }
   }
 }
 

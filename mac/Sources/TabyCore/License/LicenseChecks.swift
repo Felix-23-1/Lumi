@@ -21,6 +21,10 @@ enum LicenseChecks {
         try expectEqual(state("2026-12-25", "2027-01-07"), .trial(daysLeft: 1))
         try expectEqual(state("2026-12-25", "2027-01-08"), .trialOver)
       },
+      CheckCase("Lizenz: Startdatum nie leer oder später") {
+        try expectEqual(LicenseRules.earliestStart(["", "2026-05-02", "2026-04-01"]), "2026-04-01", "frühester gewinnt")
+        try expectEqual(LicenseRules.earliestStart(["", "kaputt"]), "", "nichts Gültiges bleibt leer")
+      },
       CheckCase("Lizenz: nicht gestartet oder Uhr zurückgestellt gibt volle Testphase") {
         try expectEqual(state("", "2026-11-28"), .trial(daysLeft: 14))
         try expectEqual(state("2026-12-01", "2026-11-28"), .trial(daysLeft: 14))

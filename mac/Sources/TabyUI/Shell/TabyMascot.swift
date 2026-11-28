@@ -1,5 +1,5 @@
-// Lumi-Maskottchen v3 (Nutzerwunsch: weißes, abgerundetes Quadrat mit
-// zwei schwarzen Augen-Pillen und feinem Lächeln).
+// Lumi-Maskottchen v4 „Glasperle“: leicht abgeflachte Kugel mit Verlauf, Randlicht und Glanzpunkt,
+// dunkle Augen mit Lichtpunkten.
 // Ausdruck nur über Augen und Mund; Bewegung über Haltung (Hüpfen, Kippen,
 // Atmen) und Blick (folgt optional der Maus).
 // Gezeichnet in einem 100×100-Einheitenraum per Canvas; die Bewegung ist eine
@@ -140,6 +140,10 @@ struct MascotPose: Equatable {
   /// Gummi-Ziehen: Streckfaktor (1 = ruhig) in Richtung `stretchAngle` (Grad).
   var stretch: CGFloat = 1
   var stretchAngle: Double = 0
+  /// Mausnähe 0…1 (Feder): Körper streckt sich um 4 %, Augen werden 8 % größer.
+  var hover: CGFloat = 0
+  /// Körper folgt dem Blick ein kleines Stück (Einheiten), siehe `MascotGaze.bodyLook`.
+  var leanX: CGFloat = 0
 
   static func at(_ t: Double, mood: MascotMood, waving: Bool, look: CGPoint? = nil,
                  play: (action: MascotAction, elapsed: Double)? = nil,
@@ -147,12 +151,11 @@ struct MascotPose: Equatable {
     var p = MascotPose(t: t)
     let tau = 2 * Double.pi
     // Sanftes Schweben und Atmen.
-    let float = -1.4 * sin(tau * t / 3.6)
-    let breathe = 0.012 * sin(tau * t / 3.6)
-    // Lidschlag alle ~3,8 s, ab und zu doppelt.
-    let bp = t.truncatingRemainder(dividingBy: 3.8)
-    p.blink = blinkCurve(bp - 3.55)
-    if Int(t / 3.8) % 3 == 2 { p.blink = min(p.blink, blinkCurve(bp - 3.25)) }
+    // Atmen mit Periode 4,8 s: ±1 % Größe, ±1 Einheit Höhe.
+    let float = -sin(tau * t / MascotSkin.breathPeriod)
+    let breathe = 0.01 * sin(tau * t / MascotSkin.breathPeriod)
+    // Lidschlag zufällig alle 3 bis 6 s (deterministisch aus der Zeit).
+    p.blink = MascotBlink.value(at: t)
 
     switch mood {
     case .idle:
@@ -252,7 +255,8 @@ struct MascotPose: Equatable {
     case .jump:
       // Großer Sprung mit Stauchen vor und nach der Landung, Ärmchen hoch.
       let k = Self.hopKeyframe(e / action.duration)
-      dy = k.dy * 1.9; sx = k.sx; sy = k.sy
+      let click = MascotClick.scale(at: e)
+      dy = k.dy * 1.9; sx = k.sx * click.sx; sy = k.sy * click.sy
       rotation = 0
       leftArm = 150 * sin(Double.pi * e / action.duration); rightArm = leftArm
     case .laugh:
@@ -260,7 +264,8 @@ struct MascotPose: Equatable {
       let fade = 1 - ease((e - 1.1) / 0.4)
       rotation = 7 * sin(tau * e * 5) * fade
       dy = CGFloat(-3 * abs(sin(tau * e * 3.5)) * fade)
-      sx = CGFloat(1 + 0.04 * sin(tau * e * 7) * fade); sy = CGFloat(1 - 0.04 * sin(tau * e * 7) * fade)
+      let click = MascotClick.scale(at: e)
+      sx = CGFloat(1 + 0.04 * sin(tau * e * 7) * fade) * click.sx; sy = CGFloat(1 - 0.04 * sin(tau * e * 7) * fade) * click.sy
       leftArm = 70 + 25 * sin(tau * e * 5); rightArm = 70 - 25 * sin(tau * e * 5)
       blink = 1
     case .fall:
@@ -339,7 +344,7 @@ struct MascotPose: Equatable {
   }
 
   /// Lidschlag-Kurve um x = 0 (Dauer ~0,16 s).
-  private static func blinkCurve(_ x: Double) -> CGFloat {
+  static func blinkCurve(_ x: Double) -> CGFloat {
     let d = abs(x)
     guard d < 0.08 else { return 1 }
     return CGFloat(0.1 + 0.9 * (d / 0.08))
@@ -360,13 +365,183 @@ struct MascotPose: Equatable {
   }
 }
 
+/// Gedämpfte Feder: Antwortzeit `response` (Sekunden je Schwingung) und Dämpfung `damping` (1 = kritisch).
+struct MascotSpring {
+  var pos = CGPoint.zero
+  var vel = CGPoint.zero
+
+  /// 1 → 0 nach einem Sprung (Sprungantwort der Feder, klingt mit Überschwingen aus).
+  static func decay(_ t: Double, response: Double, damping z: Double) -> Double {
+    guard t > 0 else { return 1 }
+    let w = 2 * Double.pi / response
+    guard z < 1 else { return exp(-w * t) * (1 + w * t) }
+    let wd = w * (1 - z * z).squareRoot()
+    return exp(-z * w * t) * (cos(wd * t) + z * w / wd * sin(wd * t))
+  }
+
+  /// 0 → 1 nach einem Sprung.
+  static func rise(_ t: Double, response: Double, damping: Double) -> Double { 1 - decay(t, response: response, damping: damping) }
+
+  mutating func step(to target: CGPoint, dt: Double, response: Double, damping z: Double) {
+    guard dt > 0 else { return }
+    let w = 2 * Double.pi / response
+    let n = max(1, Int((dt * 240).rounded(.up)))
+    let h = dt / Double(n)
+    for _ in 0..<n {
+      let ax = w * w * Double(target.x - pos.x) - 2 * z * w * Double(vel.x)
+      let ay = w * w * Double(target.y - pos.y) - 2 * z * w * Double(vel.y)
+      vel.x += CGFloat(ax * h); vel.y += CGFloat(ay * h)
+      pos.x += vel.x * CGFloat(h); pos.y += vel.y * CGFloat(h)
+    }
+  }
+}
+
+/// Lidschlag: je 4,5-s-Block genau einer, Zeitpunkt zufällig (aus dem Blocknummer-Hash) in den ersten 1,5 s –
+/// damit liegen aufeinanderfolgende Lidschläge immer 3 bis 6 s auseinander und Checks bleiben stabil.
+enum MascotBlink {
+  static let block = 4.5
+
+  static func center(block k: Int) -> Double {
+    var x = UInt64(bitPattern: Int64(k)) &* 0x9E37_79B9_7F4A_7C15
+    x ^= x >> 29; x = x &* 0xBF58_476D_1CE4_E5B9; x ^= x >> 32
+    return block * Double(k) + 1.5 * Double(x % 10_000) / 10_000
+  }
+
+  /// Augenhöhe 1 = offen … 0.1 = zu.
+  static func value(at t: Double) -> CGFloat {
+    let k = Int((t / block).rounded(.down))
+    return min(MascotPose.blinkCurve(t - center(block: k)), MascotPose.blinkCurve(t - center(block: k + 1)))
+  }
+}
+
+/// Klick: erst Squash (80 ms), dann Stretch, dann Ausschwingen (Feder response 0,4, damping 0,5).
+enum MascotClick {
+  static let squash = (sx: 1.1, sy: 0.88), stretch = (sx: 0.94, sy: 1.1)
+  static let squashTime = 0.08, stretchTime = 0.12
+
+  static func scale(at e: Double) -> (sx: CGFloat, sy: CGFloat) {
+    func smooth(_ x: Double) -> Double { let c = min(max(x, 0), 1); return c * c * (3 - 2 * c) }
+    let r: (Double, Double)
+    if e < squashTime {
+      let f = smooth(e / squashTime)
+      r = (1 + (squash.sx - 1) * f, 1 + (squash.sy - 1) * f)
+    } else if e < squashTime + stretchTime {
+      let f = smooth((e - squashTime) / stretchTime)
+      r = (squash.sx + (stretch.sx - squash.sx) * f, squash.sy + (stretch.sy - squash.sy) * f)
+    } else {
+      let d = MascotSpring.decay(e - squashTime - stretchTime, response: 0.4, damping: 0.5)
+      r = (1 + (stretch.sx - 1) * d, 1 + (stretch.sy - 1) * d)
+    }
+    return (CGFloat(r.0), CGFloat(r.1))
+  }
+}
+
+/// Farben und Material der „Glasperle“: eine Familie mit gleicher Helligkeit (OKLCH), nur der Farbton wechselt.
+enum MascotSkin {
+  typealias RGB = (r: Double, g: Double, b: Double)
+  static let lightness = 0.74, chroma = 0.12
+  static let breathPeriod = 4.8
+  /// Darunter (Punkt) entfallen Randlicht und zweiter Lichtpunkt.
+  static let compactBelow: CGFloat = 30
+
+  static func hue(_ mood: MascotMood) -> (h: Double, c: Double) {
+    switch mood {
+    case .idle: (255, chroma)
+    case .thinking: (300, chroma)
+    case .alert: (75, chroma)
+    case .happy: (150, chroma)
+    case .love: (355, chroma)
+    case .error: (25, chroma)
+    case .sleepy: (250, 0.035)
+    }
+  }
+
+  static func rgb(_ mood: MascotMood) -> RGB { oklch(lightness, hue(mood).c, hue(mood).h) }
+
+  static func oklch(_ l: Double, _ c: Double, _ hDeg: Double) -> RGB {
+    let a = c * cos(hDeg * Double.pi / 180), b = c * sin(hDeg * Double.pi / 180)
+    let l_ = l + 0.3963377774 * a + 0.2158037573 * b
+    let m_ = l - 0.1055613458 * a - 0.0638541728 * b
+    let s_ = l - 0.0894841775 * a - 1.2914855480 * b
+    let (lc, mc, sc) = (l_ * l_ * l_, m_ * m_ * m_, s_ * s_ * s_)
+    func gamma(_ x: Double) -> Double {
+      let v = min(max(x, 0), 1)
+      return v <= 0.0031308 ? 12.92 * v : 1.055 * pow(v, 1 / 2.4) - 0.055
+    }
+    return (gamma(4.0767416621 * lc - 3.3077115913 * mc + 0.2309699292 * sc),
+            gamma(-1.2684380046 * lc + 2.6097574011 * mc - 0.3413193965 * sc),
+            gamma(-0.0041960863 * lc - 0.7034186147 * mc + 1.7076147010 * sc))
+  }
+
+  /// OKLab-Helligkeit einer sRGB-Farbe (für Checks).
+  static func lightness(of c: RGB) -> Double {
+    func lin(_ v: Double) -> Double { v <= 0.04045 ? v / 12.92 : pow((v + 0.055) / 1.055, 2.4) }
+    let (r, g, b) = (lin(c.r), lin(c.g), lin(c.b))
+    let l = cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b)
+    let m = cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b)
+    let s = cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b)
+    return 0.2104542553 * l + 0.7936177850 * m - 0.0040720468 * s
+  }
+
+  static func color(_ c: RGB, opacity: Double = 1) -> Color { Color(.sRGB, red: c.r, green: c.g, blue: c.b, opacity: opacity) }
+
+  /// Zu `t` hin gemischt (a = 0…1).
+  static func mix(_ c: RGB, _ t: RGB, _ a: Double) -> RGB { (c.r + (t.r - c.r) * a, c.g + (t.g - c.g) * a, c.b + (t.b - c.b) * a) }
+
+  /// Fast schwarz mit einem Hauch der Stimmungsfarbe (Augen).
+  static func ink(_ c: RGB) -> Color { color(mix((0.07, 0.07, 0.08), c, 0.12)) }
+
+  /// Radialer Verlauf (Zentrum ~8 % heller, Rand dunkler) plus Stimmungstönung.
+  static func fillSurface(_ c: inout GraphicsContext, _ path: Path, rgb: RGB, light: CGPoint, radius: CGFloat) {
+    let g = Gradient(colors: [color(mix(rgb, (1, 1, 1), 0.08)), color(mix(rgb, (0, 0, 0), 0.32))])
+    c.fill(path, with: .radialGradient(g, center: light, startRadius: 0, endRadius: radius))
+    c.fill(path, with: .color(color(rgb, opacity: 0.18)))
+  }
+}
+
+extension MascotMood {
+  /// Stimmungsfarbe der Glasperle (harmonische Familie, siehe `MascotSkin`).
+  var skin: Color { MascotSkin.color(MascotSkin.rgb(self)) }
+}
+
 /// Mausposition als Blickrichtung (−1…1) relativ zur Bildschirmmitte oben,
 /// wo die Insel sitzt. Nur für die Anzeige, nicht für Logik.
 enum MascotGaze {
   /// Letzter Blick und seine Uhrzeit: höchstens 10× je Sekunde die Maus abfragen (Takt der Figur ist 30/s).
   nonisolated(unsafe) private static var cache: (t: Double, value: CGPoint?)?
+  private struct State {
+    var eye = MascotSpring(), body = MascotSpring()
+    var t: Double?
+    var raw: CGPoint?
+    var moved = -Double.infinity
+  }
+  nonisolated(unsafe) private static var state = State()
 
+  /// Körper folgt nur wenig (siehe `current`): Position der trägen Körperfeder.
+  static var bodyLook: CGPoint { state.body.pos }
+
+  /// Blick der Augen als Feder (response 0,25, damping 0,8); nach 3 s ohne Mausbewegung zurück zur Mitte
+  /// (dann nil, damit die Figur wieder von selbst umherschaut).
   static func current(at t: Double, frame: CGRect? = nil) -> CGPoint? {
+    let raw = sampled(at: t, frame: frame)
+    var s = state
+    if let last = s.t, t < last || t - last > 1 { s.eye = MascotSpring(); s.body = MascotSpring(); s.t = nil }
+    if let r = raw {
+      if s.raw.map({ hypot(r.x - $0.x, r.y - $0.y) >= 0.03 }) ?? true { s.moved = t }
+    }
+    s.raw = raw
+    let resting = raw == nil || t - s.moved >= 3
+    let target = resting ? CGPoint.zero : raw!
+    let dt = min(0.1, s.t.map { t - $0 } ?? 0)
+    s.eye.step(to: target, dt: dt, response: 0.25, damping: 0.8)
+    s.body.step(to: target, dt: dt, response: 0.45, damping: 0.8)
+    s.t = t
+    state = s
+    if resting, hypot(s.eye.pos.x, s.eye.pos.y) < 0.03 { return nil }
+    return s.eye.pos
+  }
+
+  private static func sampled(at t: Double, frame: CGRect?) -> CGPoint? {
     if let c = cache, t >= c.t, t - c.t < 0.1 { return c.value }
     let value = sample(frame: frame)
     cache = (t, value)
@@ -423,7 +598,7 @@ public struct TabyMascot: View {
   /// - Parameters:
   ///   - size: Kantenlänge in Punkt (Partikel/Abzeichen ragen leicht darüber hinaus).
   ///   - waving: Begrüßung (wippt und zwinkert).
-  ///   - glow: farbiger Schimmer in Stimmungsfarbe darunter.
+  ///   - glow: kräftigerer Schimmer in Stimmungsfarbe auf der Standfläche (sonst nur ein leises Echo).
   ///   - lowPower: nur ~15 Bilder/s (geschlossene Insel, kleine Darstellungen).
   ///   - time: feste Zeit statt Animation (Snapshots).
   ///   - badge: Abzeichen der Stimmung zeigen (✓, !, …).
@@ -442,15 +617,6 @@ public struct TabyMascot: View {
 
   public var body: some View {
     ZStack {
-      if glow {
-        Circle()
-          .fill(RadialGradient(colors: [mood.color.opacity(0.7), mood.color.opacity(0)], center: .center,
-                               startRadius: 0, endRadius: size * 0.75))
-          .frame(width: size * 1.6, height: size * 1.1)
-          .offset(y: size * 0.3)
-          .blur(radius: size * 0.12)
-          .animation(.easeInOut(duration: 0.4), value: mood)
-      }
       // Snapshots: `time` ist dann auch die Uhr der Einlage und der Ereignisse.
       // Reduce Motion: feste Pose statt Animation.
       let animate = MascotPace.animates(still: still, play: play, now: clock(), reduceMotion: reduceMotion)
@@ -480,6 +646,15 @@ public struct TabyMascot: View {
     return s
   }
 
+  /// Hover-Feder (response 0,3, damping 0,6) und Körperneigung (12 % des Blicks); Reduce Motion: nur Überblendungen.
+  private func animated(_ s: MascotScene, now: Double, hoverStart: Double?, following: Bool) -> MascotScene {
+    var s = s
+    guard !reduceMotion else { return s }
+    if let h = hoverStart { s.pose.hover = CGFloat(MascotSpring.rise(now - h, response: 0.3, damping: 0.6)) }
+    if following { s.pose.leanX = MascotGaze.bodyLook.x * 0.12 * 8 }
+    return s
+  }
+
   /// Eine Einzelbild-Szene aus Zeit, Einlage und Zusatzszenen (reine Funktion, siehe MascotScene).
   @ViewBuilder
   private func scene(now: Double, t: Double, look: CGPoint?) -> some View {
@@ -488,8 +663,9 @@ public struct TabyMascot: View {
     // Reduce Motion: keine Mikro-Bewegungen (nur Atmen und Lidschlag).
     let scene = Self.sized(MascotScene.make(mood: mood, waving: waving, t: t, now: now, look: look, play: running,
                                             context: reduceMotion ? base.withoutMicro : base), size: size)
+    let final = animated(scene, now: now, hoverStart: base.hoverStart, following: look != nil)
     // Große Darstellung (offene Insel, Onboarding): weiche Verläufe statt Canvas-Weichzeichner.
-    MascotCanvas(scene: scene, size: size, badge: badge && running == nil, soft: !lowPower)
+    MascotCanvas(scene: final, size: size, badge: badge && running == nil, soft: !lowPower, glow: glow)
   }
 }
 
@@ -498,6 +674,7 @@ private struct MascotCanvas: View {
   let size: CGFloat
   let badge: Bool
   var soft = false
+  var glow = false
 
   /// Zeichenfläche ragt 30 Einheiten über jeden Rand (Abzeichen, Partikel).
   private static let pad: CGFloat = 30
@@ -508,7 +685,7 @@ private struct MascotCanvas: View {
     Canvas { ctx, _ in
       ctx.scaleBy(x: k, y: k)
       ctx.translateBy(x: Self.pad, y: Self.pad)
-      MascotPainter(pose: scene.pose, mood: scene.mood, badge: badge, scene: scene, soft: soft).paint(&ctx)
+      MascotPainter(pose: scene.pose, mood: scene.mood, badge: badge, scene: scene, soft: soft, size: size, glow: glow).paint(&ctx)
     }
     .frame(width: full, height: full)
     .frame(width: size, height: size)
@@ -523,10 +700,13 @@ struct MascotPainter {
   let scene: MascotScene
   /// Weiche Verläufe statt Weichzeichner-Filter (teuer bei jedem Bild).
   var soft = false
+  /// Kantenlänge in Punkt (steuert die kleine Variante ohne Randlicht).
+  var size: CGFloat = 100
+  /// Unterlicht stärker (sonst nur ein leises Echo).
+  var glow = false
 
-  // Sitzende Bohne mit Ärmchen (eigene Form im Stil von Notch-Figuren):
-  // weiß, kein Rand, Glanz oben, unten ein Schimmer in der Stimmungsfarbe,
-  // als fiele das Licht der Insel darauf. Gesicht: Augen-Pillen + Lächeln.
+  // Glasperle: leicht abgeflachte Kugel mit radialem Verlauf, Tönung, Randlicht und einem
+  // kleinen Glanzpunkt; unten ein Schimmer in der Stimmungsfarbe auf der Standfläche.
   static let face = Color(shellHex: 0x16161A)
 
   static let eyeY: CGFloat = 44
@@ -537,14 +717,25 @@ struct MascotPainter {
   static let shoulderR = CGPoint(x: 81, y: 62)
   static let armRest: Double = 30
 
-  /// Flache Kugel im 100er-Raum (Mitte 50/58, Radius 29); sie sitzt auf der Grundlinie y = 87.
-  static var bodyPath: Path { Path(ellipseIn: CGRect(x: 21, y: 29, width: 58, height: 58)) }
+  /// Abgeflachte Kugel im 100er-Raum (62 × 58, also 1 : 0,94), unten etwas flacher; sie sitzt auf der Grundlinie y = 87.
+  static var bodyPath: Path {
+    let k: CGFloat = 0.5523, kb: CGFloat = 0.68
+    var p = Path()
+    p.move(to: CGPoint(x: 50, y: 29))
+    p.addCurve(to: CGPoint(x: 81, y: 58), control1: CGPoint(x: 50 + k * 31, y: 29), control2: CGPoint(x: 81, y: 58 - k * 29))
+    p.addCurve(to: CGPoint(x: 50, y: 87), control1: CGPoint(x: 81, y: 58 + kb * 29), control2: CGPoint(x: 50 + kb * 31, y: 87))
+    p.addCurve(to: CGPoint(x: 19, y: 58), control1: CGPoint(x: 50 - kb * 31, y: 87), control2: CGPoint(x: 19, y: 58 + kb * 29))
+    p.addCurve(to: CGPoint(x: 50, y: 29), control1: CGPoint(x: 19, y: 58 - k * 29), control2: CGPoint(x: 50 - k * 31, y: 29))
+    p.closeSubpath()
+    return p
+  }
 
   func paint(_ ctx: inout GraphicsContext) {
     let tau = 2 * Double.pi
+    underlight(&ctx)
     var c = ctx
-    c.translateBy(x: 50 + pose.dx, y: 88 + pose.dy)
-    c.scaleBy(x: pose.sx, y: pose.sy)
+    c.translateBy(x: 50 + pose.dx + pose.leanX, y: 88 + pose.dy)
+    c.scaleBy(x: pose.sx * (1 - 0.015 * pose.hover), y: pose.sy * (1 + 0.04 * pose.hover))
     c.rotate(by: .degrees(pose.rotation))
     if pose.stretch != 1 {
       // Gummi: in Zugrichtung strecken, senkrecht etwas stauchen (Volumen ungefähr gleich).
@@ -554,16 +745,13 @@ struct MascotPainter {
     }
     c.translateBy(x: -50, y: -88)
 
-    // Flach in der Stimmungsfarbe, nur ein kleiner Glanzpunkt.
-    c.fill(Self.bodyPath, with: .color(mood.color))
-    c.fill(Path(ellipseIn: CGRect(x: 31, y: 39, width: 16, height: 7)), with: .color(.white.opacity(0.3)))
-
+    drawBody(&c)
     drawBodyAccessories(&c)
-    // Gesicht: folgt dem Blick ein Stück (wirkt räumlich).
+    // Gesicht: sitzt hoch und groß im Körper und folgt dem Blick (wirkt räumlich).
     var f = c
-    f.translateBy(x: 50 + pose.lookX * 5, y: 58 + pose.lookY * 3.5)
-    f.scaleBy(x: 0.62, y: 0.62)
-    f.translateBy(x: -50, y: -55)
+    f.translateBy(x: 50 + pose.lookX * 6, y: 52 + pose.lookY * 4)
+    f.scaleBy(x: 0.78, y: 0.78)
+    f.translateBy(x: -50, y: -Self.eyeY)
     if scene.face == .petting { blush(&f) }
     eyes(&f)
     if scene.face == .yawn { mouth(&f) }
@@ -572,27 +760,62 @@ struct MascotPainter {
     extras(&ctx, tau: tau)
   }
 
+  /// Schimmer auf der Standfläche (bleibt am Boden, wird beim Hüpfen schwächer).
+  private func underlight(_ ctx: inout GraphicsContext) {
+    let a = (glow ? 0.35 : 0.14) * Double(min(1, max(0.3, 1 + pose.dy / 40)))
+    let tint = MascotSkin.color(MascotSkin.rgb(mood))
+    var u = ctx
+    u.translateBy(x: 50 + pose.dx * 0.5, y: 88)
+    u.scaleBy(x: 1, y: 0.2)
+    u.fill(Path(ellipseIn: CGRect(x: -44, y: -44, width: 88, height: 88)),
+           with: .radialGradient(Gradient(colors: [tint.opacity(a), tint.opacity(0)]), center: .zero, startRadius: 0,
+                                 endRadius: 44))
+  }
+
+  private func drawBody(_ c: inout GraphicsContext) {
+    let rgb = MascotSkin.rgb(mood)
+    MascotSkin.fillSurface(&c, Self.bodyPath, rgb: rgb, light: CGPoint(x: 40, y: 42), radius: 52)
+    if !compact {
+      // Randlicht oben links: 1-pt-Bogen, Weiß 50 %.
+      var rim = Path()
+      for i in 0...24 {
+        let a = (198 + 64 * Double(i) / 24) * Double.pi / 180
+        let pt = CGPoint(x: 50 + 29.6 * CGFloat(cos(a)), y: 58 + 27.6 * CGFloat(sin(a)))
+        if i == 0 { rim.move(to: pt) } else { rim.addLine(to: pt) }
+      }
+      c.stroke(rim, with: .color(.white.opacity(0.5)), style: StrokeStyle(lineWidth: 100 / size, lineCap: .round))
+    }
+    // Kleiner, scharfer Glanzpunkt (Radius ~2,5 % der Größe).
+    let r = max(2.5, 90 / size)
+    c.fill(Path(ellipseIn: CGRect(x: 37 - r, y: 41 - r, width: 2 * r, height: 2 * r)), with: .color(.white.opacity(0.9)))
+  }
+
   // MARK: Gesicht
 
-  private var white: GraphicsContext.Shading { .color(Self.face) }
+  private var rgb: MascotSkin.RGB { MascotSkin.rgb(mood) }
+  private var ink: GraphicsContext.Shading { .color(MascotSkin.ink(rgb)) }
+  /// Geschlossene Notch: Randlicht und zweiter Lichtpunkt entfallen.
+  var isCompact: Bool { size < MascotSkin.compactBelow }
+  private var compact: Bool { isCompact }
+  /// Hover: Augen 8 % größer.
+  private var eyeScale: CGFloat { 1 + 0.08 * pose.hover }
 
   private func pill(_ c: inout GraphicsContext, x: CGFloat, y: CGFloat, w: CGFloat, h: CGFloat) {
     let hh = max(2.4, h)
     c.fill(Path(roundedRect: CGRect(x: x - w / 2, y: y - hh / 2, width: w, height: hh), cornerRadius: min(w, hh) / 2),
-           with: white)
+           with: ink)
   }
 
   private func arc(_ c: inout GraphicsContext, x: CGFloat, y: CGFloat, up: Bool, width w: CGFloat = 13) {
     var p = Path()
     p.move(to: CGPoint(x: x - w / 2, y: y + (up ? 4 : -2)))
     p.addQuadCurve(to: CGPoint(x: x + w / 2, y: y + (up ? 4 : -2)), control: CGPoint(x: x, y: y + (up ? -9 : 5)))
-    c.stroke(p, with: white, style: StrokeStyle(lineWidth: 4.4, lineCap: .round))
+    c.stroke(p, with: ink, style: StrokeStyle(lineWidth: 4.4 * eyeScale, lineCap: .round))
   }
 
   private func eyes(_ c: inout GraphicsContext) {
     let y = Self.eyeY
     let L = Self.eyeL, R = Self.eyeR
-    let h = 24 * pose.blink
     switch scene.face {
     case .dizzy:
       spiral(&c, x: L, y: y)
@@ -609,39 +832,54 @@ struct MascotPainter {
     case .normal, .asleep:
       break
     }
-    let b = max(0.12, pose.blink)
+    // Lider kommen von oben: 0 = offen, ~0.88 = Lidschlag.
+    let cover = 1 - max(0.12, pose.blink)
+    let winkCover = max(cover, pose.wink * 0.9)
     switch mood {
     case .idle:
-      oval(&c, x: L, y: y, rx: 7.5, ry: 13 * b, degrees: -18)
-      oval(&c, x: R, y: y - 2, rx: 7.5, ry: 13 * b * (1 - pose.wink * 0.9), degrees: -18)
+      oval(&c, x: L, y: y, rx: 7.5, ry: 13, degrees: -18, cover: cover)
+      oval(&c, x: R, y: y - 2, rx: 7.5, ry: 13, degrees: -18, cover: winkCover)
     case .thinking:
-      oval(&c, x: L + 1, y: y - 8, rx: 6.5, ry: 11.5 * b, degrees: -12)
-      oval(&c, x: R, y: y - 10, rx: 6.5, ry: 11.5 * b, degrees: -12)
+      // Skeptisch: oberes Lid leicht gesenkt.
+      oval(&c, x: L + 1, y: y - 8, rx: 6.5, ry: 11.5, degrees: -12, cover: max(cover, 0.2))
+      oval(&c, x: R, y: y - 10, rx: 6.5, ry: 11.5, degrees: -12, cover: max(cover, 0.2))
     case .alert:
-      oval(&c, x: L, y: y, rx: 8.5, ry: 16 * b, degrees: 0)
-      oval(&c, x: R, y: y, rx: 8.5, ry: 16 * b, degrees: 0)
+      oval(&c, x: L, y: y, rx: 8.5, ry: 16, degrees: 0, cover: cover)
+      oval(&c, x: R, y: y, rx: 8.5, ry: 16, degrees: 0, cover: cover)
     case .happy:
       arc(&c, x: L, y: y, up: true)
       arc(&c, x: R, y: y, up: true)
     case .love:
-      oval(&c, x: L, y: y, rx: 7.5, ry: 13 * b, degrees: -18)
-      if pose.wink > 0.5 { arc(&c, x: R, y: y, up: true) } else { oval(&c, x: R, y: y - 2, rx: 7.5, ry: 13 * b, degrees: -18) }
+      oval(&c, x: L, y: y, rx: 7.5, ry: 13, degrees: -18, cover: cover)
+      if pose.wink > 0.5 { arc(&c, x: R, y: y, up: true) } else { oval(&c, x: R, y: y - 2, rx: 7.5, ry: 13, degrees: -18, cover: cover) }
     case .error:
-      oval(&c, x: L, y: y, rx: 7.5, ry: 13 * b, degrees: 24)
-      oval(&c, x: R, y: y, rx: 7.5, ry: 13 * b, degrees: -24)
+      oval(&c, x: L, y: y, rx: 7.5, ry: 13, degrees: 24, cover: cover)
+      oval(&c, x: R, y: y, rx: 7.5, ry: 13, degrees: -24, cover: cover)
     case .sleepy:
-      for x in [L, R] {
-        c.fill(Path(roundedRect: CGRect(x: x - 8, y: y + 2, width: 16, height: 5), cornerRadius: 2.5), with: white)
-      }
+      // Halb geschlossene Lider.
+      oval(&c, x: L, y: y + 3, rx: 7.5, ry: 11, degrees: 0, cover: 0.62)
+      oval(&c, x: R, y: y + 3, rx: 7.5, ry: 11, degrees: 0, cover: 0.62)
     }
   }
 
-  /// Längliches Auge, um `degrees` gedreht (Mitte x/y).
-  private func oval(_ c: inout GraphicsContext, x: CGFloat, y: CGFloat, rx: CGFloat, ry: CGFloat, degrees: Double) {
+  /// Dunkles, um `degrees` gedrehtes Auge (Mitte x/y) mit Lid von oben (`cover` 0…1) und Lichtpunkten.
+  private func oval(_ c: inout GraphicsContext, x: CGFloat, y: CGFloat, rx r0: CGFloat, ry r1: CGFloat, degrees: Double,
+                    cover: CGFloat = 0) {
+    let rx = r0 * eyeScale, ry = r1 * eyeScale
     var e = c
     e.translateBy(x: x, y: y)
     e.rotate(by: .degrees(degrees))
-    e.fill(Path(ellipseIn: CGRect(x: -rx, y: -max(1.6, ry), width: 2 * rx, height: 2 * max(1.6, ry))), with: white)
+    let top = -ry + 2 * ry * min(cover, 0.92)
+    e.clip(to: Path(CGRect(x: -rx - 1, y: top, width: 2 * rx + 2, height: ry - top + 1)))
+    e.fill(Path(ellipseIn: CGRect(x: -rx, y: -ry, width: 2 * rx, height: 2 * ry)), with: ink)
+    let big = rx * (compact ? 0.46 : 0.36)
+    e.fill(Path(ellipseIn: CGRect(x: -rx * 0.32 - big, y: -ry * 0.42 - big, width: 2 * big, height: 2 * big)),
+           with: .color(.white.opacity(0.95)))
+    if !compact {
+      let small = rx * 0.17
+      e.fill(Path(ellipseIn: CGRect(x: rx * 0.3 - small, y: ry * 0.38 - small, width: 2 * small, height: 2 * small)),
+             with: .color(.white.opacity(0.7)))
+    }
   }
 
   private func mouth(_ c: inout GraphicsContext) {
@@ -649,7 +887,7 @@ struct MascotPainter {
     let line = StrokeStyle(lineWidth: 3, lineCap: .round)
     if scene.face == .yawn {
       // Gähnen: rundes „O“.
-      c.stroke(Path(ellipseIn: CGRect(x: 45.5, y: y - 3, width: 9, height: 12)), with: white,
+      c.stroke(Path(ellipseIn: CGRect(x: 45.5, y: y - 3, width: 9, height: 12)), with: ink,
                style: StrokeStyle(lineWidth: 2.8))
       return
     }
@@ -657,36 +895,36 @@ struct MascotPainter {
     switch faceMouthMood {
     case .idle:
       p.move(to: CGPoint(x: 42, y: y)); p.addQuadCurve(to: CGPoint(x: 58, y: y), control: CGPoint(x: 50, y: y + 6))
-      c.stroke(p, with: white, style: line)
+      c.stroke(p, with: ink, style: line)
     case .thinking:
       p.move(to: CGPoint(x: 47, y: y + 2)); p.addLine(to: CGPoint(x: 57, y: y + 1))
-      c.stroke(p, with: white, style: line)
+      c.stroke(p, with: ink, style: line)
     case .alert:
-      c.stroke(Path(ellipseIn: CGRect(x: 46.5, y: y - 1, width: 7, height: 8)), with: white, style: StrokeStyle(lineWidth: 2.6))
+      c.stroke(Path(ellipseIn: CGRect(x: 46.5, y: y - 1, width: 7, height: 8)), with: ink, style: StrokeStyle(lineWidth: 2.6))
     case .happy:
       // Breites, offenes Lachen.
       p.move(to: CGPoint(x: 39, y: y - 2))
       p.addQuadCurve(to: CGPoint(x: 61, y: y - 2), control: CGPoint(x: 50, y: y + 12))
       p.closeSubpath()
-      c.fill(p, with: white)
+      c.fill(p, with: ink)
     case .love:
       // Stolzes, schiefes Lächeln.
       p.move(to: CGPoint(x: 43, y: y + 1)); p.addQuadCurve(to: CGPoint(x: 59, y: y - 2), control: CGPoint(x: 52, y: y + 7))
-      c.stroke(p, with: white, style: line)
+      c.stroke(p, with: ink, style: line)
     case .error:
       p.move(to: CGPoint(x: 41, y: y + 3))
       p.addCurve(to: CGPoint(x: 59, y: y + 3), control1: CGPoint(x: 46, y: y - 3), control2: CGPoint(x: 54, y: y + 9))
-      c.stroke(p, with: white, style: line)
+      c.stroke(p, with: ink, style: line)
     case .sleepy:
       p.move(to: CGPoint(x: 47, y: y + 2)); p.addLine(to: CGPoint(x: 53, y: y + 2))
-      c.stroke(p, with: white, style: line)
+      c.stroke(p, with: ink, style: line)
     }
   }
 
   // MARK: Abzeichen + Partikel
 
   private func drawBadge(_ c: inout GraphicsContext, tau: Double) {
-    let color = mood.color
+    let color = mood.skin
     let center = mood == .thinking ? CGPoint(x: 88, y: 20) : CGPoint(x: 80, y: 24)
     var b = c
     b.translateBy(x: center.x, y: center.y)
@@ -734,14 +972,14 @@ struct MascotPainter {
         let s = CGFloat(max(0, sin(Double.pi * ph)))
         var t = ctx
         t.opacity = Double(s)
-        t.fill(sparkle(at: CGPoint(x: x, y: y), radius: 3 + 4 * s, inner: 1 + 0.8 * s), with: .color(mood.color))
+        t.fill(sparkle(at: CGPoint(x: x, y: y), radius: 3 + 4 * s, inner: 1 + 0.8 * s), with: .color(mood.skin))
       }
     case .sleepy:
       for i in 0..<2 {
         let ph = (pose.t / 2.4 + Double(i) / 2).truncatingRemainder(dividingBy: 1)
         let o = ph < 0.2 ? ph / 0.2 : 1 - (ph - 0.2) / 0.8
         let size = 11 + 7 * ph
-        let text = Text("z").font(.system(size: size, weight: .heavy, design: .rounded)).foregroundColor(mood.color)
+        let text = Text("z").font(.system(size: size, weight: .heavy, design: .rounded)).foregroundColor(mood.skin)
         var t = ctx
         t.opacity = o
         t.draw(text, at: CGPoint(x: 86 + 10 * ph, y: 26 - 26 * ph))
@@ -778,11 +1016,11 @@ struct MascotPainter {
       c.stroke(band, with: .color(Self.face), style: StrokeStyle(lineWidth: 4, lineCap: .round))
       for x: CGFloat in [13, 79] {
         c.fill(Path(roundedRect: CGRect(x: x, y: 49, width: 10, height: 18), cornerRadius: 4), with: .color(Self.face))
-        c.fill(Path(ellipseIn: CGRect(x: x + 2.5, y: 56, width: 5, height: 5)), with: .color(mood.color))
+        c.fill(Path(ellipseIn: CGRect(x: x + 2.5, y: 56, width: 5, height: 5)), with: .color(mood.skin))
       }
     }
     if acc.nightcap {
-      cap(&c, color: mood.color.opacity(0.9), pompom: .white, band: .white.opacity(0.85))
+      cap(&c, color: mood.skin.opacity(0.9), pompom: .white, band: .white.opacity(0.85))
     }
     switch acc.hat {
     case .santa:
@@ -855,7 +1093,7 @@ struct MascotPainter {
       let pt = CGPoint(x: x + r * CGFloat(cos(a)), y: y + r * CGFloat(sin(a)))
       if i == 0 { p.move(to: pt) } else { p.addLine(to: pt) }
     }
-    c.stroke(p, with: white, style: StrokeStyle(lineWidth: 3.4, lineCap: .round))
+    c.stroke(p, with: ink, style: StrokeStyle(lineWidth: 3.4, lineCap: .round))
   }
 
   /// Regenwolke über dem Kopf mit fallenden Tropfen (Fehler).
@@ -870,7 +1108,7 @@ struct MascotPainter {
       var d = ctx
       d.opacity = 1 - fr
       d.fill(Path(ellipseIn: CGRect(x: 29 + CGFloat(i) * 14, y: 14 + 12 * CGFloat(fr), width: 4, height: 6)),
-             with: .color(MascotMood.idle.color))
+             with: .color(MascotMood.idle.skin))
     }
   }
 
@@ -923,12 +1161,12 @@ struct MascotPainter {
       g.fill(Path(roundedRect: CGRect(x: -10, y: -7, width: 20, height: 14), cornerRadius: 2.5), with: .color(.white))
       var flap = Path()
       flap.move(to: CGPoint(x: -10, y: -7)); flap.addLine(to: CGPoint(x: 0, y: 1)); flap.addLine(to: CGPoint(x: 10, y: -7))
-      g.stroke(flap, with: .color(MascotMood.idle.color), style: StrokeStyle(lineWidth: 1.8, lineJoin: .round))
+      g.stroke(flap, with: .color(MascotMood.idle.skin), style: StrokeStyle(lineWidth: 1.8, lineJoin: .round))
     case .laptop:
       let screen = CGRect(x: -10, y: -10, width: 20, height: 13)
       g.fill(Path(roundedRect: screen, cornerRadius: 2), with: .color(Color(shellHex: 0x2A2D3A)))
       g.stroke(Path(roundedRect: screen.insetBy(dx: 1.2, dy: 1.2), cornerRadius: 1.2),
-               with: .color(MascotMood.idle.color.opacity(0.9)), style: StrokeStyle(lineWidth: 1))
+               with: .color(MascotMood.idle.skin.opacity(0.9)), style: StrokeStyle(lineWidth: 1))
       if (show.elapsed * 2).truncatingRemainder(dividingBy: 1) < 0.5 {
         g.fill(Path(CGRect(x: -6, y: -5.5, width: 2, height: 5)), with: .color(.white))
       }

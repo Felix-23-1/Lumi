@@ -24,14 +24,14 @@ public enum ToolRegistry {
 
   /// Im JobMode read-only erlaubt: Lesewerkzeuge + add_task + add_note + list_memories.
   public static let readOnlyAllowed: Set<String> = [
-    "get_overview", "list_tasks", "add_task", "list_notes", "search_notes", "add_note",
+    "get_overview", "list_tasks", "add_task", "remind_me", "list_notes", "search_notes", "add_note",
     "list_events", "list_calendars", "find_free_time", "list_jobs", "list_memories",
     "list_messages", "list_habits", "show_plan", "list_weekly_goals",
   ]
 
   /// Nur echte Änderungen landen (auch bei Erfolg) im Protokoll.
   public static let mutatingTools: Set<String> = [
-    "add_task", "update_task", "complete_task", "reopen_task", "delete_task", "add_note", "update_note",
+    "add_task", "remind_me", "update_task", "complete_task", "reopen_task", "delete_task", "add_note", "update_note",
     "delete_note", "add_event", "delete_event", "move_event", "schedule_job", "cancel_job",
     "remember_fact", "forget_fact", "postpone_tasks",
     "check_habit", "add_habit", "send_message", "start_focus", "stop_focus", "plan_day",

@@ -400,7 +400,7 @@ enum ToolChecks {
     CheckCase("Dispatcher: alle Werkzeuge mit Objekt-Schema und Handler") {
       let names = ToolRegistry.definitions.map(\.name)
       try same(names, [
-        "get_overview", "add_task", "list_tasks", "update_task", "complete_task", "reopen_task", "delete_task",
+        "get_overview", "add_task", "remind_me", "list_tasks", "update_task", "complete_task", "reopen_task", "delete_task",
         "add_note", "list_notes", "search_notes", "update_note", "delete_note", "add_event", "list_events", "list_calendars", "delete_event", "move_event", "find_free_time", "schedule_job", "list_jobs",
         "cancel_job", "remember_fact", "list_memories", "forget_fact", "postpone_tasks",
         "list_messages", "send_message", "list_habits", "check_habit", "add_habit", "start_focus", "stop_focus",
@@ -415,13 +415,13 @@ enum ToolChecks {
           try check(props[req.stringValue ?? ""] != nil, "\(def.name): required \(req) nicht in properties")
         }
       }
-      try same(ToolRegistry.handlers.count, 37)
+      try same(ToolRegistry.handlers.count, 38)
     },
     CheckCase("Dispatcher: Lesemodus bietet dem Modell nur erlaubte Werkzeuge an") {
       let ro = Set(ToolRegistry.definitions(for: .readOnly).map(\.name))
       try same(ro, ToolRegistry.readOnlyAllowed)
       try check(ro.contains("find_free_time"), "find_free_time ist im Lesemodus erlaubt")
-      try same(ToolRegistry.definitions(for: .standard).count, 37)
+      try same(ToolRegistry.definitions(for: .standard).count, 38)
     },
     CheckCase("Dispatcher: Argumente als JSON-Text, leer = {}, kaputt = INVALID_ARGS") {
       let ctx = try makeCtx()

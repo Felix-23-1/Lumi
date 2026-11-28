@@ -685,6 +685,7 @@ enum SettingsLogic {
       overdueAsk: new.overdueAsk != old.overdueAsk ? new.overdueAsk : nil,
       overdueAskHours: new.overdueAskHours != old.overdueAskHours ? new.overdueAskHours : nil,
       claudeNotify: new.claudeNotify != old.claudeNotify ? new.claudeNotify : nil,
+      agent: new.agent != old.agent ? new.agent : nil,
       networkToolsEnabled: new.networkToolsEnabled != old.networkToolsEnabled ? new.networkToolsEnabled : nil,
       networkWatch: new.networkWatch != old.networkWatch ? new.networkWatch : nil,
       seasonalDecor: new.seasonalDecor != old.seasonalDecor ? new.seasonalDecor : nil,

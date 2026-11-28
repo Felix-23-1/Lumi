@@ -509,3 +509,12 @@ Ersetzt die Abfrage alle 10 s / 60 s (Zeilen „Leerlauf-Last“ und „Musik: A
 - [ ] Auf einem zweiten Mac (oder frischem Benutzer) „Aus Datei importieren …“: Notizen/Aufgaben erscheinen nach dem Neustart; Schlüssel fehlen (erwartet).
 - [ ] Beliebige Nicht-Lumi-Datei wählen: Fehlermeldung, nichts wird ersetzt.
 - [ ] Datei aus neuerer Lumi-Version: Hinweis „neuere Lumi-Version“.
+
+## Insel: Reiter-Slider oben, Seitenspalte, Zwei Felder (Handtest)
+- [ ] Reiter oben links/rechts der Notch: Klick wählt, der helle Knopf gleitet weich, auch hinter der Notch auf die andere Seite.
+- [ ] Über die Schiene ziehen (Scrubbing) wechselt die Reiter unter dem Zeiger.
+- [ ] Reiter per Ziehen und Ablegen umsortieren funktioniert weiter.
+- [ ] ⌘1 … ⌘N wechseln die Reiter; Tooltip zeigt die Nummer.
+- [ ] Kalender/Mail: Insel wird weich breiter, rechts erscheint die Spalte „Im Blick“ bzw. „Wichtig“.
+- [ ] Langer Inhalt blendet unten weich aus statt hart abzuschneiden.
+- [ ] Einstellungen → Notch: „Zwei Felder nebeneinander“ aus = kein Teilen-Knopf, kein Griff; an = beides da.

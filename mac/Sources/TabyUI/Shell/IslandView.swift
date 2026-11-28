@@ -562,7 +562,7 @@ private struct OpenBoard: View {
     let count = primary.count + (more.isEmpty ? 0 : 1)
     let w = IslandMetrics.tabButtonWidth(count: count, notchWidth: 0)
     // Name neben dem aktiven Reiter nur, wenn die Leiste Platz hat (sonst Hilfetext wie bisher).
-    let nameFits = IslandMetrics.activeLabelFits(store.tab.title, count: count, notchWidth: g.notchWidth)
+    let nameFits = IslandMetrics.activeLabelFits(store.tab.title, count: count, notchWidth: 0)
     VStack(spacing: 0) {
       Color.clear.frame(height: IslandMetrics.bandHeight(g))
       card
@@ -948,7 +948,7 @@ private struct OpenBoard: View {
       .transition(.blurSlide(store.tabDirection))
     }
     .frame(width: TabLayout.contentWidth, height: h, alignment: .top)
-    .clipped()
+    .softBottomClip(store.contentHeight > h + 1)
   }
 
   /// Zweiter Reiter rechts neben dem ersten (geteilte Ansicht); die Höhe misst `ContentHeightKey` mit.
@@ -965,8 +965,22 @@ private struct OpenBoard: View {
         .transition(.blurSlide(store.tabDirection))
     }
     .frame(width: TabLayout.contentWidth, height: h, alignment: .top)
-    .clipped()
+    .softBottomClip(store.contentHeight > h + 1)
     .transition(.opacity)
+  }
+}
+
+private extension View {
+  /// Überlanger Inhalt blendet unten weich aus (24 pt), sonst hartes Abschneiden.
+  @ViewBuilder func softBottomClip(_ fade: Bool) -> some View {
+    if fade {
+      self.mask(VStack(spacing: 0) {
+        Rectangle()
+        LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom).frame(height: 24)
+      })
+    } else {
+      self.clipped()
+    }
   }
 }
 

@@ -44,6 +44,7 @@ struct SidePaneView: View {
       }
     }
     .frame(maxWidth: .infinity, alignment: .topLeading)
+    .padding(.top, Theme.pad + 4)
   }
 
   // MARK: Kalender
@@ -64,7 +65,8 @@ struct SidePaneView: View {
             }
             .accessibilityElement(children: .combine)
           }
-          Text("\(o.eventsToday.count) Termine heute").font(.system(size: 12)).foregroundStyle(Theme.secondary)
+          Text(o.eventsToday.count == 1 ? "1 Termin heute" : "\(o.eventsToday.count) Termine heute")
+            .font(.system(size: 12)).foregroundStyle(Theme.secondary)
         }
         conflictLine(count: o.conflicts.count)
       }
@@ -86,7 +88,7 @@ struct SidePaneView: View {
   private func conflictLine(count: Int) -> some View {
     HStack(spacing: 8) {
       Circle().fill(count > 0 ? Theme.amber : Theme.green).frame(width: 7, height: 7)
-      Text(count > 0 ? "\(count) Konflikte" : "Keine Konflikte")
+      Text(count == 1 ? "1 Konflikt" : count > 1 ? "\(count) Konflikte" : "Keine Konflikte")
         .font(.system(size: 12)).foregroundStyle(Theme.secondary)
     }
     .accessibilityElement(children: .combine)

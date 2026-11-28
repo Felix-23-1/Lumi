@@ -1482,6 +1482,27 @@ extension ShellChecks {
           try expectEqual(store.targetSize.width, IslandMetrics.openWidth)
         }
       },
+      CheckCase("Zwei Felder: aus vergisst den zweiten Reiter, beim Einschalten springt kein alter auf") {
+        let (store, model, fake, _) = await MainActor.run { makeStore() }
+        await MainActor.run { fake.current.settings.twoPanes = true }
+        await model.refresh()
+        try await MainActor.run {
+          store.open(tab: .chat)
+          store.setSplit(.tasks)
+          try expectEqual(store.splitTab, .tasks, "eingeschaltet: Aufgaben daneben")
+        }
+        await MainActor.run { fake.current.settings.twoPanes = false }
+        await model.refresh()
+        try await MainActor.run {
+          store.selectTab(.tasks)
+          try expectEqual(store.splitTab, nil, "aus: kein zweiter Reiter mehr")
+        }
+        await MainActor.run { fake.current.settings.twoPanes = true }
+        await model.refresh()
+        try await MainActor.run {
+          try expect(!store.splitActive, "wieder an: nichts springt auf")
+        }
+      },
       CheckCase("Geteilte Insel: gepaarte Reiter teilen von selbst, ungepaarte lassen die Wahl stehen, aus heißt aus") {
         let (store, model, fake, _) = await MainActor.run { makeStore() }
         await MainActor.run { fake.current.settings.twoPanes = true }

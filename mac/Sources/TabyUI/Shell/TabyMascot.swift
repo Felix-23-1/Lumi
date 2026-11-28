@@ -6,6 +6,7 @@
 // reine Funktion der Zeit (`MascotPose.at`), damit Snapshots stillstehen können.
 import AppKit
 import SwiftUI
+import TabyCore
 
 /// Kurze Einlage beim Anklicken (1. Klick springen, 2. lachen, 3. Überraschung)
 /// und bei Mausberührung (zufällige leichte Reaktion, siehe `MascotHoverPicker`).
@@ -87,9 +88,10 @@ public struct MascotPlay: Equatable, Sendable {
 
 /// Wann die Figur sich bewegt. Ruhend (`still`) nur während einer laufenden Reaktion; Reduce Motion nie.
 enum MascotPace {
-  static func animates(still: Bool, play: MascotPlay?, now: Double, reduceMotion: Bool) -> Bool {
+  /// Energiesparmodus (`saving`) wirkt wie Ruhe: nur eine laufende Reaktion bewegt die Figur.
+  static func animates(still: Bool, play: MascotPlay?, now: Double, reduceMotion: Bool, saving: Bool = false) -> Bool {
     if reduceMotion { return false }
-    guard still else { return true }
+    guard still || saving else { return true }
     return play?.elapsed(at: now) != nil
   }
 }
@@ -587,6 +589,9 @@ public struct TabyMascot: View {
 
   @Environment(\.mascotClock) private var clock
   @Environment(\.mascotContextProvider) private var provider
+  /// Energiesparmodus des Macs (siehe `MascotPace`); wird beim Erscheinen und bei Änderungen gelesen.
+  @State private var saving = false
+  private let power: PowerState = SystemPowerState.shared
 
   /// Dieselbe Figur mit festen Zusatzszenen (Vorschau/Snapshots).
   func withContext(_ c: MascotContext?) -> TabyMascot {
@@ -619,7 +624,7 @@ public struct TabyMascot: View {
     ZStack {
       // Snapshots: `time` ist dann auch die Uhr der Einlage und der Ereignisse.
       // Reduce Motion: feste Pose statt Animation.
-      let animate = MascotPace.animates(still: still, play: play, now: clock(), reduceMotion: reduceMotion)
+      let animate = MascotPace.animates(still: still, play: play, now: clock(), reduceMotion: reduceMotion, saving: saving)
       if let frozen = time ?? (reduceMotion ? 0 : nil) {
         scene(now: frozen, t: frozen, look: nil)
       } else if !animate {
@@ -635,6 +640,10 @@ public struct TabyMascot: View {
       }
     }
     .frame(width: size, height: size)
+    .onAppear { saving = power.isLowPowerMode }
+    .onReceive(NotificationCenter.default.publisher(for: SystemPowerState.didChange)) { _ in
+      saving = power.isLowPowerMode
+    }
     .accessibilityElement()
     .accessibilityLabel("Lumi")
   }

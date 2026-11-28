@@ -143,6 +143,28 @@ extension SettingsView {
     .tabyCard()
   }
 
+  // MARK: Gedächtnis und Erinnern
+
+  var memoryRemindSection: some View {
+    VStack(alignment: .leading, spacing: 8) {
+      SectionHeader(symbol: "bell.badge", title: "Gedächtnis und Erinnern")
+      PillToggle(title: "Von selbst ans Erinnern denken", isOn: $form.proactiveReminders,
+                 info: "Nennst du eine Frist ohne Uhrzeit, fragt Lumi einmal kurz, ob es dich erinnern soll.")
+      PillToggle(title: "Obsidian als Gedächtnis", isOn: $form.vaultMemory,
+                 info: "Lumi legt nach Gesprächen kurze Zusammenfassungen im Lumi-Ordner deines Vaults ab und schaut dort nach, wenn du dich auf Früheres beziehst.")
+      if form.vaultMemory && !ObsidianLogic.isConnected(path: form.markdownVaultPath) {
+        HStack(spacing: 6) {
+          Text("Dafür ist noch kein Obsidian-Ordner verbunden.").font(.system(size: 11)).foregroundStyle(Theme.tertiary)
+          Button { SettingsEntry.show(.connections) } label: {
+            Text("Ordner verbinden").font(.system(size: 11, weight: .medium)).foregroundStyle(Theme.blue)
+          }
+          .buttonStyle(.plain)
+        }
+      }
+    }
+    .tabyCard()
+  }
+
   // MARK: Gedächtnis
 
   var memorySection: some View {

@@ -120,6 +120,11 @@ enum TaskTools {
       "tags": tagsSchema,
       "priority": ToolSchema.string(priorityHelp),
     ], required: ["title"])),
+    ToolDef(name: "remind_me", description: "Erinnert den Nutzer zu einer Uhrzeit per Benachrichtigung („erinnere mich …“). Legt dafür eine Aufgabe in Privat an.",
+            parameters: ToolSchema.object([
+              "text": ToolSchema.string("Woran erinnert werden soll"),
+              "at": ToolSchema.string("Zeitpunkt \"JJJJ-MM-TTTHH:mm\" (lokal, mit Uhrzeit, in der Zukunft)"),
+            ], required: ["text", "at"])),
     ToolDef(name: "list_tasks", description: "Listet alle Aufgaben (mit Ordnername, falls zugeordnet).",
             parameters: ToolSchema.object(["category": ToolSchema.string("Nur Aufgaben dieser Kategorie (Kennung, optional)")])),
     ToolDef(name: "update_task", description: "Ändert Titel, Notiz, Fälligkeit, Kategorie oder Ordner einer Aufgabe.",
@@ -161,6 +166,18 @@ enum TaskTools {
                                          minutes: try parseMinutes(args), tags: try parseTags(args) ?? [],
                                          priority: try parsePriority(try args.optionalString("priority") ?? ""))
       return ToolJSON.ok(["task": ToolJSON.encode(task)])
+    },
+    "remind_me": { ctx, args in
+      let text = try args.requireString("text")
+      let at = try args.requireLocalDateTime("at")
+      guard at.contains("T"), let when = LocalTime.parse(at) else {
+        throw ToolValidationError("\"at\" braucht eine Uhrzeit (\"JJJJ-MM-TTTHH:mm\")")
+      }
+      guard when > ctx.clock.now() else { throw ToolValidationError("\"at\" liegt in der Vergangenheit") }
+      // Keine freie Erinnerung im Vertrag: eine Aufgabe mit Uhrzeit löst über ReminderSync die Benachrichtigung aus.
+      let category = (try? resolveCategory(ctx, "privat")).flatMap { $0 }
+      let task = try ctx.store.tasks.add(title: text, due: at, category: category.map { TaskCategory(rawValue: $0) })
+      return ToolJSON.ok(["task": ToolJSON.encode(task), "remindAt": .string(at)])
     },
     "list_tasks": { ctx, args in
       let filter = try resolveCategory(ctx, try args.optionalString("category"))

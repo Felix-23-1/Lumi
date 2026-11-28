@@ -27,7 +27,10 @@ extension CoreServices {
   /// Werkzeuge nur, wenn ein Ordner gewählt ist.
   var vaultToolDefs: [ToolDef] {
     guard !settings.markdownVaultPath.isEmpty else { return [] }
-    return [ToolDef(name: "read_vault_note",
+    return [ToolDef(name: "search_vault",
+                    description: "Sucht im Wissensordner des Nutzers (Obsidian) nach Notizen mit dem Suchbegriff in Titel oder Text. Liefert Pfade für read_vault_note.",
+                    parameters: ToolSchema.object(["query": ToolSchema.string("Suchbegriff")], required: ["query"])),
+            ToolDef(name: "read_vault_note",
                     description: "Liest eine Markdown-Notiz aus dem Wissensordner des Nutzers. Pfad relativ zum Ordner (wie aus der Suche).",
                     parameters: ToolSchema.object(["path": ToolSchema.string("Pfad der .md-Datei im Ordner, z. B. \"Projekte/Plan.md\"")],
                                                   required: ["path"])),
@@ -51,6 +54,20 @@ extension CoreServices {
         return ToolJSON.failure(code: "INVALID_ARGS", error: "Titel fehlt.")
       }
       return nil
+    }
+    if name == "search_vault" {
+      let args = JSONValue.parse(argsJson.isEmpty ? "{}" : argsJson) ?? .object([:])
+      let query = (args["query"]?.stringValue ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+      if query.isEmpty { return ToolJSON.failure(code: "INVALID_ARGS", error: "Suchbegriff fehlt.") }
+      let root = settings.markdownVaultPath
+      guard !root.isEmpty else { return ToolJSON.failure(code: "NO_VAULT", error: Self.noVaultMessage) }
+      let base = MarkdownVault.hitPrefix + MarkdownVault.normalizedRoot(root) + "/"
+      let results: [JSONValue] = vault.search(root: root, query: query).map { hit in
+        let rel = hit.id.hasPrefix(base) ? String(hit.id.dropFirst(base.count)) : hit.title
+        return .object(["path": .string(ForeignContent.wrap(rel)), "title": .string(ForeignContent.wrap(hit.title)),
+                        "snippet": .string(ForeignContent.wrap(hit.snippet ?? ""))])
+      }
+      return ToolJSON.ok(["results": .array(results), "note": .string(ForeignContent.note)])
     }
     guard name == "read_vault_note" else { return nil }
     let args = JSONValue.parse(argsJson.isEmpty ? "{}" : argsJson) ?? .object([:])

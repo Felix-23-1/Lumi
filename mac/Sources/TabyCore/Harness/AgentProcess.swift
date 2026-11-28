@@ -57,25 +57,37 @@ public final class SystemAgentProcess: AgentProcess, @unchecked Sendable {
     var cont: AsyncStream<String>.Continuation!
     lines = AsyncStream { cont = $0 }
     let continuation = cont!
+    // Beide Kanäle laufen über Sperren, weil der Leser und das Prozessende auf verschiedenen Fäden arbeiten.
+    let outLock = NSLock()
     var buffer = Data()
-    out.fileHandleForReading.readabilityHandler = { h in
-      let chunk = h.availableData
-      if chunk.isEmpty { return }
+    func feedOut(_ chunk: Data, final: Bool = false) {
+      outLock.lock(); defer { outLock.unlock() }
       buffer.append(chunk)
       while let nl = buffer.firstIndex(of: 0x0A) {
         let line = buffer[buffer.startIndex..<nl]
         buffer.removeSubrange(buffer.startIndex...nl)
         if let s = String(data: line, encoding: .utf8) { continuation.yield(s) }
       }
+      if final, !buffer.isEmpty {
+        if let s = String(data: buffer, encoding: .utf8) { continuation.yield(s) }
+        buffer.removeAll()
+      }
     }
-    err.fileHandleForReading.readabilityHandler = { [weak self] h in
+    func feedErr(_ chunk: Data) {
+      guard !chunk.isEmpty, let s = String(data: chunk, encoding: .utf8) else { return }
+      lock.lock(); if errText.count < 4000 { errText += s }; lock.unlock()
+    }
+    out.fileHandleForReading.readabilityHandler = { h in
       let chunk = h.availableData
-      guard !chunk.isEmpty, let self, let s = String(data: chunk, encoding: .utf8) else { return }
-      self.lock.lock(); if self.errText.count < 4000 { self.errText += s }; self.lock.unlock()
+      if !chunk.isEmpty { feedOut(chunk) }
     }
+    err.fileHandleForReading.readabilityHandler = { h in feedErr(h.availableData) }
     process.terminationHandler = { [weak self] p in
+      // Handler abschalten und den Rest lesen, der beim Ende noch in den Rohren liegt (sonst gehen letzte Zeilen und Fehlertext verloren).
       out.fileHandleForReading.readabilityHandler = nil
       err.fileHandleForReading.readabilityHandler = nil
+      feedOut(out.fileHandleForReading.readDataToEndOfFile(), final: true)
+      feedErr(err.fileHandleForReading.readDataToEndOfFile())
       continuation.finish()
       guard let self else { return }
       self.lock.lock()

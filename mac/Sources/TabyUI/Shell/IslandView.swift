@@ -721,6 +721,11 @@ private struct OpenBoard: View {
       dock(kind: kind, title: title, mood: mood, height: h)
       HStack(alignment: .top, spacing: IslandMetrics.splitGap) {
         content(kind).softTile(boxed: store.splitActive)
+        if let side = store.sidePaneTab {
+          SidePaneView(tab: side, state: store.appState)
+            .frame(width: IslandMetrics.sidePaneWidth, height: h, alignment: .topLeading)
+            .transition(.asymmetric(insertion: .move(edge: .trailing).combined(with: .opacity), removal: .opacity))
+        }
         if store.splitActive, let second = store.splitTab {
           secondPane(second).softTile(boxed: true)
             .transition(.asymmetric(insertion: .scale(scale: 0.9, anchor: .leading).combined(with: .opacity),

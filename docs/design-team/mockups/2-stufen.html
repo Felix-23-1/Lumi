@@ -1,0 +1,428 @@
+<!doctype html>
+<html lang="de" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lumi Stufen – Mockup</title>
+<style>
+/* Tokens aus FINAL-2-stufen.md §7 (D: Flächen/Text/Status, C: Marke/Fokus, A: Typo) */
+:root,.th{--s1:#121316;--s2:#1A1C20;--s3:#23262B;--bd:#646A74;--tx:#F2F3F5;--tx2:#B4B8C0;--tx3:#8E939C;--ac:#7AA7FF;--ring:#8DB4FF;--danger:#FF7A73;--warn:#FFC25C;--ok:#5BE08F;--focus:#54BBD2;--onac:#0B0C0E;--glass:rgba(24,25,29,.82)}
+[data-theme=light] .th{--s1:#FFFFFF;--s2:#EDEEF1;--s3:#E2E4E9;--bd:#767C87;--tx:#16181D;--tx2:#4A4F59;--tx3:#636874;--ac:#2557D6;--ring:#2557D6;--danger:#C5221F;--warn:#8A5A00;--ok:#13703A;--focus:#0A6F85;--onac:#FFFFFF;--glass:rgba(255,255,255,.86)}
+.dk{--s1:#121316;--s2:#1A1C20;--s3:#23262B;--bd:#646A74;--tx:#F2F3F5;--tx2:#B4B8C0;--tx3:#8E939C;--ac:#7AA7FF;--ring:#8DB4FF;--danger:#FF7A73;--warn:#FFC25C;--ok:#5BE08F;--focus:#54BBD2;--onac:#0B0C0E}
+*{box-sizing:border-box;margin:0}
+html,body{height:100%}
+body{font:14px/1.35 -apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue",sans-serif;color:var(--tx);overflow:hidden;background:#0B0C0E}
+.rd{font-family:ui-rounded,"SF Pro Rounded",-apple-system,sans-serif;font-variant-numeric:tabular-nums}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+button:focus-visible,input:focus-visible{outline:2px solid var(--ring);outline-offset:2px;border-radius:8px}
+kbd{font:600 11px ui-rounded,-apple-system,sans-serif;color:var(--tx3);margin-left:6px}
+/* Schreibtisch */
+#desk{position:fixed;inset:0;background:radial-gradient(1200px 700px at 20% 110%,#3b2f6b 0,transparent 60%),radial-gradient(900px 600px at 90% 10%,#1d4f7a 0,transparent 60%),#10131c}
+[data-theme=light] #desk{background:radial-gradient(1200px 700px at 20% 110%,#f3c9d8 0,transparent 60%),radial-gradient(900px 600px at 90% 10%,#bcd9f5 0,transparent 60%),#e8ecf4}
+#menubar{position:absolute;top:0;left:0;right:0;height:32px;background:rgba(0,0,0,.35);backdrop-filter:blur(20px);display:flex;align-items:center;padding:0 14px;gap:16px;font-size:13px;color:#fff}
+[data-theme=light] #menubar{background:rgba(255,255,255,.45);color:#111}
+#menubar .sp{flex:1}
+#hint{position:absolute;top:44%;left:50%;transform:translate(-50%,-50%);text-align:center;color:rgba(255,255,255,.55);font-size:15px;max-width:520px;padding:0 16px}
+[data-theme=light] #hint{color:rgba(0,0,0,.5)}
+#hint b{color:inherit;font-weight:600}
+/* Insel */
+#island{position:absolute;top:0;left:50%;transform:translateX(-50%);background:#000;color:var(--tx);border-radius:0 0 22px 22px;overflow:hidden;z-index:20;
+ width:400px;height:54px;transition:width .55s cubic-bezier(.3,1.25,.5,1),height .55s cubic-bezier(.3,1.25,.5,1),border-radius .4s;max-width:98vw;cursor:default}
+#island[data-v=closed]{cursor:pointer;border-radius:0 0 16px 16px}
+#island[data-v=peek]{cursor:pointer}
+.band{height:32px;display:flex;align-items:center;justify-content:space-between;padding:0 14px}
+.fade{animation:in .18s ease .06s both}
+@keyframes in{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:none}}
+.ticker{height:22px;text-align:center;font-size:12px;font-weight:500;color:var(--tx2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:0 16px}
+.ind{display:flex;gap:8px;align-items:center;font:600 13px ui-rounded,-apple-system,sans-serif;font-variant-numeric:tabular-nums}
+.ind .od{color:var(--danger)}
+.dot{width:9px;height:9px;border-radius:50%;background:#FF453A;display:inline-block;animation:pulse 3.2s ease-in-out infinite}
+@keyframes pulse{50%{opacity:.45}}
+.mascot{display:block;animation:breathe 4.8s ease-in-out infinite;transform-origin:center}
+@keyframes breathe{50%{transform:scale(1.06)}}
+.body{padding:2px 14px 12px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.btn{background:var(--s3);padding:7px 12px;border-radius:12px;font-weight:600;font-size:13px;min-height:32px;white-space:nowrap}
+.btn:hover{background:var(--bd)}
+.btn.p{background:var(--tx);color:#0B0C0E}
+.btn.p:hover{background:#fff}
+.th .btn.p{background:var(--ac);color:var(--onac)}
+.btn.g{background:transparent;color:var(--tx2)}
+.btn[disabled]{opacity:.45;cursor:not-allowed}
+.card h3{font:600 15px ui-rounded,-apple-system,sans-serif;margin-bottom:2px}
+.card p{color:var(--tx2);font-size:13px;margin-bottom:10px}
+.chip{display:inline-flex;gap:4px;align-items:center;font-size:12px;font-weight:600;padding:3px 9px;border-radius:999px;background:var(--s3);color:var(--tx2);white-space:nowrap}
+.chip.d{color:var(--danger)}.chip.w{color:var(--warn)}.chip.o{color:var(--ok)}.chip.f{color:var(--focus)}
+/* Offene Insel */
+.panel{margin:0 10px 10px;background:var(--s1);color:var(--tx);border-radius:20px;height:calc(100% - 42px);display:flex;flex-direction:column;overflow:hidden}
+.tabs{display:flex;gap:4px;padding:10px 10px 4px;flex-wrap:wrap}
+.tab{padding:6px 12px;border-radius:999px;font-weight:600;font-size:13px;color:var(--tx2);display:flex;align-items:center;gap:2px}
+.tab[aria-selected=true]{background:var(--tx);color:var(--s1)}
+.tab .bg{background:var(--danger);color:#0B0C0E;border-radius:999px;font-size:11px;padding:0 6px;margin-left:5px;font-weight:700}
+.content{flex:1;overflow:auto;padding:8px 14px 14px}
+.lab{font:600 11px -apple-system,sans-serif;letter-spacing:.04em;text-transform:uppercase;color:var(--tx3);margin:12px 0 4px}
+.box{background:var(--s2);border-radius:16px;padding:12px 14px;margin-bottom:8px}
+.task{display:flex;align-items:center;gap:10px;min-height:var(--rowh,34px);padding:2px 4px;border-radius:10px}
+.task:hover{background:var(--s2)}
+.task.sel{background:var(--s2)}
+.task .t{flex:1;text-align:left;font-size:14px}
+.task.done .t{text-decoration:line-through;color:var(--tx3)}
+.ck{width:20px;height:20px;border-radius:50%;border:2px solid var(--bd);flex:none;display:grid;place-items:center}
+.task.done .ck{background:var(--ok);border-color:var(--ok);color:#0B0C0E}
+.seg{display:inline-flex;background:var(--s2);border-radius:12px;padding:3px;margin-bottom:8px}
+.seg button{padding:5px 12px;border-radius:9px;font-weight:600;font-size:13px;color:var(--tx2)}
+.seg button[aria-pressed=true]{background:var(--s3);color:var(--tx)}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.ev{display:flex;gap:10px;padding:6px 4px;min-height:var(--rowh,34px);align-items:center}
+.ev time{width:96px;color:var(--tx3);font:600 12px ui-rounded,sans-serif}
+.bub{max-width:80%;padding:8px 12px;border-radius:14px;margin-bottom:6px;font-size:14px}
+.bub.u{background:var(--ac);color:var(--onac);margin-left:auto}.bub.l{background:var(--s2)}
+.inp{width:100%;background:var(--s2);border:1px solid var(--bd);border-radius:12px;padding:9px 12px;color:var(--tx);font:inherit}
+.lst button.item{display:flex;width:100%;text-align:left;padding:10px 6px;border-radius:10px;gap:10px;align-items:center;min-height:var(--rowh,34px)}
+.lst button.item:hover{background:var(--s2)}
+.lst small{color:var(--tx3);display:block}
+.ring{position:relative;width:54px;height:54px;flex:none}
+.ring svg{transform:rotate(-90deg)}
+.ring .m{position:absolute;inset:0;display:grid;place-items:center}
+.cap{display:flex;gap:8px;align-items:center;margin:6px 0 8px}
+.cap input{flex:1;background:transparent;border:0;color:var(--tx);font:500 16px -apple-system,sans-serif;outline:0}
+/* Palette */
+#pal{position:absolute;top:70px;left:50%;transform:translateX(-50%);width:min(560px,94vw);background:var(--glass);backdrop-filter:blur(30px);border:1px solid rgba(255,255,255,.12);border-radius:20px;box-shadow:0 24px 60px rgba(0,0,0,.5);z-index:40;padding:10px;display:none;color:var(--tx)}
+#pal.on{display:block;animation:in .15s ease both}
+#pal input{width:100%;background:transparent;border:0;border-bottom:1px solid var(--s3);padding:8px 8px 12px;color:var(--tx);font:500 17px -apple-system,sans-serif;outline:0}
+#pal .res{max-height:320px;overflow:auto;margin-top:6px}
+#pal .res .lab{margin:8px 8px 2px}
+#pal button.it{display:flex;width:100%;text-align:left;padding:8px;border-radius:10px;align-items:center;gap:10px;min-height:34px}
+#pal button.it .k{margin-left:auto;color:var(--tx3);font:600 11px ui-rounded,sans-serif}
+#pal button.it[aria-selected=true]{background:var(--s3)}
+/* Werkzeugleiste und Konzeptpanel */
+#bar{position:fixed;left:12px;bottom:12px;z-index:50;background:var(--glass);backdrop-filter:blur(20px);border-radius:16px;padding:10px;max-width:min(560px,calc(100vw - 24px));display:flex;flex-direction:column;gap:8px;font-size:12px;border:1px solid rgba(255,255,255,.1)}
+#bar .g{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+#bar .g>span{color:var(--tx3);font-weight:600;min-width:62px}
+#bar button{background:var(--s3);padding:5px 10px;border-radius:9px;font-weight:600;font-size:12px}
+#bar button[aria-pressed=true]{background:var(--ac);color:var(--onac)}
+#bar label{display:flex;gap:5px;align-items:center;color:var(--tx2)}
+#concept{position:fixed;right:12px;bottom:12px;z-index:50;width:min(300px,calc(100vw - 24px));background:var(--glass);backdrop-filter:blur(20px);border-radius:16px;padding:12px 14px;border:1px solid rgba(255,255,255,.1)}
+#concept h2{font:700 15px ui-rounded,sans-serif;display:flex;justify-content:space-between;align-items:center}
+#concept ul{padding-left:18px;margin-top:6px;color:var(--tx2);font-size:13px}
+#concept li{margin-bottom:4px}
+#concept.min ul,#concept.min .sub{display:none}
+#concept .sub{font-size:12px;color:var(--tx3)}
+#toast{position:fixed;left:50%;bottom:150px;transform:translateX(-50%);background:var(--tx);color:var(--s1);padding:8px 14px;border-radius:12px;font-weight:600;z-index:60;opacity:0;pointer-events:none;transition:opacity .2s}
+#toast.on{opacity:1}
+@media (max-width:760px){#concept{bottom:auto;top:40px;right:8px}#bar{font-size:11px}#hint{display:none}}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{transition:none!important;animation:none!important}.fade{animation:none!important}}
+</style>
+</head>
+<body>
+<div id="desk">
+  <div id="menubar"><svg width="14" height="16" viewBox="0 0 14 16" fill="currentColor" aria-hidden="true"><path d="M10 0c0 1.5-1.2 3-2.8 3C7 1.500 8.300 0 10 0zM7 4c1 0 1.700-.5 3-.5 1 0 2.200.4 3 1.600-2.600 1.500-2.100 5 .6 6-.6 1.600-1.800 3.900-3.300 3.900-.9 0-1.300-.6-2.400-.6s-1.600.6-2.400.6C3.400 15 .5 11 .5 7.500.5 5 2.300 3.600 4 3.600 5.200 3.600 6 4 7 4z"/></svg><b>Lumi</b><span>Ablage</span><span>Bearbeiten</span><span>Fenster</span><span class="sp"></span><span>Fr. 28. Nov.</span><span class="rd" id="clock">09:12</span></div>
+  <div id="hint"><b>Klick auf die Notch</b> öffnet die Insel · Hover zeigt Peek<br><b>K</b> öffnet die Palette · <b>Alt+Leertaste</b> Schnellerfassung · <b>1–4</b> Ziele (Insel offen) · <b>Esc</b> zurück</div>
+  <div id="island" class="dk" role="button" tabindex="0" aria-label="Lumi Insel"></div>
+</div>
+<div id="pal" class="th" role="dialog" aria-label="Palette"><input id="palq" placeholder="Was möchtest du tun?" aria-label="Palette durchsuchen"><div class="res" id="palres" role="listbox"></div></div>
+<div id="bar" class="th">
+  <div class="g"><span>Zustand</span><span style="min-width:0" id="stbtns"></span></div>
+  <div class="g"><span>Flows</span><button data-t="flow-morgen">Morgenstart</button><button data-t="flow-meeting">Meeting</button><button data-t="agent">Freigabe-Karte</button><button data-t="fastfocus">Fokus fast fertig</button></div>
+  <div class="g"><span>Ansicht</span><button data-t="theme" aria-pressed="false">Hell/Dunkel</button><button data-t="pal">⌘K</button><button data-t="cap">⌥␣ Erfassen</button><label><input type="checkbox" id="autoclose"> Maus raus = zu (0,7 s)</label><button data-t="reset">Zurücksetzen</button></div>
+</div>
+<aside id="concept" class="th" aria-label="Konzept 2">
+  <h2>Konzept 2 · Lumi Stufen <button id="cmin" aria-label="Panel ein-/ausklappen" style="padding:0 6px">–</button></h2>
+  <div class="sub">Ein ruhiges Licht, zwei Stufen tief.</div>
+  <ul><li><b>5 Ziele + ⌘K</b> statt 13 Reiter: Heute, Planen, Eingang, Lumi, Mehr.</li><li><b>Proaktiv an Arbeitsgrenzen</b>: Karten mit Annehmen/Ändern/Verwerfen, im Fokus und Meeting stumm.</li><li><b>Notch = Status</b>: Zu, Peek, Karte, Erfassen, Offen, Fokus, Zuhören; Perle zeigt, redet nicht.</li></ul>
+</aside>
+<div id="toast" role="status" aria-live="polite"></div>
+
+<script>
+"use strict";
+const $=s=>document.querySelector(s), esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const MOOD={idle:"#75AEF5",thinking:"#B699EB",alert:"#D79F4C",happy:"#6FC082",love:"#E68AAF",error:"#ED8C84",sleepy:"#9BADC1",fokus:"#54BBD2",zuhoeren:"#75AEF5",dusk:"#A4A3E2"};
+function mascot(m,s){s=s||22;const c=MOOD[m]||MOOD.idle;let e;
+ if(m==="happy")e='<path d="M7 12q2-3 4 0M15 12q2-3 4 0" stroke="#0A0A0C" stroke-width="1.8" fill="none" stroke-linecap="round"/>';
+ else if(m==="love")e='<path d="M7 12q2 2 4 0M15 12q2 2 4 0" stroke="#0A0A0C" stroke-width="1.8" fill="none" stroke-linecap="round"/>';
+ else if(m==="sleepy")e='<path d="M7 12h4M15 12h4" stroke="#0A0A0C" stroke-width="1.8" stroke-linecap="round"/>';
+ else if(m==="fokus")e='<circle cx="9" cy="13" r="2" fill="#0A0A0C"/><circle cx="17" cy="13" r="2" fill="#0A0A0C"/><path d="M6.500 11.500h5M14.500 11.500h5" stroke="#0A0A0C" stroke-width="2" stroke-linecap="round"/>';
+ else if(m==="alert"||m==="zuhoeren")e='<circle cx="9" cy="12" r="2.600" fill="#0A0A0C"/><circle cx="17" cy="12" r="2.600" fill="#0A0A0C"/>';
+ else e='<circle cx="9" cy="12" r="2" fill="#0A0A0C"/><circle cx="17" cy="12" r="2" fill="#0A0A0C"/>';
+ return `<svg class="mascot" width="${s}" height="${s}" viewBox="0 0 26 26" role="img" aria-label="Lumi, Stimmung ${m}"><defs><radialGradient id="pg${m}" cx=".35" cy=".3" r=".9"><stop offset="0" stop-color="#fff" stop-opacity=".75"/><stop offset=".45" stop-color="${c}"/><stop offset="1" stop-color="${c}" stop-opacity=".78"/></radialGradient></defs><circle cx="13" cy="13" r="11.500" fill="url(#pg${m})"/>${e}${m==="zuhoeren"?'<circle cx="22" cy="4" r="3" fill="#FF453A"/>':""}</svg>`;}
+
+const S0=()=>({mode:"closed",tab:"heute",seg:"Aufgaben",sel:1,act:null,hover:false,force:false,pin:false,
+ tasks:[{id:1,t:"Steuererklärung abschicken",due:"überfällig 9. Okt.",od:1,done:0},{id:2,t:"Zahnarzt anrufen",due:"heute 11:00",done:0},{id:3,t:"Präsentation üben",due:"heute",done:0}],
+ focus:{rem:0,tot:0,title:"",paused:false},listen:{sec:0,marks:[]},card:null,heute:"default",agent:true,mood:"idle",moodT:0,
+ chat:[{u:0,t:"Guten Morgen. Heute ist es ruhig, vor 15:00 hast du Luft."}],dens:34,review:null,cap:{kind:null},mail:true,msg:true});
+let S=S0();
+
+/* ---------- Hilfen ---------- */
+const open_=()=>S.tasks.filter(t=>!t.done), nOd=()=>open_().filter(t=>t.od).length;
+const fmt=s=>String(Math.floor(s/60)).padStart(2,"0")+":"+String(s%60).padStart(2,"0");
+function toast(t){const e=$("#toast");e.textContent=t;e.classList.add("on");clearTimeout(toast.h);toast.h=setTimeout(()=>e.classList.remove("on"),2600);}
+function setMood(m,ms){S.mood=m;clearTimeout(S.moodT);if(ms)S.moodT=setTimeout(()=>{S.mood="idle";render();},ms);}
+function curMood(){return S.act==="focus"?"fokus":S.act==="listen"?"zuhoeren":S.mood;}
+const badge=()=>(S.agent?1:0)+(S.mail?1:0)+(S.msg?1:0);
+
+/* ---------- Karten (Zustand Karte) ---------- */
+function card(o){S.card=o;S.mode="card";S.pin=false;setMood(o.mood||"alert");render();}
+const CARDS={
+ morgen:()=>({title:"Guten Morgen. 3 Aufgaben, 1 überfällig.",text:"Erster Termin 10:30 (Stand-up). Soll ich den Tag planen?",mood:"idle",btn:[["Tag planen ⏎","planDay",1],["Später 30 Min","later"],["Nicht heute","skip"]]}),
+ meeting:()=>({title:"Gleich: Jour fixe",text:"in 10 Min · 15:00–16:00. Agenda liegt in der Termin-Notiz.",btn:[["Beitreten ⏎","join",1],["Agenda ansehen","agenda"],["Schließen","dismiss"]]}),
+ ask:()=>({title:"Mitschreiben?",text:"Läuft nur auf deinem Mac, gespeichert wird nur Text, nie Ton.",mood:"idle",btn:[["Nur ich","msMe",1],["Alle (Zustimmung nötig)","msAll"],["Nein","dismiss"]]}),
+ all:()=>({title:"Alle einverstanden?",text:"Kopiere den Hinweis in den Call-Chat. Erst mit Haken startet die Mitschrift.",h:200,mood:"idle",extra:`<label class="row" style="margin-bottom:8px"><input type="checkbox" id="okAll"> Alle Teilnehmer wissen Bescheid und sind einverstanden</label>`,btn:[["Hinweis kopieren","copy"],["Starten ⏎","msStart",1,"dis"],["Abbrechen","dismiss"]]}),
+ end:()=>({title:"Jour fixe beendet. 3 Aufgaben gefunden.",text:"Nichts wird ohne dich angelegt.",mood:"happy",btn:[["Prüfen ⏎","review",1],["Später","dismiss"]]}),
+ focusEnd:()=>({title:"Fertig oder noch Zeit?",text:esc(S.focus.title),mood:"happy",btn:[["Fertig ⏎","focusDone",1],["Noch 15 Min","focusMore"],["Noch 30 Min","focusMore30"]]}),
+ agent:()=>({title:"Freigabe nötig",text:"Claude Code möchte „npm test“ im Projekt Lumi ausführen.",btn:[["Zustimmen ⏎","agentOk",1],["Ablehnen","agentNo"]]})
+};
+function cardHtml(c){return `<div class="body card fade"><h3>${c.title}</h3><p>${c.text}</p>${c.extra||""}<div class="row">${c.btn.map(b=>`<button class="btn ${b[2]?"p":""}" data-a="${b[1]}" ${b[3]?"disabled id=\"startBtn\"":""}>${b[0]}</button>`).join("")}</div></div>`;}
+
+/* ---------- Rendern ---------- */
+function indicator(){
+ if(S.act==="focus")return `<span class="ind" style="color:var(--focus)">◔ <span data-live="f">${fmt(S.focus.rem)}</span></span>`;
+ if(S.act==="listen")return `<span class="ind"><span class="dot" aria-hidden="true"></span><span data-live="l">${fmt(S.listen.sec)}</span></span>`;
+ const o=nOd();return `<span class="ind" aria-label="${open_().length} offen, ${o} überfällig"><span>☐ ${open_().length}</span>${o?`<span class="od">! ${o}</span>`:""}</span>`;}
+function ticker(){
+ if(S.act==="listen")return "Mitschrift läuft · Jour fixe";
+ if(S.act==="focus")return esc(S.focus.title);
+ if(S.agent)return "Freigabe nötig";
+ const n=open_().find(t=>!t.od&&t.due.includes("11"))||open_()[0];return n?esc(n.t)+" · "+esc(n.due):"Alles erledigt";}
+function render(){
+ const I=$("#island");let v=S.mode;
+ if(v==="closed"&&(S.hover||S.force))v="peek";
+ I.dataset.v=v;
+ const size={closed:[400,54],peek:[440,112],card:[480,(S.card&&S.card.h)||148],capture:[540,148],open:[680,480]}[v];
+ I.style.width=size[0]+"px";I.style.height=size[1]+"px";
+ document.documentElement.style.setProperty("--rowh",S.dens+"px");
+ const band=(mid)=>`<div class="band"><span>${mascot(curMood(),22)}</span><span>${mid||""}</span>${indicator()}</div>`;
+ let h="";
+ if(v==="closed")h=band()+`<div class="ticker">${ticker()}</div>`;
+ else if(v==="peek"){
+  const n=open_()[0];let b;
+  if(S.act==="focus")b=`<button class="btn" data-a="pause">${S.focus.paused?"▶ Weiter":"⏸ Pause"}</button><button class="btn" data-a="stopFocus">■ Stopp</button><button class="btn" data-a="coffee">☕ Pause 5</button>`;
+  else if(S.act==="listen")b=`<button class="btn p" data-a="mark">Aufgabe! (${S.listen.marks.length})</button><button class="btn" data-a="msStop">■ Stopp</button>`;
+  else b=`<button class="btn p" data-a="doneFirst">✓ Erledigt<kbd>⏎</kbd></button><button class="btn" data-a="focusFirst">▶ Fokus<kbd>⌃⌥F</kbd></button><button class="btn" data-a="cap">＋ Erfassen<kbd>⌥␣</kbd></button>`;
+  h=band()+`<div class="body fade"><div style="color:var(--tx2);font-size:13px;margin:0 0 8px">${S.act==="listen"?"Mitschrift läuft. Karten bleiben stumm.":S.act==="focus"?"Fokus: "+esc(S.focus.title):n?"Als Nächstes: <b style='color:var(--tx)'>"+esc(n.t)+"</b> · "+esc(n.due):"Alles erledigt. Gut."}</div><div class="row">${b}</div></div>`;
+ }
+ else if(v==="card")h=band()+cardHtml(S.card);
+ else if(v==="capture")h=band()+`<div class="body fade"><div class="cap"><span aria-hidden="true">＋</span><input id="capin" placeholder="z. B. Zahnarzt anrufen morgen 11" aria-label="Schnellerfassung" autocomplete="off"></div><div class="row"><span class="chip" id="capchip">Aufgabe · ohne Datum</span><span class="chip" id="capwarn" hidden></span></div><div style="color:var(--tx3);font-size:12px;margin-top:8px">⏎ Speichern · ⌘⏎ + nächste · Tab Art wechseln · Esc Verwerfen</div></div>`;
+ else h=band()+openHtml();
+ I.innerHTML=h;
+ $("#stbtns").querySelectorAll("button").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.s===curState())));
+ if(v==="capture"){const i=$("#capin");i.focus();i.value=S.capText||"";capChip();}
+}
+function curState(){if(S.mode==="closed"){return S.force?"peek":S.act==="focus"?"focus":S.act==="listen"?"listen":"closed";}return S.mode;}
+
+function taskRow(t,sel){return `<div class="task ${t.done?"done":""} ${sel&&S.sel===t.id?"sel":""}"><button class="ck" data-a="check" data-id="${t.id}" role="checkbox" aria-checked="${!!t.done}" aria-label="${esc(t.t)} abhaken">${t.done?"✓":""}</button><button class="t" ${sel?`data-a="sel" data-id="${t.id}"`:""} style="color:inherit">${esc(t.t)}</button><span class="chip ${t.od?"d":t.due.includes(":")?"w":""}">${t.od?"! ":t.due.includes(":")?"◷ ":""}${esc(t.due)}</span></div>`;}
+function openHtml(){
+ const T=[["heute","Heute","1"],["planen","Planen","2"],["eingang","Eingang","3"],["lumi","Lumi","4"],["mehr","Mehr",","]];
+ const tabs=`<div class="tabs" role="tablist">${T.map(x=>`<button class="tab" role="tab" data-a="nav" data-tab="${x[0]}" aria-selected="${S.tab===x[0]}">${x[1]}<kbd>${x[2]}</kbd>${x[0]==="eingang"&&badge()?`<span class="bg">${badge()}</span>`:""}</button>`).join("")}<span style="flex:1"></span><button class="tab" data-a="pin" aria-pressed="${S.pin}" title="Offen halten (⌘P)">${S.pin?"📌 angeheftet":"📌"}</button><button class="tab" data-a="pal">⌘K</button></div>`;
+ return `<div class="panel th fade">${tabs}<div class="content" role="tabpanel">${S.tab==="review"?reviewHtml():tabHtml()}</div></div>`;}
+function tabHtml(){
+ if(S.tab==="heute"){
+  let j="";
+  if(S.act==="focus")j=`<div class="box row" style="gap:14px;border:1px solid var(--focus)"><div class="ring"><svg width="54" height="54"><circle cx="27" cy="27" r="23" fill="none" stroke="var(--s3)" stroke-width="5"/><circle id="fring" cx="27" cy="27" r="23" fill="none" stroke="var(--focus)" stroke-width="5" stroke-linecap="round" stroke-dasharray="144.5" stroke-dashoffset="${144.5*(1-S.focus.rem/S.focus.tot)}"/></svg><div class="m">${mascot("fokus",20)}</div></div><div style="flex:1"><div class="chip f">Fokus</div><div style="font-weight:600;margin-top:2px">${esc(S.focus.title)}</div></div><div class="rd" style="font-size:28px;font-weight:700" data-live="f">${fmt(S.focus.rem)}</div><button class="btn" data-a="pause" aria-label="Pause">${S.focus.paused?"▶":"⏸"}</button><button class="btn" data-a="stopFocus" aria-label="Stopp">■</button><button class="btn" data-a="coffee" aria-label="Pause 5 Minuten">☕</button></div>`;
+  else if(S.act==="listen")j=`<div class="box row"><span class="dot"></span><div style="flex:1"><b>Mitschrift läuft</b> · Jour fixe<div style="color:var(--tx3);font-size:12px">Nur Text, nie Ton. Karten bleiben stumm.</div></div><span class="rd" data-live="l">${fmt(S.listen.sec)}</span><button class="btn" data-a="mark">Aufgabe!</button><button class="btn" data-a="msStop">■ Stopp</button></div>`;
+  let hint="";const f=open_().find(t=>t.od)||open_()[0];
+  if(!S.act){
+   if(S.heute==="plan")hint=`<div class="box"><b>Plan-Vorschlag</b><p style="color:var(--tx2);margin:2px 0 8px">Ich habe „Zahnarzt anrufen“ auf 11:00 fixiert und „Präsentation üben“ auf 14:00–14:45 gelegt. Passt das?</p><div class="row"><button class="btn p" data-a="acceptPlan">Annehmen ⏎</button><button class="btn" data-a="changePlan">Ändern</button><button class="btn g" data-a="rejectPlan">Verwerfen</button></div></div>`;
+   else if(S.heute==="accepted"&&f)hint=`<div class="box"><b>Fertig. Der Plan steht.</b><p style="color:var(--tx2);margin:2px 0 8px">Los mit „${esc(f.t)}“?</p><div class="row"><button class="btn p" data-a="focusTask" data-id="${f.id}">Jetzt beginnen ⏎</button><button class="btn g" data-a="hideHint">Später</button></div></div>`;
+   else if(S.heute==="default"&&f)hint=`<div class="box"><b>Heute: ${open_().length} offen${nOd()?", "+nOd()+" überfällig":""}.</b><p style="color:var(--tx2);margin:2px 0 8px">${esc(f.t)} zuerst?</p><div class="row"><button class="btn p" data-a="focusTask" data-id="${f.id}">Jetzt beginnen ⏎</button><button class="btn g" data-a="hideHint">Später</button></div></div>`;
+  }
+  return j+hint+`<div class="lab">Aufgaben ${open_().length}</div>${S.tasks.map(t=>taskRow(t)).join("")||""}<div class="lab">Termine 3</div>${EV.map(e=>`<div class="ev"><time>${e[0]}</time><span>${e[1]}</span></div>`).join("")}`;
+ }
+ if(S.tab==="planen"){
+  const seg=`<div class="seg" role="group">${["Aufgaben","Kalender","Notizen"].map(x=>`<button data-a="seg" data-seg="${x}" aria-pressed="${S.seg===x}">${x}</button>`).join("")}</div>`;
+  if(S.seg==="Aufgaben"){const t=S.tasks.find(x=>x.id===S.sel)||S.tasks[0];
+   return seg+`<div class="two"><div>${S.tasks.map(x=>taskRow(x,1)).join("")}</div><div class="box" style="margin:0">${t?`<h3 style="font:600 15px ui-rounded,sans-serif">${esc(t.t)}</h3><p style="color:var(--tx2);margin:4px 0">Fällig: ${esc(t.due)}<br>Dauer 45 Min · #arbeit</p><div class="row"><button class="btn p" data-a="focusTask" data-id="${t.id}">Jetzt beginnen ⏎</button><button class="btn" data-a="check" data-id="${t.id}">${t.done?"Wieder öffnen":"Erledigt"}</button></div>`:"Keine Aufgabe."}</div></div>`;}
+  if(S.seg==="Kalender")return seg+EV.map(e=>`<div class="ev"><time>${e[0]}</time><span>${e[1]}</span></div>`).join("")+`<div class="box" style="margin-top:8px"><span class="chip w">! Hinweis</span> Beim Anlegen prüft Lumi im Code auf Überschneidungen und fragt, bevor etwas doppelt belegt wird.</div>`;
+  return seg+`<div class="lst"><button class="item" data-a="toast" data-m="Notiz öffnen: im Mockup nicht ausgebaut"><div>Agenda Jour fixe<small>Heute · mit Termin verknüpft</small></div></button><button class="item" data-a="toast" data-m="Notiz öffnen: im Mockup nicht ausgebaut"><div>Ideen Präsentation<small>Gestern · an Aufgabe verknüpft</small></div></button></div>`;
+ }
+ if(S.tab==="eingang"){
+  return (S.agent?`<div class="box" style="border:1px solid var(--warn)"><span class="chip w">! Freigabe nötig</span><p style="margin:6px 0 8px">Claude Code möchte „npm test“ im Projekt Lumi ausführen.</p><div class="row"><button class="btn p" data-a="agentOk">Zustimmen ⏎</button><button class="btn" data-a="agentNo">Ablehnen</button></div></div>`:"")+
+  `<div class="lst">${S.mail?`<button class="item" data-a="readMail"><div>Frau Keller · Anfrage Angebot<small>Mail · Antwort nötig</small></div></button>`:""}${S.msg?`<button class="item" data-a="readMsg"><div>#team · 3 neue Nachrichten<small>Slack</small></div></button>`:""}</div>`+(!S.agent&&!S.mail&&!S.msg?`<div class="box">Alles gelesen. Ruhe im Eingang.</div>`:"");}
+ if(S.tab==="lumi"){
+  return `<div id="chatlog">${S.chat.map(m=>`<div class="bub ${m.u?"u":"l"}">${esc(m.t)}</div>`).join("")}</div><div class="row" style="margin:8px 0">${["Was ist heute noch frei?","Fass den Tag zusammen"].map(q=>`<button class="chip" data-a="chatq" data-q="${q}">${q}</button>`).join("")}</div><input class="inp" id="chatin" placeholder="Frag Lumi …" aria-label="Frage an Lumi" autocomplete="off">`;}
+ if(S.tab==="mehr"){
+  const L=[["Musik","Spotify, Apple Musik"],["Netzwerk","WLAN, Verbindung"],["Mods","0 von 13 aktiv"],["Verbindungen","Mail, Slack, Notion, Kalender"],["Sicherungen","Export und Import"]];
+  return `<div class="lst">${L.map(x=>`<button class="item" data-a="toast" data-m="${x[0]}: im Mockup nicht ausgebaut"><div>${x[0]}<small>${x[1]}</small></div></button>`).join("")}</div><div class="lab">Einstellungen</div><div class="box"><div class="row" style="justify-content:space-between;margin-bottom:8px">Erscheinungsbild<button class="btn" data-a="theme">Hell/Dunkel</button></div><div class="row" style="justify-content:space-between">Dichte<span class="seg" style="margin:0">${[["Kompakt",28],["Normal",34],["Luftig",42]].map(x=>`<button data-a="dens" data-d="${x[1]}" aria-pressed="${S.dens===x[1]}">${x[0]}</button>`).join("")}</span></div></div>`;}
+ return "";}
+const EV=[["10:30–11:00","Stand-up"],["15:00–16:00","Jour fixe"],["17:30–18:00","Fahrradservice"]];
+function reviewHtml(){const R=S.review;
+ const grp=(g,l)=>`<div class="lab">${l}</div>`+R.filter(x=>x.g===g).map(x=>`<div class="box"><label class="row" style="align-items:flex-start;flex-wrap:nowrap"><input type="checkbox" data-a="rv" data-i="${x.i}" ${x.on?"checked":""}><span><b>${esc(x.t)}</b><br><span style="color:var(--tx3);font-size:12px">${esc(x.q)}</span></span></label></div>`).join("");
+ return `<h3 style="font:600 16px ui-rounded,sans-serif">Jour fixe: Aufgaben prüfen</h3><p style="color:var(--tx2);margin:2px 0">Nichts wird ohne dich angelegt. Leertaste schaltet um.</p>${grp("s","Sicher (vorgewählt)")}${grp("u","Unklar – bitte entscheiden")}<div class="row" style="margin-top:8px"><button class="btn p" data-a="rvCommit">Übernehmen ⏎</button><button class="btn" data-a="mailDraft">Zusammenfassung als Mail-Entwurf</button></div>`;}
+
+/* ---------- Schnellerfassung ---------- */
+function parseCap(x){
+ let kind=S.cap.kind||(/^notiz\b/i.test(x)?"Notiz":/\b(termin|meeting|treffen)\b/i.test(x)?"Termin":"Aufgabe");
+ let date=/übermorgen/i.test(x)?"übermorgen":/morgen/i.test(x)?"morgen":/heute/i.test(x)?"heute":"";
+ let m=x.match(/\b(?:um\s+)?(\d{1,2})(?::(\d{2}))?\s*(uhr)?\s*$/i),time="";
+ if(m){const ok=/um\s/i.test(m[0])||m[2]||m[3]||date;const hh=+m[1];if(ok&&hh<=24&&!(m[2]==null&&!date&&!/um\s|uhr/i.test(m[0])))time=String(hh).padStart(2,"0")+":"+(m[2]||"00");}
+ const title=x.replace(/\b(übermorgen|morgen|heute)\b/ig,"").replace(/\b(?:um\s+)?\d{1,2}(?::\d{2})?\s*(uhr)?\s*$/i,"").replace(/^notiz:?\s*/i,"").replace(/\s+/g," ").trim()||x.trim();
+ return {kind,date,time,title,when:[date,time].filter(Boolean).join(" ")||"ohne Datum"};}
+function capChip(){const i=$("#capin");if(!i)return;const p=parseCap(i.value);S.capText=i.value;
+ $("#capchip").textContent=p.kind+" · "+p.when;const w=$("#capwarn");
+ if(p.time==="15:00"){w.hidden=false;w.className="chip w";w.textContent="! Überschneidet „Jour fixe“ 15:00";}else w.hidden=true;}
+function saveCap(keep,text){const x=(text!=null?text:($("#capin")||{}).value||"").trim();if(!x){return;}const p=parseCap(x);
+ if(p.kind==="Notiz")toast("Notiz gespeichert: "+p.title);
+ else{S.tasks.push({id:Date.now(),t:p.title,due:p.when==="ohne Datum"?"ohne Datum":p.when,done:0});toast((p.kind==="Termin"?"Termin als Aufgabe (Mockup): ":"Aufgabe gespeichert: ")+p.title);}
+ S.capText="";S.cap.kind=null;setMood("love",1900);
+ if(keep){render();}else{S.mode="closed";render();}}
+function openCap(){S.mode="capture";S.card=null;S.capText="";S.cap.kind=null;render();}
+
+/* ---------- Aktionen ---------- */
+const A={
+ nav(e){S.tab=e.dataset.tab;render();},
+ seg(e){S.seg=e.dataset.seg;render();},
+ sel(e){S.sel=+e.dataset.id;render();},
+ check(e){const t=S.tasks.find(x=>x.id==e.dataset.id);t.done=t.done?0:1;
+  if(t.done){setMood(open_().length?"happy":"happy",2600);if(!open_().length)toast("Alles erledigt. Gut.");}render();},
+ pin(){S.pin=!S.pin;render();},
+ pal(){openPal();},cap(){openCap();},theme(){theme();},
+ dens(e){S.dens=+e.dataset.d;render();},
+ toast(e){toast(e.dataset.m);},
+ hideHint(){S.heute="none";render();},
+ planDay(){S.heute="plan";S.tab="heute";S.mode="open";S.card=null;setMood("idle");render();},
+ later(){S.mode="closed";toast("Ich melde mich in 30 Minuten.");render();},
+ skip(){S.mode="closed";toast("Heute nicht. Alles klar.");render();},
+ acceptPlan(){S.heute="accepted";toast("Plan übernommen. Rückgängig mit ⌘Z");setMood("happy",2600);render();},
+ changePlan(){toast("Ändern: im Mockup nicht ausgebaut");},
+ rejectPlan(){S.heute="default";toast("Verworfen.");render();},
+ focusTask(e){startFocus(+e.dataset.id);},
+ focusFirst(){const t=open_()[0];if(t)startFocus(t.id);},
+ doneFirst(){const t=open_()[0];if(t){t.done=1;setMood("happy",2600);toast("Erledigt: "+t.t);render();}},
+ pause(){S.focus.paused=!S.focus.paused;render();},
+ coffee(){toast("Pause 5 Minuten. Der Timer wartet.");S.focus.paused=true;render();},
+ stopFocus(){S.act=null;S.mode="closed";S.mood="idle";toast("Fokus beendet.");render();},
+ focusDone(){const t=S.tasks.find(x=>x.t===S.focus.title);if(t)t.done=1;S.act=null;S.mode="closed";setMood("happy",2600);toast("Erledigt: "+S.focus.title);render();},
+ focusMore(){S.focus.rem=S.focus.tot=900;S.focus.paused=false;S.mode="closed";render();},
+ focusMore30(){S.focus.rem=S.focus.tot=1800;S.focus.paused=false;S.mode="closed";render();},
+ dismiss(){S.card=null;S.mode="closed";setMood("idle");render();},
+ agenda(){S.card=null;S.mode="open";S.tab="planen";S.seg="Notizen";render();},
+ join(){toast("Call-Link wird geöffnet (Mockup)");card(CARDS.ask());},
+ msMe(){startListen();},
+ msAll(){card(CARDS.all());},
+ msStart(){startListen();},
+ copy(){try{navigator.clipboard.writeText("Hinweis: Ich schreibe dieses Gespräch lokal als Text mit (kein Ton wird gespeichert). Ist das für alle in Ordnung?");}catch(x){}toast("Hinweis kopiert");},
+ mark(){S.listen.marks.push(fmt(S.listen.sec));toast("Stelle markiert bei "+fmt(S.listen.sec));render();},
+ msStop(){S.act=null;const m=S.listen.marks;
+  S.review=[{i:0,g:"s",on:1,t:"Angebot bis Freitag senden",q:"„… das Angebot schickst du bis Freitag raus.“"},{i:1,g:"s",on:1,t:"Termin mit Frau Keller abstimmen",q:"„… ich würde mich mit Ihnen noch abstimmen.“"}]
+   .concat(m.length?m.map((x,k)=>({i:10+k,g:"s",on:1,t:"Markierte Stelle bei "+x,q:"„Aufgabe!“ von dir markiert"})):[{i:2,g:"u",on:0,t:"Budget prüfen?",q:"„… das Budget müsste man mal anschauen.“"}]);
+  S.review.push(...(m.length?[{i:2,g:"u",on:0,t:"Budget prüfen?",q:"„… das Budget müsste man mal anschauen.“"}]:[]));
+  card(Object.assign(CARDS.end(),{title:`Jour fixe beendet. ${S.review.length} Aufgaben gefunden.`}));},
+ review(){S.card=null;S.mode="open";S.tab="review";render();},
+ rv(e){const x=S.review.find(r=>r.i==e.dataset.i);x.on=e.checked?1:0;},
+ rvCommit(){const k=S.review.filter(r=>r.on);k.forEach(r=>S.tasks.push({id:Date.now()+r.i,t:r.t,due:"ohne Datum",done:0}));S.tab="heute";S.mode="closed";S.listen.marks=[];setMood("happy",2600);toast(k.length+" Aufgaben angelegt.");render();},
+ mailDraft(){toast("Entwurf liegt in Mail. Es wurde nichts gesendet.");},
+ agentOk(){S.agent=false;S.card=null;S.mode=S.mode==="card"?"closed":S.mode;toast("Freigegeben.");render();},
+ agentNo(){S.agent=false;S.card=null;S.mode=S.mode==="card"?"closed":S.mode;toast("Abgelehnt.");render();},
+ readMail(){S.mail=false;toast("Antwort-Entwurf (Sie-Form) vorbereitet, nichts gesendet.");render();},
+ readMsg(){S.msg=false;toast("Als gelesen markiert.");render();},
+ chatq(e){chat(e.dataset.q);}
+};
+function startFocus(id){const t=S.tasks.find(x=>x.id===id);S.focus={rem:1500,tot:1500,title:t.t,paused:false};S.act="focus";S.mode="closed";S.card=null;S.pin=false;setMood("idle");render();}
+function startListen(){S.act="listen";S.listen={sec:0,marks:[]};S.mode="closed";S.card=null;render();toast("Mitschrift läuft. Roter Punkt in der Notch.");}
+function chat(q){if(!q.trim())return;S.chat.push({u:1,t:q});
+ const r=/frei/i.test(q)?"Heute ist ab 16:00 noch ein Block von 90 Minuten frei.":/zusammen/i.test(q)?`Heute: ${open_().length} Aufgaben offen, 3 Termine. Der Jour fixe um 15:00 ist der feste Punkt.`:"Notiert. Soll ich daraus eine Aufgabe machen?";
+ setTimeout(()=>{S.chat.push({u:0,t:r});if(S.mode==="open"&&S.tab==="lumi")render();},500);render();const c=$("#chatin");if(c)c.focus();}
+
+/* ---------- Palette ---------- */
+let palSel=0,palItems=[];
+function allCmds(){return [
+ ["Zuletzt","▶ Fokus starten: "+(open_()[0]||{t:"Aufgabe"}).t,"⌃⌥F",()=>A.focusFirst()],
+ ["Zuletzt","＋ Aufgabe erfassen","⌥␣",()=>openCap()],
+ ["Gehe zu","Heute","1",()=>go("heute")],["Gehe zu","Planen · Aufgaben","2",()=>{S.seg="Aufgaben";go("planen")}],["Gehe zu","Planen · Kalender","",()=>{S.seg="Kalender";go("planen")}],
+ ["Gehe zu","Eingang","3",()=>go("eingang")],["Gehe zu","Lumi (Chat)","4",()=>go("lumi")],
+ ["Mehr","Musik","",()=>{go("mehr");toast("Musik: im Mockup nicht ausgebaut")}],["Mehr","Mods","",()=>go("mehr")],["Mehr","Verbindungen","",()=>go("mehr")],["Mehr","Einstellungen","⌘,",()=>go("mehr")],
+ ["Ansicht","Hell/Dunkel wechseln","",()=>theme()]];}
+function go(t){S.tab=t;S.mode="open";S.card=null;render();}
+function openPal(){$("#pal").classList.add("on");const q=$("#palq");q.value="";palSel=0;palRender();q.focus();}
+function closePal(){$("#pal").classList.remove("on");}
+function palRender(){const q=$("#palq").value.trim(),ql=q.toLowerCase();
+ let m=allCmds().filter(c=>!ql||c[1].toLowerCase().includes(ql));
+ const items=m.map(c=>({g:c[0],l:c[1],k:c[2],run:c[3]}));
+ if(q){const isQ=/\?$/.test(q)||q.split(/\s+/).length>=4&&!m.length;
+  const ask={g:"Frage an Lumi",l:"„"+q+"“",k:"⏎",run:()=>{go("lumi");chat(q);}};
+  const add={g:"Erfassen",l:"＋ Erfassen: „"+q+"“ → "+(()=>{const p=parseCap(q);return p.kind+" · "+p.when})(),k:"⏎",run:()=>{saveCap(false,q);}};
+  if(isQ){items.unshift(ask);items.push(add);}else{items.push(add,ask);}
+  if(!m.length)palSel=0;}
+ palItems=items;if(palSel>=items.length)palSel=0;let g="",h="";
+ items.forEach((x,i)=>{if(x.g!==g){g=x.g;h+=`<div class="lab">${g}</div>`;}h+=`<button class="it" role="option" data-i="${i}" aria-selected="${i===palSel}"><span>${esc(x.l)}</span><span class="k">${x.k}</span></button>`;});
+ $("#palres").innerHTML=h||"<div class='lab'>Nichts gefunden</div>";}
+function runPal(i){const it=palItems[i];if(!it)return;closePal();it.run();}
+$("#palq").addEventListener("input",()=>{palSel=0;palRender();});
+$("#palres").addEventListener("click",e=>{const b=e.target.closest(".it");if(b)runPal(+b.dataset.i);});
+
+/* ---------- Theme, Leiste, Konzeptpanel ---------- */
+function theme(){const r=document.documentElement;r.dataset.theme=r.dataset.theme==="light"?"dark":"light";$("[data-t=theme]").setAttribute("aria-pressed",String(r.dataset.theme==="light"));}
+if(matchMedia("(prefers-color-scheme: light)").matches){document.documentElement.dataset.theme="light";$("[data-t=theme]").setAttribute("aria-pressed","true");}
+const STS=[["closed","Zu"],["peek","Peek"],["card","Karte"],["capture","Erfassen"],["open","Offen"],["focus","Fokus"],["listen","Zuhören"]];
+$("#stbtns").innerHTML=STS.map(x=>`<button data-s="${x[0]}">${x[1]}</button>`).join(" ");
+$("#stbtns").addEventListener("click",e=>{const s=e.target.dataset.s;if(!s)return;S.force=false;S.hover=false;
+ if(s==="closed"){S.mode="closed";S.act=null;}
+ else if(s==="peek"){S.mode="closed";S.force=true;}
+ else if(s==="card"){card(CARDS.meeting());return;}
+ else if(s==="capture"){openCap();return;}
+ else if(s==="open"){S.mode="open";S.tab="heute";}
+ else if(s==="focus"){startFocus(open_()[0]?open_()[0].id:1);return;}
+ else if(s==="listen"){startListen();return;}
+ render();});
+$("#bar").addEventListener("click",e=>{const t=e.target.dataset.t;if(!t)return;
+ if(t==="theme")theme();else if(t==="pal")openPal();else if(t==="cap")openCap();
+ else if(t==="reset"){clearInterval(tick.h);S=S0();render();tick();toast("Zurückgesetzt");}
+ else if(t==="flow-morgen"){const k=S.agent;S=S0();S.agent=k;card(CARDS.morgen());}
+ else if(t==="flow-meeting"){S.act=null;card(CARDS.meeting());}
+ else if(t==="agent"){S.agent=true;card(CARDS.agent());}
+ else if(t==="fastfocus"){if(S.act!=="focus"){startFocus(open_()[0]?open_()[0].id:1);}S.focus.rem=Math.min(S.focus.rem,4);S.focus.paused=false;render();}});
+$("#cmin").addEventListener("click",()=>{const c=$("#concept");c.classList.toggle("min");$("#cmin").textContent=c.classList.contains("min")?"+":"–";});
+
+/* ---------- Insel: Hover, Klick, Tastatur ---------- */
+const I=$("#island");let hT,lT;
+I.addEventListener("mouseenter",()=>{clearTimeout(lT);if(S.mode==="closed"){hT=setTimeout(()=>{S.hover=true;render();},150);}});
+I.addEventListener("mouseleave",()=>{clearTimeout(hT);if(S.hover){setTimeout(()=>{S.hover=false;render();},120);}
+ if(S.mode==="open"&&$("#autoclose").checked&&!S.pin&&!/INPUT/.test((document.activeElement||{}).tagName||"")){lT=setTimeout(()=>{S.mode="closed";render();},700);}});
+I.addEventListener("click",e=>{
+ const b=e.target.closest("[data-a]");
+ if(b){const f=A[b.dataset.a];if(f){e.stopPropagation();f(b);}return;}
+ if(e.target.closest("#capin,.panel input,.panel .content,.card"))return;
+ if(S.mode==="closed"){S.hover=false;S.force=false;S.mode="open";S.tab=S.tab==="review"?"heute":S.tab;render();}});
+I.addEventListener("change",e=>{if(e.target.id==="okAll"){const b=$("#startBtn");if(b)b.disabled=!e.target.checked;}
+ if(e.target.dataset&&e.target.dataset.a==="rv")A.rv(e.target);});
+I.addEventListener("input",e=>{if(e.target.id==="capin")capChip();});
+I.addEventListener("keydown",e=>{
+ if(e.target.id==="chatin"&&e.key==="Enter"){const v=e.target.value;e.target.value="";chat(v);}
+ if(e.target.id==="capin"){
+  if(e.key==="Enter"){e.preventDefault();saveCap(e.metaKey||e.ctrlKey);}
+  if(e.key==="Tab"){e.preventDefault();const K=["Aufgabe","Notiz","Termin"];const cur=parseCap(e.target.value).kind;S.cap.kind=K[(K.indexOf(cur)+1)%3];capChip();}}});
+document.addEventListener("click",e=>{
+ if(!e.target.closest("#island,#pal,#bar,#concept")){if(S.mode==="open"&&!S.pin){S.mode="closed";render();}closePal();}});
+document.addEventListener("keydown",e=>{
+ const pal=$("#pal").classList.contains("on"),typing=/INPUT|TEXTAREA/.test(e.target.tagName)&&e.target.type!=="checkbox";
+ if(pal){
+  if(e.key==="Escape"||((e.metaKey||e.ctrlKey)&&e.key==="k")){e.preventDefault();closePal();return;}
+  if(e.key==="ArrowDown"){e.preventDefault();palSel=(palSel+1)%Math.max(1,palItems.length);palRender();}
+  else if(e.key==="ArrowUp"){e.preventDefault();palSel=(palSel-1+palItems.length)%Math.max(1,palItems.length);palRender();}
+  else if(e.key==="Enter"){e.preventDefault();runPal(palSel);}
+  return;}
+ if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==="k"){e.preventDefault();openPal();return;}
+ if(e.altKey&&e.code==="Space"){e.preventDefault();openCap();return;}
+ if(e.key==="Escape"){
+  if(S.mode==="capture"){S.capText="";S.mode="closed";render();}
+  else if(S.mode==="open"){if(S.tab==="review"){S.tab="heute";}else S.mode="closed";S.pin=false;render();}
+  else if(S.mode==="card"){A.dismiss();}return;}
+ if(typing)return;
+ if((e.key==="k"||e.key==="K")&&!e.metaKey&&!e.altKey){e.preventDefault();openPal();return;}
+ if(S.mode==="open"){const m={"1":"heute","2":"planen","3":"eingang","4":"lumi",",":"mehr"}[e.key];if(m){e.preventDefault();S.tab=m;render();}}
+ if(e.key==="Enter"&&S.mode==="card"&&S.card){const p=S.card.btn.find(b=>b[2]);const el=p&&document.querySelector(`#island [data-a="${p[1]}"]:not([disabled])`);if(el){e.preventDefault();el.click();}}
+});
+
+/* ---------- Takt (1 Hz): Fokus, Mitschrift, Uhr ---------- */
+function tick(){tick.h=setInterval(()=>{
+ if(S.act==="focus"&&!S.focus.paused){S.focus.rem--;if(S.focus.rem<=0){S.focus.rem=0;S.card=null;card(CARDS.focusEnd());S.act="focus";S.focus.paused=true;return;}}
+ if(S.act==="listen")S.listen.sec++;
+ document.querySelectorAll("[data-live=f]").forEach(n=>n.textContent=fmt(S.focus.rem));
+ document.querySelectorAll("[data-live=l]").forEach(n=>n.textContent=fmt(S.listen.sec));
+ const r=$("#fring");if(r&&S.focus.tot)r.setAttribute("stroke-dashoffset",144.5*(1-S.focus.rem/S.focus.tot));
+ },1000);}
+function clock(){const d=new Date();$("#clock").textContent=String(d.getHours()).padStart(2,"0")+":"+String(d.getMinutes()).padStart(2,"0");}
+clock();setInterval(clock,30000);
+render();tick();
+</script>
+</body>
+</html>

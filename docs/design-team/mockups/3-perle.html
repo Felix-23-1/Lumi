@@ -1,0 +1,603 @@
+<!doctype html>
+<html lang="de" data-mood="idle">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Lumi – Konzept 3 „Perle“ (Mockup)</title>
+<style>
+:root{
+  --pearl:#75AEF5;--halo:#75AEF5;--glow:6;--breathe:4.8s;--gx:0;--gy:0;--prog:0;
+  --shell:#000;--canvas:#0B0C0E;--s1:#121316;--s2:#1A1C20;--s3:#23262B;
+  --tx:#F2F3F5;--tx2:#B4B8C0;--tx3:#8E939C;--bd:#646A74;--focus:#8DB4FF;--acc:#7AA7FF;
+  --over:#FF9A9A;--today:#D79F4C;--ok:#6FC082;--err:#ED8C84;
+  --ui-bg:rgba(24,25,29,.92);--ui-tx:#F2F3F5;--ui-tx2:#B4B8C0;--ui-bd:rgba(255,255,255,.14);--ui-chip:#23262B;
+  --mb:rgba(20,20,24,.55);--mbtx:#F2F3F5;
+  --wp:linear-gradient(160deg,#1f2a44,#3a5f8f 70%,#4b7aa8);
+}
+html.light{
+  --ui-bg:rgba(255,255,255,.94);--ui-tx:#16181D;--ui-tx2:#4A4F59;--ui-bd:rgba(0,0,0,.14);--ui-chip:#EDEEF1;
+  --mb:rgba(255,255,255,.55);--mbtx:#16181D;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{font:14px/1.4 -apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue",system-ui,sans-serif;color:var(--tx);background:#000;overflow-x:hidden}
+button{font:inherit;color:inherit;cursor:pointer}
+:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+.desk{position:relative;display:flow-root;min-height:100vh;background:var(--wp);transition:background .6s}
+/* Menüleiste */
+.menubar{position:absolute;inset:0 0 auto 0;height:28px;background:var(--mb);backdrop-filter:blur(18px);color:var(--mbtx);display:flex;align-items:center;justify-content:space-between;padding:0 14px;font-size:13px;z-index:5}
+.menubar span{margin-right:16px}.menubar b{margin-right:18px}
+.mb-r{display:flex;align-items:center;gap:14px}
+.mb-r svg{display:block}
+/* Perle */
+.pw{display:inline-block;flex:none;--k:1}
+.pw.l{--k:2.6}.pw.m{--k:1.6}
+.pearl{display:block;width:100%;height:100%;overflow:visible;filter:drop-shadow(0 0 calc(var(--glow)*var(--k)*1px) var(--halo))}
+.pearl .body{transform-box:fill-box;transform-origin:center bottom;animation:breathe var(--breathe) ease-in-out infinite}
+@keyframes breathe{50%{transform:scale(1.03,1.035)}}
+.pearl .lift{transform-box:fill-box;transform-origin:center bottom}
+html.hop .lift{animation:hop .7s cubic-bezier(.3,1.5,.5,1)}
+html.shake .lift{animation:shake .5s}
+@keyframes hop{30%{transform:translateY(-14%) scale(.96,1.06)}60%{transform:translateY(0) scale(1.06,.94)}}
+@keyframes shake{20%{transform:translateX(-6%)}40%{transform:translateX(6%)}60%{transform:translateX(-4%)}80%{transform:translateX(3%)}}
+.pearl .tilt{transform-box:fill-box;transform-origin:center}
+html[data-mood=zuhoeren] .tilt{transform:rotate(-5deg)}
+.pearl .tilt{transition:transform .4s}
+.pearl .bodyfill{fill:url(#pg-body)}
+.pearl .rim{fill:url(#pg-rim)}
+.pearl .hl{fill:#fff;opacity:.5}
+.pearl .eyes{transform:translate(calc(var(--gx)*1px),calc(var(--gy)*1px));transition:transform .25s}
+.pearl .eye{fill:color-mix(in srgb,var(--pearl) 10%,#07080a);transform-box:fill-box;transform-origin:center;transform:scale(var(--es,1),calc(var(--es,1)*var(--ey,1)));transition:transform .09s}
+html.blink{--ey:.1!important}
+html[data-mood=fokus]{--ey:.5}
+html[data-mood=alert],html[data-mood=zuhoeren]{--es:1.12}
+.pearl .arc{fill:none;stroke:color-mix(in srgb,var(--pearl) 10%,#07080a);stroke-width:3.4;stroke-linecap:round;display:none}
+.pearl .mo{fill:none;stroke:color-mix(in srgb,var(--pearl) 10%,#07080a);stroke-width:3;stroke-linecap:round;display:none}
+.pearl .mo.fill{fill:color-mix(in srgb,var(--pearl) 10%,#07080a)}
+html[data-mood=idle] .mo.smile,html[data-mood=love] .mo.smile,html[data-mood=dusk] .mo.smile,html[data-mood=zuhoeren] .mo.smile{display:block}
+html[data-mood=happy] .mo.big{display:block}
+html[data-mood=thinking] .mo.flat,html[data-mood=fokus] .mo.flat,html[data-mood=sleepy] .mo.flat{display:block}
+html[data-mood=alert] .mo.o{display:block}
+html[data-mood=error] .mo.sad{display:block}
+html.yawn[data-mood=idle] .mo{display:none!important}
+html.yawn[data-mood=idle] .mo.o{display:block!important}
+html[data-mood=love] .arc.up,html[data-mood=sleepy] .arc.dn,html[data-mood=dusk] .arc.dn{display:block}
+html[data-mood=love] .eyes,html[data-mood=sleepy] .eyes,html[data-mood=dusk] .eyes{display:none}
+.pearl .bd{display:none}
+.pearl .bd circle.bg{fill:#0B0C0E;stroke:var(--pearl);stroke-width:2}
+.pearl .bd .g{fill:none;stroke:var(--pearl);stroke-width:3;stroke-linecap:round;stroke-linejoin:round}
+html[data-mood=thinking] .bd.th,html[data-mood=alert] .bd.al,html[data-mood=happy] .bd.ok,html[data-mood=error] .bd.er,html[data-mood=sleepy] .bd.zz,html[data-mood=dusk] .bd.mn,html[data-mood=zuhoeren] .bd.rec{display:block}
+.pearl .bd.rec circle.dot{fill:#FF5A5A;stroke:none;animation:pulse 2s ease-in-out infinite}
+@keyframes pulse{50%{opacity:.45}}
+.pearl .ring{display:none;fill:none;stroke:var(--pearl);stroke-width:3;stroke-linecap:round;stroke-dasharray:251.3;stroke-dashoffset:calc(251.3*(1 - var(--prog)));transform:rotate(-90deg);transform-origin:50px 54px;opacity:.9}
+.pearl .ringbg{display:none;fill:none;stroke:var(--pearl);stroke-width:3;opacity:.18}
+html[data-mood=fokus] .ring,html[data-mood=fokus] .ringbg{display:block}
+.pearl .ping{display:none;fill:none;stroke:var(--pearl);stroke-width:2}
+html[data-mood=alert] .ping{display:block;transform-box:fill-box;transform-origin:center;animation:ping 1.4s ease-out 2}
+@keyframes ping{from{transform:scale(1);opacity:.9}to{transform:scale(1.5);opacity:0}}
+.pearl .cap{display:none}
+html.nacht .pearl .cap{display:block}
+html[data-mood=sleepy] .big .bodyfill,html[data-mood=sleepy] .big .rim{transform-box:fill-box;transform-origin:center bottom;transform:scale(1.07,.86)}
+html[data-mood=thinking]{--breathe:3.2s}
+/* Insel */
+#island{position:absolute;top:0;left:50%;transform:translateX(-50%);width:380px;height:36px;max-width:calc(100vw - 16px);background:var(--shell);border-radius:0 0 18px 18px;overflow:hidden;z-index:10;
+  box-shadow:inset 0 -1px 0 color-mix(in srgb,var(--halo) 35%,transparent),0 14px 44px -14px color-mix(in srgb,var(--halo) 65%,transparent);
+  transition:width .45s cubic-bezier(.3,1.25,.5,1),height .45s cubic-bezier(.3,1.25,.5,1),border-radius .3s}
+#island[data-mode=card]{width:580px;height:178px;border-radius:0 0 26px 26px}
+#island[data-mode=open]{width:680px;height:500px;border-radius:0 0 28px 28px}
+.top{height:36px;display:flex;align-items:center;gap:12px;padding:0 14px 0 12px;cursor:pointer;color:var(--tx)}
+#island[data-mode=open] .top,#island[data-mode=card] .top{cursor:default}
+#nPearl{width:24px;height:24px;transition:width .35s,height .35s;background:none;border:0;padding:0}
+#island:not([data-mode=closed]) #nPearl{width:28px;height:28px}
+.line{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:12.5px;color:var(--tx2);text-align:center}
+.line b{color:var(--tx);font-weight:600}
+.rdot{display:inline-block;width:7px;height:7px;border-radius:50%;background:#FF5A5A;margin-right:6px;animation:pulse 2s infinite}
+.cnt{display:flex;align-items:center;gap:6px;font-size:12.5px;color:var(--tx2);font-variant-numeric:tabular-nums}
+.sq{width:11px;height:11px;border:1.6px solid var(--tx3);border-radius:3px;display:inline-block}
+.warn{color:var(--over);font-weight:600}
+.tabs{display:none;flex:1;gap:2px}
+.tabs button{background:none;border:0;border-radius:9px;padding:5px 10px;color:var(--tx2);font-size:13px}
+.tabs button[aria-selected=true]{background:var(--s3);color:var(--tx)}
+.tabs .k{color:var(--tx3);font-size:11px;margin-left:5px}
+#island[data-mode=open] .tabs{display:flex}
+#island[data-mode=open] .line,#island[data-mode=card] .line{display:none}
+#island[data-mode=card] .tabs{display:none}
+#island[data-mode=card] .top{justify-content:space-between}
+.xbtn{display:none;background:var(--s2);border:0;border-radius:9px;width:28px;height:28px;color:var(--tx2)}
+#island:not([data-mode=closed]) .xbtn{display:block}
+#island:not([data-mode=closed]) .cnt{display:none}
+.content{opacity:0;pointer-events:none;transition:opacity .2s;padding:6px 16px 16px;height:calc(100% - 36px);overflow:auto}
+#island:not([data-mode=closed]) .content{opacity:1;pointer-events:auto;transition-delay:.12s}
+.pane{display:none}.pane.on{display:block}
+h2{margin:0 0 2px;font-size:20px;font-weight:650;letter-spacing:-.01em}
+.sub{color:var(--tx3);font-size:12.5px}
+.sec{display:flex;align-items:center;gap:8px;margin:14px 0 6px;font-size:11.5px;letter-spacing:.06em;text-transform:uppercase;color:var(--tx3)}
+.sec .n{background:var(--s3);border-radius:8px;padding:0 7px;color:var(--tx2)}
+.card{background:var(--s1);border:1px solid rgba(255,255,255,.08);border-radius:14px;padding:12px 14px}
+.hint{display:flex;align-items:center;gap:10px;margin-top:10px;color:var(--tx2)}
+ul{list-style:none;margin:0;padding:0}
+.task{display:flex;align-items:center;gap:10px;padding:8px 6px;border-radius:10px;overflow:hidden;max-height:50px;transition:max-height .35s,opacity .3s,padding .35s}
+.task:hover{background:var(--s2)}
+.task.gone{max-height:0;opacity:0;padding-top:0;padding-bottom:0}
+.task .t{flex:1;min-width:0;color:var(--tx)}
+.task.done .t{text-decoration:line-through;color:var(--tx3)}
+.chk{width:24px;height:24px;border-radius:50%;border:2px solid var(--bd);background:none;position:relative;flex:none;padding:0}
+.chk[aria-checked=true]{background:var(--ok);border-color:var(--ok)}
+.chk[aria-checked=true]::after{content:"";position:absolute;left:6px;top:2px;width:6px;height:11px;border:solid #0B0C0E;border-width:0 2.4px 2.4px 0;transform:rotate(40deg)}
+.chip{display:inline-flex;align-items:center;gap:5px;border-radius:999px;padding:2px 9px;font-size:12px;white-space:nowrap}
+.chip i{font-style:normal;font-weight:700}
+.c-over{color:var(--over);background:rgba(255,107,107,.16)}
+.c-today{color:var(--today);background:rgba(215,159,76,.16)}
+.c-info{color:var(--tx2);background:var(--s3)}
+.btn{border:0;border-radius:999px;padding:7px 14px;background:var(--s3);color:var(--tx);font-size:13px}
+.btn:hover{background:#2d3138}
+.btn.p{background:var(--tx);color:#0B0C0E;font-weight:600}
+.btn.p:hover{background:#fff}
+.row{display:flex;gap:8px;align-items:center}.row.end{justify-content:flex-end}.sp{flex:1}
+.seg{display:inline-flex;background:var(--s2);border-radius:10px;padding:2px;margin:6px 0 4px}
+.seg button{background:none;border:0;border-radius:8px;padding:4px 12px;color:var(--tx2);font-size:12.5px}
+.seg button[aria-pressed=true]{background:var(--s3);color:var(--tx)}
+.empty{display:flex;flex-direction:column;align-items:center;text-align:center;gap:6px;padding:14px 0 4px}
+.empty p{margin:0;max-width:300px}.empty .big{font-size:17px;font-weight:600}
+.add{display:flex;gap:8px;margin-top:10px;width:100%;max-width:340px}
+.add input,.chatin input{flex:1;min-width:0;background:var(--s2);border:1px solid var(--bd);border-radius:10px;padding:8px 12px;color:var(--tx);font:inherit}
+.fokus{display:flex;align-items:center;gap:14px}
+.fokus .time{font-size:26px;font-weight:600;font-variant-numeric:tabular-nums;color:#54BBD2}
+/* Karte */
+.cardbox{display:flex;gap:16px;align-items:flex-start;padding:10px 6px}
+.cardbox h3{margin:2px 0 4px;font-size:16.5px;font-weight:620;line-height:1.3}
+.cardbox .sub{margin-bottom:12px}
+/* Chat */
+.msgs{display:flex;flex-direction:column;gap:10px;height:290px;overflow:auto;padding:6px 2px}
+.m{display:flex;gap:8px;align-items:flex-start;max-width:88%}
+.m.u{align-self:flex-end}.m.u .bub{background:var(--s3)}
+.bub{background:var(--s1);border-radius:14px;padding:8px 12px}
+.bub.err{border:1px solid var(--err)}
+.bub.err b{color:var(--err)}
+.st{color:var(--tx3);font-size:12px;padding-left:34px}
+.dots span{display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--tx3);margin:0 2px;animation:pulse 1s infinite}
+.dots span:nth-child(2){animation-delay:.2s}.dots span:nth-child(3){animation-delay:.4s}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}
+.chips button{background:var(--s2);border:1px solid var(--bd);border-radius:999px;padding:4px 11px;font-size:12.5px;color:var(--tx2)}
+.chatin{display:flex;gap:8px;margin-top:4px}
+/* Feierabend */
+.feier{display:flex;flex-direction:column;align-items:center;text-align:center;gap:4px}
+.stats{display:grid;grid-template-columns:auto auto;gap:4px 28px;margin:8px 0;color:var(--tx2);text-align:left}
+.stats b{color:var(--tx);font-weight:600;text-align:right}
+/* Toast */
+#toast{position:absolute;left:50%;top:44px;transform:translate(-50%,-8px);background:var(--s3);color:var(--tx);border-radius:12px;padding:8px 14px;font-size:13px;opacity:0;pointer-events:none;transition:opacity .25s,transform .25s;z-index:12;display:flex;gap:12px;align-items:center;white-space:nowrap}
+#island[data-mode=closed]~#toast{top:46px}
+#toast.on{opacity:1;pointer-events:auto;transform:translate(-50%,0)}
+#island[data-mode=open]~#toast{top:510px}#island[data-mode=card]~#toast{top:188px}
+#toast button{background:none;border:0;color:var(--acc);padding:0}
+/* Panels */
+.panel{background:var(--ui-bg);color:var(--ui-tx);border:1px solid var(--ui-bd);border-radius:14px;backdrop-filter:blur(16px);box-shadow:0 10px 40px rgba(0,0,0,.3);font-size:12.5px}
+#ctrl{position:fixed;left:14px;top:44px;width:276px;max-height:calc(100vh - 60px);overflow:auto;padding:12px;z-index:20}
+#ctrl h4{margin:12px 0 6px;font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--ui-tx2)}
+#ctrl h4:first-child{margin-top:0}
+.grid{display:flex;flex-wrap:wrap;gap:5px}
+.grid button,.opt button{background:var(--ui-chip);border:1px solid transparent;border-radius:8px;padding:4px 9px;color:var(--ui-tx);font-size:12px}
+.grid button[aria-pressed=true]{border-color:var(--acc);background:color-mix(in srgb,var(--acc) 22%,var(--ui-chip))}
+.dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:5px;vertical-align:baseline}
+#meta{margin-top:8px;color:var(--ui-tx2);font-size:12px;min-height:50px}
+#meta b{color:var(--ui-tx)}
+.opt{display:flex;flex-wrap:wrap;gap:6px;color:var(--ui-tx2)}
+.opt label{display:flex;gap:5px;align-items:center}
+#concept{position:fixed;right:14px;bottom:14px;width:300px;padding:12px 14px;z-index:20}
+#concept h5{margin:0;font-size:14px}#concept p{margin:2px 0 6px;color:var(--ui-tx2)}
+#concept ol{margin:0;padding-left:18px}#concept li{margin:4px 0}
+#concept summary{cursor:pointer;list-style:none}
+#concept summary::-webkit-details-marker{display:none}
+#concept a{color:var(--acc)}
+#note{position:fixed;left:50%;bottom:14px;transform:translateX(-50%);color:#fff;opacity:.75;font-size:12px;text-shadow:0 1px 3px #000;z-index:1;text-align:center;max-width:36vw}
+@media (max-width:1180px){#ctrl{position:static;margin:560px 14px 14px;width:auto;max-height:none}#concept{position:static;margin:0 14px 14px;width:auto}#note{display:none}.desk{padding-top:0}}
+html.rm *{animation:none!important}
+html.rm #island{transition:opacity .15s!important}
+html.rm .pearl .eyes,html.rm .pearl .tilt,html.rm .pearl .eye{transition:none}
+html.rm .task{transition:none}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <radialGradient id="pg-body" cx=".42" cy=".32" r=".8">
+      <stop offset="0" style="stop-color:color-mix(in srgb,var(--pearl),#fff 24%)"/>
+      <stop offset=".55" style="stop-color:var(--pearl)"/>
+      <stop offset="1" style="stop-color:color-mix(in srgb,var(--pearl),#000 40%)"/>
+    </radialGradient>
+    <radialGradient id="pg-rim" cx=".5" cy=".95" r=".6">
+      <stop offset="0" style="stop-color:#fff;stop-opacity:.28"/><stop offset="1" style="stop-color:#fff;stop-opacity:0"/>
+    </radialGradient>
+  </defs>
+</svg>
+
+<div class="desk" id="desk">
+  <div class="menubar">
+    <div><b>Lumi</b><span>Ablage</span><span>Bearbeiten</span><span>Darstellung</span><span>Fenster</span><span>Hilfe</span></div>
+    <div class="mb-r">
+      <svg id="mbIcon" width="18" height="18" viewBox="0 0 18 18" aria-label="Lumi in der Menüleiste" role="img">
+        <circle cx="9" cy="9" r="7.5" fill="currentColor"/>
+        <rect x="5.7" y="6.3" width="2.1" height="4.2" rx="1" fill="var(--mbbg,#2b2b30)"/><rect x="10.2" y="6.3" width="2.1" height="4.2" rx="1" fill="var(--mbbg,#2b2b30)"/>
+        <circle id="mbDot" cx="15" cy="3" r="2.6" fill="#D79F4C" style="display:none"/>
+      </svg>
+      <span id="clock">Sa. 28. Nov. 11:05</span>
+    </div>
+  </div>
+
+  <div id="island" data-mode="closed">
+    <div class="top" id="top" role="button" tabindex="0" aria-label="Lumi-Insel öffnen">
+      <button class="pw" id="nPearl" aria-label="Lumi, ruhig" data-pearl></button>
+      <div class="line" id="line"></div>
+      <div class="tabs" id="tabs" role="tablist" aria-label="Bereiche"></div>
+      <div class="cnt" id="cnt"></div>
+      <button class="xbtn" id="xbtn" aria-label="Insel schließen">&#8963;</button>
+    </div>
+    <div class="content">
+      <div class="pane" id="p-card"></div>
+      <div class="pane" id="p-heute"></div>
+      <div class="pane" id="p-planen"></div>
+      <div class="pane" id="p-eingang"></div>
+      <div class="pane" id="p-chat">
+        <div class="msgs" id="msgs" aria-live="polite"></div>
+        <div class="chips" id="chatChips"></div>
+        <form class="chatin" id="chatForm"><input id="chatIn" placeholder="Frag Lumi …" aria-label="Frag Lumi"><button class="btn p" type="submit">Senden</button></form>
+      </div>
+      <div class="pane" id="p-mehr"></div>
+      <div class="pane" id="p-feier"></div>
+    </div>
+  </div>
+  <div id="toast" role="status"></div>
+  <div id="note">Mockup zu FINAL-3-perle.md · Klick auf die Notch öffnet die Insel · Esc schließt</div>
+
+  <aside class="panel" id="ctrl" aria-label="Mockup-Regler">
+    <h4>Zustand</h4>
+    <div class="grid" id="gState"></div>
+    <h4>Tageslicht</h4>
+    <div class="grid" id="gDay"></div>
+    <h4>Stimmung</h4>
+    <div class="grid" id="gMood"></div>
+    <div id="meta"></div>
+    <h4>Optionen</h4>
+    <div class="opt">
+      <button id="bTheme" aria-pressed="false">Hell</button>
+      <label><input type="checkbox" id="cRm"> Bewegung reduzieren</label>
+      <button id="bReset">Zurücksetzen</button>
+    </div>
+    <div class="sub" style="margin-top:6px;color:var(--ui-tx2)">Hell/Dunkel gilt für Desktop und Panels. Die Insel bleibt schwarz (D: shell #000000).</div>
+  </aside>
+
+  <details class="panel" id="concept" open>
+    <summary><h5>Konzept 3 · Perle</h5><p>Ein ruhiges Licht am Rand deines Tages.</p></summary>
+    <ol>
+      <li><b>Die Perle führt:</b> Farbe = Stimmung, Halo = Tageslicht (80/20), Abzeichen statt nur Farbe.</li>
+      <li><b>Nie ungebeten laut:</b> Fokus und Zuhören sind still, nur Fehler brechen die Ruhe.</li>
+      <li><b>Keine Streaks, keine Strafe:</b> Texte nennen Ursache und nächsten Schritt.</li>
+    </ol>
+    <p style="margin:8px 0 0"><a href="../FINAL-3-perle.md">FINAL-3-perle.md</a></p>
+  </details>
+</div>
+
+<script>
+"use strict";
+const $=(s,r=document)=>r.querySelector(s),$$=(s,r=document)=>[...r.querySelectorAll(s)];
+const H=document.documentElement;
+const PEARL=`<svg class="pearl" viewBox="0 0 100 100" aria-hidden="true"><g class="lift"><g class="tilt"><g class="body">
+<circle class="ringbg" cx="50" cy="54" r="40"/><circle class="ring" cx="50" cy="54" r="40"/>
+<circle class="ping" cx="50" cy="54" r="33"/>
+<ellipse class="bodyfill" cx="50" cy="54" rx="31" ry="29"/><ellipse class="rim" cx="50" cy="54" rx="31" ry="29"/>
+<ellipse class="hl" cx="39" cy="38" rx="8" ry="4.6" transform="rotate(-25 39 38)"/>
+<g class="eyes"><rect class="eye" x="36" y="46" width="8" height="15" rx="4"/><rect class="eye" x="56" y="46" width="8" height="15" rx="4"/></g>
+<path class="arc up" d="M35 54 Q40 47 45 54 M55 54 Q60 47 65 54"/><path class="arc dn" d="M35 51 Q40 57 45 51 M55 51 Q60 57 65 51"/>
+<path class="mo smile" d="M43 68 Q50 73 57 68"/><path class="mo big" d="M41 66 Q50 76 59 66"/><path class="mo flat" d="M44 69 L56 69"/>
+<ellipse class="mo o fill" cx="50" cy="69" rx="3.2" ry="4"/><path class="mo sad" d="M43 72 Q50 66 57 72"/>
+<g class="cap"><path d="M28 36 Q50 -2 70 30 Z" fill="var(--halo)" opacity=".9"/><circle cx="66" cy="16" r="5" fill="#F2F3F5"/></g>
+<g class="bd th" transform="translate(80 20)"><circle class="bg" r="13"/><circle cx="-6" r="1.8" fill="var(--pearl)"/><circle r="1.8" fill="var(--pearl)"/><circle cx="6" r="1.8" fill="var(--pearl)"/></g>
+<g class="bd al" transform="translate(80 20)"><circle class="bg" r="13"/><path class="g" d="M0 -6 V1 M0 6 V6.2"/></g>
+<g class="bd ok" transform="translate(80 20)"><circle class="bg" r="13"/><path class="g" d="M-5 0 L-1.5 4 L5.5 -4"/></g>
+<g class="bd er" transform="translate(80 20)"><circle class="bg" r="13"/><path class="g" d="M-4.5 -4.5 L4.5 4.5 M4.5 -4.5 L-4.5 4.5"/></g>
+<g class="bd zz" transform="translate(80 20)"><circle class="bg" r="13"/><path class="g" d="M-4 -4 H4 L-4 4 H4"/></g>
+<g class="bd mn" transform="translate(80 20)"><circle class="bg" r="13"/><path d="M3 -7 A7 7 0 1 0 6 3 A6 6 0 0 1 3 -7Z" fill="var(--pearl)"/></g>
+<g class="bd rec" transform="translate(80 20)"><circle class="bg" r="13"/><circle class="dot" r="5"/></g>
+</g></g></g></svg>`;
+function hydrate(root){$$("[data-pearl]",root).forEach(e=>{if(!e.firstChild)e.innerHTML=PEARL})}
+const pw=(cls,px)=>`<span class="pw ${cls||""}" style="width:${px}px;height:${px}px" data-pearl></span>`;
+
+/* ---- Daten ---- */
+const MOODS={
+ idle:{n:"Ruhig",c:"#75AEF5",g:6,b:"4.8s",t:"Standard. Atmet, blickt, blinzelt."},
+ thinking:{n:"Denkt",c:"#B699EB",g:8,b:"3.2s",t:"Modellanfrage läuft. Blick oben links, drei Punkte."},
+ alert:{n:"Hinweis",c:"#D79F4C",g:12,b:"3.2s",t:"Termin in 10 Min. Einmal Ring, dann Glimmen, Abzeichen „!“."},
+ happy:{n:"Freut sich",c:"#6FC082",g:9,b:"4.8s",t:"Aufgabe erledigt. Hüpfer, Abzeichen ✓."},
+ love:{n:"Gestreichelt",c:"#E68AAF",g:8,b:"4.8s",t:"Maus ruht über der Perle (0,8 s). Augen zu."},
+ error:{n:"Fehler",c:"#ED8C84",g:6,b:"4.8s",t:"Aktion gescheitert. Zuckt, Blick nach unten, Abzeichen ✗."},
+ sleepy:{n:"Müde",c:"#9BADC1",g:2,b:"7s",t:"5 Min Ruhe oder Nacht. Flach, langsam, „z“."},
+ fokus:{n:"Fokus",c:"#54BBD2",g:3,b:"6s",t:"Timer läuft. Halbe Lider, Ring, keine Einlagen. STILL."},
+ zuhoeren:{n:"Zuhören",c:"#75AEF5",g:6,b:"4.8s",t:"Mitschrift. Neigung, roter Punkt plus Text „Aufnahme“. STILL."},
+ dusk:{n:"Dusk",c:"#A4A3E2",g:5,b:"5.5s",t:"Feierabend. Augen zu, Mond, Licht dimmt."}
+};
+const QUIET=["fokus","zuhoeren"];
+const DAY={
+ morgen:{n:"Morgen",tint:"#F2C879",time:"07:42",greet:"Guten Morgen",wp:["#2b2a40","#8a5a6a","#e0a877"],wl:["#ffd9b0","#f6b98a","#c78aa0"]},
+ tag:{n:"Tag",tint:null,time:"11:05",greet:"Guten Tag",wp:["#1f2a44","#3a5f8f","#4b7aa8"],wl:["#cfe3fb","#9cc3ee","#7fb0e6"]},
+ abend:{n:"Abend",tint:"#E8A87C",time:"18:40",greet:"Guten Abend",wp:["#2a2038","#8a4f5f","#e8a87c"],wl:["#f9d3c0","#eaa28a","#b9879f"]},
+ nacht:{n:"Nacht",tint:"#A4A3E2",time:"22:15",greet:"Gute Nacht",wp:["#0b0f1f","#1c2140","#2d3566"],wl:["#9aa3cf","#6f78b4","#4c5490"]}
+};
+const S={base:"idle",temp:null,day:"tag",mode:"closed",screen:"heute",card:"",rm:false,light:false,
+ rem:1500,running:false,calEmpty:false,chat:[],typing:false,
+ tasks:[{id:1,t:"Steuererklärung abschicken",kind:"over",due:"Überfällig · 26. Nov.",done:false},
+        {id:2,t:"Zahnarzt anrufen",kind:"today",due:"Heute 11:00",done:false},
+        {id:3,t:"Präsentation üben",kind:"today",due:"Heute",done:false}],moved:0,nextId:4};
+const mix=(a,b,k)=>{const p=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16));const x=p(a),y=p(b);return"#"+x.map((v,i)=>Math.round(v*(1-k)+y[i]*k).toString(16).padStart(2,"0")).join("")};
+const open=()=>S.tasks.filter(t=>!t.done);
+const mood=()=>S.temp||S.base;
+const fmt=s=>String(Math.floor(s/60)).padStart(2,"0")+":"+String(s%60).padStart(2,"0");
+const dingw=n=>n===1?"Ein Ding ist":n===2?"Zwei Dinge sind":n+" Dinge sind";
+
+/* ---- Stimmung ---- */
+let tempT=0;
+function applyMood(){
+ const m=mood(),M=MOODS[m],d=DAY[S.day];
+ H.dataset.mood=m;
+ H.style.setProperty("--pearl",M.c);H.style.setProperty("--glow",M.g);H.style.setProperty("--breathe",M.b);
+ H.style.setProperty("--halo",d.tint?mix(M.c,d.tint,.2):M.c);
+ H.classList.toggle("nacht",S.day==="nacht");
+ $("#nPearl").setAttribute("aria-label","Lumi, "+M.n.toLowerCase());
+ $("#mbDot").style.display=m==="alert"?"block":"none";
+ $$("#gMood button").forEach(b=>b.setAttribute("aria-pressed",b.dataset.m===S.base));
+ $("#meta").innerHTML=`<b><span class="dot" style="background:${M.c}"></span>${M.n}</b>${S.temp?" (kurz: "+MOODS[S.temp].n+")":""}<br>${M.t}`+(QUIET.includes(S.base)?"<br>Reaktionen unterdrückt, nur Fehler brechen die Ruhe.":"");
+ renderLine();
+}
+function pulse(cls,ms){H.classList.remove(cls);void H.offsetWidth;H.classList.add(cls);setTimeout(()=>H.classList.remove(cls),ms)}
+function setTemp(m,ms){
+ if(QUIET.includes(S.base)&&m!=="error")return;
+ S.temp=m;clearTimeout(tempT);
+ if(m==="happy"&&!S.rm)pulse("hop",700);
+ if(m==="error"&&!S.rm)pulse("shake",500);
+ applyMood();tempT=setTimeout(()=>{S.temp=null;applyMood()},ms||2600);
+}
+function setBase(m){
+ S.base=m;S.temp=null;
+ if(m==="fokus"){S.running=true}else if(S.running){S.running=false}
+ if(!S.rm)pulse("hop",700);
+ applyMood();renderScreens();
+}
+/* ---- Tageslicht ---- */
+function setDay(d){
+ S.day=d;const D=DAY[d],w=S.light?D.wl:D.wp;
+ H.style.setProperty("--wp",`linear-gradient(160deg,${w[0]},${w[1]} 60%,${w[2]})`);
+ $("#clock").textContent="Sa. 28. Nov. "+D.time;
+ $$("#gDay button").forEach(b=>b.setAttribute("aria-pressed",b.dataset.d===d));
+ applyMood();renderScreens();
+}
+/* ---- Notch-Zeile ---- */
+function renderLine(){
+ const o=open().length,over=open().some(t=>t.kind==="over"),m=mood(),d=S.day;let l;
+ if(S.base==="zuhoeren")l=`<span class="rdot"></span><b>Aufnahme läuft</b>`;
+ else if(m==="error")l="Das hat nicht geklappt.";
+ else if(m==="alert")l="<b>Zahnarzt</b> in 10 Min";
+ else if(S.base==="fokus")l=`<b>Präsentation üben</b> · ${fmt(S.rem)}`;
+ else if(d==="morgen")l="<b>Guten Morgen</b> · Tagesstart bereit";
+ else if(d==="tag")l="<b>Zahnarzt</b> 11:00 in 25 Min";
+ else if(d==="abend")l=`<b>Feierabend?</b> · ${o} offen`;
+ else l=o?"Gute Nacht":"<b>Gute Nacht</b> · nichts mehr offen";
+ $("#line").innerHTML=l;
+ $("#cnt").innerHTML=`<span class="sq"></span>${o}${over?` <span class="warn">&#9888; 1</span>`:""}`;
+}
+/* ---- Screens ---- */
+const TABS=[["heute","Heute","⌘1"],["planen","Planen","⌘2"],["eingang","Eingang","⌘3"],["chat","Lumi","⌘4"],["mehr","Mehr",""]];
+function renderTabs(){
+ $("#tabs").innerHTML=TABS.map(([k,n,s])=>`<button role="tab" data-go="${k}" aria-selected="${S.screen===k}">${n}${s?`<span class="k">${s}</span>`:""}</button>`).join("");
+}
+const taskRow=t=>`<li class="task${t.done?" done":""}" data-id="${t.id}"><button class="chk" role="checkbox" aria-checked="${t.done}" aria-label="${t.done?"Wieder öffnen":"Erledigt"}: ${t.t}" data-chk="${t.id}"></button><span class="t">${t.t}</span><span class="chip ${t.kind==="over"?"c-over":"c-today"}"><i>${t.kind==="over"?"!":"◷"}</i>${t.due}</span></li>`;
+function renderScreens(){
+ renderTabs();renderLine();
+ const o=open(),D=DAY[S.day];
+ /* Heute */
+ const abend=S.day==="abend"||S.day==="nacht";
+ const focusCard=S.base==="fokus"?`<div class="card fokus"><div><div class="sub" style="color:#54BBD2">Fokus</div><div>Präsentation üben</div></div><span class="sp"></span><span class="time">${fmt(S.rem)}</span><button class="btn" data-act="fstop" aria-label="Fokus stoppen">&#9632;</button></div>`
+   :`<div class="card fokus"><div><div class="sub">Fokus</div><div>Präsentation üben · 25 Min</div></div><span class="sp"></span><button class="btn p" data-act="fstart">Fokus starten</button></div>`;
+ const hint=o.length?`Heute: ${o.length} Aufgabe${o.length>1?"n":""} offen${o.some(t=>t.kind==="over")?", 1 überfällig":""}.`:"Nichts offen. Der Rest gehört dir.";
+ $("#p-heute").innerHTML=`<div class="row"><div><h2>${D.greet}</h2><div class="sub">Sa. 28. Nov.</div></div><span class="sp"></span>${abend?`<button class="btn" data-go="feier">Tag abschließen</button>`:""}</div>
+ <div style="margin-top:10px">${focusCard}</div>
+ <div class="hint"><span class="chip c-info">Lumi</span><span>${hint}</span></div>
+ <div class="sec">Aufgaben <span class="n">${o.length}</span></div>
+ <ul>${o.length?o.map(taskRow).join(""):`<li class="sub" style="padding:6px">Nichts offen. Schreib etwas auf, wenn dir etwas einfällt.</li>`}</ul>
+ <div class="sec">Termine <span class="n">2</span></div>
+ <ul><li class="task"><span class="t">Zahnarzt</span><span class="chip c-today"><i>◷</i>11:00</span></li><li class="task"><span class="t">Team-Sync</span><span class="chip c-info"><i>◷</i>14:00</span></li></ul>`;
+ /* Planen */
+ const seg=S.seg||"aufgaben";
+ let body;
+ if(seg==="aufgaben"){
+  const dn=S.tasks.filter(t=>t.done);
+  body=o.length?`<ul>${o.map(taskRow).join("")}</ul>`:`<div class="empty">${pw("l",96)}<p class="big">Nichts offen.</p><p class="sub">Schreib etwas auf, wenn dir etwas einfällt.</p></div>`;
+  body+=`<form class="add" id="addForm" style="${o.length?"":"margin:10px auto 0"}"><input id="addIn" placeholder="Neue Aufgabe …" aria-label="Neue Aufgabe"><button class="btn p" type="submit">Aufgabe anlegen</button></form>`;
+  if(dn.length)body+=`<div class="sec">Erledigt <span class="n">${dn.length}</span></div><ul>${dn.map(taskRow).join("")}</ul>`;
+ }else if(seg==="kalender"){
+  body=S.calEmpty?`<div class="empty">${pw("m",64)}<p class="big">Keine Termine heute.</p><p class="sub">Der Tag gehört dir.</p></div>`
+   :`<ul><li class="task"><span class="t">Zahnarzt</span><span class="chip c-today"><i>◷</i>11:00–11:45</span></li><li class="task"><span class="t">Team-Sync</span><span class="chip c-info"><i>◷</i>14:00–14:30</span></li></ul>`;
+  body+=`<div class="row" style="margin-top:8px"><button class="btn" data-act="calToggle">${S.calEmpty?"Termine zeigen":"Demo: Tag ohne Termine"}</button></div>`;
+ }else body=`<div class="empty">${pw("m",64)}<p class="big">Hier ist noch Platz.</p><p class="sub">Eine Zeile reicht zum Anfangen. (Editor nicht gemockt.)</p></div>`;
+ $("#p-planen").innerHTML=`<h2>Planen</h2><div class="seg" role="group" aria-label="Ansicht">${[["aufgaben","Aufgaben"],["kalender","Kalender"],["notizen","Notizen"]].map(([k,n])=>`<button data-seg="${k}" aria-pressed="${seg===k}">${n}</button>`).join("")}</div>${body}`;
+ /* Eingang / Mehr */
+ $("#p-eingang").innerHTML=`<div class="empty" style="padding-top:60px">${pw("m",64)}<p class="big">Eingang</p><p class="sub">Alles, was von außen kommt, an einem Ort. Im Mockup nicht ausgearbeitet.</p></div>`;
+ $("#p-mehr").innerHTML=`<div class="empty" style="padding-top:60px">${pw("m",64)}<p class="big">Mehr</p><p class="sub">Musik, Mods, Verbindungen, Einstellungen: erreichbar über ⌘K. Im Mockup nicht ausgearbeitet.</p></div>`;
+ /* Feierabend */
+ const done=S.tasks.filter(t=>t.done).length;
+ $("#p-feier").innerHTML=`<div class="feier"><div class="sub" style="align-self:stretch;text-align:left"><b style="color:var(--tx);font-size:18px">Feierabend</b> &nbsp; Sa. 28. Nov.</div>${pw("l",132)}
+ <div class="stats"><span>Geschafft</span><b>${done} Aufgabe${done===1?"":"n"}</b><span>Fokus</span><b>1 h 15 Min</b><span>Noch offen</span><b>${o.length} Ding${o.length===1?"":"e"}</b></div>
+ <p style="margin:0">${o.length?`${dingw(o.length)} noch offen. Soll ich sie auf morgen legen?`:`${done} Aufgabe${done===1?"":"n"} erledigt, nichts mehr offen. Gute Nacht.`}</p>
+ <div class="row" style="margin-top:8px">${o.length?`<button class="btn" data-act="lass">Lass sie da</button><button class="btn p" data-act="morgen">Auf morgen</button>`:`<button class="btn p" data-act="gn">Gute Nacht</button>`}</div></div>`;
+ renderCard();
+ hydrate(document);
+ $$("#p-planen .pw,#p-feier .pw,#p-card .pw").forEach(e=>e.setAttribute("aria-hidden","true"));
+}
+function renderCard(){
+ const o=open().length,c=S.card;let h="",t,sub,btns;
+ if(c==="start"){t="Guten Morgen. Soll ich dir den Tag zusammenstellen?";
+  sub=o?`Heute: ${o} Aufgabe${o>1?"n":""} offen, 1 überfällig.`:"Heute ist noch nichts eingetragen. Fang mit einer Zeile an, ich sortiere danach.";
+  btns=`<button class="btn" data-act="cstart-no">Heute nicht</button><button class="btn" data-act="cstart-later">Später <span style="color:var(--tx3)">30 Min</span></button><button class="btn p" data-act="cstart-yes">Ja</button>`}
+ else if(c==="termin"){t="Zahnarzt in 10 Minuten. Soll ich die Agenda bereitlegen?";sub="Termin 11:00 · Praxis Dr. Weber";
+  btns=`<button class="btn" data-act="cclose">Nein</button><button class="btn p" data-act="ctermin-yes">Ja</button>`}
+ else if(c==="fokusende"){t="25 Minuten sind um. Fertig oder noch Zeit?";sub="Präsentation üben";
+  btns=`<button class="btn" data-act="cfmore">15 Min mehr</button><button class="btn p" data-act="cfdone">Fertig</button>`}
+ else if(c==="abend"){t="Es ist spät. Willst du den Tag abschließen?";sub=o?`${o} Ding${o>1?"e":""} noch offen.`:"Nichts mehr offen.";
+  btns=`<button class="btn" data-act="cclose">Noch nicht</button><button class="btn p" data-go="feier">Feierabend</button>`}
+ else return;
+ $("#p-card").innerHTML=`<div class="cardbox">${pw("m",48)}<div style="flex:1"><h3>${t}</h3><div class="sub">${sub}</div><div class="row end">${btns}</div></div></div>`;
+}
+/* ---- Modus ---- */
+function setMode(m){
+ S.mode=m;$("#island").dataset.mode=m;
+ $("#top").setAttribute("aria-label",m==="closed"?"Lumi-Insel öffnen":"Lumi-Insel");
+ $$(".pane").forEach(p=>p.classList.remove("on"));
+ if(m==="card")$("#p-card").classList.add("on");
+ if(m==="open")$("#p-"+S.screen).classList.add("on");
+ $$("#gState button").forEach(b=>b.setAttribute("aria-pressed",b.dataset.s===(m==="closed"?"closed":m==="card"?"card:"+S.card:"open:"+S.screen)));
+ renderLine();
+}
+function go(screen){
+ const wasFeier=S.screen==="feier";
+ S.screen=screen;
+ if(screen==="feier"){if(S.base!=="dusk")setBase("dusk")}
+ else if(wasFeier&&S.base==="dusk")setBase("idle");
+ renderScreens();setMode("open");
+ if(screen==="chat"&&!S.chat.length)initChat();
+ if(screen==="chat")scrollChat();
+}
+function showCard(c){S.card=c;if(S.mode==="open"&&S.screen==="feier"&&S.base==="dusk")setBase("idle");renderScreens();setMode("card");
+ if(c==="termin")setTemp("alert",4000);}
+function close(){S.card="";setMode("closed")}
+/* ---- Toast ---- */
+let toastT=0;
+function toast(msg,undo){const t=$("#toast");t.innerHTML=`<span>${msg}</span>`+(undo?`<button>Rückgängig</button>`:"");t.classList.add("on");
+ if(undo)t.querySelector("button").onclick=()=>{undo();t.classList.remove("on")};
+ clearTimeout(toastT);toastT=setTimeout(()=>t.classList.remove("on"),3600)}
+/* ---- Aufgaben ---- */
+function check(id){
+ const t=S.tasks.find(x=>x.id===id);if(!t)return;
+ t.done=!t.done;
+ if(!t.done){renderScreens();applyMood();return}
+ const row=$(`#p-${S.screen} .task[data-id="${id}"]`);
+ setTemp("happy",2600);
+ const last=open().length===0;
+ if(row){const ck=row.querySelector(".chk");ck.setAttribute("aria-checked","true");row.classList.add("gone")}
+ setTimeout(()=>{renderScreens();applyMood()},S.rm?10:360);
+ if(last){confetti();toast("Erledigt: "+t.t+". Das war die letzte für heute.",()=>check(id))}
+ else toast("Erledigt: "+t.t+".",()=>check(id));
+}
+function confetti(){
+ if(S.rm)return;
+ const cols=["#75AEF5","#6FC082","#E68AAF","#D79F4C","#B699EB"],r=$("#island").getBoundingClientRect(),ox=r.left+r.width/2,oy=r.top+40;
+ for(let i=0;i<36;i++){
+  const e=document.createElement("i");e.style.cssText=`position:fixed;left:${ox}px;top:${oy}px;width:6px;height:4px;border-radius:1px;background:${cols[i%5]};z-index:30;pointer-events:none`;
+  document.body.appendChild(e);
+  const vx=(Math.random()*2-1)*220,vy=-(60+Math.random()*180);
+  e.animate([{transform:"translate(0,0) rotate(0)",opacity:1},{transform:`translate(${vx*.5}px,${vy*.6+60}px) rotate(${Math.random()*360}deg)`,opacity:1,offset:.45},{transform:`translate(${vx}px,${vy+300}px) rotate(${Math.random()*720}deg)`,opacity:0}],{duration:1300,easing:"ease-out"}).onfinish=()=>e.remove();
+ }
+}
+/* ---- Chat ---- */
+function pushL(html,cls){S.chat.push({r:"l",html,cls})}
+function initChat(){
+ S.chat=[];pushL("Hallo. Ich bin da, wenn du etwas brauchst.");renderChat();
+}
+function renderChat(){
+ $("#msgs").innerHTML=S.chat.map(m=>m.r==="u"?`<div class="m u"><div class="bub">${m.html}</div></div>`
+  :m.r==="s"?`<div class="st">&#10003; ${m.html}</div>`
+  :`<div class="m">${pw("",24).replace("data-pearl",'data-pearl aria-hidden="true"')}<div class="bub ${m.cls||""}">${m.html}</div></div>`).join("")+(S.typing?`<div class="m">${pw("",24)}<div class="bub dots"><span></span><span></span><span></span></div></div>`:"");
+ hydrate($("#msgs"));
+ $("#chatChips").innerHTML=["Was steht heute an?","Erinnere mich morgen um 8 an den Wochenplan","Modell offline testen","Anna anrufen"].map(q=>`<button type="button" data-q="${q}">${q}</button>`).join("");
+ scrollChat();
+}
+function scrollChat(){const m=$("#msgs");m.scrollTop=m.scrollHeight}
+function ask(q){
+ if(S.typing)return;
+ S.chat.push({r:"u",html:q.replace(/</g,"&lt;")});S.typing=true;
+ if(!QUIET.includes(S.base)){S.temp="thinking";applyMood()}
+ renderChat();
+ setTimeout(()=>{
+  S.typing=false;clearTimeout(tempT);S.temp=null;
+  if(q.startsWith("Was steht")){const o=open().length;pushL(`${o} Aufgabe${o===1?"":"n"} offen, ein Termin um 11:00${open().some(t=>t.kind==="over")?" – und die Steuererklärung ist überfällig":""}.`);applyMood()}
+  else if(q.startsWith("Erinnere")){S.chat.push({r:"s",html:"Aufgabe angelegt: Wochenplan"});pushL("Erledigt – ich erinnere dich morgen um 08:00.");applyMood();setTemp("happy",2000)}
+  else if(q.startsWith("Modell")){pushL("<b>Das hat nicht geklappt.</b><br>Ich erreiche das Modell gerade nicht. Deine Daten sind sicher. Prüf die Verbindung oder wechsle in den Einstellungen auf Apple Intelligence.","err");setTemp("error",2600)}
+  else if(q.startsWith("Anna")){pushL("Dafür brauche ich Zugriff auf deine Kontakte. Du kannst ihn unter Systemeinstellungen → Datenschutz → Kontakte erlauben. Alles andere läuft weiter. <br><button class='btn' type='button' data-act='noop' style='margin-top:6px'>Systemeinstellungen öffnen</button>","");applyMood()}
+  else{pushL("Das habe ich notiert. Im Mockup antworte ich nur auf die Beispiele darüber.");applyMood()}
+  renderChat();
+ },1400);
+}
+/* ---- Blick, Blinzeln, Gähnen ---- */
+let lastMove=0;
+const gazeFixed=()=>({thinking:[-3,-3],error:[0,3],fokus:[0,1.5],zuhoeren:[0,0]}[mood()]);
+function setGaze(x,y){const f=gazeFixed();if(f){x=f[0];y=f[1]}if(S.rm){x=0;y=0}H.style.setProperty("--gx",x.toFixed(2));H.style.setProperty("--gy",y.toFixed(2))}
+let gr=0;
+addEventListener("mousemove",e=>{lastMove=Date.now();if(gr)return;gr=requestAnimationFrame(()=>{gr=0;
+ const r=$("#nPearl").getBoundingClientRect(),dx=e.clientX-(r.left+r.width/2),dy=e.clientY-(r.top+r.height/2);
+ setGaze(Math.max(-1,Math.min(1,dx/320))*4,Math.max(-1,Math.min(1,dy/240))*3)})});
+setInterval(()=>{if(S.rm)return;if(Date.now()-lastMove>3000){const a=[[-3,0],[3,0],[0,0],[2,-2]][Math.random()*4|0];setGaze(...a)}},4500);
+(function blink(){setTimeout(()=>{if(!S.rm){H.classList.add("blink");setTimeout(()=>H.classList.remove("blink"),150)}blink()},3000+Math.random()*3000)})();
+setInterval(()=>{if(!S.rm&&S.day==="morgen"&&mood()==="idle"){H.classList.add("yawn");setTimeout(()=>H.classList.remove("yawn"),2400)}},20000);
+/* Hover = streicheln, Klick-Serie */
+let hovT=0,clicks=0,clkT=0;
+$("#nPearl").addEventListener("mouseenter",()=>{hovT=setTimeout(()=>{if(mood()==="idle"||mood()==="sleepy")setTemp("love",1900)},800)});
+$("#nPearl").addEventListener("mouseleave",()=>clearTimeout(hovT));
+$("#nPearl").addEventListener("click",e=>{
+ if(S.mode==="closed")return; // Klick fällt durch auf die Leiste und öffnet
+ e.stopPropagation();clearTimeout(clkT);clicks++;clkT=setTimeout(()=>clicks=0,1500);
+ if(QUIET.includes(S.base))return;
+ if(clicks===1&&!S.rm)pulse("hop",700);else if(clicks===2)setTemp("happy",1500);else{setTemp("love",1900);clicks=0}
+});
+/* ---- Timer ---- */
+setInterval(()=>{
+ if(!S.running)return;
+ S.rem=Math.max(0,S.rem-1);H.style.setProperty("--prog",(1-S.rem/1500).toFixed(3));
+ if(S.rem===0){S.running=false;S.base="idle";applyMood();renderScreens();showCard("fokusende");return}
+ renderLine();const t=$("#p-heute .time");if(t)t.textContent=fmt(S.rem);
+},1000);
+/* ---- Events ---- */
+$("#top").addEventListener("click",()=>{if(S.mode==="closed")go(S.screen==="feier"?"heute":S.screen)});
+$("#top").addEventListener("keydown",e=>{if((e.key==="Enter"||e.key===" ")&&S.mode==="closed"&&e.target===$("#top")){e.preventDefault();go("heute")}});
+$("#xbtn").onclick=e=>{e.stopPropagation();close()};
+addEventListener("keydown",e=>{if(e.key==="Escape"&&S.mode!=="closed")close()});
+document.addEventListener("click",e=>{
+ const g=e.target.closest("[data-go]");if(g){e.stopPropagation();go(g.dataset.go);return}
+ const c=e.target.closest("[data-chk]");if(c){check(+c.dataset.chk);return}
+ const sg=e.target.closest("[data-seg]");if(sg){S.seg=sg.dataset.seg;renderScreens();return}
+ const q=e.target.closest("[data-q]");if(q){ask(q.dataset.q);return}
+ const a=e.target.closest("[data-act]");if(!a)return;
+ const k=a.dataset.act;
+ if(k==="fstart"){S.rem=1500;H.style.setProperty("--prog",0);setBase("fokus")}
+ else if(k==="fstop"){setBase("idle")}
+ else if(k==="calToggle"){S.calEmpty=!S.calEmpty;renderScreens()}
+ else if(k==="cstart-no"||k==="cclose"){close()}
+ else if(k==="cstart-later"){close();toast("Ich melde mich in 30 Minuten.")}
+ else if(k==="cstart-yes"){setTemp("thinking",1000);setTimeout(()=>{go("heute");setTemp("happy",1800)},900)}
+ else if(k==="ctermin-yes"){close();toast("Die Agenda liegt in deinen Notizen.");setTemp("happy",2000)}
+ else if(k==="cfdone"){close();setTemp("happy",2600);toast("Gut. Fokusrunde geschafft.")}
+ else if(k==="cfmore"){S.rem=900;S.running=true;S.base="fokus";H.style.setProperty("--prog",.4);close();applyMood();renderScreens()}
+ else if(k==="lass"||k==="gn"){close();setBase("sleepy");toast("Gute Nacht.")}
+ else if(k==="morgen"){const n=open().length;S.tasks.forEach(t=>{if(!t.done){t.done=true;t.due="Morgen"}});S.moved+=n;close();setBase("sleepy");toast("Auf morgen gelegt. Gute Nacht.")}
+ else if(k==="noop")toast("Im Mockup nicht verknüpft.");
+});
+$("#chatForm").addEventListener("submit",e=>{e.preventDefault();const v=$("#chatIn").value.trim();if(v){$("#chatIn").value="";ask(v)}});
+document.addEventListener("submit",e=>{if(e.target.id==="addForm"){e.preventDefault();const i=$("#addIn"),v=i.value.trim();if(!v)return;
+ S.tasks.push({id:S.nextId++,t:v,kind:"today",due:"Heute",done:false});renderScreens();setTemp("happy",1500);toast("Aufgabe angelegt: "+v.replace(/</g,"&lt;")+".")}});
+/* ---- Regler ---- */
+const STATES=[["closed","Zu"],["card:start","Karte: Tagesstart"],["card:termin","Karte: vor Termin"],["card:fokusende","Karte: Fokus-Ende"],["card:abend","Karte: Abend"],["open:heute","Heute"],["open:planen","Planen"],["open:chat","Chat"],["open:feier","Feierabend"]];
+$("#gState").innerHTML=STATES.map(([s,n])=>`<button data-s="${s}" aria-pressed="false">${n}</button>`).join("");
+$("#gState").onclick=e=>{const b=e.target.closest("button");if(!b)return;const s=b.dataset.s;
+ if(s==="closed"){if(S.base==="dusk"&&S.screen==="feier")setBase("idle");close()}
+ else if(s.startsWith("card:"))showCard(s.slice(5)==="start"?"start":s.slice(5));
+ else go(s.slice(5))};
+$("#gDay").innerHTML=Object.entries(DAY).map(([k,d])=>`<button data-d="${k}" aria-pressed="false">${d.n}</button>`).join("");
+$("#gDay").onclick=e=>{const b=e.target.closest("button");if(b)setDay(b.dataset.d)};
+$("#gMood").innerHTML=Object.entries(MOODS).map(([k,m])=>`<button data-m="${k}" aria-pressed="false"><span class="dot" style="background:${m.c}"></span>${m.n}</button>`).join("");
+$("#gMood").onclick=e=>{const b=e.target.closest("button");if(b)setBase(b.dataset.m)};
+function setRm(v){S.rm=v;H.classList.toggle("rm",v);$("#cRm").checked=v;if(v)setGaze(0,0)}
+$("#cRm").onchange=e=>setRm(e.target.checked);
+const mq=matchMedia("(prefers-reduced-motion: reduce)");setRm(mq.matches);mq.addEventListener&&mq.addEventListener("change",e=>setRm(e.matches));
+$("#bTheme").onclick=()=>{S.light=!S.light;H.classList.toggle("light",S.light);$("#bTheme").textContent=S.light?"Dunkel":"Hell";$("#bTheme").setAttribute("aria-pressed",S.light);H.style.setProperty("--mbbg",S.light?"#e9e9ee":"#2b2b30");setDay(S.day)};
+$("#bReset").onclick=()=>{S.tasks.forEach(t=>{t.done=false});S.tasks=S.tasks.filter(t=>t.id<4);S.tasks[0].due="Überfällig · 26. Nov.";S.tasks[1].due="Heute 11:00";S.tasks[2].due="Heute";S.rem=1500;S.chat=[];S.calEmpty=false;S.seg="aufgaben";S.running=false;S.temp=null;S.base="idle";close();applyMood();renderScreens()};
+if(innerWidth<760)$("#concept").open=false;
+hydrate(document);setDay("tag");applyMood();renderScreens();setMode("closed");
+</script>
+</body>
+</html>

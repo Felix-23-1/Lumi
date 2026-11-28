@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Lumi – Konzepte im Vergleich</title>
+<style>
+:root{--bg:#0e0f12;--fg:#eceef2;--mut:#9aa0ab;--card:#181a20;--line:#2a2d36;--acc:#7fb4ff}
+@media (prefers-color-scheme:light){:root{--bg:#f4f5f7;--fg:#15171c;--mut:#5a606c;--card:#fff;--line:#d9dce3;--acc:#1d5fd1}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.45 -apple-system,system-ui,sans-serif;height:100vh;display:flex;flex-direction:column}
+header{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:10px 16px;border-bottom:1px solid var(--line)}
+h1{font-size:15px;margin:0 12px 0 0}
+button{font:inherit;color:var(--fg);background:var(--card);border:1px solid var(--line);border-radius:8px;padding:6px 12px;cursor:pointer}
+button[aria-pressed=true]{border-color:var(--acc);color:var(--acc)}
+button:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.sp{flex:1}
+#info{padding:8px 16px;color:var(--mut);border-bottom:1px solid var(--line);min-height:40px}
+main{flex:1;min-height:0;display:grid;gap:8px;padding:8px}
+main.one{grid-template-columns:1fr}
+main.four{grid-template-columns:1fr 1fr;grid-template-rows:1fr 1fr}
+figure{margin:0;display:flex;flex-direction:column;min-height:0;background:var(--card);border:1px solid var(--line);border-radius:10px;overflow:hidden}
+figcaption{padding:6px 10px;font-size:12px;color:var(--mut);border-bottom:1px solid var(--line)}
+iframe{flex:1;width:100%;border:0;min-height:0;background:#222}
+main.one figure{display:none}main.one figure.on{display:flex}
+</style>
+</head>
+<body>
+<header>
+  <h1>Lumi – 4 Konzepte</h1>
+  <button data-i="0" aria-pressed="true">1 Obsidian Glow</button>
+  <button data-i="1" aria-pressed="false">2 Stufen</button>
+  <button data-i="2" aria-pressed="false">3 Perle</button>
+  <button data-i="3" aria-pressed="false">4 Stille Dichte</button>
+  <button data-i="4" aria-pressed="false">5 Ruhig (Flow)</button>
+  <span class="sp"></span>
+  <button id="grid" aria-pressed="false">Alle vier nebeneinander</button>
+</header>
+<div id="info"></div>
+<main class="one" id="m">
+  <figure class="on"><figcaption>1 Obsidian Glow</figcaption><iframe src="1-obsidian-glow.html" title="Konzept 1"></iframe></figure>
+  <figure><figcaption>2 Stufen</figcaption><iframe src="2-stufen.html" title="Konzept 2"></iframe></figure>
+  <figure><figcaption>3 Perle</figcaption><iframe src="3-perle.html" title="Konzept 3"></iframe></figure>
+  <figure><figcaption>4 Stille Dichte</figcaption><iframe src="4-stille-dichte.html" title="Konzept 4"></iframe></figure>
+  <figure><figcaption>5 Ruhig (Flow)</figcaption><iframe src="5-ruhig-flow.html" title="Konzept 5"></iframe></figure>
+</main>
+<script>
+const txt=[
+ "Obsidian Glow: schwarze Insel, die Perle ist die Lichtquelle, Glas nur für Tab-Leiste, Eingabe und Fokus. Stimmungsschalter: Ruhig, Fokus, Alarm, Denkt.",
+ "Stufen: 5 Hauptziele plus ⌘K statt 13 Reitern, 7 Notch-Zustände, Flows Morgenstart und Meeting, Schnellerfassung mit Alt+Leertaste.",
+ "Perle: ruhiger Begleiter mit Tageslicht (Morgen bis Nacht) und Stimmungen, kein Streak, keine Strafe. Aufgaben abhaken lässt die Perle reagieren.",
+ "Stille Dichte: Power-User, dichte Listen, Tastatur zuerst, Hell/Dunkel mit Kontrast-Overlay.",
+ "Ruhig (Flow): alle 13 Reiter gruppiert, eine Akzentfarbe, ⌘K-Suche, Chat mit Streaming und ruhige Animationen. Knopf „Flow ansehen“ spielt eine Sequenz ab."
+];
+const m=document.getElementById('m'),bs=[...document.querySelectorAll('button[data-i]')],fs=[...m.children],g=document.getElementById('grid'),info=document.getElementById('info');
+let cur=0;
+function show(i){cur=i;bs.forEach((b,k)=>b.setAttribute('aria-pressed',k==i&&!m.classList.contains('four')));fs.forEach((f,k)=>f.classList.toggle('on',k==i));info.textContent=txt[i]}
+bs.forEach(b=>b.onclick=()=>{m.className='one';g.setAttribute('aria-pressed','false');show(+b.dataset.i)});
+g.onclick=()=>{const on=m.classList.toggle('four');m.classList.toggle('one',!on);g.setAttribute('aria-pressed',on);bs.forEach(b=>b.setAttribute('aria-pressed','false'));if(!on)show(cur);else info.textContent="Alle vier gleichzeitig – in einem Fenster anklicken; Tastenkürzel gehen nur an das Fenster mit Fokus."};
+show(0);
+</script>
+</body>
+</html>

@@ -493,6 +493,12 @@ enum MascotSkin {
   /// Fast schwarz mit einem Hauch der Stimmungsfarbe (Augen).
   static func ink(_ c: RGB) -> Color { color(mix((0.07, 0.07, 0.08), c, 0.12)) }
 
+  /// Körperfarbe der Kugel (Referenz: kräftiges, flaches Blau). Die Familie `rgb` bleibt für Abzeichen und Prüfungen gleich.
+  static func bodyRGB(_ mood: MascotMood) -> RGB { oklch(0.62, mood == .sleepy ? 0.05 : 0.17, hue(mood).h) }
+
+  /// Augen: schmale weiße Striche.
+  static let eye = Color(white: 0.98)
+
   /// Radialer Verlauf (Zentrum ~8 % heller, Rand dunkler) plus Stimmungstönung.
   static func fillSurface(_ c: inout GraphicsContext, _ path: Path, rgb: RGB, light: CGPoint, radius: CGFloat) {
     let g = Gradient(colors: [color(mix(rgb, (1, 1, 1), 0.08)), color(mix(rgb, (0, 0, 0), 0.32))])
@@ -719,8 +725,8 @@ struct MascotPainter {
   static let face = Color(shellHex: 0x16161A)
 
   static let eyeY: CGFloat = 44
-  static let eyeL: CGFloat = 34
-  static let eyeR: CGFloat = 66
+  static let eyeL: CGFloat = 40
+  static let eyeR: CGFloat = 60
   /// Haltepunkte für Requisiten (Kaffee, Laptop …) links und rechts neben der Kugel; die Kugel selbst hat keine Arme.
   static let shoulderL = CGPoint(x: 19, y: 62)
   static let shoulderR = CGPoint(x: 81, y: 62)
@@ -743,9 +749,10 @@ struct MascotPainter {
     let tau = 2 * Double.pi
     underlight(&ctx)
     var c = ctx
-    c.translateBy(x: 50 + pose.dx + pose.leanX, y: 88 + pose.dy)
+    c.translateBy(x: 50 + pose.dx + pose.leanX + pose.lookX * 1.5, y: 88 + pose.dy)
     c.scaleBy(x: pose.sx * (1 - 0.015 * pose.hover), y: pose.sy * (1 + 0.04 * pose.hover))
-    c.rotate(by: .degrees(pose.rotation))
+    // Sanftes Rollen: die Kugel neigt sich ein paar Grad zum Blick.
+    c.rotate(by: .degrees(pose.rotation + Double(pose.lookX) * 4))
     if pose.stretch != 1 {
       // Gummi: in Zugrichtung strecken, senkrecht etwas stauchen (Volumen ungefähr gleich).
       c.rotate(by: .degrees(pose.stretchAngle))
@@ -757,9 +764,10 @@ struct MascotPainter {
     drawBody(&c)
     drawBodyAccessories(&c)
     // Gesicht: sitzt hoch und groß im Körper und folgt dem Blick (wirkt räumlich).
+    // Die Augen wandern über die Kugel (Ruhe: leicht rechts oben wie in der Referenz) und werden zum Rand hin schmaler.
     var f = c
-    f.translateBy(x: 50 + pose.lookX * 6, y: 52 + pose.lookY * 4)
-    f.scaleBy(x: 0.78, y: 0.78)
+    f.translateBy(x: 53 + pose.lookX * 13, y: 50.5 + pose.lookY * 8)
+    f.scaleBy(x: 0.78 * (1 - 0.35 * abs(pose.lookX)), y: 0.78 * (1 - 0.12 * abs(pose.lookY)))
     f.translateBy(x: -50, y: -Self.eyeY)
     if scene.face == .petting { blush(&f) }
     eyes(&f)
@@ -782,27 +790,17 @@ struct MascotPainter {
   }
 
   private func drawBody(_ c: inout GraphicsContext) {
-    let rgb = MascotSkin.rgb(mood)
-    MascotSkin.fillSurface(&c, Self.bodyPath, rgb: rgb, light: CGPoint(x: 40, y: 42), radius: 52)
-    if !compact {
-      // Randlicht oben links: 1-pt-Bogen, Weiß 50 %.
-      var rim = Path()
-      for i in 0...24 {
-        let a = (198 + 64 * Double(i) / 24) * Double.pi / 180
-        let pt = CGPoint(x: 50 + 29.6 * CGFloat(cos(a)), y: 58 + 27.6 * CGFloat(sin(a)))
-        if i == 0 { rim.move(to: pt) } else { rim.addLine(to: pt) }
-      }
-      c.stroke(rim, with: .color(.white.opacity(0.5)), style: StrokeStyle(lineWidth: 100 / size, lineCap: .round))
-    }
-    // Kleiner, scharfer Glanzpunkt (Radius ~2,5 % der Größe).
-    let r = max(2.5, 90 / size)
-    c.fill(Path(ellipseIn: CGRect(x: 37 - r, y: 41 - r, width: 2 * r, height: 2 * r)), with: .color(.white.opacity(0.9)))
+    // Flache Kugel nach Referenz: oben satt, nach unten heller (weicher Schein von unten), kein Glanzpunkt.
+    let body = MascotSkin.bodyRGB(mood)
+    let g = Gradient(colors: [MascotSkin.color(MascotSkin.mix(body, (0, 0, 0), 0.06)),
+                              MascotSkin.color(MascotSkin.mix(body, (1, 1, 1), 0.26))])
+    c.fill(Self.bodyPath, with: .linearGradient(g, startPoint: CGPoint(x: 50, y: 36), endPoint: CGPoint(x: 50, y: 87)))
   }
 
   // MARK: Gesicht
 
   private var rgb: MascotSkin.RGB { MascotSkin.rgb(mood) }
-  private var ink: GraphicsContext.Shading { .color(MascotSkin.ink(rgb)) }
+  private var ink: GraphicsContext.Shading { .color(MascotSkin.eye) }
   /// Geschlossene Notch: Randlicht und zweiter Lichtpunkt entfallen.
   var isCompact: Bool { size < MascotSkin.compactBelow }
   private var compact: Bool { isCompact }
@@ -846,28 +844,28 @@ struct MascotPainter {
     let winkCover = max(cover, pose.wink * 0.9)
     switch mood {
     case .idle:
-      oval(&c, x: L, y: y, rx: 7.5, ry: 13, degrees: -18, cover: cover)
-      oval(&c, x: R, y: y - 2, rx: 7.5, ry: 13, degrees: -18, cover: winkCover)
+      oval(&c, x: L, y: y, rx: 2.6, ry: 6.6, degrees: -8, cover: cover)
+      oval(&c, x: R, y: y - 1, rx: 2.6, ry: 6.6, degrees: -8, cover: winkCover)
     case .thinking:
       // Skeptisch: oberes Lid leicht gesenkt.
-      oval(&c, x: L + 1, y: y - 8, rx: 6.5, ry: 11.5, degrees: -12, cover: max(cover, 0.2))
-      oval(&c, x: R, y: y - 10, rx: 6.5, ry: 11.5, degrees: -12, cover: max(cover, 0.2))
+      oval(&c, x: L + 1, y: y - 4, rx: 2.4, ry: 5.8, degrees: -10, cover: max(cover, 0.2))
+      oval(&c, x: R, y: y - 5, rx: 2.4, ry: 5.8, degrees: -10, cover: max(cover, 0.2))
     case .alert:
-      oval(&c, x: L, y: y, rx: 8.5, ry: 16, degrees: 0, cover: cover)
-      oval(&c, x: R, y: y, rx: 8.5, ry: 16, degrees: 0, cover: cover)
+      oval(&c, x: L, y: y, rx: 3.0, ry: 8, degrees: 0, cover: cover)
+      oval(&c, x: R, y: y, rx: 3.0, ry: 8, degrees: 0, cover: cover)
     case .happy:
       arc(&c, x: L, y: y, up: true)
       arc(&c, x: R, y: y, up: true)
     case .love:
-      oval(&c, x: L, y: y, rx: 7.5, ry: 13, degrees: -18, cover: cover)
-      if pose.wink > 0.5 { arc(&c, x: R, y: y, up: true) } else { oval(&c, x: R, y: y - 2, rx: 7.5, ry: 13, degrees: -18, cover: cover) }
+      oval(&c, x: L, y: y, rx: 2.6, ry: 6.6, degrees: -8, cover: cover)
+      if pose.wink > 0.5 { arc(&c, x: R, y: y, up: true) } else { oval(&c, x: R, y: y - 1, rx: 2.6, ry: 6.6, degrees: -8, cover: cover) }
     case .error:
-      oval(&c, x: L, y: y, rx: 7.5, ry: 13, degrees: 24, cover: cover)
-      oval(&c, x: R, y: y, rx: 7.5, ry: 13, degrees: -24, cover: cover)
+      oval(&c, x: L, y: y, rx: 2.6, ry: 6.6, degrees: 24, cover: cover)
+      oval(&c, x: R, y: y, rx: 2.6, ry: 6.6, degrees: -24, cover: cover)
     case .sleepy:
       // Halb geschlossene Lider.
-      oval(&c, x: L, y: y + 3, rx: 7.5, ry: 11, degrees: 0, cover: 0.62)
-      oval(&c, x: R, y: y + 3, rx: 7.5, ry: 11, degrees: 0, cover: 0.62)
+      oval(&c, x: L, y: y + 2, rx: 2.6, ry: 5.6, degrees: 0, cover: 0.62)
+      oval(&c, x: R, y: y + 2, rx: 2.6, ry: 5.6, degrees: 0, cover: 0.62)
     }
   }
 
@@ -880,15 +878,8 @@ struct MascotPainter {
     e.rotate(by: .degrees(degrees))
     let top = -ry + 2 * ry * min(cover, 0.92)
     e.clip(to: Path(CGRect(x: -rx - 1, y: top, width: 2 * rx + 2, height: ry - top + 1)))
-    e.fill(Path(ellipseIn: CGRect(x: -rx, y: -ry, width: 2 * rx, height: 2 * ry)), with: ink)
-    let big = rx * (compact ? 0.46 : 0.36)
-    e.fill(Path(ellipseIn: CGRect(x: -rx * 0.32 - big, y: -ry * 0.42 - big, width: 2 * big, height: 2 * big)),
-           with: .color(.white.opacity(0.95)))
-    if !compact {
-      let small = rx * 0.17
-      e.fill(Path(ellipseIn: CGRect(x: rx * 0.3 - small, y: ry * 0.38 - small, width: 2 * small, height: 2 * small)),
-             with: .color(.white.opacity(0.7)))
-    }
+    // Schmaler weißer Strich mit runden Enden (Referenz); keine Lichtpunkte.
+    e.fill(Path(roundedRect: CGRect(x: -rx, y: -ry, width: 2 * rx, height: 2 * ry), cornerRadius: rx), with: ink)
   }
 
   private func mouth(_ c: inout GraphicsContext) {
@@ -1088,7 +1079,7 @@ struct MascotPainter {
 
   /// Rosa Wangen unter den Augen (Streicheln).
   private func blush(_ f: inout GraphicsContext) {
-    for x: CGFloat in [27, 73] {
+    for x: CGFloat in [33, 67] {
       f.fill(Path(ellipseIn: CGRect(x: x - 6, y: 51, width: 12, height: 7)), with: .color(Color(shellHex: 0xFF7A9C).opacity(0.55)))
     }
   }

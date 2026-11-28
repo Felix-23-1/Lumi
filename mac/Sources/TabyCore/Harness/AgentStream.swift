@@ -22,7 +22,32 @@ public enum AgentStream {
   /// Eingabefelder eines Werkzeugs, die als Kurzbeschreibung taugen (in dieser Reihenfolge).
   static let summaryKeys = ["command", "file_path", "path", "pattern", "url", "description"]
 
+  /// Ersetzt Steuer- (außer \n, \t) und Bidi-Zeichen aus der Agenten-Ausgabe durch „�“.
+  static func sanitize(_ s: String) -> String {
+    let bidi: Set<UInt32> = [0x202A, 0x202B, 0x202C, 0x202D, 0x202E, 0x2066, 0x2067, 0x2068, 0x2069, 0x200E, 0x200F]
+    guard s.unicodeScalars.contains(where: { ($0.properties.generalCategory == .control && $0 != "\n" && $0 != "\t") || bidi.contains($0.value) }) else { return s }
+    var out = String.UnicodeScalarView()
+    for u in s.unicodeScalars {
+      let bad = (u.properties.generalCategory == .control && u != "\n" && u != "\t") || bidi.contains(u.value)
+      out.append(bad ? "\u{FFFD}" : u)
+    }
+    return String(out)
+  }
+
   public static func parse(_ line: String) -> [AgentStreamEvent] {
+    parseRaw(line).map {
+      switch $0 {
+      case .step(let t): .step(sanitize(t))
+      case .result(let t, let e): .result(sanitize(t), isError: e)
+      case .text(let t): .text(sanitize(t))
+      case .tool(let n, let t): .tool(name: sanitize(n), target: t.map(sanitize))
+      case .changed(let p): .changed(sanitize(p))
+      case .session: $0
+      }
+    }
+  }
+
+  private static func parseRaw(_ line: String) -> [AgentStreamEvent] {
     guard let json = JSONValue.parse(line), let type = json["type"]?.stringValue else { return [] }
     switch type {
     case "assistant":
@@ -59,7 +84,8 @@ public enum AgentStream {
       return out
     case "system":
       if json["subtype"]?.stringValue == "init", let sid = json["session_id"]?.stringValue, !sid.isEmpty { return [.session(sid)] }
-      return []    default:
+      return []
+    default:
       return []
     }
   }

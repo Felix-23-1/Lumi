@@ -54,6 +54,10 @@ enum AgentChatChecks {
         try expect(!AgentChatLogic.canReply(AgentChatPreview.earlier), "ohne Sitzung: neue Aufgabe")
         try expect(AgentChatLogic.canReply(AgentChatPreview.run(running: false)))
       },
+      CheckCase("Agenten-Chat: neue Aufgabe startet im Ordner des gewählten Laufs, sonst im globalen") {
+        try expectEqual(AgentChatLogic.newTaskFolder(AgentChatPreview.earlier, global: "/global"), "/Users/ich/Projekte/web")
+        try expectEqual(AgentChatLogic.newTaskFolder(nil, global: "/global"), "/global")
+      },
       CheckCase("Agenten-Chat: Laufzeit in Minuten und Stunden, Dateien und Freigaben") {
         try expectEqual(AgentChatLogic.elapsed(startedAt: "2026-10-11T08:56", now: "2026-10-11T09:00"), "4 Min")
         try expectEqual(AgentChatLogic.elapsed(startedAt: "2026-10-11T07:00", now: "2026-10-11T09:05"), "2 Std 5 Min")

@@ -9,6 +9,9 @@ struct TodayView: View {
   @EnvironmentObject private var model: AppModel
   @Environment(\.tabyNow) private var nowEnv
   @State private var completing: Set<String> = []
+  /// Tastatur: die mit Pfeiltasten gewählte Aufgabe (Enter hakt sie ab).
+  @State private var keySelection: String?
+  @FocusState private var listFocused: Bool
   /// Angetippte Aufgabe: zeigt „Fokus starten“ darunter.
   @State private var tappedTask: String?
   @State private var acknowledging = false
@@ -409,6 +412,7 @@ struct TodayView: View {
                           tint: overview.overdueTasks.isEmpty ? Theme.secondary : Theme.red, open: $tasksOpen)
         if tasksOpen {
           let known = TagLogic.allTags(tasks: state.tasks, notes: state.notes).map(\.name)
+          VStack(alignment: .leading, spacing: 4) {
           ForEach(tasks) { t in
             // Dieselbe Zeile wie im Reiter „Aufgaben“: aufklappen (Stand, Dauer, Kennzeichen, Notizen),
             // Stift = neu planen (Fälligkeit, Wiederholung), Play = Fokus, Stern, Papierkorb.
@@ -416,7 +420,21 @@ struct TodayView: View {
                     notes: state.notes, categories: state.settings.taskCategories,
                     notionCategories: state.notionTaskCategories, onAssigned: { _ in },
                     knownTags: known, plannedTime: plannedStarts[t.id])
+              .background(RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .fill(Theme.blue.opacity(keySelection == t.id ? 0.12 : 0)))
               .transition(Theme.rowTransition)
+          }
+          }
+          .focusable()
+          .focusEffectDisabled()
+          .focused($listFocused)
+          .onKeyPress(.downArrow) { moveKeySelection(tasks.map(\.id), 1) }
+          .onKeyPress(.upArrow) { moveKeySelection(tasks.map(\.id), -1) }
+          .onKeyPress(.return) {
+            guard let id = keySelection, let t = tasks.first(where: { $0.id == id }) else { return .ignored }
+            keySelection = nil
+            complete(t)
+            return .handled
           }
         }
       }
@@ -439,6 +457,12 @@ struct TodayView: View {
     .buttonStyle(.plain)
     .help(open.wrappedValue ? "\(title) einklappen" : "\(title) ausklappen")
     .accessibilityLabel("\(title), \(open.wrappedValue ? "ausgeklappt" : "eingeklappt")")
+  }
+
+  private func moveKeySelection(_ ids: [String], _ delta: Int) -> KeyPress.Result {
+    guard !ids.isEmpty else { return .ignored }
+    keySelection = KeyNavLogic.move(current: keySelection, ids: ids, delta: delta)
+    return .handled
   }
 
   private func complete(_ t: TabyTask) {

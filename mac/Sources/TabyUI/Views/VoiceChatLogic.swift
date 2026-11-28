@@ -12,8 +12,26 @@ enum VoiceChatLogic {
 
   enum Answer: Equatable { case yes, no, unclear }
 
-  static let yesWords: Set<String> = ["ja", "jo", "jep", "ok", "okay", "mach", "machs", "machen", "bestätigen", "bestätige", "bestätigt", "genau"]
+  static let yesWords: Set<String> = ["ja", "jo", "jep", "bestätigen", "bestätige", "bestätigt"]
   static let noWords: Set<String> = ["nein", "nee", "stopp", "stop", "abbrechen", "abbrich", "ablehnen", "nicht"]
+
+  /// Nur diese Aktionen darf man per Stimme bestätigen; alles andere (Senden, Löschen, Webhook, MCP …) nur per Klick.
+  static let voiceConfirmable: Set<String> = ["remember_fact", "move_event"]
+  /// Älter als das: nicht mehr per Stimme annehmen.
+  static let maxConfirmationAge: TimeInterval = 120
+  /// Eingaben während des Vorlesens und so lange danach zählen nicht als Antwort.
+  static let afterSpeechIgnoreMs = 800
+  static let clickOnlyLine = "Das bestätige bitte am Mac."
+
+  static func canConfirmByVoice(_ p: PendingConfirmation, now: Date) -> Bool {
+    guard voiceConfirmable.contains(p.tool), let made = LocalTime.parse(p.createdAt) else { return false }
+    return now.timeIntervalSince(made) <= maxConfirmationAge
+  }
+
+  /// Die in diesem Turn neu entstandene Bestätigung (IDs vorher/nachher).
+  static func newConfirmation(before: Set<String>, after: [PendingConfirmation]) -> PendingConfirmation? {
+    after.first { !before.contains($0.id) }
+  }
 
   /// Kleingeschriebene Wörter ohne Satzzeichen, in Sprechreihenfolge.
   static func words(_ text: String) -> [String] {
@@ -62,7 +80,7 @@ enum VoiceChatLogic {
   static func answer(_ text: String) -> Answer {
     let w = Set(words(text))
     if !w.isDisjoint(with: noWords) { return .no }
-    if !w.isDisjoint(with: yesWords) { return .yes }
+    if !w.isDisjoint(with: yesWords), words(text).count <= 3 { return .yes }
     return .unclear
   }
 

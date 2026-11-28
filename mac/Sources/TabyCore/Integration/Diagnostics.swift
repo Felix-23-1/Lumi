@@ -18,7 +18,16 @@ public enum DiagnosticsExport {
 
   /// Einstellungen als JSON. Schlüssel mit Geheimnis-Namen fallen weg; URLs verlieren Zugangsdaten, Query und Fragment.
   public static func settingsJSON(_ settings: TabySettings) throws -> Data {
-    let object = try JSONSerialization.jsonObject(with: JSONEncoder().encode(settings))
+    var object = try JSONSerialization.jsonObject(with: JSONEncoder().encode(settings))
+    // Webhooks nur mit Name und Host (kein Pfad, kein Zweck); freigegebene Telegram-Chats fallen ganz weg.
+    if var root = object as? [String: Any], var conn = root["connections"] as? [String: Any] {
+      conn["telegramAllowedChats"] = nil
+      conn["webhooks"] = settings.connections.webhooks.map { w -> [String: String] in
+        ["name": w.name, "host": URL(string: w.url)?.host ?? ""]
+      }
+      root["connections"] = conn
+      object = root
+    }
     return try JSONSerialization.data(withJSONObject: sanitize(object), options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes])
   }
 

@@ -29,6 +29,12 @@ extension CoreServices {
     return try await chatTurn(text, systemNote: nil)
   }
 
+  /// Chat-Turn mit Bildern aus „Datei in die Notch“ (nie über globalen Zustand; keine Skills).
+  func chatSend(_ text: String, images: [EncodedImage]) async throws -> [ChatMessage] {
+    messenger.noteIslandUse()
+    return try await chatTurn(text, systemNote: nil, images: images)
+  }
+
   public func chatSendStreaming(_ text: String, onPartial: @escaping @MainActor (String) -> Void) async throws -> [ChatMessage] {
     if let call = skillCall(text) { return try await runSkill(call.id, input: call.input, onPartial: onPartial) }
     messenger.noteIslandUse()
@@ -38,14 +44,12 @@ extension CoreServices {
   /// Ein Nutzer-Turn. `systemNote` geht nur in den Systemprompt, nicht in den Verlauf.
   /// `toolFilter` schränkt die Werkzeuge ein (Skills); nil = alle.
   func chatTurn(_ text: String, systemNote: String?, toolFilter: ((String) -> Bool)? = nil,
-                onPartial: (@MainActor (String) -> Void)? = nil) async throws -> [ChatMessage] {
+                images: [EncodedImage] = [], onPartial: (@MainActor (String) -> Void)? = nil) async throws -> [ChatMessage] {
     guard !chatInFlight else {
       throw LlmError(.unknown, "Es läuft noch eine Anfrage. Bitte kurz warten oder abbrechen.")
     }
     chatInFlight = true
     defer { chatInFlight = false }
-    let images = pendingVisionImages
-    pendingVisionImages = []
     let user = ChatMessage(role: .user, content: text)
     if limitReached { throw LlmError(.quota, Self.limitMessage) }
     guard let llm = llmClient() else {

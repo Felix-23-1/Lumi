@@ -213,10 +213,18 @@ extension CoreServices {
     let paths = path.split(separator: "\n").map(String.init)
     let images = paths.filter(ImageEncoder.isImage)
     guard !images.isEmpty else { return try await askAboutTextFile(path: path, request: request) }
-    let reply = try await askAboutImages(images, request: request)
     // Eingefügte Bilder (Zwischenablage) liegen nur kurz im Temp-Ordner; bei „Einwilligung fehlt“ bleiben sie für den Neuversuch.
-    images.filter { $0.contains("/lumi-paste-") }.forEach { try? FileManager.default.removeItem(atPath: $0) }
-    return reply
+    var consentMissing = false
+    defer {
+      if !consentMissing {
+        let prefix = NSTemporaryDirectory() + "lumi-paste-"
+        images.filter { $0.hasPrefix(prefix) }.forEach { try? FileManager.default.removeItem(atPath: $0) }
+      }
+    }
+    do { return try await askAboutImages(images, request: request) } catch let e as LlmError {
+      consentMissing = e.message == PrivacyGate.consentCode
+      throw e
+    }
   }
 
   private func askAboutImages(_ images: [String], request: String) async throws -> [ChatMessage] {
@@ -228,9 +236,8 @@ extension CoreServices {
       let urls = images.map { URL(fileURLWithPath: $0) }
       let encoded = await Task.detached(priority: .userInitiated) { ImageEncoder.encodeAll(urls) }.value
       if !encoded.isEmpty {
-        pendingVisionImages = encoded
         let names = encoded.map(\.placeholder).joined(separator: "\n")
-        return try await chatSend("Ich habe dir \(encoded.count == 1 ? "ein Bild" : "\(encoded.count) Bilder") gegeben. \(request)\n\(names)")
+        return try await chatSend("Ich habe dir \(encoded.count == 1 ? "ein Bild" : "\(encoded.count) Bilder") gegeben. \(request)\n\(names)", images: encoded)
       }
     }
     // Kein Vision (Modell, Nur-lokal, Apple Intelligence) oder Bild nicht lesbar: wie bisher OCR.

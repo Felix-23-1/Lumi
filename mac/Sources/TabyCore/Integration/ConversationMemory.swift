@@ -85,7 +85,7 @@ extension CoreServices {
     var summary: String?
     if let llm {
       let request = [ChatMessage(role: .system, content: ConversationMemory.summaryInstruction),
-                     ChatMessage(role: .user, content: ConversationMemory.transcript(messages))]
+                     ChatMessage(role: .user, content: ConversationMemory.transcript(llm is AppleIntelligenceClient ? messages : FileSearch.cloudHistory(messages)))]
       summary = await withTaskGroup(of: String?.self) { group in
         group.addTask { (try? await llm.chat(messages: request, tools: nil))?.content }
         group.addTask {

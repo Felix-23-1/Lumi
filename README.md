@@ -62,7 +62,10 @@ erscheinen im Update-Hinweis; die Signatur deckt sie nicht ab.
 Element ist in der Download-DMG nicht enthalten (die Matrix-Bibliothek macht
 die App rund 100 MB größer). Wer Element braucht, baut Lumi selbst (siehe unten).
 
-## Selbst bauen
+## Bauen (nur für den Rechteinhaber)
+
+Eigene Builds sind laut [LICENSE](LICENSE) ohne schriftliche Erlaubnis nicht gestattet.
+Die folgenden Schritte sind für die Entwicklung von Lumi selbst.
 
 Nur die Command Line Tools sind nötig (`xcode-select --install`).
 

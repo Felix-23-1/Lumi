@@ -1,19 +1,82 @@
-// Seite „Verbindungen“: Statusübersicht aller Dienste und die Obsidian-Karte.
+// Seite „Verbindungen“: zentrale Übersicht aller Dienste (Gruppen, Suche) mit der Einrichtung unter der Zeile.
 import AppKit
 import SwiftUI
 import TabyCore
 
 extension SettingsView {
+  /// Zentrale Übersicht: Suchfeld, Gruppen, Zeilen mit Status. Ein Klick auf eine Zeile öffnet die Einrichtung darunter
+  /// oder die passende Seite.
   var connectionsSection: some View {
     let state = privacyState ?? model.state ?? AppState()
-    return VStack(alignment: .leading, spacing: 10) {
-      ConnectionsView(cards: ConnectionLogic.cards(state), onOpen: { p in
-        withAnimation(Theme.spring) { page = p }
-      }, onObsidian: { chooseVaultFolder() })
+    let groups = ConnectionHubLogic.filtered(ConnectionHubLogic.hub(state, hermes: hermesInfo), query: hubQuery)
+    return VStack(alignment: .leading, spacing: 0) {
+      InputCapsule(placeholder: "Dienst suchen …", text: $hubQuery) { EmptyView() }
+        .padding(.bottom, 4)
+      if groups.isEmpty {
+        Text("Kein Dienst gefunden.").font(.system(size: 12)).foregroundStyle(Theme.tertiary).padding(.top, 16)
+      }
+      ForEach(groups) { group in
+        hubTitle(group.title)
+        ForEach(group.cards) { card in
+          ConnectionRow(card: card, onOpen: { p in withAnimation(Theme.spring) { page = p } },
+                        onObsidian: { chooseVaultFolder() }, flat: true,
+                        onPanel: { id in withAnimation(Theme.spring) { hubOpen = hubOpen == id ? nil : id } })
+          if hubOpen == card.id {
+            hubPanel(card.id, state: state).padding(.bottom, 8).transition(.opacity)
+          }
+          Rectangle().fill(Color.white.opacity(0.05)).frame(height: 0.5)
+        }
+      }
+    }
+    .animation(Theme.spring, value: hubOpen)
+    .task {
+      guard hubPreview == nil else { hermesInfo = HermesInfo(found: hubPreview!.found, connected: hubPreview!.connected); return }
+      let d = HermesConnector.detect()
+      hermesInfo = HermesInfo(found: d.found, connected: HermesConnector.status(configPath: d.configPath).connected)
+    }
+  }
+
+  private func hubTitle(_ text: String) -> some View {
+    Text(text.uppercased())
+      .font(.system(size: 10, weight: .semibold)).tracking(0.6)
+      .foregroundStyle(Color.white.opacity(0.35))
+      .frame(maxWidth: .infinity, alignment: .leading)
+      .padding(.top, 22).padding(.bottom, 4)
+  }
+
+  @ViewBuilder
+  private func hubPanel(_ id: String, state: AppState) -> some View {
+    switch id {
+    case "obsidian":
       ObsidianCard(form: $form, noteCount: state.vaultNoteCount, onChoose: { chooseVaultFolder() }, onSave: { commit() })
+    case "shares":
       ShareCard(shares: form.networkShares, states: state.shareStates, onToggle: { id, mounted in await toggleShare(id, mounted: mounted) },
                 onSave: { saveShare($0) }, onDelete: { id in await deleteShare(id) })
+    case "microsoft":
       SettingsMicrosoftCard(form: $form, account: state.settings.microsoftAccount)
+    case "hermes":
+      HermesPanel(preview: hubPreview, onChange: { hermesInfo = $0 })
+    case "webhooks":
+      WebhooksPanel(webhooks: $form.connections.webhooks, incoming: $form.connections.incomingWebhook)
+    case "telegram":
+      TelegramPanel(enabled: $form.connections.telegramEnabled, allowedChats: $form.connections.telegramAllowedChats)
+    case "applenotes":
+      HubTogglePanel(title: "Apple Notizen", hint: "Lumi darf Notizen lesen und neue anlegen.",
+                     note: "macOS fragt beim ersten Zugriff nach der Freigabe.", isOn: $form.connections.appleNotesEnabled)
+    case "shortcuts":
+      HubTogglePanel(title: "Kurzbefehle im Chat", hint: "Lumi darf Apple-Kurzbefehle starten. Jeder Start braucht deine Bestätigung.",
+                     note: nil, isOn: $form.connections.shortcutsInChat)
+    default:
+      if id.hasPrefix("catalog-"), let entry = MCPCatalog.entry(String(id.dropFirst("catalog-".count))) {
+        CatalogPanel(entry: entry, existing: form.mcpServers.first { $0.id == MCPCatalog.serverId(entry) },
+                     onAdd: { server in
+                       form.mcpServers.removeAll { $0.id == server.id }
+                       form.mcpServers.append(server)
+                       withAnimation(Theme.spring) { page = .connect }
+                     },
+                     onRemove: { form.mcpServers.removeAll { $0.id == MCPCatalog.serverId(entry) } },
+                     onOpenForm: { withAnimation(Theme.spring) { page = .connect } })
+      }
     }
   }
 

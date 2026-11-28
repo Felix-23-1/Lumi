@@ -76,6 +76,10 @@ struct SettingsView: View {
   @State var showAdvanced = false
   /// „Eigener Anbieter“ gewählt: keine Voreinstellung markieren, auch wenn die URL eine trifft.
   @State var customProvider = false
+  /// Seite „Verbindungen“: Suchtext, aufgeklappter Bereich, Hermes-Status für die Zeile.
+  @State var hubQuery = ""
+  @State var hubOpen: String?
+  @State var hermesInfo = HermesInfo()
 
   /// Gewünschte Seite übernehmen.
   private func applyRequestedPage() {
@@ -95,16 +99,22 @@ struct SettingsView: View {
   var pageHeight: CGFloat = 200
   /// Zustand für die Datenschutz-Tabelle; nur Vorschau setzt ihn, sonst kommt er aus dem Modell.
   var privacyState: AppState?
+  /// Nur Vorschau: Hermes-Zustand statt Dateien und Schlüsselbund.
+  var hubPreview: HermesPreview?
 
   /// `shortcuts`/`apps`: nur Vorschau (Snapshots laden keine Aufgaben); sonst kommen sie vom Kern.
   init(settings: TabySettings, sources: [CalendarSourceConfig], jobs: [Job], addKind: CalendarSourceKind? = nil,
        page: SettingsPage? = nil, shortcuts: [String] = [], apps: [AppInfo] = [],
-       layout: SettingsLayout = .compact, privacyState: AppState? = nil) {
+       layout: SettingsLayout = .compact, privacyState: AppState? = nil,
+       hubOpen: String? = nil, hubPreview: HermesPreview? = nil) {
     self.settings = settings
     self.sources = sources
     self.jobs = jobs
     self.layout = layout
     self.privacyState = privacyState
+    self.hubPreview = hubPreview
+    _hubOpen = State(initialValue: hubOpen)
+    if let hubPreview { _hermesInfo = State(initialValue: HermesInfo(found: hubPreview.found, connected: hubPreview.connected)) }
     _form = State(initialValue: settings)
     _addKind = State(initialValue: addKind)
     _page = State(initialValue: page ?? (addKind != nil ? .accounts : .model))

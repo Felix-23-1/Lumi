@@ -22,10 +22,13 @@ struct ConnectionsView: View {
   }
 }
 
-private struct ConnectionRow: View {
+/// `flat`: Zeile ohne Karte (Verbindungen-Seite); ein Klick auf die Zeile öffnet die Einrichtung.
+struct ConnectionRow: View {
   let card: ConnectionCard
   let onOpen: (SettingsPage) -> Void
   let onObsidian: () -> Void
+  var flat = false
+  var onPanel: (String) -> Void = { _ in }
   @EnvironmentObject private var model: AppModel
   @State private var busy = false
   @State private var failure: String?
@@ -58,7 +61,8 @@ private struct ConnectionRow: View {
 
   private var buttonTitle: String {
     switch card.action {
-    case .open: card.status == .off ? "Einrichten" : "Verwalten"
+    case .open: flat ? (card.status == .off ? "Verbinden" : "Einstellungen") : (card.status == .off ? "Einrichten" : "Verwalten")
+    case .panel: card.status == .off ? "Verbinden" : "Einstellungen"
     case .obsidian: card.status == .connected ? "Ordner ändern" : "Ordner wählen"
     case .connectMessenger: "Verbinden"
     case .disconnectMessenger, .matrixUnlock: "Trennen"
@@ -69,7 +73,7 @@ private struct ConnectionRow: View {
 
   private var buttonKind: PillKind {
     switch card.action {
-    case .open: card.status == .off ? .primary : .secondary
+    case .open, .panel: card.status == .off ? .primary : .secondary
     case .obsidian: card.status == .connected ? .secondary : .primary
     case .connectMessenger, .matrixForm, .slackForm: .primary
     case .disconnectMessenger, .matrixUnlock, .unavailable: .secondary
@@ -80,6 +84,8 @@ private struct ConnectionRow: View {
     switch card.action {
     case .open(let page):
       onOpen(page)
+    case .panel(let id):
+      onPanel(id)
     case .obsidian:
       onObsidian()
     case .matrixForm, .slackForm:
@@ -171,8 +177,16 @@ private struct ConnectionRow: View {
     }
   }
 
+  /// Nur Aktionen ohne Folgen reagieren auf einen Klick auf die Zeile (Trennen bleibt dem Knopf).
+  private var rowTappable: Bool {
+    switch card.action {
+    case .open, .panel, .obsidian, .matrixForm, .slackForm: true
+    default: false
+    }
+  }
+
   var body: some View {
-    VStack(alignment: .leading, spacing: 8) {
+    let content = VStack(alignment: .leading, spacing: 8) {
       HStack(spacing: 10) {
         Image(systemName: card.symbol)
           .font(.system(size: 11, weight: .semibold))
@@ -201,6 +215,8 @@ private struct ConnectionRow: View {
           .buttonStyle(PillButtonStyle(kind: buttonKind, compact: true))
           .disabled(busy || card.action == .unavailable)
       }
+      .contentShape(Rectangle())
+      .onTapGesture { if flat, rowTappable, !busy { run() } }
       if card.action == .matrixForm && formOpen {
         matrixLoginForm
       }
@@ -219,7 +235,7 @@ private struct ConnectionRow: View {
         Banner(symbol: "exclamationmark.triangle.fill", text: failure, tint: Theme.red)
       }
     }
-    .tabyCard()
+    if flat { content.padding(.vertical, 8) } else { content.tabyCard() }
   }
 
   // MARK: - Slack

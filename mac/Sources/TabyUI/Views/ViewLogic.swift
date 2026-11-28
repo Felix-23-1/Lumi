@@ -1157,6 +1157,8 @@ enum ConnectionAction: Equatable {
   case matrixUnlock(String)
   /// Slack: Token-Formular mit Anleitung aufklappen (eigene Slack-App des Nutzers).
   case slackForm
+  /// Klappt unter der Zeile einen Bereich auf (Hermes, Webhooks, Katalog …); die Ansicht kennt die Kennung.
+  case panel(String)
   case unavailable
 }
 

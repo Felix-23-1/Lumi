@@ -570,7 +570,7 @@ private struct OpenBoard: View {
         .padding(.top, IslandMetrics.cardTopGap)
       Spacer(minLength: 0)
       HStack(spacing: 2) {
-        ForEach(Array((left + right).enumerated()), id: \.element) { i, t in tabButton(t, width: w, named: nameFits).stagger(appeared, i) }
+        ForEach(Array((left + right).enumerated()), id: \.element) { i, t in tabButton(t, width: w, named: nameFits, number: primary.firstIndex(of: t).map { $0 + 1 }).stagger(appeared, i) }
         if !more.isEmpty { moreButton(more, width: w).stagger(appeared, primary.count) }
       }
       .padding(.horizontal, 8).padding(.vertical, 3)
@@ -585,7 +585,7 @@ private struct OpenBoard: View {
     }
   }
 
-  private func tabButton(_ t: TabyTab, width: CGFloat, named: Bool) -> some View {
+  private func tabButton(_ t: TabyTab, width: CGFloat, named: Bool, number: Int? = nil) -> some View {
     let active = store.tab == t && store.appState?.dayStartPrompt != true
     let showName = active && named
     let attention = t == .agents && !model.agentRequests.isEmpty
@@ -629,7 +629,7 @@ private struct OpenBoard: View {
       .contentShape(Rectangle())
     }
     .buttonStyle(TabButtonStyle())
-    .help(t == .settings && store.appState?.update != nil ? "Update verfügbar" : t.title)
+    .help((t == .settings && store.appState?.update != nil ? "Update verfügbar" : t.title) + (number.map { "  ⌘\($0)" } ?? ""))
     .accessibilityLabel(attention ? "Hier ist etwas zu tun: \(t.title)" : t.title)
     .accessibilityAddTraits(active ? .isSelected : [])
     .draggable(t.rawValue)

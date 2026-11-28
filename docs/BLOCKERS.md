@@ -131,3 +131,7 @@ Der Owner hat kein Microsoft-Konto zum Testen. Anmeldung, Outlook-Kalender und T
 - `LiveMeetingListener` (Mikrofon + ScreenCaptureKit-Systemton + SFSpeechRecognizer on-device) ist ohne echte Freigaben nicht prüfbar; Prüfungen laufen nur gegen `FakeAudioTextSource`. Kompiliert, nie gegen echten Ton gelaufen.
 - Offen am echten Mac: Freigaben Mikrofon, Spracherkennung, „Bildschirm- & Systemaudioaufnahme“ (nach Erteilung ist ein Neustart von Lumi nötig); Erkennungsqualität; Verhalten bei fehlendem deutschem Diktat-Paket (Start bricht mit Meldung ab, keine Cloud-Rückfall); Neustart der Erkennung nach ~1 Minute; Lumis eigene Stimme ist per `excludesCurrentProcessAudio` ausgeschlossen.
 - Bekannt: Aus Lautsprechern kann das Mikrofon die Anderen mithören („Ich“ doppelt zu „Andere“); mit Kopfhörern vermeiden. Zeitmarken beginnen bei jedem Start wieder bei 00:00.
+
+## Notarisierung (release, 2026-11-28)
+- `NOTARIZE=1` in `mac/scripts/release.sh` ist vorbereitet, aber nicht ausgeführt und nicht gegen Apple geprüft. Es braucht das Apple-Developer-Konto des Nutzers (99 USD/Jahr), ein Zertifikat „Developer ID Application“ im Schlüsselbund und ein Notarisierungsprofil (`xcrun notarytool store-credentials`). Anleitung: `docs/NOTARIZE.md`.
+- Offen: Ob die Entitlements in `mac/Lumi.entitlements` (Apple Events, Mikrofon) unter Hardened Runtime genügen, zeigt erst die Notarisierung und ein Test auf einem fremden Mac (Gatekeeper, TCC-Freigaben).

@@ -796,6 +796,7 @@ enum SettingsLogic {
     r.circleShortcut = source.circleShortcut
     r.notionStatusMap = source.notionStatusMap
     r.voiceInputShortcut = source.voiceInputShortcut
+    r.voiceChatShortcut = source.voiceChatShortcut
     r.focusShortcutOn = source.focusShortcutOn
     r.focusShortcutOff = source.focusShortcutOff
     return r

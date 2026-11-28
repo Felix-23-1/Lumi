@@ -1,0 +1,73 @@
+// Reine Logik für den Gesprächsmodus (ohne SwiftUI, ohne Mikrofon): Echo-Filter für das
+// Unterbrechen, Antwort auf eine Bestätigung per Stimme, Leerlauf-Ende. Geprüft in VoiceChatChecks.
+import Foundation
+import TabyCore
+
+enum VoiceChatLogic {
+  /// Nach so vielen Sekunden ohne Eingabe endet der Gesprächsmodus.
+  static let idleSeconds = 20.0
+  static let idleEndLine = "Ich bin da, wenn du mich brauchst."
+  /// So viele Nutzerwörter braucht es, um Lumi beim Sprechen zu unterbrechen.
+  static let bargeInWords = 2
+
+  enum Answer: Equatable { case yes, no, unclear }
+
+  static let yesWords: Set<String> = ["ja", "jo", "jep", "ok", "okay", "mach", "machs", "machen", "bestätigen", "bestätige", "bestätigt", "genau"]
+  static let noWords: Set<String> = ["nein", "nee", "stopp", "stop", "abbrechen", "abbrich", "ablehnen", "nicht"]
+
+  /// Kleingeschriebene Wörter ohne Satzzeichen, in Sprechreihenfolge.
+  static func words(_ text: String) -> [String] {
+    text.lowercased()
+      .components(separatedBy: CharacterSet.letters.union(.decimalDigits).inverted)
+      .filter { !$0.isEmpty }
+  }
+
+  /// Die Wörter, die nicht zum vorgelesenen Satz gehören: jede Folge von mindestens zwei
+  /// Wörtern, die im Satz genauso vorkommt, gilt als Echo des Lautsprechers.
+  static func userWords(heard: String, spoken: String) -> [String] {
+    let h = words(heard)
+    let s = words(spoken)
+    var echo = [Bool](repeating: false, count: h.count)
+    for i in h.indices {
+      var best = 0
+      for j in s.indices {
+        var k = 0
+        while i + k < h.count, j + k < s.count, h[i + k] == s[j + k] { k += 1 }
+        best = max(best, k)
+      }
+      if best >= 2 { for m in i..<(i + best) { echo[m] = true } }
+    }
+    return h.indices.filter { !echo[$0] }.map { h[$0] }
+  }
+
+  /// Unterbrechen: mindestens zwei Nutzerwörter, die nicht das Echo sind.
+  static func isBargeIn(heard: String, spoken: String) -> Bool {
+    userWords(heard: heard, spoken: spoken).count >= bargeInWords
+  }
+
+  /// Eingabe für den Chat: das Gehörte ohne Echo, mit großem Anfangsbuchstaben.
+  static func inputText(heard: String, spoken: String?) -> String {
+    guard let spoken else { return capitalized(heard) }
+    return capitalized(userWords(heard: heard, spoken: spoken).joined(separator: " "))
+  }
+
+  /// Leerraum zusammenziehen, erster Buchstabe groß (wie der Diktat-Text, ohne MainActor).
+  static func capitalized(_ s: String) -> String {
+    let collapsed = s.split(whereSeparator: { $0.isWhitespace }).joined(separator: " ")
+    guard let first = collapsed.first else { return "" }
+    return first.uppercased() + collapsed.dropFirst()
+  }
+
+  /// Antwort auf eine Bestätigungsfrage. „nein“ und „stopp“ gewinnen: bei Unklarheit lieber nicht ausführen.
+  static func answer(_ text: String) -> Answer {
+    let w = Set(words(text))
+    if !w.isDisjoint(with: noWords) { return .no }
+    if !w.isDisjoint(with: yesWords) { return .yes }
+    return .unclear
+  }
+
+  /// Leerlauf: seit `silentSeconds` kam nichts in der Erkennung an.
+  static func shouldEndForIdle(silentSeconds: Double) -> Bool {
+    silentSeconds >= idleSeconds
+  }
+}

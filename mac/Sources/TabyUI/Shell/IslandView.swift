@@ -131,6 +131,7 @@ private struct DropOverlay: View {
 private struct ClosedWings: View {
   @ObservedObject var store: IslandStore
   @ObservedObject var model: AppModel
+  @ObservedObject private var voice = VoiceChat.shared
   let ns: Namespace.ID
 
   var body: some View {
@@ -173,6 +174,9 @@ private struct ClosedWings: View {
     // Laufende Mitschrift hat Vorrang: die Aufnahme muss immer sichtbar sein.
     if let l = store.appState?.listening {
       ListeningBadge(listening: l, large: peek)
+    } else if voice.active {
+      // Gesprächsmodus läuft: Lumi hört zu, auch bei geschlossener Notch.
+      VoiceListeningDot()
     } else if store.appState?.timers.isEmpty == false {
       TimelineView(.periodic(from: .now, by: 1)) { _ in indicator(peek: peek) }
     } else {

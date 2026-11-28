@@ -14,6 +14,7 @@ extension SettingsView {
       shortcutField("Markierten Text übernehmen", $form.captureSelectionShortcut, defaultValue: "Control+Option+C")
       shortcutField("Merk dir das", $form.captureContextShortcut, defaultValue: "Control+Option+M")
       shortcutField("Sprechen (gedrückt halten)", $form.voiceInputShortcut, defaultValue: "Control+Option+S")
+      shortcutField("Gespräch mit Lumi", $form.voiceChatShortcut, defaultValue: "Control+Option+Space")
       shortcutField("Markierten Text erklären", $form.explainShortcut, defaultValue: "Control+Option+E")
       shortcutField("Einkreisen und fragen", $form.circleShortcut, defaultValue: "Control+Option+K")
     }

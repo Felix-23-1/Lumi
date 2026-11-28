@@ -1,0 +1,189 @@
+// Gesprächsmodus: zuhören → nach kurzer Pause senden → Antwort vorlesen → wieder zuhören.
+// Lumi hört beim Vorlesen weiter zu und hält bei einem Zwischenruf an. Bestätigungen laufen
+// per Stimme. Die reinen Regeln (Echo, Antwortwörter, Leerlauf) stehen in VoiceChatLogic.
+import SwiftUI
+import TabyCore
+
+@MainActor
+final class VoiceChat: ObservableObject {
+  /// Ein gemeinsamer Gesprächsmodus: Chat-Knopf, Tastenkürzel und Notch-Anzeige lesen denselben Stand.
+  static let shared = VoiceChat()
+
+  @Published private(set) var active = false
+  private var loop: Task<Void, Never>?
+  /// Lumi ist mit dem Vorlesen fertig (oder hat es nie begonnen).
+  private var speakingDone = true
+  /// So lange Stille (unveränderter Text), dann gilt der Satz als fertig.
+  static let pauseSeconds = 1.5
+  static let endWords: Set<String> = ["stopp", "stop", "ende", "tschüss", "danke das wars", "gespräch beenden"]
+
+  private enum Utterance { case text(String), idle, stopped }
+
+  func toggle(_ chat: ChatController, _ model: AppModel) {
+    if active { stop(model) } else { start(chat, model) }
+  }
+
+  func start(_ chat: ChatController, _ model: AppModel) {
+    guard !active else { return }
+    active = true
+    Task { await model.services.setVoiceChat(true) }
+    loop = Task { [weak self] in
+      await self?.run(chat, model)
+      // Selbst beendet (Stoppwort, Leerlauf, kein Mikrofon): aufräumen. Bei stop() erledigt das stop().
+      if !Task.isCancelled {
+        self?.active = false
+        await model.services.setVoiceChat(false)
+        await model.stopListening(submit: false)
+        model.captureDraft = nil
+      }
+    }
+  }
+
+  func stop(_ model: AppModel) {
+    guard active else { return }
+    active = false
+    loop?.cancel()
+    loop = nil
+    Task { await model.services.setVoiceChat(false) }
+    model.services.stopSpeaking()
+    Task {
+      await model.stopListening(submit: false)
+      model.captureDraft = nil
+    }
+  }
+
+  /// Antwort auf die eben gesprochene Frage: letzte Assistenten-Nachricht nach der letzten Nutzer-Nachricht.
+  /// (Nicht über die Anzahl: der Zustand hält nur die letzten 80 Nachrichten.)
+  static func reply(after text: String, in messages: [ChatMessage]) -> String? {
+    guard let i = messages.lastIndex(where: { $0.role == .user }), messages[i].content == text else { return nil }
+    return messages[(i + 1)...].last(where: { $0.role == .assistant && !($0.content ?? "").isEmpty })?.content
+  }
+
+  static func isEnd(_ text: String) -> Bool {
+    endWords.contains(text.lowercased().trimmingCharacters(in: .punctuationCharacters.union(.whitespaces)))
+  }
+
+  /// Frage zur Bestätigung, so wie Lumi sie vorliest.
+  static func question(_ p: PendingConfirmation) -> String {
+    "\(ConfirmationCards.title(p)) \(p.summary) Sag ja oder nein."
+  }
+
+  private func run(_ chat: ChatController, _ model: AppModel) async {
+    var echo: String?                     // Vorgelesenes, dessen Echo beim Zwischenruf herausfällt
+    var question: PendingConfirmation?    // Lumi wartet auf ja oder nein
+    while active, !Task.isCancelled {
+      let text: String
+      switch await listen(model, echoOf: echo) {
+      case .stopped:
+        return
+      case .idle:
+        active = false
+        await model.stopListening(submit: false)
+        model.captureDraft = nil
+        await model.services.speakReply(VoiceChatLogic.idleEndLine)
+        return
+      case .text(let t):
+        text = t
+      }
+      echo = nil
+      if text.isEmpty { continue }
+
+      if let q = question {
+        question = nil
+        switch VoiceChatLogic.answer(text) {
+        case .yes: await resolve(q, confirm: true, model)
+        case .no: await resolve(q, confirm: false, model)
+        case .unclear:
+          question = q
+          echo = await speakAndWatch("Bitte sag ja oder nein.", model)
+        }
+        continue
+      }
+
+      if Self.isEnd(text) { active = false; return }
+      chat.ask(text, model)
+      await chat.wait()
+      guard active, !Task.isCancelled else { return }
+
+      if let line = Self.reply(after: text, in: model.state?.messages ?? []) ?? chat.error {
+        echo = await speakAndWatch(line, model)
+        if echo != nil { continue }   // Zwischenruf: sofort dem Nutzer zuhören
+      }
+      if let p = model.state?.pendingConfirmations.first {
+        question = p
+        echo = await speakAndWatch(Self.question(p), model)
+      }
+    }
+  }
+
+  /// Wartet, bis ein Satz fertig ist. `.idle`, wenn 20 s nichts kam. Der Text ist ohne Echo.
+  private func listen(_ model: AppModel, echoOf echo: String?) async -> Utterance {
+    if !model.listening { await model.startListening() }
+    guard model.listening else { return .stopped }
+    var last = ""
+    var still = 0.0
+    var silent = 0.0
+    while active, !Task.isCancelled {
+      try? await Task.sleep(for: .milliseconds(300))
+      let raw = model.transcript.trimmingCharacters(in: .whitespacesAndNewlines)
+      if raw != last { last = raw; still = 0 } else if !raw.isEmpty { still += 0.3 }
+      silent = raw.isEmpty ? silent + 0.3 : 0
+      if VoiceChatLogic.shouldEndForIdle(silentSeconds: silent) { return .idle }
+      if !raw.isEmpty, still >= Self.pauseSeconds { break }
+    }
+    guard active, !Task.isCancelled else { return .stopped }
+    model.captureDraft = nil
+    await model.stopListening(submit: false)
+    let heard = model.captureDraft ?? ""
+    model.captureDraft = nil
+    return .text(VoiceChatLogic.inputText(heard: heard, spoken: echo))
+  }
+
+  /// Liest vor und hört dabei zu. Hält bei einem Zwischenruf an und liefert den Satz, dessen Echo
+  /// beim nächsten Zuhören herausfällt; sonst nil (und das Zuhören beginnt sauber neu).
+  private func speakAndWatch(_ text: String, _ model: AppModel) async -> String? {
+    if !model.listening { await model.startListening() }
+    speakingDone = false
+    let task = Task { [weak self] in
+      await model.services.speakReply(text)
+      self?.speakingDone = true
+    }
+    while !speakingDone, active, !Task.isCancelled {
+      try? await Task.sleep(for: .milliseconds(200))
+      if VoiceChatLogic.isBargeIn(heard: model.transcript, spoken: text) {
+        task.cancel()
+        await model.services.stopSpeaking()
+        return text
+      }
+    }
+    await task.value
+    if active, !Task.isCancelled { await restartListening(model) }
+    return nil
+  }
+
+  private func restartListening(_ model: AppModel) async {
+    await model.stopListening(submit: false)
+    model.captureDraft = nil
+    await model.startListening()
+  }
+
+  private func resolve(_ p: PendingConfirmation, confirm: Bool, _ model: AppModel) async {
+    if confirm {
+      let r = await model.services.confirmAction(p.id)
+      if r.isOk { model.react(.itemDeleted) } else { model.react(.failed(r.errorMessage ?? "")) }
+    } else {
+      await model.services.rejectAction(p.id)
+    }
+    await model.refresh()
+  }
+}
+
+/// Tastenkürzel für den Gesprächsmodus (TabyApp): Die Insel im Chat öffnen und den Modus umschalten.
+@MainActor
+public enum VoiceChatShortcut {
+  public static var isActive: Bool { VoiceChat.shared.active }
+
+  public static func toggle(_ model: AppModel) {
+    VoiceChat.shared.toggle(ChatController.shared, model)
+  }
+}

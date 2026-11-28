@@ -1,0 +1,58 @@
+// Verbindungen, die über die Seite „Verbindungen“ eingerichtet werden: Webhooks, Telegram, Apple Notizen,
+// Kurzbefehle aus dem Chat, Testphase. Geheimnisse nur im Schlüsselbund.
+import Foundation
+
+
+/// Ein ausgehender Webhook: Lumi ruft ihn nach Bestätigung auf (Werkzeug `call_webhook`).
+public struct WebhookConfig: Codable, Equatable, Identifiable, Sendable {
+  public var id: String
+  /// Anzeigename, z. B. „n8n: Rechnung anlegen“.
+  public var name: String
+  /// Nur https (http nur für localhost).
+  public var url: String
+  /// Kurzbeschreibung für das Modell: wofür der Webhook da ist.
+  public var purpose: String
+  public var enabled: Bool
+
+  public init(id: String, name: String, url: String, purpose: String = "", enabled: Bool = true) {
+    self.id = id; self.name = name; self.url = url; self.purpose = purpose; self.enabled = enabled
+  }
+
+  /// Schlüsselbund-Konto für ein optionales Geheimnis (Header „Authorization: Bearer …“).
+  public var keychainAccount: String { "webhook-\(id)" }
+}
+
+public struct ConnectionSettings: Codable, Equatable, Sendable {
+  public var webhooks: [WebhookConfig]
+  /// Eingehender Webhook auf 127.0.0.1 (für n8n/Zapier über Tunnel), aus = kein Port offen.
+  public var incomingWebhook: Bool
+  public var incomingWebhookPort: Int
+  /// Telegram-Bot: Token im Schlüsselbund (`telegram-bot-token`); nur diese Chat-IDs dürfen mit Lumi reden.
+  public var telegramEnabled: Bool
+  public var telegramAllowedChats: [String]
+  /// Apple Notizen lesen/anlegen (AppleScript).
+  public var appleNotesEnabled: Bool
+  /// Lumi darf im Chat Apple-Kurzbefehle starten (jeder Start mit Bestätigung).
+  public var shortcutsInChat: Bool
+  /// Beginn der Testphase, lokales Datum "yyyy-MM-dd" ("" = noch nicht gestartet). Lizenzschlüssel im Schlüsselbund (`license-key`).
+  public var trialStartedOn: String
+
+  public init(webhooks: [WebhookConfig] = [], incomingWebhook: Bool = false, incomingWebhookPort: Int = 8737,
+              telegramEnabled: Bool = false, telegramAllowedChats: [String] = [], appleNotesEnabled: Bool = false,
+              shortcutsInChat: Bool = true, trialStartedOn: String = "") {
+    self.webhooks = webhooks; self.incomingWebhook = incomingWebhook; self.incomingWebhookPort = incomingWebhookPort
+    self.telegramEnabled = telegramEnabled; self.telegramAllowedChats = telegramAllowedChats
+    self.appleNotesEnabled = appleNotesEnabled; self.shortcutsInChat = shortcutsInChat; self.trialStartedOn = trialStartedOn
+  }
+
+  public init(from decoder: Decoder) throws {
+    let d = ConnectionSettings()
+    let c = try decoder.container(keyedBy: CodingKeys.self)
+    func v<T: Decodable>(_ k: CodingKeys, _ f: T) -> T { ((try? c.decodeIfPresent(T.self, forKey: k)) ?? nil) ?? f }
+    webhooks = v(.webhooks, d.webhooks); incomingWebhook = v(.incomingWebhook, d.incomingWebhook)
+    incomingWebhookPort = min(max(v(.incomingWebhookPort, d.incomingWebhookPort), 1024), 65535)
+    telegramEnabled = v(.telegramEnabled, d.telegramEnabled); telegramAllowedChats = v(.telegramAllowedChats, d.telegramAllowedChats)
+    appleNotesEnabled = v(.appleNotesEnabled, d.appleNotesEnabled); shortcutsInChat = v(.shortcutsInChat, d.shortcutsInChat)
+    trialStartedOn = v(.trialStartedOn, d.trialStartedOn)
+  }
+}

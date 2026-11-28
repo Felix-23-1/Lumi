@@ -690,6 +690,7 @@ enum SettingsLogic {
       claudeNotify: new.claudeNotify != old.claudeNotify ? new.claudeNotify : nil,
       agent: new.agent != old.agent ? new.agent : nil,
       freeDays: new.freeDays != old.freeDays ? new.freeDays : nil,
+      connections: new.connections != old.connections ? new.connections : nil,
       networkToolsEnabled: new.networkToolsEnabled != old.networkToolsEnabled ? new.networkToolsEnabled : nil,
       networkWatch: new.networkWatch != old.networkWatch ? new.networkWatch : nil,
       seasonalDecor: new.seasonalDecor != old.seasonalDecor ? new.seasonalDecor : nil,

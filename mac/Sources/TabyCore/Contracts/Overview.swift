@@ -231,6 +231,8 @@ public struct TabySettings: Codable, Equatable, Sendable {
   public var agent: AgentConfig
   /// Freie Tage: Feiertage, Urlaub, Feierabend und was dann still bleibt (`FreeDays`).
   public var freeDays: FreeDays
+  /// Webhooks, Telegram, Apple Notizen, Kurzbefehle, Testphase (`ConnectionSettings`).
+  public var connections: ConnectionSettings
   /// Paket 6: Netzwerk-Werkzeuge (Reiter erscheint erst, wenn an).
   public var networkToolsEnabled: Bool
   /// Wächter: meldet unbekannte Geräte im WLAN und wenn das Internet wegfällt.
@@ -309,6 +311,7 @@ public struct TabySettings: Codable, Equatable, Sendable {
               claudeNotify: Bool = true,
               agent: AgentConfig = AgentConfig(),
               freeDays: FreeDays = FreeDays(),
+              connections: ConnectionSettings = ConnectionSettings(),
               networkToolsEnabled: Bool = false,
               networkWatch: Bool = false,
               seasonalDecor: Bool = true,
@@ -386,6 +389,7 @@ public struct TabySettings: Codable, Equatable, Sendable {
     self.claudeNotify = claudeNotify
     self.agent = agent
     self.freeDays = freeDays
+    self.connections = connections
     self.networkToolsEnabled = networkToolsEnabled
     self.networkWatch = networkWatch
     self.seasonalDecor = seasonalDecor
@@ -487,6 +491,7 @@ public struct SettingsPatch: Equatable, Sendable {
   public var claudeNotify: Bool?
   public var agent: AgentConfig?
   public var freeDays: FreeDays?
+  public var connections: ConnectionSettings?
   public var networkToolsEnabled: Bool?
   public var networkWatch: Bool?
   public var seasonalDecor: Bool?
@@ -556,6 +561,7 @@ public struct SettingsPatch: Equatable, Sendable {
               claudeNotify: Bool? = nil,
               agent: AgentConfig? = nil,
               freeDays: FreeDays? = nil,
+              connections: ConnectionSettings? = nil,
               networkToolsEnabled: Bool? = nil,
               networkWatch: Bool? = nil,
               seasonalDecor: Bool? = nil,
@@ -632,6 +638,7 @@ public struct SettingsPatch: Equatable, Sendable {
     self.claudeNotify = claudeNotify
     self.agent = agent
     self.freeDays = freeDays
+    self.connections = connections
     self.networkToolsEnabled = networkToolsEnabled
     self.networkWatch = networkWatch
     self.seasonalDecor = seasonalDecor

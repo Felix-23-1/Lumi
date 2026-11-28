@@ -167,6 +167,7 @@ public final class FakeServices: TabyServices {
     if let v = patch.twoPanes { s.twoPanes = v }
     if let v = patch.agent { s.agent = v }
     if let v = patch.freeDays { s.freeDays = v }
+    if let v = patch.connections { s.connections = v }
     if let v = patch.proactiveReminders { s.proactiveReminders = v }
     if let v = patch.vaultMemory { s.vaultMemory = v }
     if let v = patch.voiceChatShortcut { s.voiceChatShortcut = v }

@@ -85,6 +85,27 @@ enum DiagnosticsChecks {
                                                   statsText: "", runner: { _, _ in false })
       try expectEqual(result.isOk, false)
     },
+    CheckCase("Absturzberichte: nur Lumi/Taby, nur .ips/.crash, höchstens 5, höchstens 30 Tage alt") {
+      let folder = CheckTemp.root.appendingPathComponent("taby-crash-check-\(StoreIds.make())", isDirectory: true)
+      defer { try? FileManager.default.removeItem(at: folder) }
+      try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+      let clock = ControllableClock("2026-10-16T15:30")
+      let now = clock.now()
+      // Name → Alter in Tagen
+      let files: [(String, Double)] = [
+        ("Lumi-1.ips", 0), ("Taby-2.crash", 1), ("Lumi-3.ips", 2), ("Lumi-4.ips", 3), ("Lumi-5.ips", 4),
+        ("Lumi-6.ips", 5), ("Lumi-alt.ips", 40), ("Fremd-7.ips", 0), ("Lumi-8.txt", 0),
+      ]
+      for (name, days) in files {
+        let url = folder.appendingPathComponent(name)
+        FileManager.default.createFile(atPath: url.path, contents: Data())
+        try FileManager.default.setAttributes([.modificationDate: now.addingTimeInterval(-days * 86_400)], ofItemAtPath: url.path)
+      }
+      let found = DiagnosticsExport.crashReports(in: folder, clock: clock).map(\.lastPathComponent)
+      try expectEqual(found, ["Lumi-1.ips", "Taby-2.crash", "Lumi-3.ips", "Lumi-4.ips", "Lumi-5.ips"])
+      let none = DiagnosticsExport.crashReports(in: CheckTemp.root.appendingPathComponent("gibt-es-nicht"), clock: clock)
+      try expectEqual(none.count, 0)
+    },
     CheckCase("Diagnose-Statistik: Zeilen je Tabelle, ohne interne Tabellen") {
       let store = try Store.inMemory(clock: ControllableClock("2024-03-04T08:00"))
       let text = DiagnosticsExport.statsText(db: store.db, databaseBytes: 42)

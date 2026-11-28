@@ -69,7 +69,7 @@ extension CoreServices {
     let mcpRoutes = await mcpRoutesForTurn(s.mcpServers)
     let offered = ToolRegistry.definitions + modToolDefs() + [ModRuntime.createModTool, SkillCreation.tool] + mailToolDefs() + connectorToolDefs()
       + CoreServices.timerSearchToolDefs + filesToolDefs() + PrivateListTools.definitions + mcpToolDefs(mcpRoutes)
-      + vaultToolDefs + secretToolDefs
+      + vaultToolDefs + secretToolDefs + connectionToolDefs()
     var deps = AgentDeps(
       llm: llm, tools: offered.filter { toolFilter?($0.name) ?? true },
       executeTool: { [weak self] name, argsJson in
@@ -94,6 +94,10 @@ extension CoreServices {
           let out = await MailTools.execute(name: name, argumentsJSON: argsJson, backend: self.mailBackend)
           self.audit(actor: AuditActor.model, tool: name, confirmed: false, ok: out["ok"]?.boolValue == true)
           return out.jsonString()
+        }
+        if ConnectionTools.names.contains(name), let self {
+          // Webhook und Telegram laufen nie ohne Bestätigung in der Insel.
+          return await self.requestConfirmation(name: name, argumentsJSON: argsJson).jsonString()
         }
         if ToolRegistry.confirmationRequired.contains(name), let self {
           return await self.requestConfirmation(name: name, argumentsJSON: argsJson).jsonString()

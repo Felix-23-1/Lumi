@@ -109,6 +109,11 @@ public final class CoreServices: TabyServices {
     public var secretModel: () -> LlmClient = { AppleIntelligenceClient() }
     /// Zwischenablage für Funde der Geheimnis-Suche (Prüfungen setzen eine Attrappe).
     public var secretClipboard: SecretClipboard = .live
+    /// Geheimnisse der Verbindungen (Webhooks, Telegram, eingehender Webhook) unter genau diesem Konto im
+    /// Schlüsselbund; Prüfungen setzen einen Speicher im Arbeitsspeicher.
+    public var connectionSecrets: (String) -> ApiKeyStore = { KeychainApiKeyStore(account: $0) }
+    /// Basis der Telegram-Bot-API (Prüfungen zeigen auf eine Attrappe).
+    public var telegramBase = "https://api.telegram.org"
 
     public init(databasePath: String? = nil, socketPath: String? = nil, relayPath: String? = nil,
                 claudeSettingsURL: URL = ClaudeHookInstaller.defaultSettingsURL, clock: Clock = SystemClock(),
@@ -146,6 +151,12 @@ public final class CoreServices: TabyServices {
   var handlers: [@MainActor (AppEvent) -> Void] = []
   var runner: PlannerRunner?
   var hookServer: AgentHookServer?
+  /// Verbindungen (Connections.swift): eingehender Webhook, Telegram-Abfrage, letzter Fehler, unbekannter Absender.
+  var incomingServer: IncomingWebhookServer?
+  var incomingError: String?
+  var telegramTask: Task<Void, Never>?
+  var telegramError: String?
+  var telegramLastUnknown: TelegramChatCandidate?
   /// Zuletzt gemeldete Verpasst-IDs (nur bei Änderung neu zeichnen).
   var lastMissedIds: Set<String> = []
   /// add_event nacheinander: sonst könnten zwei gleichzeitige Aufrufe beide
@@ -407,6 +418,7 @@ public final class CoreServices: TabyServices {
     startTimerLoop()
     startMediaLoop()
     applyMcp()
+    applyConnections()
     pruneChatHistoryIfDue()
     // Tägliche Sicherung nicht vor dem Fenster, sondern 30 s nach dem Start im Hintergrund.
     if options.databasePath != nil {
@@ -488,6 +500,8 @@ public final class CoreServices: TabyServices {
     MCPManager.shared.terminateAll()  // fremde MCP-Server nicht überleben lassen
     runner?.stop()
     hookServer?.stop()
+    incomingServer?.stop()
+    telegramTask?.cancel()
   }
 
   // MARK: - Hilfen

@@ -223,6 +223,8 @@ public struct TabySettings: Codable, Equatable, Sendable {
   public var claudeNotify: Bool
   /// Agenten, die Lumi startet: Anmeldung, Modus, Grenzen (`AgentConfig`).
   public var agent: AgentConfig
+  /// Freie Tage: Feiertage, Urlaub, Feierabend und was dann still bleibt (`FreeDays`).
+  public var freeDays: FreeDays
   /// Paket 6: Netzwerk-Werkzeuge (Reiter erscheint erst, wenn an).
   public var networkToolsEnabled: Bool
   /// Wächter: meldet unbekannte Geräte im WLAN und wenn das Internet wegfällt.
@@ -299,6 +301,7 @@ public struct TabySettings: Codable, Equatable, Sendable {
               mailReminder: Bool = true, mailReminderHours: Int = 2, overdueAsk: Bool = true, overdueAskHours: Int = 3,
               claudeNotify: Bool = true,
               agent: AgentConfig = AgentConfig(),
+              freeDays: FreeDays = FreeDays(),
               networkToolsEnabled: Bool = false,
               networkWatch: Bool = false,
               seasonalDecor: Bool = true,
@@ -374,6 +377,7 @@ public struct TabySettings: Codable, Equatable, Sendable {
     self.mailReminderHours = mailReminderHours; self.overdueAsk = overdueAsk; self.overdueAskHours = overdueAskHours
     self.claudeNotify = claudeNotify
     self.agent = agent
+    self.freeDays = freeDays
     self.networkToolsEnabled = networkToolsEnabled
     self.networkWatch = networkWatch
     self.seasonalDecor = seasonalDecor
@@ -471,6 +475,7 @@ public struct SettingsPatch: Equatable, Sendable {
   public var overdueAskHours: Int?
   public var claudeNotify: Bool?
   public var agent: AgentConfig?
+  public var freeDays: FreeDays?
   public var networkToolsEnabled: Bool?
   public var networkWatch: Bool?
   public var seasonalDecor: Bool?
@@ -538,6 +543,7 @@ public struct SettingsPatch: Equatable, Sendable {
               mailReminder: Bool? = nil, mailReminderHours: Int? = nil, overdueAsk: Bool? = nil, overdueAskHours: Int? = nil,
               claudeNotify: Bool? = nil,
               agent: AgentConfig? = nil,
+              freeDays: FreeDays? = nil,
               networkToolsEnabled: Bool? = nil,
               networkWatch: Bool? = nil,
               seasonalDecor: Bool? = nil,
@@ -612,6 +618,7 @@ public struct SettingsPatch: Equatable, Sendable {
     self.mailReminderHours = mailReminderHours; self.overdueAsk = overdueAsk; self.overdueAskHours = overdueAskHours
     self.claudeNotify = claudeNotify
     self.agent = agent
+    self.freeDays = freeDays
     self.networkToolsEnabled = networkToolsEnabled
     self.networkWatch = networkWatch
     self.seasonalDecor = seasonalDecor

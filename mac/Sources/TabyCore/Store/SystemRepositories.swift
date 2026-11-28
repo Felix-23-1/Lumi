@@ -456,6 +456,8 @@ public final class SettingsRepository: @unchecked Sendable {
     if let v = s["claudeNotify"]?.boolValue { out.claudeNotify = v }
     if let v = s["agent"], let data = v.jsonString().data(using: .utf8),
        let cfg = try? JSONDecoder().decode(AgentConfig.self, from: data) { out.agent = cfg }
+    if let v = s["freeDays"], let data = v.jsonString().data(using: .utf8),
+       let f = try? JSONDecoder().decode(FreeDays.self, from: data) { out.freeDays = f }
     if let v = s["networkToolsEnabled"]?.boolValue { out.networkToolsEnabled = v }
     if let v = s["networkWatch"]?.boolValue { out.networkWatch = v }
     if let v = s["seasonalDecor"]?.boolValue { out.seasonalDecor = v }
@@ -595,6 +597,8 @@ public final class SettingsRepository: @unchecked Sendable {
     if let v = patch.claudeNotify { pairs.append(("claudeNotify", .bool(v))) }
     if let v = patch.agent, let data = try? JSONEncoder().encode(v),
        let json = JSONValue.parse(String(decoding: data, as: UTF8.self)) { pairs.append(("agent", json)) }
+    if let v = patch.freeDays, let data = try? JSONEncoder().encode(v),
+       let json = JSONValue.parse(String(decoding: data, as: UTF8.self)) { pairs.append(("freeDays", json)) }
     if let v = patch.networkToolsEnabled { pairs.append(("networkToolsEnabled", .bool(v))) }
     if let v = patch.networkWatch { pairs.append(("networkWatch", .bool(v))) }
     if let v = patch.seasonalDecor { pairs.append(("seasonalDecor", .bool(v))) }

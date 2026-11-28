@@ -82,6 +82,11 @@ extension SettingsView {
     }
   }
 
+  /// Eindeutige Mail-Konten aus den abgerufenen Mails (für „Was ist Arbeit“).
+  var mailAccountNames: [String] {
+    Array(Set(model.state?.mail?.messages.map(\.account) ?? [])).sorted()
+  }
+
   // MARK: macOS-Fokus (Paket 4)
 
   var focusEnvironmentSection: some View {

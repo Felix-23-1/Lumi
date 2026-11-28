@@ -41,7 +41,8 @@ enum IslandMetrics {
   static let cardInset: CGFloat = 10
   static let cardTopGap: CGFloat = 4
   static let cardPadding: CGFloat = 12
-  static let bottomInset: CGFloat = 10
+  /// Platz unter der Karte: Symbolleiste (38) plus Rand.
+  static let bottomInset: CGFloat = 50
   /// Zusätzliche Breite beim kurzen "Anstupsen" (Reaktion bei geschlossener Insel).
   static let bumpWidth: CGFloat = 18
   /// Schnellerfassung: feste Breite und Grenzen der gemessenen Inhaltshöhe.

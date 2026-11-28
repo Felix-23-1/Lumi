@@ -560,27 +560,24 @@ private struct OpenBoard: View {
     let (primary, more) = OpenBoardTabs.bar(visible, hidden: settings?.hiddenTabs ?? [])
     let (left, right) = OpenBoardTabs.split(primary)
     let count = primary.count + (more.isEmpty ? 0 : 1)
-    let w = IslandMetrics.tabButtonWidth(count: count, notchWidth: g.notchWidth)
+    let w = IslandMetrics.tabButtonWidth(count: count, notchWidth: 0)
     // Name neben dem aktiven Reiter nur, wenn die Leiste Platz hat (sonst Hilfetext wie bisher).
     let nameFits = IslandMetrics.activeLabelFits(store.tab.title, count: count, notchWidth: g.notchWidth)
     VStack(spacing: 0) {
-      HStack(spacing: 4) {
-        ForEach(Array(left.enumerated()), id: \.element) { i, t in tabButton(t, width: w, named: nameFits).stagger(appeared, i) }
-        Spacer(minLength: g.notchWidth + 12)
-        ForEach(Array(right.enumerated()), id: \.element) { i, t in
-          tabButton(t, width: w, named: nameFits).stagger(appeared, left.count + i)
-        }
-        if !more.isEmpty { moreButton(more, width: w).stagger(appeared, primary.count) }
-      }
-      .padding(.horizontal, 22)
-      .frame(width: IslandMetrics.openWidth)
-      .frame(maxWidth: .infinity)
-      .frame(height: IslandMetrics.bandHeight(g))
-
+      Color.clear.frame(height: IslandMetrics.bandHeight(g))
       card
         .padding(.horizontal, IslandMetrics.cardInset)
         .padding(.top, IslandMetrics.cardTopGap)
       Spacer(minLength: 0)
+      HStack(spacing: 2) {
+        ForEach(Array((left + right).enumerated()), id: \.element) { i, t in tabButton(t, width: w, named: nameFits).stagger(appeared, i) }
+        if !more.isEmpty { moreButton(more, width: w).stagger(appeared, primary.count) }
+      }
+      .padding(.horizontal, 8).padding(.vertical, 3)
+      .background(Capsule().fill(Color.white.opacity(0.07)))
+      .frame(height: 38)
+      .frame(maxWidth: .infinity)
+      .padding(.bottom, 10)
     }
     .onAppear {
       guard !appeared else { return }
@@ -723,9 +720,9 @@ private struct OpenBoard: View {
     return HStack(alignment: .top, spacing: IslandMetrics.dockGap) {
       dock(kind: kind, title: title, mood: mood, height: h)
       HStack(alignment: .top, spacing: IslandMetrics.splitGap) {
-        content(kind).softTile()
+        content(kind).softTile(boxed: store.splitActive)
         if store.splitActive, let second = store.splitTab {
-          secondPane(second).softTile()
+          secondPane(second).softTile(boxed: true)
             .transition(.asymmetric(insertion: .scale(scale: 0.9, anchor: .leading).combined(with: .opacity),
                                     removal: .opacity))
         }
@@ -781,7 +778,6 @@ private struct OpenBoard: View {
     }
     .padding(.vertical, 12)
     .frame(width: IslandMetrics.sideColumnWidth, height: height)
-    .softTile()
   }
 
   private var dockMailWaiting: Bool {
@@ -972,15 +968,16 @@ private struct OpenBoard: View {
 extension View {
   /// Weiche Kachel für eine Fläche der geteilten Insel: großer Radius, leichter Verlauf, hauchdünner Rand.
   /// Der Hintergrund ragt etwas über die Fläche hinaus, damit der Inhalt nicht am Rand klebt.
-  func softTile() -> some View {
+  func softTile(boxed: Bool = true) -> some View {
+    if !boxed { return AnyView(self.padding(.vertical, 2)) }
     let shape = RoundedRectangle(cornerRadius: 26, style: .continuous)
-    return self
+    return AnyView(self
       .padding(.vertical, 2)
       .background(
         shape.fill(LinearGradient(colors: [Color(shellHex: 0x17171B), Color(shellHex: 0x0F0F12)], startPoint: .top, endPoint: .bottom))
           .padding(.horizontal, -8).padding(.vertical, -6)
       )
-      .overlay(shape.strokeBorder(Color.white.opacity(0.035), lineWidth: 1).padding(.horizontal, -8).padding(.vertical, -6))
+      .overlay(shape.strokeBorder(Color.white.opacity(0.035), lineWidth: 1).padding(.horizontal, -8).padding(.vertical, -6)))
   }
 }
 

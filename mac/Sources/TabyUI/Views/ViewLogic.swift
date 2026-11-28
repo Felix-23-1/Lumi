@@ -44,6 +44,7 @@ enum ChatLogic {
     case "delete_event": return "Termin gelöscht"
     case "schedule_job": return title("job", "name").map { "Auftrag geplant: \($0)" }
     case "cancel_job": return "Auftrag gestoppt"
+    case "create_skill": return title("command").map { "Neuer Skill · /\($0) (aus) – im Reiter „Mods“ ansehen und freigeben" }
     default: return nil
     }
   }

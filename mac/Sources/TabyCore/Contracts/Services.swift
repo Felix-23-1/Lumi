@@ -781,6 +781,8 @@ public protocol TabyServices: AnyObject {
   /// Harness: startet Claude Code mit `prompt` im Ordner `directory`; Freigaben laufen über den Hook (Agenten-Reiter).
   func startAgentRun(prompt: String, directory: String) async -> ToolResult<AgentRun>
   func stopAgentRun(_ id: String) async
+  /// Antwort an einen beendeten Lauf: setzt die Sitzung mit einem neuen Auftrag fort (gleicher Ordner, gleiche Regeln).
+  func continueAgentRun(_ id: String, prompt: String) async -> ToolResult<AgentRun>
   func agentsInstall() async -> ToolResult<Empty>
   func agentsUninstall() async
   func resolveAgentRequest(_ id: String, _ decision: AgentPermissionDecision) async
@@ -929,6 +931,9 @@ extension TabyServices {
     .failure(code: "PREVIEW", error: "In der Vorschau startet kein Agent.")
   }
   public func stopAgentRun(_ id: String) async {}
+  public func continueAgentRun(_ id: String, prompt: String) async -> ToolResult<AgentRun> {
+    .failure(code: "PREVIEW", error: "In der Vorschau startet kein Agent.")
+  }
   public func stopSpeaking() {}
 
   public func askAboutFile(path: String, request: String) async throws -> [ChatMessage] {

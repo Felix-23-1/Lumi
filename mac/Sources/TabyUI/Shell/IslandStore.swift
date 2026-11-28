@@ -393,6 +393,13 @@ final class IslandStore: ObservableObject {
   }
 
   /// Maskottchen angeklickt: 1. springen, 2. lachen, 3. zufällige Überraschung.
+  /// Lumi hüpft kurz, wenn er einen Agenten losschickt (der Agent wächst dazu aus dem Dock heraus).
+  func mascotLaunch() {
+    let t = now()
+    mascotPlay = MascotPlay(action: .jump, startedAt: t)
+    settleMascot(after: MascotAction.jump.duration)
+  }
+
   func mascotTapped() {
     activity()
     let t = now()

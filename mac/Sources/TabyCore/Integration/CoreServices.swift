@@ -88,6 +88,9 @@ public final class CoreServices: TabyServices {
     public var fileSearchRunner: FileSearch.Runner?
     /// Eingehängte Volumes (nil = die echten); für Prüfungen der Laufwerke.
     public var mountedVolumes: (@Sendable () -> [NetworkDrives.Volume])?
+    /// Ort von `claude` und Prozessstart des Harness (nil = die echten); für Prüfungen.
+    public var claudeLocator: (@Sendable () -> String?)?
+    public var agentProcessFactory: AgentProcessFactory?
     public var fileSearchHome: String?
     /// Merk dir das: vorderste App (nil = echte, über FrontAppTracker) und AppleScript-Lauf (nil = osascript).
     public var captureFrontApp: (() -> CaptureFrontApp?)?
@@ -230,6 +233,8 @@ public final class CoreServices: TabyServices {
   var listenSession: ListenSession?
   /// Sprachgespräch läuft (nur im Speicher): Antworten sollen gesprochen klingen.
   var voiceChatActive = false
+  /// Läufe des Harness (Claude Code auf diesem Mac).
+  let agentBook = AgentRunBook()
   /// Musikdienste, beim ersten Gebrauch angelegt (siehe CoreServices+Music.swift).
   var musicRegistry: [MusicService: MusicProvider]?
   var audioSourceFactory: () -> AudioTextSource = { LiveMeetingListener() }

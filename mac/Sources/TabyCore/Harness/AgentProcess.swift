@@ -1,0 +1,107 @@
+// Der Prozess hinter einem Agentenlauf. Das Protokoll trennt Lumi vom echten Programm, damit Prüfungen
+// eine Attrappe nehmen; `SystemAgentProcess` startet wirklich `claude`.
+import Darwin
+import Foundation
+
+public protocol AgentProcess: AnyObject, Sendable {
+  /// Zeilen der Standardausgabe; endet mit dem Prozess.
+  var lines: AsyncStream<String> { get }
+  /// Wartet auf das Ende; liefert Exit-Status und den (gekürzten) Fehlerkanal.
+  func wait() async -> (status: Int32, stderr: String)
+  func terminate()
+}
+
+public typealias AgentProcessFactory = @Sendable (_ executable: String, _ arguments: [String], _ directory: String) throws -> AgentProcess
+
+/// Findet das Programm `claude` auf diesem Mac (bekannte Orte, sonst über die Anmelde-Shell).
+public enum HarnessLocator {
+  static let candidates = ["~/.local/bin/claude", "~/.claude/local/claude", "/opt/homebrew/bin/claude", "/usr/local/bin/claude"]
+
+  static func claudePath(
+    isExecutable: (String) -> Bool = { FileManager.default.isExecutableFile(atPath: $0) },
+    shell: () -> String? = {
+      guard let r = try? ModProcess.run("/bin/zsh", ["-lc", "command -v claude"], timeout: 5), r.status == 0 else { return nil }
+      return r.stdout.split(whereSeparator: \.isNewline).first.map(String.init)
+    }
+  ) -> String? {
+    for c in candidates {
+      let path = (c as NSString).expandingTildeInPath
+      if isExecutable(path) { return path }
+    }
+    if let found = shell()?.trimmingCharacters(in: .whitespacesAndNewlines), found.hasPrefix("/"), isExecutable(found) { return found }
+    return nil
+  }
+}
+
+public final class SystemAgentProcess: AgentProcess, @unchecked Sendable {
+  private let process = Process()
+  private let lock = NSLock()
+  private var exitStatus: Int32?
+  private var waiter: CheckedContinuation<Void, Never>?
+  private var errText = ""
+  public let lines: AsyncStream<String>
+
+  public init(executable: String, arguments: [String], directory: String) throws {
+    let out = Pipe(), err = Pipe()
+    process.executableURL = URL(fileURLWithPath: executable)
+    process.arguments = arguments
+    process.currentDirectoryURL = URL(fileURLWithPath: directory)
+    var env = ProcessInfo.processInfo.environment
+    env["PATH"] = ["/opt/homebrew/bin", "/usr/local/bin", (("~/.local/bin") as NSString).expandingTildeInPath, env["PATH"] ?? "/usr/bin:/bin"]
+      .joined(separator: ":")
+    env["TERM"] = "dumb"
+    process.environment = env
+    process.standardOutput = out
+    process.standardError = err
+    process.standardInput = FileHandle.nullDevice
+    var cont: AsyncStream<String>.Continuation!
+    lines = AsyncStream { cont = $0 }
+    let continuation = cont!
+    var buffer = Data()
+    out.fileHandleForReading.readabilityHandler = { h in
+      let chunk = h.availableData
+      if chunk.isEmpty { return }
+      buffer.append(chunk)
+      while let nl = buffer.firstIndex(of: 0x0A) {
+        let line = buffer[buffer.startIndex..<nl]
+        buffer.removeSubrange(buffer.startIndex...nl)
+        if let s = String(data: line, encoding: .utf8) { continuation.yield(s) }
+      }
+    }
+    err.fileHandleForReading.readabilityHandler = { [weak self] h in
+      let chunk = h.availableData
+      guard !chunk.isEmpty, let self, let s = String(data: chunk, encoding: .utf8) else { return }
+      self.lock.lock(); if self.errText.count < 4000 { self.errText += s }; self.lock.unlock()
+    }
+    process.terminationHandler = { [weak self] p in
+      out.fileHandleForReading.readabilityHandler = nil
+      err.fileHandleForReading.readabilityHandler = nil
+      continuation.finish()
+      guard let self else { return }
+      self.lock.lock()
+      self.exitStatus = p.terminationStatus
+      let w = self.waiter; self.waiter = nil
+      self.lock.unlock()
+      w?.resume()
+    }
+    try process.run()
+  }
+
+  public func wait() async -> (status: Int32, stderr: String) {
+    await withCheckedContinuation { (c: CheckedContinuation<Void, Never>) in
+      lock.lock()
+      if exitStatus != nil { lock.unlock(); c.resume() } else { waiter = c; lock.unlock() }
+    }
+    lock.lock(); defer { lock.unlock() }
+    return (exitStatus ?? -1, String(errText.suffix(600)))
+  }
+
+  public func terminate() {
+    guard process.isRunning else { return }
+    process.terminate()
+    let pid = process.processIdentifier
+    DispatchQueue.global().asyncAfter(deadline: .now() + 3) { [process] in
+      if process.isRunning { kill(pid, SIGKILL) }
+    }
+  }
+}

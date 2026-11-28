@@ -116,6 +116,8 @@ struct MascotCombo {
 
 /// Haltung des Maskottchens zu einem Zeitpunkt (Einheiten des 100er-Raums).
 struct MascotPose: Equatable {
+  /// Erst ab dieser Größe wird die Kugel im Schlaf flach und breit (darunter bleibt sie rund).
+  static let flatSleepMinSize: CGFloat = 48
   var dx: CGFloat = 0
   var dy: CGFloat = 0
   var sx: CGFloat = 1
@@ -471,14 +473,21 @@ public struct TabyMascot: View {
     .accessibilityLabel("Lumi")
   }
 
+  /// Klein (geschlossene Notch, Vorschau) bleibt die Kugel rund: die flache Schlafform wirkt dort nur gequetscht.
+  static func sized(_ scene: MascotScene, size: CGFloat) -> MascotScene {
+    var s = scene
+    if size < MascotPose.flatSleepMinSize, s.mood == .sleepy || s.face == .asleep { s.pose.sx = 1; s.pose.sy = 1 }
+    return s
+  }
+
   /// Eine Einzelbild-Szene aus Zeit, Einlage und Zusatzszenen (reine Funktion, siehe MascotScene).
   @ViewBuilder
   private func scene(now: Double, t: Double, look: CGPoint?) -> some View {
     let base = context ?? provider(now)
     let running = play.flatMap { p in p.elapsed(at: now).map { (action: p.action, elapsed: $0) } }
     // Reduce Motion: keine Mikro-Bewegungen (nur Atmen und Lidschlag).
-    let scene = MascotScene.make(mood: mood, waving: waving, t: t, now: now, look: look, play: running,
-                                 context: reduceMotion ? base.withoutMicro : base)
+    let scene = Self.sized(MascotScene.make(mood: mood, waving: waving, t: t, now: now, look: look, play: running,
+                                            context: reduceMotion ? base.withoutMicro : base), size: size)
     // Große Darstellung (offene Insel, Onboarding): weiche Verläufe statt Canvas-Weichzeichner.
     MascotCanvas(scene: scene, size: size, badge: badge && running == nil, soft: !lowPower)
   }

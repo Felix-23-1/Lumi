@@ -39,6 +39,10 @@ extension CoreServices {
     } else if name.hasPrefix(MCPToolPolicy.prefix), let route = MCPManager.shared.route(named: name) {
       summary = mcpConfirmationSummary(route, argumentsJSON: args)
       mcpPin = MCPPin(route)
+    } else if ConnectionTools.names.contains(name) {
+      let pre = connectionConfirmation(name: name, args: args)
+      guard let text = pre.summary else { return pre.failure ?? ToolJSON.failure(code: "ERROR", error: "Nicht möglich.") }
+      summary = text
     } else if name == "delete_event" || name == "move_event" {
       summary = await describeEventChange(name: name, args: args)
     } else if name == "send_message" {
@@ -67,6 +71,7 @@ extension CoreServices {
     if name == "save_vault_note" {
       return String(MarkdownVault.defuse(args["content"]?.stringValue ?? "").prefix(300))
     }
+    if name == "call_webhook" { return args["payload"].map { String($0.jsonString().prefix(2000)) } }
     guard name.hasPrefix(MCPToolPolicy.prefix) || ModRuntime.modId(fromTool: name) != nil else { return nil }
     guard args != .object([:]) else { return nil }
     return MCPToolPolicy.fullArgumentsText(args)
@@ -155,6 +160,8 @@ extension CoreServices {
       } else {
         result = .failure(code: "MCP_CHANGED", error: "Werkzeug hat sich geändert – bitte erneut anfordern")
       }
+    } else if ConnectionTools.names.contains(p.name) {
+      result = await confirmedConnectionTool(p.name, p.args)
     } else if let modId = ModRuntime.modId(fromTool: p.name) {
       switch await executeMod(modId, input: p.args, confirmed: true) {
       case .ok: result = .ok(Empty())

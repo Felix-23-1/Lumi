@@ -542,3 +542,13 @@ Ersetzt die Abfrage alle 10 s / 60 s (Zeilen „Leerlauf-Last“ und „Musik: A
 - [ ] Freigabe im Verlauf: Erlauben/Ablehnen erscheint danach als Zeile „Erlaubt …“/„Abgelehnt …“ im richtigen Lauf (auch bei Unterordnern).
 - [ ] Notch zu und wieder auf: Verlauf, gewählter Lauf und halb getippte Antwort bleiben.
 - [ ] Stopp beendet den Lauf sofort; Kontrollfeld zeigt Ordner, Laufzeit, geänderte Dateien, offene Freigaben.
+
+## Webhooks und Telegram (Handtest mit echten Diensten)
+- [ ] Ausgehender Webhook (n8n/Zapier/Make, https): im Chat „ruf den Webhook … auf“ → Karte zeigt Ziel (ohne Query) und Daten; erst nach „Bestätigen“ kommt der Aufruf an; Antwort steht als fremder Inhalt im Verlauf; Protokoll nennt weder Geheimnis noch Daten.
+- [ ] Mit Geheimnis: der Dienst sieht `Authorization: Bearer …`; ohne Geheimnis fehlt der Header.
+- [ ] „Webhook testen“ meldet Status; falsche Adresse/Zeitüberschreitung (20 s) zeigt eine klare Meldung.
+- [ ] Nur-lokal an: fremde Ziele werden nicht angeboten und nicht aufgerufen, localhost geht.
+- [ ] Eingehender Webhook: Schalter an → Token erscheint; `curl -X POST http://127.0.0.1:8737/lumi/hook -H "Authorization: Bearer <Token>" -d '{"type":"task","title":"Test"}'` legt eine Aufgabe an; „note“ eine Notiz; „notify“ zeigt die Insel. Falsches Token, anderer Pfad, über 64 KB und mehr als 30 pro Minute werden abgelehnt. Schalter aus → Port zu (`lsof -i :8737`). Port ist nicht von anderen Rechnern erreichbar (nur 127.0.0.1).
+- [ ] Telegram: Bot bei @BotFather anlegen, Token eintragen, „Verbindung testen“ zeigt den Bot. Dem Bot schreiben → „Chat-ID herausfinden“ zeigt die ID; freigeben; Nachricht bekommt eine Antwort, Nachricht eines nicht freigegebenen Chats nicht (Protokolleintrag „ignoriert“).
+- [ ] Telegram: „lösch Aufgabe …“ → Antwort „Bitte am Mac bestätigen“, Karte in der Insel; „ja“ in Telegram bestätigt nichts; erst Klick am Mac löscht.
+- [ ] `send_telegram`: „schick … per Telegram“ → Karte mit Chat und Text; erst nach Bestätigung kommt die Nachricht an.

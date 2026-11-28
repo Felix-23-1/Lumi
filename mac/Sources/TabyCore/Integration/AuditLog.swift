@@ -9,6 +9,8 @@ enum AuditActor {
   static let mod = "Mod"
   static let skill = "Skill"
   static let mcp = "MCP"
+  static let webhook = "Webhook"
+  static let telegram = "Telegram"
 
   static func of(_ actor: ActionActor) -> String {
     switch actor {

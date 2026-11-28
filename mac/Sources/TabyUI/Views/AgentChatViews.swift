@@ -54,6 +54,9 @@ enum AgentChatLogic {
     return !run.isRunning && run.sessionId != nil
   }
 
+  /// Ordner einer neuen Aufgabe: der des gewählten Laufs, sonst der globale.
+  static func newTaskFolder(_ run: AgentRun?, global: String) -> String { run?.directory ?? global }
+
   /// „4 Min“ bzw. „2 Std 5 Min“ seit dem Start; nil, wenn ein Zeitpunkt nicht lesbar ist.
   static func elapsed(startedAt: String, now: String) -> String? {
     guard let start = parse(startedAt), let end = parse(now) else { return nil }
@@ -232,6 +235,8 @@ struct AgentInputBar: View {
   private var running: Bool { run?.isRunning ?? false }
   private var placeholder: String { reply ? "Antwort an Claude …" : "Neue Aufgabe …" }
   private var text: String { chat.draft.trimmingCharacters(in: .whitespacesAndNewlines) }
+  /// Neue Aufgaben starten im Ordner des gewählten Laufs, sonst im globalen Ordner.
+  private var folder: String { AgentChatLogic.newTaskFolder(run, global: directory) }
   private var canSend: Bool { !running && !chat.sending && !text.isEmpty }
 
   var body: some View {
@@ -277,6 +282,13 @@ struct AgentInputBar: View {
       .padding(.horizontal, 14)
       .frame(height: 40)
       .background(RoundedRectangle(cornerRadius: 20, style: .continuous).fill(Color.white.opacity(0.07)))
+      if run != nil, !reply, !running, chat.error == nil, !folder.isEmpty {
+        Text("Startet eine neue Aufgabe in \(AgentRunLogic.folderName(folder))")
+          .font(.system(size: 11))
+          .foregroundStyle(Theme.tertiary)
+          .lineLimit(1)
+          .padding(.horizontal, 6)
+      }
       if let error = chat.error {
         Text(error)
           .font(.system(size: 11))
@@ -289,14 +301,15 @@ struct AgentInputBar: View {
 
   private func send() {
     guard canSend else { return }
-    if !reply && directory.isEmpty {
+    if !reply && folder.isEmpty {
       chat.error = "Wähle zuerst einen Ordner für den Agenten."
       return
     }
     chat.sending = true
     chat.error = nil
     let target = reply ? run?.id : nil
-    let prompt = text, dir = directory
+    let prompt = text, dir = folder
+    chat.draft = ""
     Task {
       let result: ToolResult<AgentRun>
       if let target {
@@ -307,9 +320,9 @@ struct AgentInputBar: View {
       await model.refresh()
       chat.sending = false
       if let started = result.value {
-        chat.draft = ""
         chat.select(started.id)
       } else {
+        if chat.draft.isEmpty { chat.draft = prompt }
         chat.error = result.errorMessage ?? "Das hat nicht geklappt."
       }
     }

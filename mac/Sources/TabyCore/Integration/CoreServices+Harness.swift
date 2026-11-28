@@ -10,6 +10,7 @@ final class AgentRunBook: @unchecked Sendable {
   private var procs: [String: AgentProcess] = [:]
   private var stoppedIds: Set<String> = []
   private var reserved = 0
+  private var continuing: Set<String> = []
   private var requests: [String: AgentPermissionRequest] = [:]
   static let keep = 10
 
@@ -24,7 +25,23 @@ final class AgentRunBook: @unchecked Sendable {
     return true
   }
 
-  func cancelReservation() { lock.lock(); reserved = max(0, reserved - 1); lock.unlock() }
+  func cancelReservation(continuing id: String? = nil) {
+    lock.lock(); reserved = max(0, reserved - 1)
+    if let id { continuing.remove(id) }
+    lock.unlock()
+  }
+
+  enum ContinueSlot { case reserved, missing, running, full }
+
+  /// Prüft „läuft nicht“ und reserviert den Platz in einem Schritt; pro Lauf nur eine Fortsetzung gleichzeitig.
+  func reserveContinue(_ id: String, limit: Int) -> ContinueSlot {
+    lock.lock(); defer { lock.unlock() }
+    guard let run = items.first(where: { $0.id == id }) else { return .missing }
+    if run.isRunning || continuing.contains(id) { return .running }
+    guard items.filter(\.isRunning).count + reserved < limit else { return .full }
+    reserved += 1; continuing.insert(id)
+    return .reserved
+  }
 
   /// Zeitgrenze: setzt Fehlertext und „gestoppt“ nur, wenn der Lauf noch läuft. true = wurde gesetzt.
   func expire(_ id: String, message: String) -> Bool {
@@ -72,6 +89,7 @@ final class AgentRunBook: @unchecked Sendable {
     lock.lock(); defer { lock.unlock() }
     guard let i = items.firstIndex(where: { $0.id == id }), !items[i].isRunning else { return false }
     reserved = max(0, reserved - 1)
+    continuing.remove(id)
     stoppedIds.remove(id)
     procs[id] = proc
     items[i].status = .running; items[i].result = nil; items[i].error = nil; items[i].startedAt = startedAt
@@ -82,7 +100,8 @@ final class AgentRunBook: @unchecked Sendable {
   func process(_ id: String) -> AgentProcess? { lock.lock(); defer { lock.unlock() }; return procs[id] }
   func markStopped(_ id: String) { lock.lock(); stoppedIds.insert(id); lock.unlock() }
   func wasStopped(_ id: String) -> Bool { lock.lock(); defer { lock.unlock() }; return stoppedIds.contains(id) }
-  func release(_ id: String) { lock.lock(); procs[id] = nil; lock.unlock() }
+  /// Nur wenn es noch derselbe Prozess ist (eine Fortsetzung hat vielleicht schon einen neuen eingetragen).
+  func release(_ id: String, _ proc: AgentProcess) { lock.lock(); if procs[id] === proc { procs[id] = nil }; lock.unlock() }
 }
 
 extension AgentRun {
@@ -91,12 +110,15 @@ extension AgentRun {
     if messages.count > Self.maxMessages { messages.removeFirst(messages.count - Self.maxMessages) }
   }
 
-  /// Pfad relativ zum Arbeitsordner (auch wenn Claude ihn über einen Symlink nennt).
+  static let maxChangedFiles = 200
+  static let maxPathChars = 300
+
+  /// Pfad normalisiert (Symlinks aufgelöst) und relativ zum Arbeitsordner; außerhalb mit Präfix „außerhalb: “; auf 300 Zeichen gekappt.
   func relative(_ path: String) -> String {
-    for p in [path, URL(fileURLWithPath: path).resolvingSymlinksInPath().path] where p.hasPrefix(directory + "/") {
-      return String(p.dropFirst(directory.count + 1))
-    }
-    return path
+    let base = URL(fileURLWithPath: directory)
+    let norm = URL(fileURLWithPath: path, relativeTo: base).standardizedFileURL.resolvingSymlinksInPath().path
+    let text = norm.hasPrefix(directory + "/") ? String(norm.dropFirst(directory.count + 1)) : "außerhalb: " + norm
+    return String(text.prefix(Self.maxPathChars))
   }
 }
 
@@ -147,11 +169,14 @@ extension CoreServices {
       return .failure(code: "INVALID", error: "Dieser Lauf hat keine Sitzung, die sich fortsetzen lässt.")
     }
     if let problem = HarnessRules.promptProblem(prompt) { return .failure(code: "INVALID", error: problem) }
-    guard agentBook.reserve(limit: Self.maxRunningAgents) else {
-      return .failure(code: "BUSY", error: "Es laufen schon zwei Agenten. Warte, bis einer fertig ist, oder stoppe einen.")
+    switch agentBook.reserveContinue(id, limit: Self.maxRunningAgents) {
+    case .reserved: break
+    case .missing: return .failure(code: "NOT_FOUND", error: "Den Lauf gibt es nicht mehr.")
+    case .running: return .failure(code: "BUSY", error: "Der Agent arbeitet noch. Warte, bis er fertig ist, oder stoppe ihn.")
+    case .full: return .failure(code: "BUSY", error: "Es laufen schon zwei Agenten. Warte, bis einer fertig ist, oder stoppe einen.")
     }
     var reserved = true
-    defer { if reserved { agentBook.cancelReservation() } }
+    defer { if reserved { agentBook.cancelReservation(continuing: id) } }
     let proc: AgentProcess, minutes: Int
     switch await launchAgent(prompt: prompt, dir: run.directory, resume: session) {
     case .success(let r): (proc, minutes) = r
@@ -218,17 +243,20 @@ extension CoreServices {
             run.steps.append(step)
             if run.steps.count > AgentRun.maxSteps { run.steps.removeFirst(run.steps.count - AgentRun.maxSteps) }
           case .result(let text, let isError):
-            run.result = text.isEmpty ? nil : String(text.prefix(4000))
-            if !text.isEmpty { run.append(.result, String(text.prefix(4000))) }
+            let clipped = String(text.prefix(4000))
+            run.result = text.isEmpty ? nil : clipped
+            let repeated = run.messages.last { $0.kind == .text }?.text == clipped && run.messages.last?.kind == .text
+            if !text.isEmpty, !repeated { run.append(.result, clipped) }
             if isError, run.error == nil { run.error = "Claude Code meldet einen Fehler."; run.append(.error, run.error ?? "") }
           case .text(let t): run.append(.text, t)
           case .tool(let name, let target):
             let isPath = target.map { $0.hasPrefix("/") } ?? false
-            run.append(.tool, Self.toolLabel(name), detail: target.map { isPath ? run.relative($0) : $0 } ?? (Self.toolLabel(name) == name ? nil : name))
+            let detail = target.map { isPath ? run.relative($0) : String($0.prefix(AgentRun.maxPathChars)) } ?? (Self.toolLabel(name) == name ? nil : name)
+            run.append(.tool, Self.toolLabel(name), detail: detail)
           case .session(let sid): run.sessionId = sid
           case .changed(let path):
             let rel = run.relative(path)
-            if !run.changedFiles.contains(rel) { run.changedFiles.append(rel) }
+            if !run.changedFiles.contains(rel), run.changedFiles.count < AgentRun.maxChangedFiles { run.changedFiles.append(rel) }
           }
         }
         emit(.stateChanged)
@@ -238,7 +266,10 @@ extension CoreServices {
     limit?.cancel()
     let stopped = book.wasStopped(id)
     book.update(id) { run in
-      if stopped { run.status = .stopped }
+      if stopped {
+        run.status = .stopped
+        if run.error == nil { run.append(.error, "Gestoppt.") }
+      }
       else if status == 0 && run.error == nil { run.status = .done }
       else {
         run.status = .failed
@@ -250,10 +281,11 @@ extension CoreServices {
       let since = run.messages.lastIndex { $0.kind == .user } ?? 0
       if let e = run.error, !run.messages[since...].contains(where: { $0.kind == .error && $0.text == e }) { run.append(.error, e) }
     }
-    book.release(id)
+    book.release(id, proc)
     emit(.stateChanged)
     if !stopped, let run = book.runs.first(where: { $0.id == id }) {
-      let first = run.prompt.split(whereSeparator: \.isNewline).first.map(String.init) ?? run.prompt
+      let last = run.messages.last { $0.kind == .user }?.text ?? run.prompt
+      let first = last.split(whereSeparator: \.isNewline).first.map(String.init) ?? last
       emit(.flash(TabyNotification(title: run.status == .done ? "Agent fertig" : "Agent gescheitert",
                                    body: String(first.prefix(120)))))
     }

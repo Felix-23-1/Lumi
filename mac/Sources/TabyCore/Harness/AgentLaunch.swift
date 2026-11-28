@@ -16,10 +16,13 @@ public enum AgentLaunch {
   static let authVariables = ["ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_BASE_URL"]
   static let cloudVariables = ["CLAUDE_CODE_USE_BEDROCK", "CLAUDE_CODE_USE_VERTEX", "CLAUDE_CODE_USE_FOUNDRY"]
 
-  static func validSession(_ s: String) -> Bool { s.range(of: #"^[A-Za-z0-9-]{8,64}$"#, options: .regularExpression) != nil }
+  /// Nur eine echte UUID (kein führender Bindestrich, kein Zeilenumbruch am Ende).
+  static func validSession(_ s: String) -> Bool {
+    s.range(of: #"\A[0-9A-Fa-f]{8}(-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12}\z"#, options: .regularExpression) != nil
+  }
 
   static func validModel(_ m: String) -> Bool {
-    m.range(of: #"^[A-Za-z0-9][A-Za-z0-9._:\[\]-]*$"#, options: .regularExpression) != nil
+    m.range(of: #"\A[A-Za-z0-9][A-Za-z0-9._:\[\]-]*\z"#, options: .regularExpression) != nil
   }
 
   /// https (http nur für den eigenen Rechner), ohne abschließendes „/“ oder „/v1“; sonst nil.
@@ -131,7 +134,7 @@ public enum AgentLaunch {
     // Nur Nutzereinstellungen: `.claude/settings*.json` fremder Projekte (env, Hooks, apiKeyHelper) wirken nicht.
     if let resume {
       guard validSession(resume) else { return problem("Ungültige Sitzung.") }
-      args += ["--resume", resume]
+      args += ["--resume=\(resume)"]
     }
     args += ["--setting-sources", "user", "--", prompt]
     return .success(Plan(arguments: args, set: set, remove: remove))

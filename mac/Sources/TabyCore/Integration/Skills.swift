@@ -122,7 +122,7 @@ enum SkillCreation {
       "tools": ["type": "array", "items": ["type": "string"],
                 "description": .string("nur lesende Werkzeuge: " + allowedTools.sorted().joined(separator: ", "))],
       "schedule": ToolSchema.string("daily(HH:mm) | weekly(Mo,Di;HH:mm) | once(JJJJ-MM-TTTHH:mm)"),
-    ], required: ["name", "command", "prompt"]))
+    ], required: ["name", "command", "prompt", "tools"]))
 
   static func parseSchedule(_ text: String) -> JobRule? {
     let t = text.trimmedText
@@ -154,6 +154,11 @@ extension CoreServices {
       return ["ok": false, "code": "INVALID_ARGS", "error": "name, command und prompt sind nötig."]
     }
     let tools = a["tools"]?.arrayValue?.compactMap(\.stringValue) ?? []
+    // Vom Modell angelegte Skills brauchen mindestens ein erlaubtes Werkzeug (leer wäre „alles Lesende“).
+    guard !tools.isEmpty else {
+      return ["ok": false, "code": "INVALID_ARGS",
+              "error": .string("tools: mindestens ein Werkzeug nötig. Erlaubt: \(SkillCreation.allowedTools.sorted().joined(separator: ", "))")]
+    }
     let bad = tools.filter { !SkillCreation.allowedTools.contains($0) }
     guard bad.isEmpty else {
       return ["ok": false, "code": "TOOL_NOT_ALLOWED",

@@ -9,13 +9,19 @@ public enum MCPSecrets {
     KeychainApiKeyStore(service: KeychainApiKeyStore.defaultService, account: account)
   }
 
+  /// Nur Konten dieses Servers (`mcp-<serverId>-…`) dürfen gelesen oder gelöscht werden; sonst ließe sich über
+  /// `secretEnv` ein fremdes Schlüsselbund-Konto in einen Server leiten.
+  static func owns(_ config: MCPServerConfig, _ account: String) -> Bool {
+    account.hasPrefix("mcp-\(config.id)-")
+  }
+
   public static func save(_ value: String, account: String) throws { try store(account).set(value) }
 
   /// Werte für die Umgebung des Kindprozesses. Fehlt einer: Start verweigern (ohne den Wert zu nennen).
   public static func resolve(_ config: MCPServerConfig) throws -> [String: String] {
     var out: [String: String] = [:]
     for (name, account) in config.secretEnv ?? [:] {
-      guard let value = try? store(account).get(), !value.isEmpty else { throw MCPClientError.secretMissing(config.name) }
+      guard owns(config, account), let value = try? store(account).get(), !value.isEmpty else { throw MCPClientError.secretMissing(config.name) }
       out[name] = value
     }
     return out
@@ -23,13 +29,13 @@ public enum MCPSecrets {
 
   /// Löscht alle Schlüsselbund-Einträge des Servers.
   public static func delete(_ config: MCPServerConfig) {
-    for account in (config.secretEnv ?? [:]).values { try? store(account).delete() }
+    for account in (config.secretEnv ?? [:]).values where owns(config, account) { try? store(account).delete() }
   }
 
   /// Sieht der Name nach einem Geheimnis aus?
   public static func looksSecret(_ name: String) -> Bool {
     let n = name.uppercased()
-    return n.contains("TOKEN") || n.contains("KEY") || n.contains("SECRET")
+    return ["TOKEN", "KEY", "SECRET", "PASSWORD", "PASS", "AUTH", "CREDENTIAL", "COOKIE"].contains { n.contains($0) }
   }
 
   /// Einmalige Umstellung: `/usr/bin/env NAME=WERT …` mit token-artigem NAME -> Schlüsselbund + secretEnv.

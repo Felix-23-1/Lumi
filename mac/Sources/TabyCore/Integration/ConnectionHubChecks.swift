@@ -46,6 +46,44 @@ enum ConnectionHubChecks {
         try expect(false, "Inline-Liste hätte abgelehnt werden müssen")
       } catch let e as HermesConnector.Failure { try expectEqual(e, .inlineMcpServers) }
     },
+    CheckCase("Hermes: {} mit Kommentar, Kommentar im Block, CRLF, Anführungszeichen") {
+      let c = try HermesConnector.connect("mcp_servers: {}  # meine\nx: 1\n", command: cmd, readOnly: false)
+      try expect(c.hasPrefix("mcp_servers:  # meine\n  lumi:") && !c.contains("{}"), c)
+      let withComment = "mcp_servers:\n  lumi:\n    command: \"/alt\"\n# Kommentar\n    args: []\n  other:\n    command: x\n"
+      let r = try HermesConnector.connect(withComment, command: cmd, readOnly: false)
+      try expect(!r.contains("/alt") && !r.contains("args: []\n    args") && r.contains("  other:\n    command: x\n"), r)
+      let crlf = "model: x\r\nmcp_servers:\r\n  a:\r\n    command: y\r\n"
+      let out = try HermesConnector.connect(crlf, command: cmd, readOnly: false)
+      try expect(out.contains("\r\n") && !out.replacingOccurrences(of: "\r\n", with: "").contains("\n"), "nur CRLF")
+      try expect(HermesConnector.isConnected(out))
+      try expectEqual(HermesConnector.disconnect(out), crlf)
+      try expect(HermesConnector.isConnected("mcp_servers:\n  \"lumi\":\n    command: x\n"), "in Anführungszeichen")
+    },
+    CheckCase("Hermes: Sicherung bleibt das Original, Rechte werden übernommen, Symlink wird durchgeschrieben") {
+      let dir = NSTemporaryDirectory() + "lumi-hermes-" + UUID().uuidString
+      try FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
+      defer { try? FileManager.default.removeItem(atPath: dir) }
+      let real = dir + "/real.yaml", link = dir + "/config.yaml"
+      try "model: x\n".write(toFile: real, atomically: true, encoding: .utf8)
+      try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: real)
+      try FileManager.default.createSymbolicLink(atPath: link, withDestinationPath: real)
+      try HermesConnector.connect(configPath: link, command: cmd, readOnly: false)
+      try HermesConnector.disconnect(configPath: link)
+      try HermesConnector.connect(configPath: link, command: cmd, readOnly: true)
+      try expect((try? FileManager.default.destinationOfSymbolicLink(atPath: link)) == real, "Link bleibt")
+      try expect(HermesConnector.status(configPath: real).connected, "Ziel beschrieben")
+      try expectEqual(try String(contentsOfFile: real + ".lumi-bak", encoding: .utf8), "model: x\n", "Sicherung = Original")
+      let perm = { (p: String) in (try FileManager.default.attributesOfItem(atPath: p)[.posixPermissions] as? NSNumber)?.intValue }
+      try expectEqual(try perm(real), 0o600, "Rechte Datei")
+      try expectEqual(try perm(real + ".lumi-bak"), 0o600, "Rechte Sicherung")
+    },
+    CheckCase("MCP-Geheimnisse: fremde Konten werden nicht gelesen oder gelöscht, mehr Namen gelten als geheim") {
+      let c = MCPServerConfig(id: "s1", name: "S", command: "/bin/echo", args: [], secretEnv: ["X": "llm-api-key"])
+      do { _ = try MCPSecrets.resolve(c); try expect(false, "fremdes Konto gelesen") } catch is MCPClientError {}
+      try expect(!MCPSecrets.owns(c, "llm-api-key") && MCPSecrets.owns(c, "mcp-s1-X") && !MCPSecrets.owns(c, "mcp-s10-X"))
+      for n in ["DB_PASSWORD", "PASS", "AUTH_HEADER", "CREDENTIALS", "SESSION_COOKIE", "api_key"] { try expect(MCPSecrets.looksSecret(n), n) }
+      try expect(!MCPSecrets.looksSecret("HA_URL"))
+    },
     CheckCase("Hermes: Entfernen ohne lumi lässt alles gleich; nur-lesen-Liste ist nicht leer") {
       let yaml = "a: 1\nmcp_servers:\n  x:\n    command: y\n"
       try expectEqual(HermesConnector.disconnect(yaml), yaml)
@@ -107,7 +145,7 @@ enum ConnectionHubChecks {
       let rw = MCPCatalog.config(MCPCatalog.entry("github")!, readOnly: false)
       try expect(rw.allowWrite && !rw.args.contains("--read-only"))
       let lin = MCPCatalog.config(MCPCatalog.entry("linear")!)
-      try expectEqual(lin.args, ["npx", "-y", "mcp-remote", "https://mcp.linear.app/sse"])
+      try expectEqual(lin.args, ["npx", "-y", "mcp-remote@0.16.7", "https://mcp.linear.app/sse"])
       try expect(MCPCatalog.isInstalled(MCPCatalog.entry("linear")!, home: "/h", exists: { $0 == "/opt/homebrew/bin/npx" }))
       try expect(!MCPCatalog.isInstalled(MCPCatalog.entry("linear")!, home: "/h", exists: { _ in false }))
     },

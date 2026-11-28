@@ -47,20 +47,20 @@ public enum MCPCatalog {
     MCPCatalogEntry(
       id: "todoist", name: "Todoist", symbol: "checkmark.circle",
       summary: "Aufgaben und Projekte in Todoist (offizieller Server von Doist).",
-      command: "npx", args: ["-y", "@doist/todoist-ai"], readOnlyArgs: [],
+      command: "npx", args: ["-y", "@doist/todoist-ai@9.0.0"], readOnlyArgs: [],
       env: [MCPCatalogEnv(name: "TODOIST_API_KEY", label: "API-Token", secret: true)],
       installHint: "Braucht Node: brew install node", note: "Braucht Node."),
     MCPCatalogEntry(
       id: "homeassistant", name: "Home Assistant", symbol: "house",
       summary: "Geräte und Zustände in deinem Smart Home.",
-      command: "uvx", args: ["hass-mcp"], readOnlyArgs: [],
+      command: "uvx", args: ["hass-mcp==0.6.1"], readOnlyArgs: [],
       env: [MCPCatalogEnv(name: "HA_URL", label: "Adresse (http://homeassistant.local:8123)", secret: false),
             MCPCatalogEnv(name: "HA_TOKEN", label: "Langlebiger Zugangstoken", secret: true)],
       installHint: "Installieren: brew install uv", note: ""),
     MCPCatalogEntry(
       id: "linear", name: "Linear", symbol: "list.bullet.rectangle",
       summary: "Tickets und Projekte in Linear. Die Anmeldung läuft beim ersten Start im Browser.",
-      command: "npx", args: ["-y", "mcp-remote", "https://mcp.linear.app/sse"], readOnlyArgs: [], env: [],
+      command: "npx", args: ["-y", "mcp-remote@0.16.7", "https://mcp.linear.app/sse"], readOnlyArgs: [], env: [],
       installHint: "Braucht Node: brew install node", note: "Braucht Node."),
   ]
 

@@ -972,6 +972,51 @@ enum TodayLogic {
 }
 
 
+// MARK: - Freie Tage (Einstellungen und Hinweis in der Insel)
+
+enum FreeDayLogic {
+  static let weekdayNames = ["Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag", "Sonntag"]
+
+  /// "yyyy-MM-dd" → "25.5." (ohne führende Nullen).
+  static func shortDay(_ date: String) -> String {
+    let p = date.split(separator: "-").compactMap { Int($0) }
+    guard p.count == 3 else { return date }
+    return "\(p[2]).\(p[1])."
+  }
+
+  /// Die nächsten Feiertage ab `today` ("yyyy-MM-dd"), z. B. ["Pfingstmontag, 25.5.", …].
+  static func nextHolidays(region: String, today: String, count: Int = 2) -> [String] {
+    guard let y = Int(today.prefix(4)) else { return [] }
+    var found: [(date: String, name: String)] = []
+    for year in [y, y + 1] {
+      for (date, name) in GermanHolidays.dates(year: year, region: region) where date >= today {
+        found.append((date, name))
+      }
+    }
+    return found.sorted { $0.date < $1.date }.prefix(count).map { "\($0.name), \(shortDay($0.date))" }
+  }
+
+  /// "2026-12-22..2027-01-02" → "22.12. – 2.1.2027"; ungültig → der rohe Text.
+  static func vacationLabel(_ range: String) -> String {
+    let p = range.components(separatedBy: "..")
+    let a = p.first.map { $0.split(separator: "-").compactMap { Int($0) } } ?? []
+    let b = p.last.map { $0.split(separator: "-").compactMap { Int($0) } } ?? []
+    guard p.count == 2, a.count == 3, b.count == 3 else { return range }
+    return "\(a[2]).\(a[1]). – \(b[2]).\(b[1]).\(b[0])"
+  }
+
+  /// Hinweis oben auf „Heute“, solange Arbeit frei hat und Arbeitsaufgaben ausgeblendet sind.
+  /// `now` = "yyyy-MM-ddTHH:mm". Beispiel: "Wochenende · Arbeit hat frei bis Montag, 8:00".
+  static func offWorkHint(settings: TabySettings, now: String) -> String? {
+    guard settings.freeDays.hideWorkTasks, let reason = FreeDayRules.reason(settings: settings, now: now) else { return nil }
+    guard let next = FreeDayRules.nextWorkStart(settings: settings, after: now),
+          let index = WorkWeek.weekdayIndex(LocalTime.datePart(next)) else { return reason }
+    let clock = String(next.suffix(5))
+    let hour = Int(clock.prefix(2)) ?? 0
+    return "\(reason) · Arbeit hat frei bis \(weekdayNames[index]), \(hour):\(clock.suffix(2))"
+  }
+}
+
 // MARK: - Verbrauch (Paket 1)
 
 enum UsageLogic {

@@ -76,6 +76,11 @@ struct TodayView: View {
       } else {
         CappedScroll(maxHeight: 280) {
           VStack(alignment: .leading, spacing: 14) {
+            if let hint = FreeDayLogic.offWorkHint(settings: state.settings, now: now) {
+              Text(hint)
+                .font(.system(size: 12)).foregroundStyle(Theme.tertiary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
             if customTimerOpen { CustomTimerRow(onStart: startTimer).transition(Theme.rowTransition) }
             if !state.timers.isEmpty {
               RunningTimersList(timers: state.timers, now: nowEnv, onCancel: cancelTimer)

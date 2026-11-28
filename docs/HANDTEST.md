@@ -529,3 +529,9 @@ Ersetzt die Abfrage alle 10 s / 60 s (Zeilen „Leerlauf-Last“ und „Musik: A
 - [ ] Verbotsliste: `sudo …` wird in jedem Modus abgelehnt.
 - [ ] Zeitgrenze: Lauf stoppt nach der eingestellten Zeit mit „Zeitgrenze erreicht“.
 - [ ] Codex gewählt: klare Meldung, dass Lumi Codex noch nicht starten kann.
+
+## Freie Tage (Handtest)
+- [ ] Samstag: Heute zeigt „Wochenende · Arbeit hat frei bis Montag, 8:00“, Arbeitsaufgaben fehlen in Heute und Notch, im Aufgaben-Reiter sind sie da.
+- [ ] Feiertag (Bundesland gewählt): keine Nachfrage zu Überfälligem, kein Tagesstart mit Arbeitsplan.
+- [ ] Mail-Konto als Arbeit markiert: am Wochenende keine Erinnerung, markierte Mail kommt trotzdem (Notfall an).
+- [ ] Urlaub eintragen per Datumswahl, Eintrag mit × löschen.

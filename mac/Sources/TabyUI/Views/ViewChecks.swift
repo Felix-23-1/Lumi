@@ -695,6 +695,18 @@ enum ViewChecks {
         try expectEqual(c[0].status, .off)
         try expectEqual(c[0].detail, "Kein Schlüssel")
       },
+      CheckCase("Freie Tage: Hinweis in der Insel (Wochenende, Feiertage, Urlaub)") {
+        var s = TabySettings()
+        let saturday = "2026-11-28T10:00"
+        try expectEqual(FreeDayLogic.offWorkHint(settings: s, now: saturday), "Wochenende · Arbeit hat frei bis Montag, 8:00")
+        s.freeDays.hideWorkTasks = false
+        try expectEqual(FreeDayLogic.offWorkHint(settings: s, now: saturday), nil)
+        s.freeDays.hideWorkTasks = true
+        try expectEqual(FreeDayLogic.offWorkHint(settings: s, now: "2026-11-30T10:00"), nil)
+        s.freeDays.vacations = ["2026-12-22..2027-01-02"]
+        try expectEqual(FreeDayLogic.vacationLabel(s.freeDays.vacations[0]), "22.12. – 2.1.2027")
+        try expectEqual(FreeDayLogic.nextHolidays(region: "NW", today: "2026-05-20"), ["Pfingstmontag, 25.5.", "Fronleichnam, 4.6."])
+      },
       CheckCase("Heute: Kurztext ohne Modell und Begrüßung") {
         try expectEqual(TodayLogic.fallbackBriefing(.empty), "Für heute liegt nichts an. Guten Start!")
         let o = Overview(overdueTasks: [TabyTask(id: "a", title: "x", createdAt: "")],
@@ -1478,7 +1490,7 @@ enum ViewSnapshots {
         AnyView(spec.make().frame(maxHeight: .infinity, alignment: .top))
       }
     } + PackageFourChecks.snapshots + MeetingPrepChecks.snapshots + ListeningChecks.snapshots + MailChecks.snapshots + NetworkChecks.snapshots + NetworkProUIChecks.snapshots + MusicChecks.snapshots + onboardingSpecs
-      + noteSnapshots + ViewChecks.planPickerSnapshots + settingsWindowSnapshots + settingsPageSnapshots + settingsAgentsSnapshots
+      + noteSnapshots + ViewChecks.planPickerSnapshots + settingsWindowSnapshots + settingsPageSnapshots + settingsAgentsSnapshots + settingsRhythmSnapshots
       + ViewSupportChecks.snapshots
       + TaskNotesChecks.snapshots + TaskStatusChecks.snapshots + TagChecks.snapshots + NoteEditorChecks.snapshots + DrivesChecks.snapshots + HandbookChecks.snapshots + AgentBotChecks.snapshots + NoteFilterChecks.snapshots + TaskCategoryChecks.snapshots + PrivacyViewChecks.snapshots + ObsidianChecks.snapshots
       + UpdatesPageChecks.snapshots
@@ -2287,6 +2299,22 @@ extension ViewSnapshots {
         return wrap(view.tabyPage().frame(maxHeight: .infinity, alignment: .top), model)
       }
     }
+  }
+
+  /// Seite „Tagesablauf“ mit Freien Tagen (Name ohne „view-“, damit `settings-rhythm` als Filter greift).
+  @MainActor static var settingsRhythmSnapshots: [SnapshotSpec] {
+    [
+      SnapshotSpec("settings-rhythm-freedays", size: CGSize(width: TabLayout.contentWidth, height: 2600)) {
+        let fake = FakeServices()
+        let model = AppModel(services: fake)
+        let s = fake.current
+        var settings = s.settings
+        settings.freeDays.vacations = ["2026-12-22..2027-01-02"]
+        var view = SettingsView(settings: settings, sources: s.calendarSources, jobs: s.jobs, page: .rhythm, privacyState: s)
+        view.pageHeight = 2560
+        return wrap(view.tabyPage().frame(maxHeight: .infinity, alignment: .top), model)
+      },
+    ]
   }
 
   /// Seite „Agenten“ hoch genug für alle Abschnitte (Name ohne „view-“, damit `settings-agents` als Filter greift).

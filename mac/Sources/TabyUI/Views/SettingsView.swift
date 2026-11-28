@@ -280,6 +280,7 @@ struct SettingsView: View {
         reminderLeadSection
         dayRhythmSection
         WorkHoursCard(hours: $form.workHours)
+        FreeDaysCard(freeDays: $form.freeDays, categories: form.taskCategories, mailAccounts: mailAccountNames)
         focusEnvironmentSection
       case .assistant:
         voiceSection

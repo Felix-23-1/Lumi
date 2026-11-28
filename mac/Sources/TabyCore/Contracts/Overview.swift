@@ -277,7 +277,7 @@ public struct TabySettings: Codable, Equatable, Sendable {
               messengerEnabled: Bool = false,
               notchText: String = "",
               captureContextShortcut: String = "Control+Option+M",
-              proactiveReminders: Bool = true, vaultMemory: Bool = true, voiceChatShortcut: String = "Control+Option+Space",
+              proactiveReminders: Bool = true, vaultMemory: Bool = true, voiceChatShortcut: String = "Control+Option+G",
               explainShortcut: String = "Control+Option+E",
               circleShortcut: String = "Control+Option+K",
               notionStatusMap: [String: String] = [:],

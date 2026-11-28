@@ -73,6 +73,19 @@ public enum HermesConnector {
     return lines
   }
 
+  /// `lumi:`, `"lumi":` oder `'lumi':`.
+  private static func isLumiKey(_ line: String) -> Bool {
+    let t = line.trimmingCharacters(in: .whitespaces)
+    return t.hasPrefix("lumi:") || t.hasPrefix("\"lumi\":") || t.hasPrefix("'lumi':")
+  }
+
+  /// CRLF-Dateien werden intern mit LF bearbeitet und danach wieder mit CRLF geschrieben.
+  private static func lf(_ s: String) -> String { s.replacingOccurrences(of: "\r\n", with: "\n") }
+  private static func edit(_ yaml: String, _ f: (String) throws -> String) rethrows -> String {
+    guard yaml.contains("\r\n") else { return try f(yaml) }
+    return try f(lf(yaml)).replacingOccurrences(of: "\n", with: "\r\n")
+  }
+
   private struct Layout {
     var header: Int
     /// Zeilen des Abschnitts (ohne Kopfzeile), bis zur letzten Inhaltszeile.
@@ -107,14 +120,14 @@ public enum HermesConnector {
     while j <= end {
       let line = lines[j]
       if !isBlankOrComment(line), indent(line) == ci,
-         line.trimmingCharacters(in: .whitespaces).hasPrefix("lumi:") {
+         isLumiKey(line) {
         var stop = j + 1
         var last = j
         while stop <= end {
           if !isBlankOrComment(lines[stop]) {
             if indent(lines[stop]) <= ci { break }
             last = stop
-          } else if !lines[stop].trimmingCharacters(in: .whitespaces).isEmpty, indent(lines[stop]) <= ci { break }
+          }
           stop += 1
         }
         lumi = j..<(last + 1)
@@ -126,18 +139,22 @@ public enum HermesConnector {
   }
 
   public static func isConnected(_ yaml: String) -> Bool {
-    ((try? layout(yaml.components(separatedBy: "\n")))?.lumi) != nil
+    ((try? layout(lf(yaml).components(separatedBy: "\n")))?.lumi) != nil
   }
 
   /// „Nur lesen“ gesetzt? (Der Block enthält `tools:`.)
   public static func isReadOnly(_ yaml: String) -> Bool {
-    let lines = yaml.components(separatedBy: "\n")
+    let lines = lf(yaml).components(separatedBy: "\n")
     guard let l = (try? layout(lines)) ?? nil, let r = l.lumi else { return false }
     return lines[r].contains { $0.trimmingCharacters(in: .whitespaces).hasPrefix("include:") }
   }
 
   /// Setzt den Block `lumi` (ersetzt oder fügt ein; hängt `mcp_servers:` an, wenn es fehlt).
   public static func connect(_ yaml: String, command: String, readOnly: Bool) throws -> String {
+    try edit(yaml) { try connectLF($0, command: command, readOnly: readOnly) }
+  }
+
+  private static func connectLF(_ yaml: String, command: String, readOnly: Bool) throws -> String {
     var lines = yaml.components(separatedBy: "\n")
     guard let l = try layout(lines) else {
       if lines.last == "" { lines.removeLast() }
@@ -150,14 +167,20 @@ public enum HermesConnector {
       lines.replaceSubrange(r, with: block)
     } else {
       lines.insert(contentsOf: block, at: l.end + 1)
-      // `mcp_servers: {}` wird zur Liste.
-      if !lines[l.header].contains("#") { lines[l.header] = "mcp_servers:" }
+      // `mcp_servers: {}  # Kommentar` wird zu `mcp_servers:  # Kommentar`.
+      let h = lines[l.header]
+      let rest = h.dropFirst("mcp_servers:".count)
+      if let hash = rest.firstIndex(of: "#") {
+        lines[l.header] = "mcp_servers:  " + rest[hash...]
+      } else { lines[l.header] = "mcp_servers:" }
     }
     return lines.joined(separator: "\n")
   }
 
   /// Entfernt nur den Block `lumi`; ohne ihn bleibt der Text gleich.
-  public static func disconnect(_ yaml: String) -> String {
+  public static func disconnect(_ yaml: String) -> String { edit(yaml) { disconnectLF($0) } }
+
+  private static func disconnectLF(_ yaml: String) -> String {
     var lines = yaml.components(separatedBy: "\n")
     guard let l = (try? layout(lines)) ?? nil, let r = l.lumi else { return yaml }
     lines.removeSubrange(r)
@@ -169,17 +192,25 @@ public enum HermesConnector {
   public static func backupPath(_ configPath: String) -> String { configPath + ".lumi-bak" }
 
   /// Liest, ändert, sichert (`config.yaml.lumi-bak`) und schreibt atomar. Ohne Änderung wird nichts geschrieben.
-  public static func apply(configPath: String, _ edit: (String) throws -> String) throws {
+  public static func apply(configPath inputPath: String, _ edit: (String) throws -> String) throws {
     let fm = FileManager.default
+    // Symlink: das Ziel beschreiben, den Link nicht ersetzen.
+    let configPath = (inputPath as NSString).resolvingSymlinksInPath
     let old = fm.fileExists(atPath: configPath) ? try String(contentsOfFile: configPath, encoding: .utf8) : ""
     let new = try edit(old)
     guard new != old else { return }
     do {
       try fm.createDirectory(atPath: (configPath as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
-      if fm.fileExists(atPath: configPath) {
-        try Data(old.utf8).write(to: URL(fileURLWithPath: backupPath(configPath)), options: .atomic)
+      let attrs = try? fm.attributesOfItem(atPath: configPath)
+      let perms = attrs?[.posixPermissions]
+      let bak = backupPath(configPath)
+      // Das Original bleibt erhalten: nur sichern, wenn noch keine Sicherung da ist.
+      if fm.fileExists(atPath: configPath), !fm.fileExists(atPath: bak) {
+        try Data(old.utf8).write(to: URL(fileURLWithPath: bak), options: .atomic)
+        if let perms { try? fm.setAttributes([.posixPermissions: perms], ofItemAtPath: bak) }
       }
       try Data(new.utf8).write(to: URL(fileURLWithPath: configPath), options: .atomic)
+      if let perms { try? fm.setAttributes([.posixPermissions: perms], ofItemAtPath: configPath) }
     } catch {
       throw Failure.io("config.yaml konnte nicht geschrieben werden: \(error.localizedDescription)")
     }

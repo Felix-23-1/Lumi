@@ -162,23 +162,56 @@ final class IncomingWebhookServer: @unchecked Sendable {
   /// Gebundener Port (bei Port 0 der vom System gewählte).
   var boundPort: Int? { queue.sync { listener?.port.map { Int($0.rawValue) } } }
 
+  /// Blockiert bis zu 3 s (nur für Prüfungen); die App startet über `startAsync`.
   func start() throws {
-    let params = NWParameters.tcp
-    let p = port == 0 ? NWEndpoint.Port.any : NWEndpoint.Port(rawValue: UInt16(port)) ?? .any
-    params.requiredLocalEndpoint = .hostPort(host: .ipv4(.loopback), port: p)
-    let l = try NWListener(using: params)
-    l.newConnectionHandler = { [weak self] c in self?.serve(c) }
-    l.stateUpdateHandler = { [weak self] state in
-      switch state {
-      case .ready: self?.ready.signal()
-      case .failed(let e): self?.failure = "\(e)"; self?.ready.signal()
-      default: break
-      }
-    }
+    let l = try makeListener()
     l.start(queue: queue)
     listener = l
     _ = ready.wait(timeout: .now() + 3)
     if let failure { l.cancel(); listener = nil; throw NSError(domain: "IncomingWebhook", code: 1, userInfo: [NSLocalizedDescriptionKey: failure]) }
+  }
+
+  /// Startet ohne zu warten; `completion` (auf der Server-Queue) meldet einen Fehler, sobald er bekannt ist.
+  func startAsync(completion: @escaping @Sendable (String) -> Void) {
+    do {
+      let l = try makeListener()
+      onFailure = { [weak self] msg in self?.listener?.cancel(); self?.listener = nil; completion(msg) }
+      l.start(queue: queue)
+      listener = l
+    } catch { completion("\(error)") }
+  }
+
+  private var onFailure: (@Sendable (String) -> Void)?
+
+  private func makeListener() throws -> NWListener {
+    let params = NWParameters.tcp
+    let p = port == 0 ? NWEndpoint.Port.any : NWEndpoint.Port(rawValue: UInt16(port)) ?? .any
+    params.requiredLocalEndpoint = .hostPort(host: .ipv4(.loopback), port: p)
+    params.requiredInterfaceType = .loopback
+    let l = try NWListener(using: params)
+    l.newConnectionHandler = { [weak self] c in
+      // Nur Gegenstellen auf diesem Mac.
+      guard Self.isLoopback(c.endpoint) else { c.cancel(); return }
+      self?.serve(c)
+    }
+    l.stateUpdateHandler = { [weak self] state in
+      switch state {
+      case .ready: self?.ready.signal()
+      case .failed(let e): self?.failure = "\(e)"; self?.ready.signal(); self?.onFailure?("\(e)")
+      default: break
+      }
+    }
+    return l
+  }
+
+  static func isLoopback(_ e: NWEndpoint) -> Bool {
+    guard case .hostPort(let host, _) = e else { return false }
+    switch host {
+    case .ipv4(let a): return a.isLoopback
+    case .ipv6(let a): return a.isLoopback
+    case .name(let n, _): return n == "localhost"
+    @unknown default: return false
+    }
   }
 
   func stop() { queue.sync { listener?.cancel(); listener = nil } }
@@ -266,9 +299,17 @@ extension CoreServices {
       if incomingServer?.port != c.incomingWebhookPort {
         incomingServer?.stop(); incomingServer = nil
         let server = IncomingWebhookServer(port: c.incomingWebhookPort, handler: makeIncomingHandler())
-        do { try server.start(); incomingServer = server; incomingError = nil } catch {
-          incomingError = "Port \(c.incomingWebhookPort) lässt sich nicht öffnen (vielleicht belegt)."
-          TabyLog.error(.core, "Eingehender Webhook nicht gestartet (\(TabyLog.code(error)))")
+        // Asynchron: der MainActor wartet nicht auf den Listener.
+        incomingServer = server
+        incomingError = nil
+        let port = c.incomingWebhookPort
+        server.startAsync { [weak self, weak server] msg in
+          Task { @MainActor in
+            guard let self, let server, self.incomingServer === server else { return }
+            self.incomingServer = nil
+            self.incomingError = "Port \(port) lässt sich nicht öffnen (vielleicht belegt)."
+            TabyLog.error(.core, "Eingehender Webhook nicht gestartet (\(msg.prefix(80)))")
+          }
         }
       }
     } else {

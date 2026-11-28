@@ -567,3 +567,10 @@ Ersetzt die Abfrage alle 10 s / 60 s (Zeilen „Leerlauf-Last“ und „Musik: A
 - [ ] GitHub aus dem Katalog hinzufügen: Code landet im Schlüsselbund (Schlüsselbundverwaltung: „mcp-…-GITHUB…“), nicht in den Einstellungen, `ps aux | grep github` zeigt keinen Token.
 - [ ] Server startet und Werkzeuge erscheinen; Server entfernen löscht den Schlüsselbund-Eintrag.
 - [ ] Hermes: Verbinden schreibt `lumi` in ~/.hermes/config.yaml (Sicherung config.yaml.lumi-bak), Test läuft, Trennen entfernt nur den Block.
+
+## Bilder, Lizenz, Pflege (Handtest)
+- [ ] Bild in den Chat ziehen und mit ⌘V einfügen: Vorschau mit ×, Vision-Modell beschreibt das Bild; Modell ohne Bildfähigkeit: OCR-Hinweis.
+- [ ] Nur-lokal: Bild geht nicht in die Cloud.
+- [ ] Lizenz: `swift scripts/license-keygen.swift`, Public Key eintragen, `license-issue.swift` erzeugt Schlüssel, Eintragen zeigt „Lizenziert für …“.
+- [ ] Energiesparmodus an: Maskottchen ruhig.
+- [ ] Diagnose-Export enthält „Absturzberichte/“, wenn welche da sind.

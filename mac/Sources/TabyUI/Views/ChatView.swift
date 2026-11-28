@@ -1,6 +1,7 @@
 // Reiter "Chat": Modell-Kapsel, Verlauf (Nutzer rechts als graue Kapsel,
 // Assistent links als Text, Aktionen als kleine graue Zeilen), Tipp-Punkte,
 // Eingabekapsel mit rundem weißem Senden-Knopf, Abbrechen, Verlauf leeren.
+import AppKit
 import SwiftUI
 import TabyCore
 
@@ -63,6 +64,7 @@ struct ChatView: View {
       if chat.consentRetry != nil { consentCard }
       if state.settings.localOnly && !state.appleIntelligenceAvailable { localOnlyCard }
       if !skillSuggestions.isEmpty { skillList }
+      if model.droppedFiles.contains(where: ImageEncoder.isImage) { imageStrip }
       if !model.droppedFiles.isEmpty { fileCard }
       inputRow
     }
@@ -112,6 +114,28 @@ struct ChatView: View {
     }
     .tabyCard()
     .transition(.move(edge: .bottom).combined(with: .opacity))
+  }
+
+  /// Kleine Vorschau der Bilder über dem Eingabefeld; × nimmt ein Bild wieder heraus.
+  private var imageStrip: some View {
+    HStack(spacing: 8) {
+      ForEach(model.droppedFiles.filter(ImageEncoder.isImage), id: \.self) { path in
+        ZStack(alignment: .topTrailing) {
+          if let img = NSImage(contentsOfFile: path) {
+            Image(nsImage: img).resizable().scaledToFill().frame(width: 48, height: 48)
+              .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+          } else {
+            RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Theme.capsule).frame(width: 48, height: 48)
+          }
+          Button { model.droppedFiles.removeAll { $0 == path } } label: { Image(systemName: "xmark") }
+            .buttonStyle(RoundIconButtonStyle(size: 18))
+            .offset(x: 6, y: -6)
+            .accessibilityLabel("Bild entfernen")
+        }
+      }
+      Spacer(minLength: 0)
+    }
+    .padding(.top, 6)
   }
 
   /// Abgelegte Dateien: Lumi fragt, was damit passieren soll. Eigene Bitte geht über das Eingabefeld.
@@ -385,6 +409,46 @@ struct ChatView: View {
     .frame(minHeight: 34)
     .onSubmit { chat.send(model) }
     .onChange(of: chat.input) { _, new in if new.isEmpty { chat.dictated = false } }
+    .background(ImagePasteCatcher { path in
+      // Höchstens 4 Bilder; zuerst die schon abgelegten behalten.
+      if model.droppedFiles.filter(ImageEncoder.isImage).count < ImageEncoder.maxImages { model.droppedFiles.append(path) }
+    })
+  }
+}
+
+/// ⌘V mit einem Bild in der Zwischenablage (ohne Text): speichert es kurz im Temp-Ordner und meldet den Pfad.
+/// Text einfügen bleibt unberührt.
+private struct ImagePasteCatcher: NSViewRepresentable {
+  let onImage: (String) -> Void
+
+  final class Coordinator { var monitor: Any? }
+  func makeCoordinator() -> Coordinator { Coordinator() }
+
+  func makeNSView(context: Context) -> NSView {
+    let view = NSView()
+    context.coordinator.monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak view] event in
+      guard event.modifierFlags.intersection(.deviceIndependentFlagsMask) == .command,
+            event.charactersIgnoringModifiers == "v", event.window === view?.window,
+            let path = Self.imageFromPasteboard() else { return event }
+      onImage(path)
+      return nil
+    }
+    return view
+  }
+
+  func updateNSView(_ nsView: NSView, context: Context) {}
+
+  static func dismantleNSView(_ nsView: NSView, coordinator: Coordinator) {
+    if let m = coordinator.monitor { NSEvent.removeMonitor(m) }
+  }
+
+  private static func imageFromPasteboard() -> String? {
+    let pb = NSPasteboard.general
+    guard pb.string(forType: .string) == nil, let img = NSImage(pasteboard: pb),
+          let tiff = img.tiffRepresentation, let png = NSBitmapImageRep(data: tiff)?.representation(using: .png, properties: [:])
+    else { return nil }
+    let path = NSTemporaryDirectory() + "lumi-paste-\(UUID().uuidString).png"
+    return (try? png.write(to: URL(fileURLWithPath: path))) != nil ? path : nil
   }
 }
 

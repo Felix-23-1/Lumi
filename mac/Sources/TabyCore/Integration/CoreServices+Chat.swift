@@ -44,6 +44,8 @@ extension CoreServices {
     }
     chatInFlight = true
     defer { chatInFlight = false }
+    let images = pendingVisionImages
+    pendingVisionImages = []
     let user = ChatMessage(role: .user, content: text)
     if limitReached { throw LlmError(.quota, Self.limitMessage) }
     guard let llm = llmClient() else {
@@ -61,6 +63,7 @@ extension CoreServices {
       emit(.stateChanged)
       return [user, reply]
     }
+    if let http = llm as? HttpLlmClient { http.attachedImages = images }
     // Verlauf mit Dateinamen (find_files) geht nur an Apple Intelligence, nie an ein Cloud-Modell.
     let stored = (try? store.messages.list(limit: Self.historyLimit)) ?? []
     let history = llm is AppleIntelligenceClient ? stored : FileSearch.cloudHistory(stored)

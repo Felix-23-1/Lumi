@@ -1401,6 +1401,15 @@ extension ShellChecks {
         try expectEqual(TabPairs.partner(of: .notes, in: TabPairs.setting(nil, for: .notes, in: replaced)), nil)
         try expectEqual(TabPairs.setting(.settings, for: .chat, in: []), [], "Einstellungen sind kein Partner")
       },
+      CheckCase("Geteilte Insel: Ziehen am Griff wählt das Paar, sonst Aufgaben, sonst Chat – nie den Reiter selbst") {
+        let (store, model, _, _) = await MainActor.run { makeStore() }
+        await model.refresh()
+        try await MainActor.run {
+          try expectEqual(store.defaultPartner(for: .notes), .tasks, "Paar aus den Einstellungen")
+          try expectEqual(store.defaultPartner(for: .chat), .tasks, "Standard: Aufgaben")
+          try expectEqual(store.defaultPartner(for: .tasks), .chat, "Aufgaben links: dann Chat")
+        }
+      },
       CheckCase("Geteilte Insel: gepaarte Reiter teilen von selbst, ungepaarte lassen die Wahl stehen, aus heißt aus") {
         let (store, model, fake, _) = await MainActor.run { makeStore() }
         await model.refresh()

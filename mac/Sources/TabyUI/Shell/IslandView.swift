@@ -549,6 +549,8 @@ private struct OpenBoard: View {
 
   /// Reiter, über dem gerade ein gezogener Reiter schwebt (Hervorhebung).
   @State private var dropTarget: TabyTab?
+  /// Verschiebung des Griffs beim Ziehen (folgt dem Zeiger mit Widerstand, federt zurück).
+  @State private var handleDrag: CGFloat = 0
 
   var body: some View {
     let g = store.geometry
@@ -783,7 +785,21 @@ private struct OpenBoard: View {
         .background(Circle().fill(Color(shellHex: 0x2A2A30)))
         .overlay(Circle().strokeBorder(Color.white.opacity(0.08), lineWidth: 1))
     }
-    .offset(x: x, y: height / 2 - 13)
+    .offset(x: x + handleDrag, y: height / 2 - 13)
+    // Ziehen: nach links zieht die zweite Fläche auf, nach rechts hebt die Teilung auf (ab 40 pt, sonst federt der Griff zurück).
+    .simultaneousGesture(
+      DragGesture(minimumDistance: 14)
+        .onChanged { v in
+          let w = v.translation.width
+          handleDrag = (store.splitActive ? max(0, w) : min(0, w)) * 0.6
+        }
+        .onEnded { v in
+          let w = v.translation.width
+          if store.splitActive, w > 40 { store.setSplit(nil) }
+          else if !store.splitActive, w < -40, let p = store.defaultPartner(for: store.tab) { store.setSplit(p) }
+          withAnimation(Theme.spring) { handleDrag = 0 }
+        }
+    )
     .help(store.splitActive ? "Teilung ändern oder aufheben" : "Zweiten Reiter daneben aufziehen")
   }
 

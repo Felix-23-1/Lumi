@@ -65,13 +65,10 @@ struct FocusCard: View {
       // Auch nach dem Start sichtbar: „Was jetzt?“ startet den Fokus selbst.
       if let pick {
         (Text("Jetzt: ").foregroundStyle(Theme.secondary)
-          + Text(pick.task.title).fontWeight(.semibold).foregroundStyle(Theme.text)
+          + Text(pick.task.title).font(.system(size: 12, weight: .semibold)).foregroundStyle(Theme.text)
           + Text(" – \(pick.reason)").foregroundStyle(Theme.secondary))
           .font(.system(size: 12))
           .lineLimit(2)
-          .padding(.horizontal, 10)
-          .padding(.vertical, 6)
-          .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Theme.amber.opacity(0.12)))
       }
       if let pickError {
         Text(pickError).font(.system(size: 11)).foregroundStyle(Theme.tertiary)
@@ -90,7 +87,7 @@ struct FocusCard: View {
   }
 
   private func running(_ f: FocusSession) -> some View {
-    let tint = f.phase == .work ? Theme.amber : Theme.green
+    let tint = Theme.accent
     return TimelineView(.periodic(from: .now, by: 1)) { ctx in
       // Angehalten: der Countdown steht auf dem Stand vom Anhalten.
       let now = f.pausedAt.flatMap(LocalTime.parse)
@@ -99,21 +96,20 @@ struct FocusCard: View {
       let progress = 1 - Double(left) / Double(max(1, f.minutes * 60))
       HStack(spacing: 12) {
         ZStack {
-          Circle().stroke(tint.opacity(0.2), lineWidth: 4)
+          Circle().stroke(Theme.surface3, lineWidth: 1.5)
           Circle().trim(from: 0, to: progress)
-            .stroke(tint, style: StrokeStyle(lineWidth: 4, lineCap: .round))
+            .stroke(tint, style: StrokeStyle(lineWidth: 1.5, lineCap: .round))
             .rotationEffect(.degrees(-90))
-          Image(systemName: f.phase == .work ? "brain.head.profile" : "cup.and.saucer.fill")
-            .font(.system(size: 13)).foregroundStyle(tint)
         }
-        .frame(width: 40, height: 40)
+        .frame(width: 28, height: 28)
+        .accessibilityHidden(true)
         VStack(alignment: .leading, spacing: 2) {
-          Text(f.pausedAt != nil ? "Angehalten" : (f.phase == .work ? "Fokus" : "Pause")).font(.system(size: 11, weight: .semibold)).foregroundStyle(tint)
-          Text(f.title).font(.system(size: 13, weight: .medium)).foregroundStyle(Theme.text).lineLimit(1)
+          Text(f.pausedAt != nil ? "Angehalten" : (f.phase == .work ? "Fokus" : "Pause")).font(.system(size: 12)).foregroundStyle(Theme.tertiary)
+          Text(f.title).font(.system(size: 13)).foregroundStyle(Theme.text).lineLimit(1)
         }
         Spacer(minLength: 0)
         Text(FocusLogic.format(left))
-          .font(.system(size: 22, weight: .semibold, design: .rounded))
+          .font(.system(size: 22))
           .monospacedDigit()
           .foregroundStyle(Theme.text)
           .contentTransition(.numericText(countsDown: true))
@@ -136,7 +132,7 @@ struct FocusCard: View {
         if f.phase == .work && f.pausedAt == nil { PauseMenu(iconOnly: true) }
       }
     }
-    .tabyCard(tint: tint, padding: 12)
+    .tabyCard(padding: 12)
   }
 }
 
@@ -165,11 +161,11 @@ struct PauseMenu: View {
 
   @ViewBuilder private var label: some View {
     if iconOnly {
-      Image(systemName: "cup.and.saucer.fill").foregroundStyle(Theme.green)
+      Image(systemName: "cup.and.saucer.fill").foregroundStyle(Theme.secondary)
     } else {
       Label("Pause", systemImage: "cup.and.saucer.fill")
-        .font(.system(size: 12, weight: .medium))
-        .foregroundStyle(Theme.green)
+        .font(.system(size: 12, weight: .semibold))
+        .foregroundStyle(Theme.secondary)
     }
   }
 

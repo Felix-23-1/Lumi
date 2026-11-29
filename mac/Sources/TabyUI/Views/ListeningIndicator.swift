@@ -4,7 +4,25 @@
 import SwiftUI
 import TabyCore
 
-/// Geschlossene Notch: roter Punkt und „mm:ss“.
+/// Ruhiger Aufnahme-Punkt: Akzent, mit einem Ring, der alle 2 s ausläuft (still bei reduzierter Bewegung).
+struct ListeningPulseDot: View {
+  var size: CGFloat = 6
+  @Environment(\.accessibilityReduceMotion) private var reduce
+  @State private var pulse = false
+
+  var body: some View {
+    Circle().fill(Theme.accent).frame(width: size, height: size)
+      .overlay(
+        Circle().strokeBorder(Theme.accent, lineWidth: 1.5)
+          .scaleEffect(pulse ? 2.4 : 1).opacity(pulse ? 0 : 0.8)
+          .animation(reduce ? nil : .easeOut(duration: 1.6).repeatForever(autoreverses: false), value: pulse)
+          .opacity(reduce ? 0 : 1))
+      .onAppear { pulse = true }
+      .accessibilityHidden(true)
+  }
+}
+
+/// Geschlossene Notch: Akzent-Punkt und „mm:ss“.
 struct ListeningBadge: View {
   let listening: MeetingListening
   let large: Bool
@@ -13,14 +31,13 @@ struct ListeningBadge: View {
   var body: some View {
     TimelineView(.periodic(from: .now, by: 1)) { _ in
       HStack(spacing: 4) {
-        Circle().fill(Theme.red).frame(width: 6, height: 6).shadow(color: Theme.red, radius: 4)
+        ListeningPulseDot()
         Text(ListeningLogic.elapsedText(startedAt: listening.startedAt, now: NowResolver.now(nowEnv)))
-          .font(.system(size: large ? 13 : 11, weight: .bold, design: .rounded))
+          .font(.system(size: large ? 13 : 11, weight: .semibold))
           .monospacedDigit()
-          .foregroundStyle(.white.opacity(0.92))
+          .foregroundStyle(Theme.text)
       }
       .padding(.horizontal, 7).padding(.vertical, 3)
-      .background(Capsule().fill(Theme.red.opacity(0.18)))
       .fixedSize()
       .help("Mitschrift läuft")
       .accessibilityLabel("Mitschrift läuft")
@@ -38,12 +55,12 @@ struct ListeningStrip: View {
   var body: some View {
     TimelineView(.periodic(from: .now, by: 1)) { _ in
       HStack(spacing: 8) {
-        Circle().fill(Theme.red).frame(width: 7, height: 7).shadow(color: Theme.red, radius: 4)
+        ListeningPulseDot(size: 7)
         Text("Mitschrift läuft · \(ListeningLogic.elapsedText(startedAt: listening.startedAt, now: NowResolver.now(nowEnv)))")
           .monospacedDigit()
           .lineLimit(1)
         Text(feedback ?? ListeningLogic.linesText(listening.lines))
-          .foregroundStyle(.white.opacity(0.6))
+          .foregroundStyle(Theme.tertiary)
           .lineLimit(1)
         Spacer(minLength: 0)
         Button("Aufgabe!") { markMoment() }
@@ -52,11 +69,10 @@ struct ListeningStrip: View {
         Button("Stopp") { stop() }
           .buttonStyle(PillButtonStyle(kind: .danger, compact: true))
       }
-      .font(.system(size: 11, weight: .semibold, design: .rounded))
-      .foregroundStyle(.white.opacity(0.92))
+      .font(.system(size: 12))
+      .foregroundStyle(Theme.text)
       .padding(.horizontal, 10).padding(.vertical, 6)
-      .background(Capsule().fill(Color.black.opacity(0.85)))
-      .overlay(Capsule().strokeBorder(Theme.red.opacity(0.35), lineWidth: 1))
+      .background(Capsule().fill(Theme.surface2))
       .padding(.horizontal, 14)
     }
   }
@@ -79,23 +95,14 @@ struct ListeningStrip: View {
   }
 }
 
-/// Gesprächsmodus läuft: kleiner roter Punkt, der pulsiert, damit man weiß, dass Lumi zuhört.
+/// Gesprächsmodus läuft: ruhiger Akzent-Punkt mit auslaufendem Ring, damit man weiß, dass Lumi zuhört.
 /// Bei „Bewegung reduzieren“ steht er still.
 struct VoiceListeningDot: View {
-  @Environment(\.accessibilityReduceMotion) private var reduceMotion
-  @State private var pulse = false
-
   var body: some View {
-    Circle()
-      .fill(Theme.red)
-      .frame(width: 7, height: 7)
-      .shadow(color: Theme.red.opacity(0.6), radius: 3)
-      .scaleEffect(pulse && !reduceMotion ? 1.3 : 0.9)
-      .opacity(pulse && !reduceMotion ? 1 : 0.7)
-      .animation(reduceMotion ? nil : .easeInOut(duration: 0.8).repeatForever(autoreverses: true), value: pulse)
-      .onAppear { pulse = true }
+    ListeningPulseDot(size: 7)
       .padding(.horizontal, 7).padding(.vertical, 3)
       .help("Lumi hört zu")
+      .accessibilityElement()
       .accessibilityLabel("Gespräch mit Lumi läuft, Lumi hört zu")
   }
 }

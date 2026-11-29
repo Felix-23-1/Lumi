@@ -24,10 +24,9 @@ struct ListeningStartView: View {
     VStack(alignment: .leading, spacing: 10) {
       header(symbol: "record.circle", title: "Mitschreiben: \(meeting.title)",
              subtitle: "Lokal, nur Text – es wird kein Ton gespeichert.")
-      VStack(alignment: .leading, spacing: 6) {
+      VStack(alignment: .leading, spacing: 0) {
         ForEach(MeetingListenMode.allCases, id: \.self) { m in modeRow(m) }
       }
-      .tabyCard(padding: 10)
       if mode == .everyone {
         Text(ListeningLogic.allHint)
           .font(.system(size: 12)).foregroundStyle(Theme.secondary)
@@ -35,7 +34,6 @@ struct ListeningStartView: View {
         Text(ListeningLogic.announcement)
           .font(.system(size: 12)).foregroundStyle(Theme.text)
           .frame(maxWidth: .infinity, alignment: .leading)
-          .tabyCard(padding: 10)
         HStack(spacing: 8) {
           Button(copied ? "Kopiert" : "Satz kopieren") { copy() }
             .buttonStyle(PillButtonStyle(kind: .secondary, compact: true))
@@ -47,7 +45,7 @@ struct ListeningStartView: View {
           .foregroundStyle(Theme.text)
       }
       if let error {
-        Banner(symbol: "exclamationmark.circle.fill", text: error, tint: Theme.red)
+        Banner(symbol: "exclamationmark.circle", text: error, tint: Theme.warn)
       }
       HStack(spacing: 8) {
         Button("Abbrechen") { onClose() }
@@ -64,21 +62,16 @@ struct ListeningStartView: View {
 
   private func modeRow(_ m: MeetingListenMode) -> some View {
     let on = mode == m
-    return Button {
-      mode = m
-    } label: {
-      HStack(spacing: 8) {
-        Image(systemName: on ? "largecircle.fill.circle" : "circle")
-          .font(.system(size: 12))
-          .foregroundStyle(on ? Theme.amber : Theme.tertiary)
-        Text(ListeningLogic.modeTitle(m))
-          .font(.system(size: 12, weight: on ? .semibold : .regular))
-          .foregroundStyle(Theme.text)
-        Spacer(minLength: 0)
-      }
-      .contentShape(Rectangle())
+    return RuhigRow(minHeight: 34) {
+      RuhigDot(kind: on ? .accent : .off)
+      Text(ListeningLogic.modeTitle(m))
+        .font(.system(size: 13, weight: on ? .semibold : .regular))
+        .foregroundStyle(Theme.text)
+      Spacer(minLength: 0)
     }
-    .buttonStyle(.plain)
+    .onTapGesture { withAnimation(Theme.snappy) { mode = m } }
+    .accessibilityElement(children: .combine)
+    .accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
   }
 
   private func copy() {
@@ -99,24 +92,17 @@ struct ListeningStartView: View {
   }
 
   private func header(symbol: String, title: String, subtitle: String) -> some View {
-    HStack(alignment: .top, spacing: 12) {
-      Image(systemName: symbol)
-        .font(.system(size: 17))
-        .foregroundStyle(Theme.red)
-        .frame(width: 36, height: 36)
-        .background(Circle().fill(Theme.red.opacity(0.15)))
-      VStack(alignment: .leading, spacing: 3) {
-        Text(title)
-          .font(.system(size: 14, weight: .semibold))
-          .foregroundStyle(Theme.text)
-          .lineLimit(2)
-        Text(subtitle)
-          .font(.system(size: 12))
-          .foregroundStyle(Theme.secondary)
-          .lineLimit(2)
-      }
-      Spacer(minLength: 0)
+    VStack(alignment: .leading, spacing: 3) {
+      Text(title)
+        .font(.system(size: 17, weight: .semibold))
+        .foregroundStyle(Theme.text)
+        .lineLimit(2)
+      Text(subtitle)
+        .font(.system(size: 12))
+        .foregroundStyle(Theme.tertiary)
+        .lineLimit(2)
     }
+    .frame(maxWidth: .infinity, alignment: .leading)
   }
 }
 
@@ -144,7 +130,7 @@ struct ListeningReviewView: View {
   var body: some View {
     VStack(alignment: .leading, spacing: 10) {
       Text("Aufgaben aus „\(meeting.title)“")
-        .font(.system(size: 14, weight: .semibold))
+        .font(.system(size: 17, weight: .semibold))
         .foregroundStyle(Theme.text)
         .lineLimit(2)
       if !loaded {
@@ -163,12 +149,12 @@ struct ListeningReviewView: View {
         }
       }
       if let doneText {
-        Label(doneText, systemImage: "checkmark.circle.fill")
-          .font(.system(size: 12, weight: .medium))
-          .foregroundStyle(Theme.green)
+        Label(doneText, systemImage: "checkmark.circle")
+          .font(.system(size: 12))
+          .foregroundStyle(Theme.accent)
       }
       if let error {
-        Banner(symbol: "exclamationmark.circle.fill", text: error, tint: Theme.red)
+        Banner(symbol: "exclamationmark.circle", text: error, tint: Theme.warn)
       }
       HStack(spacing: 8) {
         Button("Schließen") { onClose() }
@@ -191,9 +177,7 @@ struct ListeningReviewView: View {
   private func group(_ title: String, _ rows: [ActionCandidate]) -> some View {
     VStack(alignment: .leading, spacing: 6) {
       if !rows.isEmpty {
-        Text(title.uppercased())
-          .font(.system(size: 10, weight: .semibold))
-          .foregroundStyle(Theme.tertiary)
+        RuhigCap(text: title, count: rows.count)
         ForEach(rows) { c in row(c) }
       }
     }
@@ -210,7 +194,7 @@ struct ListeningReviewView: View {
         } label: {
           Image(systemName: on ? "checkmark.square.fill" : "square")
             .font(.system(size: 13))
-            .foregroundStyle(on ? Theme.amber : Theme.tertiary)
+            .foregroundStyle(on ? Theme.accent : Theme.tertiary)
         }
         .buttonStyle(.plain)
         .accessibilityLabel("Auswählen")
@@ -251,7 +235,7 @@ struct ListeningReviewView: View {
         Spacer(minLength: 0)
       }
       Text("„\(c.evidence)“")
-        .font(.system(size: 10.5))
+        .font(.system(size: 11))
         .foregroundStyle(Theme.tertiary)
         .lineLimit(2)
     }

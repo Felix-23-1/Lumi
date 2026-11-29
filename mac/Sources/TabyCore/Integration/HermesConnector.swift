@@ -177,6 +177,25 @@ public enum HermesConnector {
     return lines.joined(separator: "\n")
   }
 
+  /// Die Zeilen des Blocks `lumi` (zum Anzeigen vor dem Entfernen); leer, wenn es ihn nicht gibt.
+  public static func lumiBlockLines(_ yaml: String) -> [String] {
+    let lines = lf(yaml).components(separatedBy: "\n")
+    guard let l = (try? layout(lines)) ?? nil, let r = l.lumi else { return [] }
+    return Array(lines[r])
+  }
+
+  /// Hermes auf einem anderen Rechner (VM): Eintrag für dessen config.yaml mit Lumis MCP über HTTP (Tailscale).
+  /// Format laut Hermes-Doku (MCP, „url“ + „headers“). `token` nil = als Platzhalter (für die Anzeige).
+  public static func remoteBlock(ip: String, port: Int, token: String?, readOnly: Bool) -> String {
+    var lines = [
+      "mcp_servers:", "  lumi:", "    url: " + quoted("http://\(ip):\(port)/mcp"), "    headers:",
+      "      Authorization: " + quoted("Bearer " + (token ?? "••••")),
+      "    timeout: 60",
+    ]
+    if readOnly { lines += ["    tools:", "      include: [" + readOnlyTools.joined(separator: ", ") + "]"] }
+    return lines.joined(separator: "\n") + "\n"
+  }
+
   /// Entfernt nur den Block `lumi`; ohne ihn bleibt der Text gleich.
   public static func disconnect(_ yaml: String) -> String { edit(yaml) { disconnectLF($0) } }
 

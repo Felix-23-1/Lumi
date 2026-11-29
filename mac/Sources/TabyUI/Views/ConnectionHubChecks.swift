@@ -49,6 +49,8 @@ enum ConnectionHubViewChecks {
         try expect(ConnectionHubLogic.webhookURLError("http://localhost:5678/webhook/x") == nil)
         try expect(ConnectionHubLogic.webhookURLError("http://127.0.0.1/x") == nil)
         try expect(ConnectionHubLogic.webhookURLError("http://example.com/x") != nil)
+        try expect(ConnectionHubLogic.webhookURLError("http://100.88.1.2:5678/webhook/x") == nil, "Tailscale darf http")
+        try expect(ConnectionHubLogic.webhookURLError("http://192.168.1.20/x") == nil, "Heimnetz darf http")
         try expect(ConnectionHubLogic.webhookURLError("ftp://example.com") != nil)
         try expect(ConnectionHubLogic.webhookURLError("") != nil)
         try expect(ConnectionHubLogic.webhookURLError("kein url") != nil)
@@ -57,8 +59,9 @@ enum ConnectionHubViewChecks {
   }
 
   @MainActor static var snapshots: [SnapshotSpec] {
-    func page(_ open: String?, preview: HermesPreview?, height: CGFloat, fill: @escaping (inout AppState) -> Void = { _ in }) -> SnapshotSpec {
-      SnapshotSpec(open == "hermes" ? "settings-connections-hermes" : "settings-connections",
+    func page(_ open: String?, preview: HermesPreview?, height: CGFloat, suffix: String = "",
+              fill: @escaping (inout AppState) -> Void = { _ in }) -> SnapshotSpec {
+      SnapshotSpec((open.map { "settings-connections-\($0)" } ?? "settings-connections") + suffix,
                    size: CGSize(width: TabLayout.contentWidth, height: height)) {
         let fake = FakeServices()
         fill(&fake.current)
@@ -80,6 +83,14 @@ enum ConnectionHubViewChecks {
         s.settings.mcpServers = [MCPCatalog.config(MCPCatalog.entry("github")!)]
       },
       page("hermes", preview: HermesPreview(testOutput: "Testing server 'lumi' ...\nConnected, 18 tools discovered.", testExit: 0), height: 1700),
+      page("hermes", preview: HermesPreview(), height: 1900, suffix: "-remote") { s in
+        s.settings.connections.remoteMCPEnabled = true
+      },
+      page("webhooks", preview: HermesPreview(), height: 2500) { s in
+        s.settings.connections.webhooks = [WebhookConfig(id: "w1", name: "n8n auf der VM", url: "http://100.88.1.2:5678/webhook/rechnung")]
+        s.settings.connections.incomingWebhook = true
+        s.settings.connections.incomingWebhookTailscale = true
+      },
     ]
   }
 }

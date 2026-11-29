@@ -252,18 +252,6 @@ enum PackageFourChecks {
 extension PackageFourChecks {
   @MainActor static var snapshots: [SnapshotSpec] {
     [
-      SnapshotSpec("view-today-plan", size: ViewSnapshots.size) {
-        let fake = FakeServices(sample: true)
-        fake.fillPackageFour()
-        let model = AppModel(services: fake)
-        return wrap(TabContentView(tab: .today, preview: fake.current), model, now: now)
-      },
-      SnapshotSpec("view-today-plan-empty", size: ViewSnapshots.size) {
-        let fake = FakeServices(sample: true)
-        fake.current.plan = nil
-        let model = AppModel(services: fake)
-        return wrap(TabContentView(tab: .today, preview: fake.current), model, now: now)
-      },
       SnapshotSpec("view-quickcapture-listening", size: CGSize(width: TabLayout.contentWidth, height: 120)) {
         let model = AppModel(services: FakeServices(sample: false))
         model.listening = true

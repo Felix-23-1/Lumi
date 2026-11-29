@@ -288,6 +288,58 @@ enum ConnectionMessagingChecks {
         try expect(ok.isOk && (try r.svc.store.tasks.list().isEmpty), "erst die Bestätigung am Mac löscht")
       },
 
+      CheckCase("Telegram-Zugriff: Nur notieren blendet Lese-Werkzeuge aus und sperrt sie; Standard ist Bestätigung am Mac") {
+        let old = try JSONDecoder().decode(ConnectionSettings.self, from: Data(#"{"telegramEnabled":true,"telegramAllowedChats":["1"]}"#.utf8))
+        try expectEqual(old.telegramAccess, .confirmOnMac, "altes JSON ohne Feld")
+        let round = try JSONDecoder().decode(ConnectionSettings.self, from: JSONEncoder().encode(ConnectionSettings(telegramAccess: .captureOnly)))
+        try expectEqual(round.telegramAccess, .captureOnly, "Rundlauf")
+        let r = try await rig(model: [StubServer.toolCall("list_tasks", "{}"), StubServer.text("ok")],
+                              tele: [teleUpdates([(1, 111, "was steht an")]), sendOk],
+                              connections: ConnectionSettings(telegramEnabled: true, telegramAllowedChats: ["111"], telegramAccess: .captureOnly))
+        _ = try r.svc.store.tasks.add(title: "Geheimtitel")
+        _ = r.svc.storeTelegramToken("1:x")
+        await r.svc.telegramPollOnce()
+        let model = try expectNotNil(r.model, "Stub")
+        let first = model.requests[0].body?["tools"]?.jsonString() ?? ""
+        try expect(first.contains("add_task") && !first.contains("list_tasks") && !first.contains("list_notes"), "nur Anlegen angeboten")
+        let second = model.requests[1].body?.jsonString() ?? ""
+        try expect(second.contains("Unbekanntes Werkzeug") && !second.contains("Geheimtitel"), "trotzdem aufgerufen: abgelehnt")
+        try expect(r.svc.pending.isEmpty, "keine Karte")
+      },
+
+      CheckCase("Telegram-Zugriff: Lesen braucht Bestätigung am Mac, „ja“ per Telegram bestätigt nichts, Alles liest direkt") {
+        let r = try await rig(model: [StubServer.toolCall("list_tasks", "{}"), StubServer.text("Moment")],
+                              tele: [teleUpdates([(1, 111, "was steht an")]), sendOk, teleUpdates([(2, 111, "ja")]), sendOk],
+                              connections: ConnectionSettings(telegramEnabled: true, telegramAllowedChats: ["111"]))
+        _ = try r.svc.store.tasks.add(title: "Geheimtitel")
+        _ = r.svc.storeTelegramToken("1:x")
+        await r.svc.telegramPollOnce()
+        let model = try expectNotNil(r.model, "Stub")
+        let tele = try expectNotNil(r.tele, "Stub")
+        try expect(model.requests[0].body?["tools"]?.jsonString().contains("list_tasks") == true, "Lese-Werkzeug angeboten")
+        try expectEqual(r.svc.pending.count, 1, "Karte wartet in der Insel")
+        let card = try some(r.svc.pending.first, "Karte")
+        try expect(card.confirmation.summary.contains("Telegram möchte") && card.confirmation.summary.contains("list_tasks"), card.confirmation.summary)
+        try expect(!(model.requests[1].body?.jsonString() ?? "").contains("Geheimtitel"), "vor der Bestätigung nichts gelesen")
+        try expect(tele.requests.last?.body?["text"]?.stringValue?.hasSuffix(TelegramRules.confirmHint) == true, "Hinweis an Telegram")
+        await r.svc.telegramPollOnce()
+        try expectEqual(r.svc.pending.count, 1, "„ja“ per Telegram bestätigt nichts")
+        _ = await r.svc.confirmAction(card.confirmation.id)
+        try expect(r.svc.pending.isEmpty, "am Mac bestätigt")
+        let shown = try r.svc.store.messages.list(limit: 20).last?.content ?? ""
+        try expect(shown.contains("Geheimtitel"), "Ergebnis erst jetzt, am Mac")
+        try expect(tele.requests.allSatisfy { !($0.body?.jsonString() ?? "").contains("Geheimtitel") }, "nie an Telegram")
+
+        let open = try await rig(model: [StubServer.toolCall("list_tasks", "{}"), StubServer.text("fertig")],
+                                 tele: [teleUpdates([(1, 111, "was steht an")]), sendOk],
+                                 connections: ConnectionSettings(telegramEnabled: true, telegramAllowedChats: ["111"], telegramAccess: .readAllowed))
+        _ = try open.svc.store.tasks.add(title: "Geheimtitel")
+        _ = open.svc.storeTelegramToken("1:x")
+        await open.svc.telegramPollOnce()
+        try expect(open.svc.pending.isEmpty, "Alles: keine Karte")
+        try expect((open.model?.requests[1].body?.jsonString() ?? "").contains("Geheimtitel"), "Alles: Werkzeug läuft")
+      },
+
       CheckCase("Telegram: Verbindung testen (getMe), Chat-ID herausfinden ohne Offset, Nur-lokal ohne Netz, send_telegram mit Bestätigung") {
         let r = try await rig(
           tele: [.json(status: 200, body: #"{"ok":true,"result":{"username":"lumi_bot"}}"#),

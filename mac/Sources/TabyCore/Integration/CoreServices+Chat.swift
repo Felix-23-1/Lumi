@@ -44,7 +44,8 @@ extension CoreServices {
   /// Ein Nutzer-Turn. `systemNote` geht nur in den Systemprompt, nicht in den Verlauf.
   /// `toolFilter` schränkt die Werkzeuge ein (Skills); nil = alle.
   func chatTurn(_ text: String, systemNote: String?, toolFilter: ((String) -> Bool)? = nil,
-                images: [EncodedImage] = [], onPartial: (@MainActor (String) -> Void)? = nil) async throws -> [ChatMessage] {
+                images: [EncodedImage] = [], fromTelegram: Bool = false,
+                onPartial: (@MainActor (String) -> Void)? = nil) async throws -> [ChatMessage] {
     guard !chatInFlight else {
       throw LlmError(.unknown, "Es läuft noch eine Anfrage. Bitte kurz warten oder abbrechen.")
     }
@@ -77,9 +78,8 @@ extension CoreServices {
     let offered = ToolRegistry.definitions + modToolDefs() + [ModRuntime.createModTool, SkillCreation.tool] + mailToolDefs() + connectorToolDefs()
       + CoreServices.timerSearchToolDefs + filesToolDefs() + PrivateListTools.definitions + mcpToolDefs(mcpRoutes)
       + vaultToolDefs + secretToolDefs + connectionToolDefs()
-    var deps = AgentDeps(
-      llm: llm, tools: offered.filter { toolFilter?($0.name) ?? true },
-      executeTool: { [weak self] name, argsJson in
+    let access = s.connections.telegramAccess
+    let run: AgentToolExecutor = { [weak self] name, argsJson in
         if name.hasPrefix(MCPToolPolicy.prefix), let self, let route = MCPManager.shared.route(named: name) {
           // Schreibende MCP-Werkzeuge nur nach Bestätigung in der Insel.
           if route.isWrite { return await self.requestConfirmation(name: name, argumentsJSON: argsJson).jsonString() }
@@ -124,6 +124,20 @@ extension CoreServices {
           return await self.runUndoable(name, args, ctx: ctx).jsonString()
         }
         return await ToolRegistry.execute(name: name, argumentsJSON: argsJson, ctx: ctx).jsonString()
+      }
+    var deps = AgentDeps(
+      llm: llm, tools: offered.filter { (toolFilter?($0.name) ?? true) && !(fromTelegram && access == .captureOnly && !TelegramRules.captureTools.contains($0.name)) },
+      executeTool: { [weak self] name, argsJson in
+        // Telegram: Lesen je nach Einstellung sperren oder erst am Mac bestätigen lassen (nie über Telegram).
+        if fromTelegram, !TelegramRules.captureTools.contains(name), !TelegramRules.isAlreadyGated(name) {
+          switch access {
+          case .captureOnly: return JSONValue.object(["ok": false, "code": "TELEGRAM_READ_OFF", "error": .string(TelegramRules.readOff)]).jsonString()
+          case .confirmOnMac:
+            if let self { return await self.requestTelegramRead(name: name, argumentsJSON: argsJson, run: run).jsonString() }
+          case .readAllowed: break
+          }
+        }
+        return try await run(name, argsJson)
       },
       personality: s.personality,
       customInstructions: [s.customInstructions, systemNote ?? "", voiceStyleNote(s)].filter { !$0.isEmpty }.joined(separator: "\n\n"),

@@ -56,7 +56,8 @@ extension SettingsView {
     case "webhooks":
       WebhooksPanel(webhooks: $form.connections.webhooks, incoming: $form.connections.incomingWebhook)
     case "telegram":
-      TelegramPanel(enabled: $form.connections.telegramEnabled, allowedChats: $form.connections.telegramAllowedChats)
+      TelegramPanel(enabled: $form.connections.telegramEnabled, allowedChats: $form.connections.telegramAllowedChats,
+                    access: $form.connections.telegramAccess)
     case "applenotes":
       HubTogglePanel(title: "Apple Notizen", hint: "Lumi darf Notizen lesen und neue anlegen.",
                      note: "macOS fragt beim ersten Zugriff nach der Freigabe.", isOn: $form.connections.appleNotesEnabled)

@@ -16,16 +16,12 @@ struct HermesInfo: Equatable {
 }
 
 enum ConnectionHubLogic {
-  /// Nur https; http nur für den eigenen Rechner. nil = in Ordnung.
+  /// Nur https; http nur für localhost, Heimnetz und Tailscale. nil = in Ordnung.
   static func webhookURLError(_ url: String) -> String? {
     let t = url.trimmingCharacters(in: .whitespacesAndNewlines)
     guard !t.isEmpty else { return "Adresse fehlt." }
-    guard let c = URLComponents(string: t), let scheme = c.scheme?.lowercased(), let host = c.host, !host.isEmpty else {
-      return "Das ist keine gültige Adresse."
-    }
-    if scheme == "https" { return nil }
-    if scheme == "http", ["localhost", "127.0.0.1", "::1"].contains(host.lowercased()) { return nil }
-    return "Nur https:// (http:// nur für localhost)."
+    // Gleiche Regel wie der Kern: https, http nur für localhost, Heimnetz und Tailscale.
+    return WebhookAddress.problem(t)
   }
 
   static func matches(_ card: ConnectionCard, _ query: String) -> Bool {
@@ -111,8 +107,9 @@ enum ConnectionHubLogic {
         card("model"),
         card("claude"),
         panel("hermes", "Hermes", "wand.and.stars",
-              hermes.connected ? "Lumi ist als MCP-Server eingetragen" : hermes.found ? "Gefunden, noch nicht verbunden" : "Nicht gefunden",
-              on: hermes.connected),
+              conn.remoteMCPEnabled ? "Über Tailscale freigegeben (anderer Rechner)"
+                : hermes.connected ? "Lumi ist als MCP-Server eingetragen" : hermes.found ? "Gefunden, noch nicht verbunden" : "Nicht gefunden",
+              on: hermes.connected || conn.remoteMCPEnabled),
         catalog("github"),
         catalog("gitea"),
         catalog("linear"),

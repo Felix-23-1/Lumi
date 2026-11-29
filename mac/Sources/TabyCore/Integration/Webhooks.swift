@@ -6,6 +6,11 @@ enum ConnectionTools {
   static let names: Set<String> = ["call_webhook", "send_telegram"]
 }
 
+/// Für die Oberfläche: dieselbe Adressregel wie beim Aufruf (ohne Nur-lokal, das prüft der Aufruf selbst).
+public enum WebhookAddress {
+  public static func problem(_ url: String) -> String? { WebhookRules.problem(url: url, localOnly: false) }
+}
+
 enum WebhookRules {
   static let timeout: TimeInterval = 20
   static let maxResponse = 4000
@@ -25,14 +30,15 @@ enum WebhookRules {
   /// Prüft genau die Adresse, die der Request benutzt (eine Parse-Quelle).
   static func problem(url: URL, localOnly: Bool) -> String? {
     guard let scheme = url.scheme?.lowercased(), let host = url.host, !host.isEmpty else { return "Die Adresse ist ungültig." }
-    let local = isLocalHost(host)
+    // Heimnetz und Tailscale (z. B. n8n auf einer eigenen VM) dürfen auch http; öffentliche Ziele nur https.
+    let local = isLocalHost(host) || RelayRules.isPrivateHost(host)
     if scheme == "http" {
-      guard local else { return "http ist nur für localhost erlaubt, sonst nur https." }
+      guard local else { return "http ist nur im Heimnetz, über Tailscale oder für localhost erlaubt, sonst nur https." }
     } else if scheme != "https" {
       return "Nur https-Adressen sind erlaubt."
     }
     if url.user != nil || url.password != nil { return "Die Adresse darf keine Zugangsdaten enthalten." }
-    if localOnly && !local { return "Im Nur-lokal-Modus sind nur Ziele auf localhost erlaubt." }
+    if localOnly && !local { return "Im Nur-lokal-Modus sind nur Ziele auf localhost, im Heimnetz oder über Tailscale erlaubt." }
     return nil
   }
 

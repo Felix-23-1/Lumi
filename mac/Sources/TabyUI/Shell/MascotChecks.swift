@@ -71,6 +71,16 @@ enum MascotChecks {
         try expect(MascotSpring.rise(0, response: 0.3, damping: 0.6) == 0 && abs(MascotSpring.rise(3, response: 0.3, damping: 0.6) - 1) < 0.001)
         try expectEqual(MascotPose.at(1, mood: .idle, waving: false).hover, 0)
       },
+      CheckCase("Lumi springt in die Chat-Pille: ein Platz, Flug oder Überblendung") {
+        try expectEqual(LumiSpot.of(chatShown: true, open: true, pillLaidOut: true), .pill)
+        try expectEqual(LumiSpot.of(chatShown: false, open: true, pillLaidOut: true), .side)
+        try expectEqual(LumiSpot.of(chatShown: true, open: true, pillLaidOut: false), .side)
+        try expectEqual(LumiSpot.of(chatShown: true, open: false, pillLaidOut: true), .side)
+        try expect(LumiSpot.duration(reduceMotion: false) == 0.52, "Flug 520 ms")
+        try expect(LumiSpot.duration(reduceMotion: true) == 0.18, "Überblenden 180 ms")
+        let s = LumiHop.squash(0.82)
+        try expect(s.sx > 1 && s.sy < 1 && LumiHop.squash(1) == (1, 1) && LumiHop.squash(0.5) == (1, 1), "Boing nur kurz vor der Landung")
+      },
       CheckCase("Maskottchen ruht geschlossen: kein Takt, außer während einer Reaktion") {
         let jump = MascotPlay(action: .jump, startedAt: 100)
         try expect(!MascotPace.animates(still: true, play: nil, now: 100, reduceMotion: false), "ruhend ohne Reaktion")

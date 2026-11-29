@@ -18,6 +18,7 @@ struct ChatView: View {
   @Environment(\.tabySnapshot) private var snapshot
   @Environment(\.islandIdleStill) private var idleStill
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
+  @Environment(\.lumiHandoff) private var lumiHandoff
   /// Nur für Snapshots: Fokusring zeigen (FocusState lässt sich dort nicht setzen).
   var previewFocus = false
 
@@ -385,9 +386,15 @@ struct ChatView: View {
   private var inputRow: some View {
     HStack(spacing: 10) {
       // Live figure (gaze, breathing, "denkt" while answering) instead of the static orb, per spec section 7.
-      TabyMascot(mood: chat.thinking ? .thinking : .idle, size: 32,
-                 lowPower: true, badge: false,
-                 still: ChatView.mascotStill(snapshot: snapshot, idleStill: idleStill, thinking: chat.thinking, listening: listeningNow))
+      if lumiHandoff {
+        // In der Insel wohnt Lumi in einer eigenen Ebene und fliegt hierher; die Pille hält nur den Platz frei.
+        Color.clear.frame(width: 32, height: 32)
+          .background(GeometryReader { g in Color.clear.preference(key: LumiPillFrameKey.self, value: g.frame(in: .named("lumiIsland"))) })
+      } else {
+        TabyMascot(mood: chat.thinking ? .thinking : .idle, size: 32,
+                   lowPower: true, badge: false,
+                   still: ChatView.mascotStill(snapshot: snapshot, idleStill: idleStill, thinking: chat.thinking, listening: listeningNow))
+      }
       ZStack(alignment: .leading) {
         if chat.input.isEmpty && !(listeningNow && !model.transcript.isEmpty) {
           Text(display.isEmpty ? "Frag Lumi ..." : "Weiterschreiben ...")

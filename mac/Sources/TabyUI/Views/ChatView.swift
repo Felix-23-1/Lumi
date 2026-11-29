@@ -12,6 +12,8 @@ struct ChatView: View {
   @ObservedObject private var voice = VoiceChat.shared
   @State private var focusTick = 0
   @State private var showMore = false
+  @FocusState private var inputFocused: Bool
+  @Environment(\.tabyPageWidth) private var pageWidth
   @Environment(\.tabyNow) private var nowEnv
   @Environment(\.tabySnapshot) private var snapshot
   /// Eigenes Fenster: der Verlauf füllt die Höhe statt der Insel-Deckelung.
@@ -318,25 +320,31 @@ struct ChatView: View {
       .foregroundStyle(m.isFailure ? Theme.red.opacity(0.85) : Theme.secondary)
       .padding(.leading, 2)
     } else if m.role == .user {
+      // Nutzer: s2, Radius 14, rechts, höchstens 70 % der Breite.
       HStack {
-        Spacer(minLength: 60)
+        Spacer(minLength: 0)
         Text(m.text)
           .font(.system(size: 13))
           .foregroundStyle(Theme.text)
           .textSelection(.enabled)
-          .padding(.horizontal, 12)
-          .padding(.vertical, 7)
-          .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Theme.capsuleHover))
+          .padding(.horizontal, 14)
+          .padding(.vertical, 8)
+          .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Theme.surface2))
+          .frame(maxWidth: pageWidth * 0.7, alignment: .trailing)
       }
     } else {
-      Text(m.text)
-        .font(.system(size: 13))
-        .foregroundStyle(Theme.text)
-        .lineSpacing(2)
-        .textSelection(.enabled)
-        .fixedSize(horizontal: false, vertical: true)
-        .padding(.trailing, 30)
-        .padding(.leading, 2)
+      // Lumi: Kugel (22) und Text ohne Sprechblase.
+      HStack(alignment: .top, spacing: 10) {
+        LumiOrb(size: 22)
+        Text(m.text)
+          .font(.system(size: 13))
+          .foregroundStyle(Theme.text)
+          .lineSpacing(2)
+          .textSelection(.enabled)
+          .fixedSize(horizontal: false, vertical: true)
+          .padding(.top, 2)
+      }
+      .padding(.trailing, 30)
     }
   }
 
@@ -369,9 +377,23 @@ struct ChatView: View {
     .tabyCard(padding: 8)
   }
 
+  /// Eingabe als Pille (Spec 7): 54 hoch, Kugel 32, Platzhalter, ⏎-Kapsel, Diktat, Gespräch und runder Senden-Knopf (28).
   private var inputRow: some View {
-    InputCapsule(placeholder: display.isEmpty ? "Frag Lumi…" : "Weiterschreiben…", text: $chat.input,
-                 focusTick: focusTick, grows: true, orb: true) {
+    HStack(spacing: 10) {
+      LumiOrb(size: 32)
+      ZStack(alignment: .leading) {
+        if chat.input.isEmpty {
+          Text(display.isEmpty ? "Frag Lumi ..." : "Weiterschreiben ...")
+            .foregroundStyle(Theme.tertiary).lineLimit(1).allowsHitTesting(false)
+        }
+        if snapshot {
+          Text(chat.input).lineLimit(6).frame(maxWidth: .infinity, alignment: .leading)
+        } else {
+          TextField("", text: $chat.input, axis: .vertical).lineLimit(1...6).textFieldStyle(.plain).focused($inputFocused)
+        }
+      }
+      .font(.system(size: 14))
+      .foregroundStyle(Theme.text)
       // Diktat: Text landet im Eingabefeld, abgeschickt wird erst mit Senden.
       Button {
         Task {
@@ -400,19 +422,37 @@ struct ChatView: View {
         .symbolEffect(.pulse, isActive: voice.active)
         .help(voice.active ? "Sprachgespräch beenden" : "Sprachgespräch: sprechen und Antwort hören")
         .accessibilityLabel(voice.active ? "Sprachgespräch beenden" : "Sprachgespräch")
+      Text("⏎")
+        .font(.system(size: 10, weight: .semibold)).foregroundStyle(Theme.tertiary)
+        .padding(.horizontal, 5)
+        .overlay(RoundedRectangle(cornerRadius: 4).stroke(Theme.cardStroke, lineWidth: 1))
+        .accessibilityHidden(true)
       Button { chat.send(model) } label: { Image(systemName: "arrow.up") }
-        .buttonStyle(RoundIconButtonStyle(size: 26, filled: true))
+        .buttonStyle(RoundIconButtonStyle(size: 28, filled: true))
         .disabled(!chat.canSend)
         .help("Senden")
         .accessibilityLabel("Senden")
     }
-    .frame(minHeight: 34)
+    .padding(.leading, 11)
+    .padding(.trailing, 13)
+    .frame(minHeight: 54)
+    .background(
+      // Material (Blur) zeichnet ImageRenderer als gelbe Fläche; in Snapshots nur die Farbe.
+      Capsule().fill(snapshot ? AnyShapeStyle(Color.black) : AnyShapeStyle(.ultraThinMaterial))
+        .overlay(Capsule().fill(Color(red: 58 / 255, green: 58 / 255, blue: 60 / 255).opacity(0.85)))
+    )
+    .onChange(of: focusTick) { _, _ in inputFocused = true }
     .onSubmit { chat.send(model) }
     .onChange(of: chat.input) { _, new in if new.isEmpty { chat.dictated = false } }
-    .background(ImagePasteCatcher { path in
-      // Höchstens 4 Bilder; zuerst die schon abgelegten behalten.
-      if model.droppedFiles.filter(ImageEncoder.isImage).count < ImageEncoder.maxImages { model.droppedFiles.append(path) } else { Self.discardPasted([path]) }
-    })
+    .background {
+      // Snapshots: ImageRenderer zeichnet NSView-Hintergründe als gelbe Fläche.
+      if !snapshot {
+        ImagePasteCatcher { path in
+          // Höchstens 4 Bilder; zuerst die schon abgelegten behalten.
+          if model.droppedFiles.filter(ImageEncoder.isImage).count < ImageEncoder.maxImages { model.droppedFiles.append(path) } else { Self.discardPasted([path]) }
+        }
+      }
+    }
   }
 
   /// Nur eigene eingefügte Bilder im Temp-Ordner löschen, nie andere Dateien.

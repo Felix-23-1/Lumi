@@ -1,5 +1,5 @@
 // Ruhige Seitenspalte: Das eine Feld der Insel wird breiter, wenn der Reiter Platz braucht
-// (Kalender, Mail). Offene Zeilen direkt auf Schwarz, ohne Rahmen und ohne Kachel.
+// (Kalender, Agenten). Offene Zeilen direkt auf Schwarz, ohne Rahmen und ohne Kachel.
 import SwiftUI
 import TabyCore
 
@@ -9,7 +9,6 @@ enum SidePane {
   static func wants(_ tab: TabyTab, state: AppState?) -> Bool {
     switch tab {
     case .calendar, .agents: true
-    case .mail: state?.settings.mailEnabled == true && state?.mail?.messages.isEmpty == false
     default: false
     }
   }
@@ -23,11 +22,6 @@ enum SidePane {
   static func eventTime(_ e: CalendarEvent) -> String {
     e.allDay ? "ganztägig" : String(e.start.suffix(5))
   }
-
-  /// Bis zu 4 ungelesene Nachrichten: markierte zuerst, dann neueste.
-  static func mailHighlights(_ messages: [MailMessage]) -> [MailMessage] {
-    Array(messages.filter { !$0.read }.sorted { $0.flagged != $1.flagged ? $0.flagged : $0.date > $1.date }.prefix(4))
-  }
 }
 
 /// Inhalt der Seitenspalte; Breite und Höhe setzt die Insel (`IslandMetrics.sidePaneWidth`).
@@ -39,7 +33,6 @@ struct SidePaneView: View {
   var body: some View {
     Group {
       switch tab {
-      case .mail: mailColumn
       case .agents: AgentControlPanel(chat: AgentChatState.shared,
                                       run: AgentChatLogic.selected(state?.agentRuns ?? [], chat: AgentChatState.shared))
       default: calendarColumn
@@ -94,33 +87,6 @@ struct SidePaneView: View {
         .font(.system(size: 12)).foregroundStyle(Theme.secondary)
     }
     .accessibilityElement(children: .combine)
-  }
-
-  // MARK: Mail
-
-  private var mailColumn: some View {
-    let mail = state?.mail
-    let items = SidePane.mailHighlights(mail?.messages ?? [])
-    return VStack(alignment: .leading, spacing: 10) {
-      heading("Wichtig")
-      if items.isEmpty {
-        Text("Alles gelesen").font(.system(size: 12)).foregroundStyle(Theme.secondary)
-      } else {
-        VStack(alignment: .leading, spacing: 8) {
-          ForEach(items) { m in
-            HStack(alignment: .top, spacing: 8) {
-              Circle().fill(m.flagged ? Theme.amber : Color.clear).frame(width: 6, height: 6).padding(.top, 5)
-              VStack(alignment: .leading, spacing: 2) {
-                Text(m.senderName).font(.system(size: 12, weight: .bold)).foregroundStyle(Theme.text).lineLimit(1)
-                Text(m.subject).font(.system(size: 12)).foregroundStyle(Theme.secondary).lineLimit(1)
-              }
-            }
-            .accessibilityElement(children: .combine)
-          }
-        }
-        Text("\(mail?.unread ?? 0) ungelesen").font(.system(size: 12)).foregroundStyle(Theme.tertiary)
-      }
-    }
   }
 
   private func heading(_ title: String) -> some View {

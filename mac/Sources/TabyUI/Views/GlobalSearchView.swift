@@ -305,7 +305,7 @@ struct SearchPanel: View {
     .frame(maxWidth: .infinity, alignment: .topLeading)
     let total = y + 6 + (noHits ? Self.rowH : 0)
     return Group {
-      if snapshot { content.frame(height: min(330, total), alignment: .top).clipped() } else {
+      if snapshot { content.frame(height: total, alignment: .top).clipped() } else {
         ScrollViewReader { proxy in
           ScrollView { content }
             .frame(height: min(330, total))

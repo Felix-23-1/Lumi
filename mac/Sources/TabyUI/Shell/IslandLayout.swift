@@ -422,7 +422,7 @@ enum StatusRules {
       let unread = s.messengerConversations.reduce(0) { $0 + $1.unread }
       return [unread > 0 ? "\(unread) ungelesen" : "Nachrichten"]
     case .mail:
-      return MailLogic.islandLines(s.mail)
+      return s.settings.mailEnabled ? MailLogic.islandLines(s.mail) : ["Aus"]
     case .tasks:
       // Heute wie im Heute-Board (überfällig plus heute fällig), dazu alle offenen Aufgaben.
       let todayOpen = o.overdueTasks.count + o.todayTasks.count

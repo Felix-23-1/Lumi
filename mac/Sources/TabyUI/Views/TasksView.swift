@@ -335,7 +335,7 @@ struct TasksView: View {
         }
         viewSeg
         tagLinks
-        if let f = model.state?.focus { focusRow(f) }
+        if let f = model.state?.focus { RunningFocusRow(focus: f) }
         if showDue { dueRow.transition(.move(edge: .top).combined(with: .opacity)) }
         filterRows
         if notionView { notionBar.transition(.opacity) }
@@ -1032,28 +1032,6 @@ struct TasksView: View {
     }
   }
 
-  /// Läuft ein Fokus: oberste Zeile mit Akzentpunkt, Titel, Zeit und Pause/Beenden.
-  private func focusRow(_ f: FocusSession) -> some View {
-    TimelineView(.periodic(from: .now, by: 1)) { ctx in
-      let at = f.pausedAt.flatMap(LocalTime.parse) ?? ctx.date
-      let left = FocusLogic.remaining(endsAt: f.endsAt, now: at)
-      RuhigRow {
-        RuhigDot(kind: f.pausedAt == nil ? .accent : .off)
-        Text(f.title).font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.text).lineLimit(1)
-          .frame(maxWidth: .infinity, alignment: .leading)
-        Text(String(format: "%d:%02d", left / 60, left % 60)).font(.system(size: 12)).monospacedDigit()
-          .foregroundStyle(Theme.tertiary)
-        Button(f.pausedAt == nil ? "Pause" : "Weiter") {
-          Task { if f.pausedAt == nil { await model.services.pauseFocus() } else { await model.services.resumeFocus() }
-                 await model.refresh() }
-        }.buttonStyle(RuhigLinkStyle())
-        Button("Beenden") { Task { await model.services.stopFocus(); await model.refresh() } }
-          .buttonStyle(RuhigLinkStyle(muted: true))
-      }
-      .accessibilityElement(children: .contain)
-    }
-  }
-
   /// Gesetzte Fälligkeit als kurzer Text neben dem Symbol; ohne Fälligkeit nichts.
   private var dueChipText: String? {
     switch dueMode {
@@ -1379,13 +1357,14 @@ struct TaskRow: View {
               .opacity(checked ? 0.5 : 1)
               .animation(Theme.ease(0.32, delay: 0.12), value: checked)
           }
-          if hover && !task.done && !completing {
+          if (hover || expanded) && !task.done && !completing {
             Button("Jetzt beginnen") { startFocus() }
               .buttonStyle(RuhigButtonStyle(primary: true))
               .help("Fokus für diese Aufgabe starten")
               .transition(.opacity)
           }
-          if hover { moreMenu.transition(.opacity) }
+          // „···“ bleibt auf der gewählten (aufgeklappten) Zeile sichtbar, nicht nur beim Darüberfahren.
+          if hover || expanded { moreMenu.transition(.opacity) }
         }
       }
       .frame(minHeight: 38)
@@ -1428,13 +1407,13 @@ struct TaskRow: View {
     .contentShape(Rectangle())
     .onHover { h in withAnimation(Theme.ease(0.18)) { hover = h } }
     .padding(.horizontal, -10)
-    .contextMenu {
-      if !isNotion { Menu("Kategorie") { categoryItems } }
-      if !task.done { Button("Jetzt beginnen") { startFocus() } }
-      Button(prioritized ? "Nicht mehr priorisieren" : "Priorisieren") { togglePriority() }
-      Button("Bearbeiten") { startEdit() }
-      Button("Löschen", role: .destructive) { Task { _ = await ViewActions.deleteTask(model, id: task.id) } }
-    }
+    .contextMenu { rowActions }
+    // Tastatur und VoiceOver: dieselben Aktionen wie im „···“-Menü.
+    .accessibilityElement(children: .contain)
+    .accessibilityAction(named: "Jetzt beginnen") { if !task.done { startFocus() } }
+    .accessibilityAction(named: prioritized ? "Nicht mehr priorisieren" : "Priorisieren") { togglePriority() }
+    .accessibilityAction(named: "Bearbeiten") { startEdit() }
+    .accessibilityAction(named: "Löschen") { Task { _ = await ViewActions.deleteTask(model, id: task.id) } }
   }
 
   private func startFocus() {
@@ -1444,29 +1423,33 @@ struct TaskRow: View {
     }
   }
 
+  /// Aktionen der Zeile für „···“, Kontextmenü und Bedienhilfen.
+  @ViewBuilder private var rowActions: some View {
+    if !task.done { Button("Jetzt beginnen") { startFocus() } }
+      if !isNotion { Menu("Kategorie") { categoryItems } }
+    Menu("In Ordner verschieben") {
+      ForEach(folderList) { f in
+        Button { setFolder(f.id) } label: {
+          Label(f.name, systemImage: task.folderId == f.id ? "checkmark" : "folder")
+        }
+      }
+      if folderList.isEmpty { Text("Noch keine Ordner") }
+      if task.folderId != nil {
+        Divider()
+        Button("Aus Ordner nehmen") { setFolder(nil) }
+      }
+    }
+    if !task.done {
+      Button(prioritized ? "Nicht mehr priorisieren" : "Priorisieren") { togglePriority() }
+      Button("Bearbeiten", action: startEdit)
+    }
+    Divider()
+    Button("Löschen", role: .destructive) { Task { _ = await ViewActions.deleteTask(model, id: task.id) } }
+  }
+
   /// Seltene Aktionen hinter „···“: Kategorie, Ordner, Priorität, Bearbeiten, Löschen.
   private var moreMenu: some View {
-    Menu {
-      if !isNotion { Menu("Kategorie") { categoryItems } }
-      Menu("In Ordner verschieben") {
-        ForEach(folderList) { f in
-          Button { setFolder(f.id) } label: {
-            Label(f.name, systemImage: task.folderId == f.id ? "checkmark" : "folder")
-          }
-        }
-        if folderList.isEmpty { Text("Noch keine Ordner") }
-        if task.folderId != nil {
-          Divider()
-          Button("Aus Ordner nehmen") { setFolder(nil) }
-        }
-      }
-      if !task.done {
-        Button(prioritized ? "Nicht mehr priorisieren" : "Priorisieren") { togglePriority() }
-        Button("Bearbeiten", action: startEdit)
-      }
-      Divider()
-      Button("Löschen", role: .destructive) { Task { _ = await ViewActions.deleteTask(model, id: task.id) } }
-    } label: {
+    Menu { rowActions } label: {
       Image(systemName: "ellipsis").font(.system(size: 12, weight: .semibold)).foregroundStyle(Theme.secondary)
         .frame(width: 28, height: 28).contentShape(Circle())
     }

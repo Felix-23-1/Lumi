@@ -92,8 +92,7 @@ struct MailView: View {
 
   private var offView: some View {
     VStack(alignment: .leading, spacing: 10) {
-      Text("Mail ist aus").font(.system(size: 17, weight: .semibold)).foregroundStyle(Theme.text)
-      Text("Lumi liest nur Betreff und Absender aus Apple Mail. Nur lokal: Einstellungen → Datenschutz.")
+      Text("Mail ist aus. Lumi liest nur Betreff und Absender aus Apple Mail, nur lokal (Einstellungen → Datenschutz).")
         .font(.system(size: 13)).foregroundStyle(Theme.secondary)
         .frame(maxWidth: 440, alignment: .leading)
         .fixedSize(horizontal: false, vertical: true)
@@ -162,6 +161,10 @@ struct MailView: View {
               select(m)
             }
             .contextMenu { moreActions(m) }
+            // Tastatur und VoiceOver: dieselben Aktionen wie im Kontextmenü und im „···“ der geöffneten Mail.
+            .accessibilityAction(named: m.flagged ? "Markierung lösen" : "Markieren") { toggleFlag(m) }
+            .accessibilityAction(named: "Archivieren") { remove(m, trash: false) }
+            .accessibilityAction(named: "In den Papierkorb") { remove(m, trash: true) }
           }
         }
       }

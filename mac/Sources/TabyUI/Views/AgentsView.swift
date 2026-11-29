@@ -94,11 +94,15 @@ struct AgentsView: View {
           }
           .padding(.vertical, 4)
           .frame(maxWidth: .infinity, alignment: .leading)
+          .layoutPriority(1)
           if let cwd = AgentLogic.shortPath(req.cwd) {
+            // Titel und Befehl haben Vorrang: der Ordner ist t3-Meta und gibt zuerst nach.
             Text(cwd).font(.system(size: 12)).foregroundStyle(Theme.tertiary).lineLimit(1).truncationMode(.middle)
-              .frame(maxWidth: 140, alignment: .trailing)
+              .frame(maxWidth: 110, alignment: .trailing)
+              .layoutPriority(-1)
+              .help(req.cwd ?? cwd)
           }
-          decide(req, index: index)
+          HStack(spacing: 10) { decide(req, index: index) }.fixedSize().layoutPriority(2)
         }
         .accessibilityElement(children: .contain)
       }
@@ -180,14 +184,17 @@ struct AgentsView: View {
       HStack(spacing: 6) {
         RuhigCap(text: selected.map { "Verlauf · \(AgentRunLogic.title($0))" } ?? "Neue Aufgabe")
         if !controlsInSidePane {
-          Button(showControls ? "Kontrolle ausblenden" : "Kontrolle") {
+          Button(showControls ? "Kontrollfeld ausblenden" : "Kontrollfeld") {
             withAnimation(Theme.ease(0.32)) { showControls.toggle() }
           }
           .buttonStyle(RuhigLinkStyle())
+          .help("Ordner, Laufzeit, geänderte Dateien und Freigaben des Laufs")
         }
-        Button("Neu") { chat.startNew() }
-          .buttonStyle(RuhigLinkStyle())
-          .help("Eine neue Aufgabe beginnen")
+        if selected != nil {
+          Button("Neue Aufgabe") { chat.startNew() }
+            .buttonStyle(RuhigLinkStyle())
+            .help("Eine neue Aufgabe beginnen")
+        }
       }
       HStack(alignment: .top, spacing: 12) {
         VStack(alignment: .leading, spacing: 8) {

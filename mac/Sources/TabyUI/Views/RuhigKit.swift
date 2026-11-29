@@ -293,8 +293,8 @@ struct RuhigField<Trailing: View>: View {
 }
 
 extension RuhigField where Trailing == EmptyView {
-  init(placeholder: String, text: Binding<String>, icon: String = "plus", focusTick: Int = 0) {
-    self.init(placeholder: placeholder, text: text, icon: icon, focusTick: focusTick) { EmptyView() }
+  init(placeholder: String, text: Binding<String>, icon: String = "plus", focusTick: Int = 0, showsReturn: Bool = true) {
+    self.init(placeholder: placeholder, text: text, icon: icon, focusTick: focusTick, showsReturn: showsReturn) { EmptyView() }
   }
 }
 

@@ -1,6 +1,5 @@
-// Fokus-Timer in "Heute": laufende Sitzung mit Countdown und Ring, sonst ein
-// Start-Knopf. Die Restzeit-Rechnung ist rein (bekommt `now`); nur die
-// Anzeige nutzt die echte Uhr (TimelineView, 1 s, nur solange ein Fokus läuft).
+// Fokus-Timer in "Heute": Start-Knopf (die laufende Sitzung zeigt `RunningFocusRow`). Die Restzeit-Rechnung
+// ist rein (bekommt `now`); nur die Anzeige nutzt die echte Uhr (TimelineView, 1 s, nur solange ein Fokus läuft).
 import SwiftUI
 import TabyCore
 
@@ -38,9 +37,7 @@ struct FocusCard: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: 8) {
-      if let f = state.focus {
-        running(f)
-      } else {
+      if state.focus == nil {
         HStack(spacing: 8) {
           Button {
             Task {
@@ -85,54 +82,43 @@ struct FocusCard: View {
       await model.refresh()
     }
   }
+}
 
-  private func running(_ f: FocusSession) -> some View {
-    let tint = Theme.accent
-    return TimelineView(.periodic(from: .now, by: 1)) { ctx in
-      // Angehalten: der Countdown steht auf dem Stand vom Anhalten.
-      let now = f.pausedAt.flatMap(LocalTime.parse)
-        ?? (snapshot ? (LocalTime.parse(f.startedAt) ?? ctx.date).addingTimeInterval(Double(f.minutes) * 24) : ctx.date)
-      let left = FocusLogic.remaining(endsAt: f.endsAt, now: now)
-      let progress = 1 - Double(left) / Double(max(1, f.minutes * 60))
-      HStack(spacing: 12) {
-        ZStack {
-          Circle().stroke(Theme.surface3, lineWidth: 1.5)
-          Circle().trim(from: 0, to: progress)
-            .stroke(tint, style: StrokeStyle(lineWidth: 1.5, lineCap: .round))
-            .rotationEffect(.degrees(-90))
-        }
-        .frame(width: 28, height: 28)
-        .accessibilityHidden(true)
-        VStack(alignment: .leading, spacing: 2) {
-          Text(f.pausedAt != nil ? "Angehalten" : (f.phase == .work ? "Fokus" : "Pause")).font(.system(size: 12)).foregroundStyle(Theme.tertiary)
-          Text(f.title).font(.system(size: 13)).foregroundStyle(Theme.text).lineLimit(1)
-        }
-        Spacer(minLength: 0)
-        Text(FocusLogic.format(left))
-          .font(.system(size: 22))
-          .monospacedDigit()
-          .foregroundStyle(Theme.text)
-          .contentTransition(.numericText(countsDown: true))
-        Button {
-          Task {
-            if f.pausedAt == nil { await model.services.pauseFocus() } else { await model.services.resumeFocus() }
-            await model.refresh()
-          }
-        } label: { Image(systemName: f.pausedAt == nil ? "pause.fill" : "play.fill") }
-          .buttonStyle(RoundIconButtonStyle(size: 28))
-          .help(f.pausedAt == nil ? "Anhalten" : "Weiter")
-        Button {
-          Task {
-            await model.services.stopFocus()
-            await model.refresh()
-          }
-        } label: { Image(systemName: "stop.fill") }
-          .buttonStyle(RoundIconButtonStyle(size: 28))
-          .help("Stopp")
-        if f.phase == .work && f.pausedAt == nil { PauseMenu(iconOnly: true) }
-      }
+/// Läuft ein Fokus: eine ruhige Zeile mit Akzentpunkt, Titel, Zeit (tabellarisch) und Pause/Beenden.
+struct RunningFocusRow: View {
+  let focus: FocusSession
+  @EnvironmentObject private var model: AppModel
+  @Environment(\.tabySnapshot) private var snapshot
+
+  var body: some View {
+    // Vorschau: feste Zeit ohne TimelineView (der Bildrenderer zeichnet sie nicht).
+    if snapshot {
+      row(now: (LocalTime.parse(focus.startedAt) ?? Date()).addingTimeInterval(Double(focus.minutes) * 24))
+    } else {
+      TimelineView(.periodic(from: .now, by: 1)) { ctx in row(now: ctx.date) }
     }
-    .tabyCard(padding: 12)
+  }
+
+  private func row(now: Date) -> some View {
+    let f = focus
+    // Angehalten: die Zeit steht auf dem Stand vom Anhalten.
+    let at = f.pausedAt.flatMap(LocalTime.parse) ?? now
+    let left = FocusLogic.remaining(endsAt: f.endsAt, now: at)
+    return Group {
+      RuhigRow {
+        RuhigDot(kind: f.pausedAt == nil ? .accent : .off)
+        Text(f.title).font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.text).lineLimit(1)
+          .frame(maxWidth: .infinity, alignment: .leading)
+        Text(FocusLogic.format(left)).font(.system(size: 12)).monospacedDigit().foregroundStyle(Theme.tertiary)
+        Button(f.pausedAt == nil ? "Pause" : "Weiter") {
+          Task { if f.pausedAt == nil { await model.services.pauseFocus() } else { await model.services.resumeFocus() }
+                 await model.refresh() }
+        }.buttonStyle(RuhigLinkStyle())
+        Button("Beenden") { Task { await model.services.stopFocus(); await model.refresh() } }
+          .buttonStyle(RuhigLinkStyle(muted: true))
+      }
+      .accessibilityElement(children: .contain)
+    }
   }
 }
 

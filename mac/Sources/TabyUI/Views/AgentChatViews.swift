@@ -150,7 +150,7 @@ struct AgentTranscript: View {
       }
       Color.clear.frame(height: 1).id("agent-bottom")
     }
-    .frame(maxWidth: .infinity, minHeight: 120, alignment: .bottomLeading)
+    .frame(maxWidth: .infinity, minHeight: lines.isEmpty ? 0 : 120, alignment: .bottomLeading)
     .animation(.easeOut(duration: 0.18), value: lines.count)
     .animation(Theme.spring, value: model.agentRequests.first?.id)
 
@@ -362,7 +362,7 @@ enum AgentSend {
   }
 }
 
-/// Kontrollfeld: Ordner, Laufzeit, geänderte Dateien, Freigaben; darunter Stopp und Neu.
+/// Kontrollfeld: Ordner, Laufzeit, geänderte Dateien, Freigaben; darunter Stopp (neue Aufgaben beginnst du links bzw. über „Neue Aufgabe“).
 /// Breite setzt der Aufrufer (Reiter: 130 pt rechts; Seitenspalte: ganze Spaltenbreite).
 struct AgentControlPanel: View {
   @EnvironmentObject private var model: AppModel
@@ -387,8 +387,8 @@ struct AgentControlPanel: View {
             .help(folder)
         }
       }
-      field("Läuft seit") {
-        value(run.flatMap { $0.isRunning ? AgentChatLogic.elapsed(startedAt: $0.startedAt, now: NowResolver.now(nowEnv)) : nil } ?? "–")
+      if let since = run.flatMap({ $0.isRunning ? AgentChatLogic.elapsed(startedAt: $0.startedAt, now: NowResolver.now(nowEnv)) : nil }) {
+        field("Läuft seit") { value(since) }
       }
       field("Geändert") {
         let files = run?.changedFiles ?? []
@@ -409,9 +409,6 @@ struct AgentControlPanel: View {
         .buttonStyle(PillButtonStyle(kind: .danger))
         .frame(maxWidth: .infinity, alignment: .leading)
       }
-      Button("Neu") { chat.startNew() }
-        .buttonStyle(PillButtonStyle(kind: .secondary))
-        .help("Eine neue Aufgabe beginnen")
     }
     .frame(maxHeight: .infinity, alignment: .topLeading)
   }

@@ -12,12 +12,10 @@ struct WeeklyReviewView: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: 12) {
-      VStack(alignment: .leading, spacing: 4) {
-        Text("Deine Woche").font(.system(size: 26)).tracking(-0.2).foregroundStyle(Theme.text)
-        Text("seit \(GermanDate.short(review.weekStart)) · \(DurationText.hm(review.focusMinutes)) Fokus · \(review.tasksDone) erledigt · \(review.events) Termine")
-          .font(.system(size: 13)).foregroundStyle(Theme.secondary)
-          .fixedSize(horizontal: false, vertical: true)
-      }
+      // Der Titel „Wochenplanung“ steht schon in der Kopfzeile: hier nur die Zusammenfassung.
+      Text("seit \(GermanDate.short(review.weekStart)) · \(DurationText.hm(review.focusMinutes)) Fokus · \(review.tasksDone) erledigt · \(review.events) Termine")
+        .font(.system(size: 13)).foregroundStyle(Theme.secondary)
+        .fixedSize(horizontal: false, vertical: true)
       CappedScroll(maxHeight: 270) {
         VStack(alignment: .leading, spacing: 14) {
           if !review.goals.isEmpty {
@@ -39,7 +37,7 @@ struct WeeklyReviewView: View {
           VStack(alignment: .leading, spacing: 6) {
             RuhigCap(text: "Ziele für nächste Woche")
             ForEach(0..<3, id: \.self) { i in
-              RuhigField(placeholder: "Ziel \(i + 1)", text: $goals[i], icon: "target")
+              RuhigField(placeholder: "Ziel \(i + 1)", text: $goals[i], icon: "target", showsReturn: i == 2)
             }
           }
         }
@@ -57,6 +55,7 @@ struct WeeklyReviewView: View {
       .disabled(busy)
     }
     .tabyCard(padding: 14)
+    .tabyPage()
   }
 
   private func answer(_ a: WeeklyReviewAnswer) {

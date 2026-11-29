@@ -528,6 +528,15 @@ enum OpenBoardTabs {
     return (visible.filter { !h.contains($0.rawValue) }, visible.filter { h.contains($0.rawValue) })
   }
 
+  /// Reiter nach Spec-Gruppe (Tag, Kommunikation, Arbeit, Mehr, System), jede Gruppe einmal. Die eigene Reihenfolge
+  /// gilt nur innerhalb einer Gruppe (stabil, Reihenfolge von `tabs` bleibt).
+  static func grouped(_ tabs: [TabyTab]) -> [(group: Int, tabs: [TabyTab])] {
+    Dictionary(grouping: tabs, by: group).sorted { $0.key < $1.key }.map { (group: $0.key, tabs: $0.value) }
+  }
+
+  /// Reihenfolge, wie die Spalte sie zeigt (für ⌘1…⌘9 und Alt+↑/↓).
+  static func columnOrder(_ tabs: [TabyTab]) -> [TabyTab] { grouped(tabs).flatMap(\.tabs) }
+
   /// Titel der Gruppen (Index wie `group(_:)`) in der ausgefahrenen Seitenspalte.
   static func groupTitle(_ group: Int) -> String {
     ["Tag", "Kommunikation", "Arbeit", "Mehr", "System"][min(max(group, 0), 4)]
@@ -589,7 +598,7 @@ private struct OpenBoard: View {
   /// Zeiger über der Seitenspalte bzw. Reiter unter dem Zeiger.
   @State private var hoverSidebar = false
   @State private var hoverTab: TabyTab?
-  @State private var hoverExtras = false
+  @State private var hoverHeader = false
   @FocusState private var focusedTab: TabyTab?
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @Environment(\.tabySnapshot) private var snapshot
@@ -618,7 +627,15 @@ private struct OpenBoard: View {
       }
       .padding(.bottom, IslandMetrics.bottomInset)
       sidebar(primary: primary, more: more)
-        .padding(.top, IslandMetrics.bandHeight(g))
+      // Lumi: Trefferfläche 38 × 38 bei x 13 / y 17, gezeichnet 32 pt (Spec 3.2); über der Spalte, nie abgeschnitten.
+      TabyMascot(mood: store.mood, size: 32, glow: true, play: store.mascotPlay, still: store.mascotStill,
+                 gazeFrame: store.islandScreenRect)
+        .frame(width: 38, height: 38)
+        .contentShape(Rectangle())
+        .onTapGesture { store.mascotTapped() }
+        .matchedGeometryEffect(id: "mascot", in: ns)
+        .mascotInteractions(store, drag: true)
+        .padding(.leading, 13).padding(.top, 17)
     }
     .onAppear {
       guard !appeared else { return }
@@ -634,23 +651,17 @@ private struct OpenBoard: View {
     let list = primary.filter { $0 != .settings }
     let bodyAnim: Animation = reduceMotion ? .easeInOut(duration: 0.18) : flow(0.32)
     return VStack(spacing: 0) {
-      TabyMascot(mood: store.mood, size: 32, glow: true, play: store.mascotPlay, still: store.mascotStill,
-                 gazeFrame: store.islandScreenRect)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.leading, 4)
-        .frame(height: 40)
-        .contentShape(Rectangle())
-        .onTapGesture { store.mascotTapped() }
-        .matchedGeometryEffect(id: "mascot", in: ns)
-        .mascotInteractions(store, drag: true)
+      // Oben 76 pt frei für Lumi (liegt darüber, siehe `body`).
+      Color.clear.frame(height: 76)
+      let order = OpenBoardTabs.columnOrder(primary)
       let rows = VStack(spacing: 0) {
-        ForEach(Array(list.enumerated()), id: \.element) { i, t in
-          if i == 0 || OpenBoardTabs.group(list[i - 1]) != OpenBoardTabs.group(t) {
-            groupHeader(OpenBoardTabs.group(t), expanded: expanded)
+        ForEach(Array(OpenBoardTabs.grouped(list).enumerated()), id: \.element.group) { gi, g in
+          groupHeader(g.group, expanded: expanded)
+          ForEach(Array(g.tabs.enumerated()), id: \.element) { i, t in
+            navItem(t, number: order.firstIndex(of: t).map { $0 + 1 }, expanded: expanded)
+              .id(t)
+              .stagger(appeared, gi * 3 + i)
           }
-          navItem(t, number: primary.firstIndex(of: t).map { $0 + 1 }, expanded: expanded)
-            .id(t)
-            .stagger(appeared, i)
         }
       }
       .padding(.top, 4)
@@ -670,7 +681,7 @@ private struct OpenBoard: View {
         if !more.isEmpty { moreItem(more, expanded: expanded) }
         if primary.contains(.settings) {
           groupHeader(OpenBoardTabs.group(.settings), expanded: expanded)
-          navItem(.settings, number: primary.firstIndex(of: .settings).map { $0 + 1 }, expanded: expanded)
+          navItem(.settings, number: OpenBoardTabs.columnOrder(primary).firstIndex(of: .settings).map { $0 + 1 }, expanded: expanded)
         }
       }
       .padding(.bottom, 20)
@@ -785,20 +796,25 @@ private struct OpenBoard: View {
     let active = OpenBoardTabs.moreActive(current: store.tab, hidden: store.appState?.settings.hiddenTabs ?? [],
                                           dayStartPrompt: store.appState?.dayStartPrompt == true)
     let label = moreLabel(active: active, expanded: expanded)
-    if snapshot { label } else { Menu {
-      ForEach(more) { t in
-        Button { store.selectTab(t) } label: { Label(t.title, systemImage: TabSymbol.name(t)) }
+    if snapshot { label } else {
+      // Das Menü malt seine Beschriftung selbst (gekürzt, ohne Innenabstand): nur als unsichtbare Klickfläche.
+      label.overlay {
+        Menu {
+          ForEach(more) { t in
+            Button { store.selectTab(t) } label: { Label(t.title, systemImage: TabSymbol.name(t)) }
+          }
+          Divider()
+          Button {
+            SettingsEntry.show(.notch)
+            store.selectTab(.settings)
+          } label: { Label("Reiter anordnen …", systemImage: "slider.horizontal.3") }
+        } label: { Color.clear.frame(maxWidth: .infinity).frame(height: IslandMetrics.sidebarItemHeight) }
+          .menuStyle(.borderlessButton)
+          .menuIndicator(.hidden)
+          .opacity(0.02)
+          .help("Mehr")
+          .accessibilityLabel("Mehr")
       }
-      Divider()
-      Button {
-        SettingsEntry.show(.notch)
-        store.selectTab(.settings)
-      } label: { Label("Reiter anordnen …", systemImage: "slider.horizontal.3") }
-    } label: { label }
-    .menuStyle(.borderlessButton)
-    .menuIndicator(.hidden)
-    .help("Mehr")
-    .accessibilityLabel("Mehr")
     }
   }
 
@@ -823,7 +839,8 @@ private struct OpenBoard: View {
 
   /// Zieht einen Reiter auf die Position des Ziel-Reiters und speichert die Reihenfolge.
   private func moveTab(_ items: [String], onto target: TabyTab) -> Bool {
-    guard let raw = items.first, let from = TabyTab(rawValue: raw), from != target else { return false }
+    guard let raw = items.first, let from = TabyTab(rawValue: raw), from != target,
+          OpenBoardTabs.group(from) == OpenBoardTabs.group(target) else { return false }  // nur innerhalb der Gruppe
     var all = OpenBoardTabs.ordered(store.appState?.settings.tabOrder ?? [])
     guard let i = all.firstIndex(of: from) else { return false }
     all.remove(at: i)
@@ -922,26 +939,27 @@ private struct OpenBoard: View {
         if !model.agentRequests.isEmpty {
           AgentBot(kind: .code, state: .waiting, size: 20).transition(.scale(scale: 0.2, anchor: .top).combined(with: .opacity))
         }
-        if store.researchOpen {
+        // Nur bei Freigabe-Anfragen immer sichtbar; die übrigen Hinweise erscheinen beim Darüberfahren.
+        if hoverHeader && store.researchOpen {
           AgentBot(kind: .research, state: .working, size: 20).transition(.scale(scale: 0.2, anchor: .top).combined(with: .opacity))
         }
-        if dockMailWaiting { dockBot(.mail, tab: .mail) }
-        if dockTasksWaiting { dockBot(.tasks, tab: .tasks) }
+        if hoverHeader && dockMailWaiting { dockBot(.mail, tab: .mail) }
+        if hoverHeader && dockTasksWaiting { dockBot(.tasks, tab: .tasks) }
       }
+      .animation(Theme.spring, value: hoverHeader)
       .animation(Theme.spring, value: model.agentRequests.count)
       .animation(Theme.spring, value: store.researchOpen)
       .animation(Theme.spring, value: dockMailWaiting)
       .animation(Theme.spring, value: dockTasksWaiting)
       if kind == .tab {
         HStack(spacing: 8) {
-          // Zusatzknöpfe leise: erst beim Darüberfahren voll sichtbar.
+          // Zusatzknöpfe nur beim Darüberfahren über die Kopfzeile (bleiben per Tastatur erreichbar).
           HStack(spacing: 2) {
             pinButton; windowButton; expandButton
             if store.splitAllowed { splitButton }
           }
-          .opacity(hoverExtras ? 1 : 0.45)
-          .onHover { hoverExtras = $0 }
-          .animation(reduceMotion ? .easeInOut(duration: 0.18) : flow(0.18), value: hoverExtras)
+          .opacity(hoverHeader ? 1 : 0)
+          .animation(reduceMotion ? .easeInOut(duration: 0.18) : flow(0.18), value: hoverHeader)
           searchButton
           closeButton
         }
@@ -952,6 +970,8 @@ private struct OpenBoard: View {
     .frame(height: 40)
     .padding(.top, 14)
     .frame(width: paneW, height: IslandMetrics.headerHeight, alignment: .top)
+    .contentShape(Rectangle())
+    .onHover { hoverHeader = $0 }
     .onChange(of: store.researchOpen) { _, on in if on { store.mascotLaunch() } }
     .onChange(of: model.agentRequests.count) { old, new in if new > old { store.mascotLaunch() } }
   }

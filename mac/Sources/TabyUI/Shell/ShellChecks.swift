@@ -668,6 +668,20 @@ enum ShellChecks {
         let all = OpenBoardTabs.ordered(TabyTab.allCases.reversed().map(\.rawValue))
         try expectEqual(all, Array(TabyTab.allCases.reversed()))
       },
+      CheckCase("Seitenspalte: jede Gruppe genau einmal, eigene Reihenfolge nur innerhalb der Gruppe") {
+        // Wild gemischt: Notion (Mehr) vor Heute (Tag), Chat (Tag) hinter Mail (Kommunikation), Aufgaben (Arbeit) vorn.
+        let custom = OpenBoardTabs.ordered(["notion", "tasks", "mail", "chat", "notes", "today", "music"])
+        let groups = OpenBoardTabs.grouped(custom)
+        try expectEqual(groups.map(\.group), groups.map(\.group).sorted(), "Gruppen aufsteigend")
+        try expectEqual(Set(groups.map(\.group)).count, groups.count, "jede Gruppe nur einmal")
+        let byGroup = Dictionary(uniqueKeysWithValues: groups.map { ($0.group, $0.tabs) })
+        try expectEqual(byGroup[0], [.chat, .today], "Tag: Reihenfolge der eigenen Liste (Chat vor Heute)")
+        try expectEqual(byGroup[2]?.prefix(2).map { $0 }, [.tasks, .notes], "Arbeit: eigene Reihenfolge")
+        try expectEqual(byGroup[3]?.first, .notion, "Mehr: Notion zuerst")
+        try expectEqual(OpenBoardTabs.columnOrder(custom).count, TabyTab.allCases.count, "nichts doppelt oder verloren")
+        try expectEqual(OpenBoardTabs.columnOrder(custom).last, .settings, "System zuletzt")
+        try expectEqual(OpenBoardTabs.grouped([.today, .mail]).map(\.group), [0, 1], "leere Gruppen ohne Kopf")
+      },
       CheckCase("Reiter-Reihenfolge: Gruppen der Spalte (Tag, Kommunikation, Arbeit, Mehr, System), Breite bleibt") {
         let all = OpenBoardTabs.ordered([])
         try expectEqual(Set(all.map(OpenBoardTabs.group)), Set(0...4))
@@ -1060,30 +1074,16 @@ enum ShellChecks {
 extension ShellChecks {
   @MainActor static var sidePaneCases: [CheckCase] {
     [
-      CheckCase("Seitenspalte: Kalender und Agenten immer, Mail nur mit Konto und Nachrichten, andere nie") {
+      CheckCase("Seitenspalte: Kalender und Agenten immer, Mail und andere nie (Mail hat ein Segment statt „Wichtig“-Feld)") {
         let fake = FakeServices(sample: true)
         var s = fake.current
         try expect(SidePane.wants(.calendar, state: nil), "Kalender ohne Zustand")
         try expect(SidePane.wants(.agents, state: nil), "Agenten ohne Zustand")
         try expect(!SidePane.wants(.today, state: s) && !SidePane.wants(.tasks, state: s), "andere Reiter")
-        s.settings.mailEnabled = false
-        s.mail = fake.sampleMail()
-        try expect(!SidePane.wants(.mail, state: s), "Mail aus → keine Spalte")
+        // Mail hat kein „Wichtig“-Feld mehr: Wichtig/Alle/Newsletter ist ein Segment auf der Mail-Seite.
         s.settings.mailEnabled = true
-        try expect(SidePane.wants(.mail, state: s), "Mail an, Nachrichten da")
-        s.mail = MailOverview()
-        try expect(!SidePane.wants(.mail, state: s), "Mail an, aber leer")
-      },
-      CheckCase("Seitenspalte: Mail-Auswahl zeigt nur Ungelesene, Markierte zuerst, höchstens 4") {
-        func msg(_ id: String, read: Bool = false, flagged: Bool = false, _ date: String) -> MailMessage {
-          MailMessage(id: id, senderName: id, senderAddress: "\(id)@example.com", subject: id, date: date,
-                      read: read, flagged: flagged)
-        }
-        let all = [msg("a", "2026-10-10T08:00"), msg("b", "2026-10-11T09:00"), msg("c", read: true, "2026-10-11T10:00"),
-                   msg("d", flagged: true, "2026-10-09T07:00"), msg("e", "2026-10-11T11:00"), msg("f", "2026-10-11T12:00")]
-        let picked = SidePane.mailHighlights(all).map(\.id)
-        try expectEqual(picked, ["d", "f", "e", "b"])
-        try expectEqual(SidePane.mailHighlights([]).count, 0)
+        s.mail = fake.sampleMail()
+        try expect(!SidePane.wants(.mail, state: s), "Mail öffnet keine Seitenspalte mehr")
       },
       CheckCase("Seitenspalte: nächster Termin ab jetzt, Uhrzeit nur HH:mm, ganztägig ohne Zeit") {
         let events = [
@@ -1203,12 +1203,18 @@ enum ShellSnapshots {
       island("open-split-chat-tasks") { s, _ in s.previewState?.settings.twoPanes = true; s.open(tab: .chat); s.setSplit(.tasks) },
       island("open-split-notes-calendar") { s, _ in s.previewState?.settings.twoPanes = true; s.open(tab: .notes); s.setSplit(.calendar) },
       island("open-calendar-side") { s, _ in s.open(tab: .calendar) },
-      island("open-mail-side") { s, fake in
+      island("open-mail") { s, fake in
         s.previewState?.settings.mailEnabled = true
         s.previewState?.mail = fake.sampleMail()
         s.open(tab: .mail)
       },
       island("open-agents-side") { s, _ in s.open(tab: .agents) },
+      island("open-chat-messages") { s, _ in
+        s.previewState?.messages = [ChatMessage(role: .user, content: "Was steht heute an?"),
+                                    ChatMessage(role: .assistant, content: "Drei Termine und vier Aufgaben. Die Steuererklärung ist überfällig, als Nächstes steht der Zahnarzt um 11:00 an.")]
+        s.previewContent = AnyView(ChatView(state: s.previewState ?? AppState()))
+        s.open(tab: .chat)
+      },
       island("open-chat") { s, _ in s.open(tab: .chat); s.model.isThinking = true },
       island("open-agents-request") { _, fake in
         fake.emit(.agentRequest(AgentPermissionRequest(id: "r", toolName: "Bash", toolInput: .string("npm test"))))

@@ -189,8 +189,9 @@ final class IslandStore: ObservableObject {
     let settings = appState?.settings
     let visible = IslandExpansionRules.visible(OpenBoardTabs.ordered(settings?.tabOrder ?? []), settings: settings)
     let (primary, _) = OpenBoardTabs.bar(visible, hidden: settings?.hiddenTabs ?? [])
-    guard primary.indices.contains(n - 1) else { return false }
-    selectTab(primary[n - 1])
+    let order = OpenBoardTabs.columnOrder(primary)  // wie in der Spalte
+    guard order.indices.contains(n - 1) else { return false }
+    selectTab(order[n - 1])
     return true
   }
 
@@ -200,7 +201,7 @@ final class IslandStore: ObservableObject {
     let settings = appState?.settings
     let visible = IslandExpansionRules.visible(OpenBoardTabs.ordered(settings?.tabOrder ?? []), settings: settings)
     let (primary, _) = OpenBoardTabs.bar(visible, hidden: settings?.hiddenTabs ?? [])
-    guard let next = OpenBoardTabs.adjacent(to: machine.tab, in: primary, step: step) else { return false }
+    guard let next = OpenBoardTabs.adjacent(to: machine.tab, in: OpenBoardTabs.columnOrder(primary), step: step) else { return false }
     selectTab(next)
     return true
   }

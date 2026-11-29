@@ -281,12 +281,13 @@ public final class IslandWindowController {
         return handled ? nil : event
       }
       // Esc (53) klappt zu (Board, Schnellerfassung, Flash, Begrüßung).
-      guard event.keyCode == 53 else { return event }
-      let handled = MainActor.assumeIsolated { () -> Bool in
-        guard let self, self.store.mode != .closed else { return false }
-        self.store.close()
-        return true
+      // ⌘K öffnet/schließt die Palette (bei geschlossener Insel zuerst die Insel).
+      if event.modifierFlags.intersection(.deviceIndependentFlagsMask) == .command, event.keyCode == 40 {
+        MainActor.assumeIsolated { self?.store.toggleSearch() }
+        return nil
       }
+      guard event.keyCode == 53 else { return event }
+      let handled = MainActor.assumeIsolated { self?.store.escape() ?? false }
       return handled ? nil : event
     }
   }

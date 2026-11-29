@@ -272,7 +272,30 @@ final class IslandStore: ObservableObject {
   func mouseLeft() { apply { $0.mouseLeft(now: now()) } }
   func click() { activity(); apply { $0.click(now: now()) } }
   func open(tab: TabyTab?) { activity(); apply { $0.open(tab: tab, now: now()) } }
-  func close() { contextCard = nil; explain = nil; researchOpen = false; apply { $0.close() } }
+  func close() { searchTask?.cancel(); searchOpen = false; contextCard = nil; explain = nil; researchOpen = false; apply { $0.close() } }
+
+  private var searchTask: Task<Void, Never>?
+
+  /// ⌘K und die Pille: Palette als Overlay ein-/ausblenden. Bei geschlossener Insel erst öffnen, dann Palette (380 ms, 50 ms bei weniger Bewegung).
+  func toggleSearch(reduceMotion: Bool = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion) {
+    if machine.mode == .open { searchOpen.toggle(); return }
+    guard machine.mode != .capture else { return }
+    searchTask?.cancel()
+    open(tab: nil)
+    searchTask = Task { @MainActor [weak self] in
+      try? await Task.sleep(for: .milliseconds(reduceMotion ? 50 : 380))
+      guard !Task.isCancelled, let self, self.machine.mode == .open else { return }
+      self.searchOpen = true
+    }
+  }
+
+  /// Esc in Schichten: erst die Palette, dann die Insel. `false`, wenn nichts zu schließen ist.
+  func escape() -> Bool {
+    if searchOpen { searchOpen = false; return true }
+    guard mode != .closed else { return false }
+    close()
+    return true
+  }
 
   /// Aufgaben-Karte: „Erledigt“ (⌘⏎ oder Knopf) schließt die Karte und hakt die Aufgabe ab.
   func completeFlashTask() {

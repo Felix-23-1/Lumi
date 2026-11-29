@@ -1193,6 +1193,7 @@ enum ShellSnapshots {
       island("flash", height: 200) { _, fake in
         fake.emit(.flash(TabyNotification(title: "Zahnarzt anrufen", body: "Fällig um 11:00 – jetzt erledigen?")))
       },
+      island("open-palette") { s, _ in s.open(tab: .today); s.searchOpen = true },
       island("open-today") { s, _ in s.open(tab: .today) },
       islandAt("open-today-day", now: "2026-10-11T09:00") { s, _ in
         // Mit Beispieldaten (Aufgaben, Termine); der Store lädt den Zustand im Snapshot nicht.

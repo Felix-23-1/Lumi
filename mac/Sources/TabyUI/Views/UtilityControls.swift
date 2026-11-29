@@ -99,10 +99,8 @@ struct RecurrenceMenu: View {
     if showsTitle {
       Label("Wiederholen: \(ViewSupportLogic.recurrenceTitle(recurrence))", systemImage: "arrow.triangle.2.circlepath")
         .font(.system(size: 11, weight: .regular))
-        .foregroundStyle(recurrence == nil ? Theme.secondary : Theme.accent)
-        .padding(.horizontal, 8)
-        .padding(.vertical, 3)
-        .background(Capsule().fill(Theme.capsule))
+        .foregroundStyle(recurrence == nil ? Theme.secondary : Theme.tertiary)
+        .padding(.horizontal, 6)
     } else {
       Image(systemName: "arrow.triangle.2.circlepath")
         .font(.system(size: 10, weight: .semibold))
@@ -245,9 +243,8 @@ struct DurationMenu: View {
     if showsTitle || minutes != nil {
       Label(minutes.map { Self.title($0) } ?? "Dauer", systemImage: "hourglass")
         .font(.system(size: 11, weight: .regular))
-        .foregroundStyle(minutes == nil ? Theme.secondary : Theme.accent)
-        .padding(.horizontal, 8)
-        .padding(.vertical, 3)
+        .foregroundStyle(minutes == nil ? Theme.secondary : Theme.tertiary)
+        .padding(.horizontal, 6)
     } else {
       Image(systemName: "hourglass").foregroundStyle(Theme.secondary)
     }

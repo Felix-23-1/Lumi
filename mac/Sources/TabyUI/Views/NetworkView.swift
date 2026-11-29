@@ -33,6 +33,7 @@ struct NetworkView: View {
   @State private var dns: DnsResult?
   @State private var publicIP: String?
   @State private var speed: SpeedResult?
+  @State private var devicesCollapsed: Bool
   @State private var busy = false
   @State private var scanning = false
   @State private var error: String?
@@ -47,6 +48,7 @@ struct NetworkView: View {
     self.proPreview = preview.pro
     _tool = State(initialValue: preview.tool ?? .ping)
     _expandedId = State(initialValue: preview.expandedId)
+    _devicesCollapsed = State(initialValue: preview.expandedId == nil)
     _pingHost = State(initialValue: preview.host ?? "")
     _portHost = State(initialValue: preview.host ?? "")
     _pingResult = State(initialValue: preview.pingResult)
@@ -73,8 +75,8 @@ struct NetworkView: View {
           Spacer(minLength: 0)
           refreshButton
         }
-        if let error { Banner(symbol: "exclamationmark.circle.fill", text: error, tint: Theme.red) }
-        if let note { Banner(symbol: "checkmark.circle.fill", text: note, tint: Theme.green) }
+        if let error { Banner(symbol: "exclamationmark.circle.fill", text: error, tint: Theme.warn) }
+        if let note { Banner(symbol: "checkmark.circle.fill", text: note, tint: Theme.accent) }
         CappedScroll(maxHeight: Self.scrollHeight) {
           VStack(alignment: .leading, spacing: 26) {
             thisMac(info)
@@ -141,7 +143,18 @@ struct NetworkView: View {
     let busyScan = scanning || state.scanning
     return VStack(alignment: .leading, spacing: 0) {
       HStack(spacing: 8) {
-        RuhigCap(text: "Geräte im Netz", count: state.devices.isEmpty ? nil : state.devices.count)
+        Button { withAnimation(Theme.ease(0.32)) { devicesCollapsed.toggle() } } label: {
+          HStack(spacing: 6) {
+            Image(systemName: devicesCollapsed ? "chevron.right" : "chevron.down")
+              .font(.system(size: 9, weight: .semibold)).foregroundStyle(Theme.tertiary).frame(width: 10)
+            RuhigCap(text: "Geräte im Netz", count: state.devices.isEmpty ? nil : state.devices.count)
+          }
+          .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Geräte im Netz")
+        .accessibilityValue(devicesCollapsed ? "eingeklappt" : "aufgeklappt")
+        .help(devicesCollapsed ? "Geräte zeigen" : "Geräte verbergen")
         if busyScan { ProgressView().controlSize(.small).scaleEffect(0.7) }
         Button("Scannen", action: scan).buttonStyle(RuhigLinkStyle()).disabled(busyScan)
       }
@@ -149,11 +162,13 @@ struct NetworkView: View {
       if busyScan {
         Text(NetworkLogic.scanRunning).font(.system(size: 12)).foregroundStyle(Theme.tertiary).padding(.bottom, 4)
       }
-      if state.devices.isEmpty {
-        Text("Noch nichts gefunden. „Scannen“ sucht Geräte in deinem Netz.")
-          .font(.system(size: 12)).foregroundStyle(Theme.tertiary)
+      if !devicesCollapsed {
+        if state.devices.isEmpty {
+          Text("Noch nichts gefunden. „Scannen“ sucht Geräte in deinem Netz.")
+            .font(.system(size: 12)).foregroundStyle(Theme.tertiary)
+        }
+        ForEach(NetworkLogic.sorted(state.devices)) { d in deviceRow(d) }
       }
-      ForEach(NetworkLogic.sorted(state.devices)) { d in deviceRow(d) }
     }
   }
 

@@ -88,23 +88,20 @@ struct ModsView: View {
           .fixedSize(horizontal: false, vertical: true)
         Spacer(minLength: 0)
         Menu {
+          Button("Aus Kurzbefehl …") { withAnimation(Theme.ease(0.32)) { adding.toggle() } }
           Button("Mod importieren …") { importMod() }
           Button("Skill ohne Code anlegen") { withAnimation(Theme.ease(0.32)) { addingSkill.toggle() } }
         } label: {
-          Image(systemName: "ellipsis").font(.system(size: 12, weight: .semibold)).foregroundStyle(Theme.secondary)
+          Label("Hinzufügen", systemImage: "plus")
         }
         .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
-        .help("Importieren (.tabymod) und Skill anlegen")
-        .accessibilityLabel("Weitere Optionen")
-        Button { withAnimation(Theme.ease(0.32)) { adding.toggle() } } label: {
-          Label("Mod", systemImage: "plus")
-        }
-        .buttonStyle(PillButtonStyle(kind: .primary, compact: true))
-        .accessibilityLabel("Mod aus Kurzbefehl hinzufügen")
+        .foregroundStyle(Theme.accent)
+        .help("Mod aus Kurzbefehl, importieren (.tabymod) oder Skill anlegen")
+        .accessibilityLabel("Hinzufügen")
       }
       if let m = message {
         Banner(symbol: m.ok ? "checkmark.circle.fill" : "exclamationmark.circle.fill", text: m.text,
-               tint: m.ok ? Theme.green : Theme.red)
+               tint: m.ok ? Theme.accent : Theme.warn)
       }
       CappedScroll(maxHeight: 300) {
         VStack(alignment: .leading, spacing: 22) {
@@ -512,7 +509,7 @@ private struct AddShortcutModForm: View {
     VStack(alignment: .leading, spacing: 8) {
       RuhigCap(text: "Kurzbefehl als Mod")
       if shortcuts.isEmpty {
-        Text(error ?? "Lade Kurzbefehle…").font(.system(size: 12)).foregroundStyle(error == nil ? Theme.tertiary : Theme.red)
+        Text(error ?? "Lade Kurzbefehle…").font(.system(size: 12)).foregroundStyle(error == nil ? Theme.tertiary : Theme.warn)
       } else {
         CappedScroll(maxHeight: 96) {
           WrapLayout(spacing: 4) {

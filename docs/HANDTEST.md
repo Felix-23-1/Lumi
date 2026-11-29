@@ -598,3 +598,14 @@ Nur mit einem echten SMB-Laufwerk prüfbar:
 - Symlink im Suchordner, der auf einen Ordner außerhalb der Freigabe zeigt: Dateien dahinter erscheinen nicht.
 - Sehr großer Baum (> 20 000 Einträge oder tiefer als 6 Ebenen): Suche endet ohne Absturz, ggf. unvollständig.
 - Mit Apple Intelligence im Chat „Suche Datei X“: Treffer vom NAS erscheinen; mit Cloud-Modell gibt es kein `find_files`.
+
+## Telegram: Termin-Erinnerungen und Sicherheits-PIN (echter Bot)
+
+Nur mit einem echten Bot, einem freigegebenen Chat und echten Kalendertermine prüfbar (Einstellungen → Verbindungen → Telegram):
+- Schalter „Termin-Erinnerungen per Telegram“ an, Vorlauf 5 Min. Termin mit Uhrzeit in ca. 6 Min anlegen: nach ca. 1 Min kommt „In 5 Min: Titel · 11:45–12:30“; mit Teams-/Zoom-/Meet-Link im Notizfeld steht „· Teams-Link: …“ dahinter. Lumi neu starten: keine zweite Nachricht. Ganztägiger Termin und ein Termin, der schon länger als 2 Min läuft: keine Nachricht.
+- Antwort „nochmal in 10 Min“: sofort die Antwort „Okay, ich erinnere dich in 10 Min nochmal.“ (ohne Modell), nach 10 Min genau eine Wiederholung. „erinner mich in 10 Min an Peter“ geht dagegen normal an Lumi.
+- Mac in den Ruhezustand: es kommt nichts, nach dem Aufwachen auch keine Nachricht für Termine, die schon über 2 Min laufen.
+- PIN setzen (zweimal eintippen, 4 bis 8 Ziffern), danach in Telegram „PIN 1234 merk dir: Anna mag Tee“ und „1234 schick Anna: komme später“: ohne Karte in der Insel erledigt, die Nachricht mit der PIN verschwindet sofort aus dem Telegram-Chat (auch beim Bot-Verlauf), im Mac-Verlauf und im Protokoll („Mit PIN ohne Bestätigung am Mac“) steht keine PIN. Die nächste Nachricht ohne PIN braucht wieder die Bestätigung am Mac.
+- Mit PIN „lösch die Aufgabe X“ oder „starte Kurzbefehl Y“: trotzdem Karte in der Insel. Bei „Nur notieren“ ändert die PIN nichts.
+- 3× falsche PIN („PIN 1111 …“) in 15 Min: Hinweis „Telegram-PIN gesperrt“ in der Insel; auch die richtige PIN geht 15 Min nicht. Telegram verrät weder Treffer noch Sperre.
+- Löschen verweigert (z. B. Nachricht älter als 48 h): einmal der Hinweis „Telegram-Nachricht nicht gelöscht“ in der Insel.

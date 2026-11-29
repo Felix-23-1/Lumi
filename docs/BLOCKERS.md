@@ -136,6 +136,8 @@ Der Owner hat kein Microsoft-Konto zum Testen. Anmeldung, Outlook-Kalender und T
 - `NOTARIZE=1` in `mac/scripts/release.sh` ist vorbereitet, aber nicht ausgeführt und nicht gegen Apple geprüft. Es braucht das Apple-Developer-Konto des Nutzers (99 USD/Jahr), ein Zertifikat „Developer ID Application“ im Schlüsselbund und ein Notarisierungsprofil (`xcrun notarytool store-credentials`). Anleitung: `docs/NOTARIZE.md`.
 - Offen: Ob die Entitlements in `mac/Lumi.entitlements` (Apple Events, Mikrofon) unter Hardened Runtime genügen, zeigt erst die Notarisierung und ein Test auf einem fremden Mac (Gatekeeper, TCC-Freigaben).
 
+- Telegram-Erinnerungen und -PIN laufen nur, solange der Mac wach ist (Lumi läuft im 30-s-Takt am Mac): im Ruhezustand wird nichts gesendet und keine Nachricht beantwortet. Eine Server-Lösung ist getrennt geplant. Außerdem: Erinnert wird nur an Termine von heute; das Kalender-Modell hat kein „abgesagt“-Feld, abgesagte Termine werden darum nicht ausgefiltert.
+
 ## Sicherheit – bewusst offen (Review 2026-11-29)
 - L1: Die „Was ist neu“-Notizen eines Updates sind nicht signiert. Sie werden nur angezeigt; installiert wird nur, was die Ed25519-Signatur trägt.
 - L2: Die codesign-Anforderung im Update-Skript prüft nur den Bezeichner. Der echte Schutz ist die Ed25519-Prüfung des DMG-Hashes; der Team-Anker kommt mit Developer ID.

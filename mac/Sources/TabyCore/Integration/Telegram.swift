@@ -115,12 +115,13 @@ extension CoreServices {
       let name = [from?["first_name"]?.stringValue, from?["username"]?.stringValue.map { "@\($0)" }, chat["title"]?.stringValue]
         .compactMap { $0 }.joined(separator: " ")
       count += 1
-      await handleTelegramMessage(chat: String(cid), name: name, text: m["text"]?.stringValue ?? "", forwarded: forwarded)
+      await handleTelegramMessage(chat: String(cid), name: name, text: m["text"]?.stringValue ?? "", forwarded: forwarded,
+                                  messageId: m["message_id"]?.intValue)
     }
     return (count, nil)
   }
 
-  func handleTelegramMessage(chat: String, name: String, text: String, forwarded: Bool = false) async {
+  func handleTelegramMessage(chat: String, name: String, text: String, forwarded: Bool = false, messageId: Int? = nil) async {
     let allowed = settings.connections.telegramAllowedChats.map(\.trimmedText)
     guard allowed.contains(chat) else {
       // Keine Antwort an Fremde; nur ein Protokolleintrag (ohne Text) und die Merkhilfe „Chat-ID herausfinden“.
@@ -130,6 +131,26 @@ extension CoreServices {
       return
     }
     guard !text.trimmedText.isEmpty else { return }
+    // Weitergeleitetes stammt von Dritten und schaltet nie etwas frei. Sonst: PIN prüfen, aus dem Text nehmen, Nachricht löschen.
+    var text = text
+    var unlocked = false
+    if !forwarded {
+      let gate = await telegramPinGate(chat: chat, text: text, messageId: messageId)
+      text = gate.text; unlocked = gate.unlocked
+      if gate.stripped && text.trimmedText.isEmpty {
+        if let err = await telegramSend(chat: chat, text: "Was soll Lumi tun?") { telegramError = err }
+        return
+      }
+      // „Nochmal in 10 Min“ nach einer Erinnerung: im Code, ohne Modell.
+      if let ok = telegramSnooze(chat: chat, text: text) {
+        if let err = await telegramSend(chat: chat, text: ok) { telegramError = err }
+        return
+      }
+    }
+    await runTelegramTurn(chat: chat, name: name, text: text, forwarded: forwarded, unlocked: unlocked)
+  }
+
+  private func runTelegramTurn(chat: String, name: String, text: String, forwarded: Bool, unlocked: Bool) async {
     // Läuft gerade ein Chat, wird die Nachricht zurückgestellt und danach verarbeitet (nicht verworfen).
     if chatInFlight {
       Task { @MainActor [weak self] in
@@ -137,7 +158,7 @@ extension CoreServices {
           try? await Task.sleep(nanoseconds: 1_000_000_000)
           guard let self else { return }
           if !self.chatInFlight {
-            await self.handleTelegramMessage(chat: chat, name: name, text: text, forwarded: forwarded)
+            await self.runTelegramTurn(chat: chat, name: name, text: text, forwarded: forwarded, unlocked: unlocked)
             return
           }
         }
@@ -153,7 +174,7 @@ extension CoreServices {
     var reply: String
     do {
       messenger.noteIslandUse()
-      let msgs = try await chatTurn(prompt, systemNote: TelegramRules.note, fromTelegram: true)
+      let msgs = try await chatTurn(prompt, systemNote: TelegramRules.note, fromTelegram: true, telegramUnlocked: unlocked)
       reply = msgs.last(where: { $0.role == .assistant && !($0.content ?? "").isEmpty })?.content ?? "Erledigt."
     } catch let e as LlmError {
       if e.message == PrivacyGate.consentCode {

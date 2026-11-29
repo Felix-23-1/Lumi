@@ -1,6 +1,7 @@
 // Termin-Erinnerungen per Telegram: `lead` Minuten vor Beginn eines Termins mit Uhrzeit geht eine kurze Nachricht an die
 // freigegebenen Chats. Das ist Code, kein Modell. Gesendete Termine (Kennung + Beginn) stehen in app_settings, damit ein
-// Neustart nichts doppelt schickt. Läuft im 30-s-Takt (packageFourTick) und nur, solange der Mac wach ist.
+// Neustart nichts doppelt schickt. Läuft im 30-s-Takt (packageFourTick), solange der Mac wach ist; mit eigenem Relay-Server
+// (RelayClient.swift) sendet stattdessen das Relay, auch wenn der Mac schläft. Gescheitertes Senden: bis zu 3 Versuche.
 import Foundation
 
 enum TelegramReminderRules {
@@ -14,7 +15,22 @@ enum TelegramReminderRules {
   /// „Nochmal in 10 Min“ gilt für die letzte Erinnerung der letzten 3 Stunden.
   static let snoozeWindow: TimeInterval = 3 * 3600
 
+  static let attemptsKey = "telegramReminderAttempts"
+  /// Senden gescheitert: nach 30 s, 2 Min und 5 Min nochmal, höchstens 3 Versuche (solange der Termin nicht begonnen hat).
+  static let retryDelays: [TimeInterval] = [30, 120, 300]
+  static let maxTries = 3
+
   static func eventKey(_ e: CalendarEvent) -> String { "\(e.sourceId)|\(e.id)|\(e.start)" }
+
+  /// Lokale Zeit mit Sekunden ("yyyy-MM-ddTHH:mm:ss"), für die Wartezeit zwischen Versuchen.
+  static func secondsText(_ d: Date) -> String { LocalTime.format(d) + String(format: ":%02d", Calendar.current.component(.second, from: d)) }
+
+  static func lead(_ s: TabySettings) -> TimeInterval { TimeInterval(min(max(s.connections.telegramReminderLead, 5), 120) * 60) }
+
+  /// Ganztägig, abgelehnt, oder (bei „ruhiger Arbeitskalender“) an einem freien Tag: keine Erinnerung.
+  static func skips(_ e: CalendarEvent, _ s: TabySettings) -> Bool {
+    e.allDay || e.declined == true || (s.freeDays.quietWorkCalendar && FreeDayRules.isFreeDay(settings: s, date: e.start))
+  }
 
   static func linkLabel(_ url: URL) -> String {
     let h = url.host?.lowercased() ?? ""
@@ -56,68 +72,121 @@ enum TelegramReminderRules {
   }
 }
 
+struct ReminderAttempt: Codable, Equatable { var tries: Int; var next: String; var start: String; var chats: [String] }
 private struct SnoozeEntry: Codable, Equatable { var chat: String; var line: String; var due: String }
 private struct LastReminder: Codable, Equatable { var line: String; var at: String }
 
 extension CoreServices {
-  private func loadSetting<T: Decodable>(_ key: String, _ fallback: T) -> T {
+  func loadSetting<T: Decodable>(_ key: String, _ fallback: T) -> T {
     let rows = (try? store.db.query("SELECT value FROM app_settings WHERE key = ?", [.text(key)])) ?? []
     return rows.first.flatMap { try? JSONDecoder().decode(T.self, from: Data($0.text("value").utf8)) } ?? fallback
   }
 
-  private func saveSetting<T: Encodable>(_ key: String, _ value: T) {
+  func saveSetting<T: Encodable>(_ key: String, _ value: T) {
     guard let data = try? JSONEncoder().encode(value) else { return }
     _ = try? store.db.run("INSERT OR REPLACE INTO app_settings (key, value) VALUES (?, ?)",
                           [.text(key), .text(String(decoding: data, as: UTF8.self))])
   }
 
-  private var telegramReminderChats: [String] {
+  var telegramReminderChats: [String] {
     settings.connections.telegramAllowedChats.map(\.trimmedText).filter { !$0.isEmpty }
   }
 
-  /// Im 30-s-Takt. `events` sind die Termine von heute aus dem Takt (kein eigener Abruf, kein eigener Timer).
+  /// Im 30-s-Takt. `events` sind die Termine der nächsten Tage aus dem Takt (`reminderWindowEvents`), damit auch ein
+  /// Termin kurz nach Mitternacht rechtzeitig kommt. Mit gesundem Relay sendet der Server, Lumi nicht.
   func telegramReminderTick(_ events: [CalendarEvent], _ s: TabySettings) async {
-    guard telegramReady, s.connections.telegramReminders else { return }
+    guard telegramReady else { return }
+    if relayConfigured(s) {
+      await relaySync(events, s)
+      if relayHealthy { return }
+    }
+    guard s.connections.telegramReminders else { return }
     let chats = telegramReminderChats
     guard !chats.isEmpty else { return }
     let now = clock.now()
     let nowText = LocalTime.format(now)
-    let lead = TimeInterval(min(max(s.connections.telegramReminderLead, 5), 120) * 60)
+    let lead = TelegramReminderRules.lead(s)
 
-    var sent: [String: String] = loadSetting(TelegramReminderRules.sentKey, [:])
-    let before = sent.count
-    sent = sent.filter { _, start in
-      LocalTime.parse(start).map { now.timeIntervalSince($0) < TelegramReminderRules.keep } ?? false
-    }
-    // Wie die Termin-Karte der Insel: an freien Tagen und Feiertagen still, wenn „ruhiger Arbeitskalender“ gilt.
-    let quiet = s.freeDays.quietWorkCalendar && FreeDayRules.isFreeDay(settings: s, date: nowText)
-    var due: [(line: String, minutes: Int)] = []
-    for e in events.sorted(by: { $0.start < $1.start }) where !quiet && !e.allDay {
+    var sent = prunedSent(now)
+    var attempts: [String: ReminderAttempt] = loadSetting(TelegramReminderRules.attemptsKey, [:])
+    // Versuche bleiben bis nach der Kulanzzeit: ein begonnener Termin zählt sonst wieder als „noch nie versucht“.
+    attempts = attempts.filter { sent[$0.key] == nil && LocalTime.parse($0.value.start).map { now.timeIntervalSince($0) <= TelegramReminderRules.grace } ?? false }
+    var due: [(key: String, start: String, line: String, chats: [String])] = []
+    for e in events.sorted(by: { $0.start < $1.start }) where !TelegramReminderRules.skips(e, s) {
       guard let start = LocalTime.parse(e.start) else { continue }
       let until = start.timeIntervalSince(now)
       let key = TelegramReminderRules.eventKey(e)
-      guard until <= lead, until >= -TelegramReminderRules.grace, sent[key] == nil else { continue }
-      sent[key] = e.start
-      due.append((TelegramReminderRules.line(e), max(0, Int((until / 60).rounded(.up)))))
+      guard until <= lead, sent[key] == nil else { continue }
+      let tried = attempts[key]
+      if let tried {
+        // Nochmal versuchen nur, solange der Termin noch nicht begonnen hat, und erst nach der Wartezeit.
+        guard until > 0, LocalTime.parse(tried.next).map({ $0 <= now }) ?? true else { continue }
+      } else {
+        guard until >= -TelegramReminderRules.grace else { continue }
+      }
+      let tries = (tried?.tries ?? 0) + 1
+      let wait = TelegramReminderRules.retryDelays[min(tries - 1, TelegramReminderRules.retryDelays.count - 1)]
+      let to = tried?.chats ?? chats
+      attempts[key] = ReminderAttempt(tries: tries, next: TelegramReminderRules.secondsText(now.addingTimeInterval(wait)),
+                                      start: e.start, chats: to)
+      due.append((key, e.start, TelegramReminderRules.line(e), to))
     }
-    // Vor dem Senden speichern: ein zweiter Takt oder ein Neustart mitten im Senden schickt nichts doppelt.
-    if sent.count != before || !due.isEmpty { saveSetting(TelegramReminderRules.sentKey, sent) }
-    for d in due { await broadcastReminder(TelegramReminderRules.message(line: d.line, minutes: d.minutes), line: d.line, to: chats) }
+    // Den Versuch vor dem Senden speichern: ein zweiter Takt oder ein Neustart mitten im Senden schickt nichts doppelt.
+    saveSetting(TelegramReminderRules.sentKey, sent)
+    saveSetting(TelegramReminderRules.attemptsKey, attempts)
+    for d in due {
+      let minutes = LocalTime.parse(d.start).map { max(0, Int(($0.timeIntervalSince(clock.now()) / 60).rounded(.up))) } ?? 0
+      let failed = await broadcastReminder(TelegramReminderRules.message(line: d.line, minutes: minutes), line: d.line, to: d.chats)
+      sent = loadSetting(TelegramReminderRules.sentKey, sent)
+      attempts = loadSetting(TelegramReminderRules.attemptsKey, attempts)
+      // Erst nach Erfolg (oder nach dem letzten Versuch) gilt die Erinnerung als gesendet.
+      if failed.isEmpty || (attempts[d.key]?.tries ?? TelegramReminderRules.maxTries) >= TelegramReminderRules.maxTries {
+        sent[d.key] = d.start
+        attempts[d.key] = nil
+      } else {
+        attempts[d.key]?.chats = failed
+      }
+      saveSetting(TelegramReminderRules.sentKey, sent)
+      saveSetting(TelegramReminderRules.attemptsKey, attempts)
+    }
 
     var snoozed: [SnoozeEntry] = loadSetting(TelegramReminderRules.snoozeKey, [])
     let ready = snoozed.filter { $0.due <= nowText && chats.contains($0.chat) }
     guard !ready.isEmpty else { return }
     snoozed.removeAll { e in ready.contains(e) || e.due <= nowText }
     saveSetting(TelegramReminderRules.snoozeKey, snoozed)
-    for e in ready { await broadcastReminder("Nochmal zur Erinnerung: \(e.line)", line: e.line, to: [e.chat]) }
+    for e in ready { _ = await broadcastReminder("Nochmal zur Erinnerung: \(e.line)", line: e.line, to: [e.chat]) }
   }
 
-  private func broadcastReminder(_ text: String, line: String, to chats: [String]) async {
+  /// Gesendete Schlüssel ohne die abgelaufenen (ein Tag nach Beginn).
+  func prunedSent(_ now: Date) -> [String: String] {
+    let sent: [String: String] = loadSetting(TelegramReminderRules.sentKey, [:])
+    return sent.filter { _, start in LocalTime.parse(start).map { now.timeIntervalSince($0) < TelegramReminderRules.keep } ?? false }
+  }
+
+  /// Vom Relay schon gesendete Schlüssel übernehmen: fällt Lumi auf eigenes Senden zurück, kommt nichts doppelt.
+  func mergeSentReminders(_ keys: [String]) {
+    guard !keys.isEmpty else { return }
+    var sent: [String: String] = loadSetting(TelegramReminderRules.sentKey, [:])
+    let before = sent
+    for k in keys where !k.contains("#") {
+      if let start = k.split(separator: "|").last.map(String.init), LocalTime.parse(start) != nil { sent[k] = start }
+    }
+    if sent != before { saveSetting(TelegramReminderRules.sentKey, sent) }
+  }
+
+  /// Rückgabe: die Chats, an die das Senden scheiterte.
+  private func broadcastReminder(_ text: String, line: String, to chats: [String]) async -> [String] {
     var last: [String: LastReminder] = loadSetting(TelegramReminderRules.lastKey, [:])
     for c in chats { last[c] = LastReminder(line: line, at: LocalTime.format(clock.now())) }
     saveSetting(TelegramReminderRules.lastKey, last)
-    audit(actor: AuditActor.telegram, tool: "telegram_reminder", confirmed: false, ok: true, summary: "Termin-Erinnerung gesendet")
-    for c in chats { if let err = await telegramSend(chat: c, text: text) { telegramError = err } }
+    var failed: [String] = []
+    for c in chats {
+      if let err = await telegramSend(chat: c, text: text) { telegramError = err; failed.append(c) }
+    }
+    audit(actor: AuditActor.telegram, tool: "telegram_reminder", confirmed: false, ok: failed.isEmpty,
+          summary: failed.isEmpty ? "Termin-Erinnerung gesendet" : "Termin-Erinnerung nicht gesendet (\(failed.count) Chat(s))")
+    return failed
   }
 
   /// „Nochmal in N Min“ als Antwort auf eine Erinnerung: im Code erledigt, ohne Modell. nil = keine Erinnerung zum Verschieben.

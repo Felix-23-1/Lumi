@@ -157,6 +157,8 @@ public final class CoreServices: TabyServices {
   var telegramTask: Task<Void, Never>?
   var telegramError: String?
   var telegramLastUnknown: TelegramChatCandidate?
+  /// Eigener Relay-Server (RelayClient.swift): Erreichbarkeit, Rückfall, letzter Zeitplan (nur im Speicher).
+  var relay = RelayState()
   /// Sicherheits-PIN (TelegramSecurity.swift): Fehlversuche, Sperre und einmaliger Hinweis (nur im Speicher).
   var telegramPinFails: [Date] = []
   var telegramPinLockedUntil: Date?
@@ -451,7 +453,7 @@ public final class CoreServices: TabyServices {
         forName: .EKEventStoreChanged, object: nil, queue: .main
       ) { [weak self] _ in
         MainActor.assumeIsolated {
-          self?.p4.eventsCache.clear()
+          self?.p4.clearEventCaches()
           self?.scheduleRemindersSync()
         }
       }

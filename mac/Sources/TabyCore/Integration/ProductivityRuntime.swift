@@ -20,6 +20,9 @@ final class ProductivityRuntime {
   var todayEvents: [CalendarEvent] = []
   /// Termine von heute für 60 s (siehe `TodayEventsCache`).
   var eventsCache = TodayEventsCache()
+  /// Termine der nächsten Tage für Telegram-Erinnerungen und den Relay-Zeitplan, ebenfalls 60 s.
+  var windowCache = TodayEventsCache()
+  func clearEventCaches() { eventsCache.clear(); windowCache.clear() }
   /// Zählt jedes `.stateChanged` (Aufgaben, Plan, Einstellungen ...); Teil des Umplanungs-Schlüssels.
   var stateGeneration = 0
   /// Eingaben der letzten Umplanung; unverändert heißt: kein SQLite-Lesen, kein Umplanen.
@@ -48,8 +51,11 @@ extension CoreServices {
     // Eigener Takt: ein langsamer oder toter Mailserver darf den 30-s-Takt nicht anhalten.
     Task { await refreshMailIfStale() }
     mailReminderTick()
-    // Eigener Takt: das Senden darf den 30-s-Takt nicht anhalten; gesendete Termine werden vor dem Senden gemerkt.
-    Task { @MainActor [weak self] in await self?.telegramReminderTick(events, s) }
+    // Eigener Takt: das Senden darf den 30-s-Takt nicht anhalten; Versuche werden vor dem Senden gemerkt.
+    Task { @MainActor [weak self] in
+      guard let self else { return }
+      await self.telegramReminderTick(await self.reminderWindowEvents(), s)
+    }
     overdueAskTick()
     await networkWatchTick()
     await notionTasksTickIfStale()
@@ -61,6 +67,16 @@ extension CoreServices {
     if let cached = p4.eventsCache.value(day: todayString, now: now) { return cached }
     let events = await calendarAccess.listAllEvents(from: todayString, to: StoreDates.shiftDateOnly(todayString, 1)).events
     p4.eventsCache.store(events, day: todayString, now: now)
+    return events
+  }
+
+  /// Termine von heute bis einschließlich übermorgen (wie der Relay-Zeitplan), damit Erinnerungen über Mitternacht reichen.
+  func reminderWindowEvents() async -> [CalendarEvent] {
+    guard telegramReady else { return [] }
+    let now = clock.now()
+    if let cached = p4.windowCache.value(day: todayString, now: now) { return cached }
+    let events = await calendarAccess.listAllEvents(from: todayString, to: StoreDates.shiftDateOnly(todayString, RelayRules.windowDays)).events
+    p4.windowCache.store(events, day: todayString, now: now)
     return events
   }
 

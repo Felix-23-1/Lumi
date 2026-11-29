@@ -68,7 +68,7 @@ extension CoreServices {
   }
 
   public func addEvent(_ req: AddEventRequest) async -> AddEventResult {
-    p4.eventsCache.clear()
+    p4.clearEventCaches()
     let previous = addEventTail
     let ctx = toolContext(actor: .user)
     let work = Task { @MainActor () -> AddEventResult in
@@ -88,7 +88,7 @@ extension CoreServices {
   }
 
   public func deleteEvent(id: String, sourceId: String) async -> ToolResult<Empty> {
-    p4.eventsCache.clear()
+    p4.clearEventCaches()
     do {
       try await calendarAccess.deleteEvent(id: id, sourceId: sourceId)
       changed()
@@ -104,7 +104,7 @@ extension CoreServices {
     guard calendarAccess.activeProviders().first(where: { $0.id == sourceId }) is AppleCalendarProvider else {
       return .failure(code: "UNSUPPORTED", error: "Dieser Termin lässt sich hier nicht sicher verschieben.")
     }
-    p4.eventsCache.clear()
+    p4.clearEventCaches()
     var args: [String: JSONValue] = ["id": .string(id), "source_id": .string(sourceId), "start": .string(start)]
     if let end { args["end"] = .string(end) }
     let r = await tool("move_event", args)

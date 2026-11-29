@@ -90,6 +90,73 @@ enum TelegramReminderChecks {
         try expect(sends(quiet.tele).isEmpty, "freier Tag")
       },
 
+      CheckCase("Telegram-Erinnerung: abgelehnte Einladungen werden nicht erinnert") {
+        let r = try await C.rig(tele: [C.sendOk], connections: conn())
+        _ = r.svc.storeTelegramToken("1:x")
+        let declined = CalendarEvent(id: "d", sourceId: "cal", title: "Abgelehnt", start: "2026-10-12T08:10", declined: true)
+        let unknown = CalendarEvent(id: "u", sourceId: "cal", title: "Offen", start: "2026-10-12T08:10", declined: nil)
+        await r.svc.telegramReminderTick([declined, unknown], r.svc.settings)
+        try expectEqual(sends(r.tele), ["In 10 Min: Offen · 08:10"], "nur der nicht abgelehnte")
+      },
+
+      CheckCase("Telegram-Erinnerung: Termin kurz nach Mitternacht kommt um 23:55 (Takt schaut über den Tag hinaus)") {
+        let r = try await C.rig(tele: [C.sendOk], connections: conn())
+        _ = r.svc.storeTelegramToken("1:x")
+        r.clock.advance(seconds: 15 * 3600 + 50 * 60)  // 23:50
+        let added = await r.svc.addEvent(AddEventRequest(event: NewEvent(title: "Mitternacht", start: "2026-10-13T00:10",
+                                                                         end: "2026-10-13T00:40")))
+        if case .ok = added {} else { try expect(false, "Termin nicht angelegt: \(added)") }
+        let window = await r.svc.reminderWindowEvents()
+        try expect(window.contains { $0.title == "Mitternacht" }, "Fenster reicht über Mitternacht: \(window.map(\.start))")
+        await r.svc.telegramReminderTick(window, r.svc.settings)
+        try expect(sends(r.tele).isEmpty, "23:50 noch zu früh")
+        r.clock.advance(seconds: 5 * 60)
+        await r.svc.telegramReminderTick(await r.svc.reminderWindowEvents(), r.svc.settings)
+        try expectEqual(sends(r.tele), ["In 15 Min: Mitternacht · 00:10–00:40"])
+      },
+
+      CheckCase("Telegram-Erinnerung: gescheitertes Senden nach 30 s, 2 Min, 5 Min nochmal, höchstens 3 Versuche, nur vor Beginn") {
+        let db = CheckTemp.root.appendingPathComponent("tgretry-\(UUID().uuidString).sqlite").path
+        defer { try? FileManager.default.removeItem(atPath: db) }
+        let meeting = ev("e1", "Kundentermin", "2026-10-12T08:10")
+        let r = try await C.rig(tele: [.transportError(.notConnectedToInternet), C.sendOk], connections: conn(), databasePath: db)
+        _ = r.svc.storeTelegramToken("1:x")
+        @MainActor func tries(_ s: StubServer?) -> Int { (s?.requests ?? []).filter { C.path($0) == "sendMessage" }.count }
+        await r.svc.telegramReminderTick([meeting], r.svc.settings)
+        try expectEqual(tries(r.tele), 1, "erster Versuch scheitert")
+        await r.svc.telegramReminderTick([meeting], r.svc.settings)
+        try expectEqual(tries(r.tele), 1, "wartet 30 s")
+        // Neustart: der Versuch ist gemerkt, also kein sofortiges Doppel.
+        let again = try await C.rig(tele: [C.sendOk], connections: conn(), databasePath: db)
+        _ = again.svc.storeTelegramToken("1:x")
+        await again.svc.telegramReminderTick([meeting], again.svc.settings)
+        try expectEqual(tries(again.tele), 0, "nach Neustart wartet der Versuch")
+        r.clock.advance(seconds: 30)
+        await r.svc.telegramReminderTick([meeting], r.svc.settings)
+        try expectEqual(tries(r.tele), 2, "zweiter Versuch")
+        try expectEqual(sends(r.tele).last, "In 10 Min: Kundentermin · 08:10")
+        r.clock.advance(seconds: 300)
+        await r.svc.telegramReminderTick([meeting], r.svc.settings)
+        try expectEqual(tries(r.tele), 2, "nach Erfolg nicht nochmal")
+        // Immer gescheitert: genau 3 Versuche.
+        let dead = try await C.rig(tele: [.transportError(.notConnectedToInternet)], connections: conn())
+        _ = dead.svc.storeTelegramToken("1:x")
+        for step in [0, 30, 120, 300, 300] as [TimeInterval] {
+          dead.clock.advance(seconds: step)
+          await dead.svc.telegramReminderTick([meeting], dead.svc.settings)
+        }
+        try expectEqual(tries(dead.tele), 3, "höchstens 3")
+        // Hat der Termin begonnen, wird nicht mehr nachgeschickt.
+        let late = try await C.rig(tele: [.transportError(.notConnectedToInternet)], connections: conn())
+        _ = late.svc.storeTelegramToken("1:x")
+        let soon = ev("e2", "Gleich", "2026-10-12T08:01")
+        for step in [0, 30, 120] as [TimeInterval] {
+          late.clock.advance(seconds: step)
+          await late.svc.telegramReminderTick([soon], late.svc.settings)
+        }
+        try expectEqual(tries(late.tele), 2, "nach Beginn kein Versuch mehr")
+      },
+
       CheckCase("Telegram-Erinnerung: „nochmal in 10 Min“ wird im Code verschoben, ohne Modell, und kommt genau einmal wieder") {
         try expectEqual(TelegramReminderRules.snoozeMinutes("nochmal in 10 Min"), 10)
         try expectEqual(TelegramReminderRules.snoozeMinutes("In 10 min erinnern"), 10)

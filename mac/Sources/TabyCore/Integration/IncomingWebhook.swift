@@ -325,6 +325,8 @@ public struct ConnectionsStatus: Equatable, Sendable {
   public var incomingError: String?
   public var telegramPolling: Bool
   public var telegramError: String?
+  /// Telegram läuft über den eigenen Server (lumi-relay).
+  public var relayActive: Bool = false
 }
 
 extension CoreServices {
@@ -343,7 +345,8 @@ extension CoreServices {
 
   func currentConnectionsStatus() -> ConnectionsStatus {
     ConnectionsStatus(incomingRunning: incomingServer != nil, incomingPort: incomingServer?.port,
-                      incomingError: incomingError, telegramPolling: telegramTask != nil, telegramError: telegramError)
+                      incomingError: incomingError, telegramPolling: telegramTask != nil, telegramError: telegramError,
+                      relayActive: telegramTask != nil && relayHealthy)
   }
 }
 

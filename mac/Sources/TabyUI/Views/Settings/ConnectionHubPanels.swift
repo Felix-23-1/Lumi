@@ -13,6 +13,8 @@ struct HermesPreview: Equatable {
   var readOnly = true
   var testOutput: String?
   var testExit: Int32?
+  /// Hermes auf einer VM über Tailscale (Vorschau ohne Kern).
+  var remoteIP: String? = "100.101.102.103"
 }
 
 /// An/Aus als Schalter "sw" (34 x 20, Akzent), auch in Snapshots sichtbar.
@@ -68,7 +70,15 @@ struct HermesPanel: View {
   @EnvironmentObject private var model: AppModel
   @Environment(\.tabySnapshot) private var snapshot
   var preview: HermesPreview?
+  /// Hermes auf einem anderen Rechner: Netz-MCP an (zugleich Not-Aus) und „Nur lesen“ = !remoteWrite.
+  @Binding var remote: Bool
+  @Binding var remoteWrite: Bool
   let onChange: (HermesInfo) -> Void
+  @State private var remoteStatus: RemoteMCPStatus?
+  @State private var remoteYAML: String?
+  @State private var remoteNote: String?
+  @State private var staleLines: [String] = []
+  @State private var confirmRemoveStale = false
   @State private var detection: HermesConnector.Detection
   @State private var connected: Bool
   @State private var readOnly: Bool
@@ -78,8 +88,10 @@ struct HermesPanel: View {
   @State private var exitCode: Int32?
   @State private var testing = false
 
-  init(preview: HermesPreview?, onChange: @escaping (HermesInfo) -> Void) {
+  init(preview: HermesPreview?, remote: Binding<Bool>, remoteWrite: Binding<Bool>, onChange: @escaping (HermesInfo) -> Void) {
     self.preview = preview
+    _remote = remote
+    _remoteWrite = remoteWrite
     self.onChange = onChange
     // Vorschau: Zustand sofort (Snapshots warten nicht auf .task).
     let p = preview
@@ -90,10 +102,99 @@ struct HermesPanel: View {
     _readOnly = State(initialValue: p?.readOnly ?? false)
     _output = State(initialValue: p?.testOutput)
     _exitCode = State(initialValue: p?.testExit)
+    if let p, let ip = p.remoteIP, remote.wrappedValue {
+      _remoteStatus = State(initialValue: RemoteMCPStatus(enabled: true, running: true, ip: ip, write: remoteWrite.wrappedValue, hasToken: true))
+      _remoteYAML = State(initialValue: HermesConnector.remoteBlock(ip: ip, port: 8741, token: nil, readOnly: !remoteWrite.wrappedValue))
+      _staleLines = State(initialValue: p.connected ? ["  lumi:", "    command: \"/Applications/Lumi.app/Contents/MacOS/lumi-mcp\"", "    args: []"] : [])
+    }
   }
 
   var body: some View {
     PanelFrame {
+      PanelRow(title: "Hermes läuft auf einem anderen Rechner (über Tailscale)",
+               hint: "Lumi lauscht dann nur auf der Tailscale-Adresse dieses Macs und nur mit Schlüssel. Ausschalten schließt den Zugang sofort.") {
+        OnOffChip(isOn: $remote)
+      }
+      PanelLine()
+      if remote { remoteSection } else { localSection }
+    }
+    .task { await load() }
+    .task(id: "\(remote)-\(remoteWrite)") { await loadRemote() }
+    .confirmationDialog("Alten Eintrag entfernen?", isPresented: $confirmRemoveStale, titleVisibility: .visible) {
+      Button("Entfernen", role: .destructive) { disconnect(); staleLines = [] }
+      Button("Abbrechen", role: .cancel) {}
+    } message: {
+      Text("Aus ~/.hermes/config.yaml auf diesem Mac wird nur der Block „lumi“ entfernt (Sicherung config.yaml.lumi-bak):\n" + staleLines.joined(separator: "\n"))
+    }
+  }
+
+  // MARK: Hermes auf einer VM
+
+  @ViewBuilder private var remoteSection: some View {
+    if let s = remoteStatus {
+      Text(s.notice ?? (s.running ? "Lauscht auf \(s.ip ?? "?"):\(s.port) (nur Tailscale)" : "Startet …"))
+        .font(.system(size: 12)).foregroundStyle(s.notice == nil ? Theme.secondary : Theme.warn)
+    }
+    PanelRow(title: "Nur lesen", hint: "Hermes darf nur nachsehen. Ohne „Nur lesen“ darf es anlegen; was eine Bestätigung braucht, wartet auf dich am Mac.") {
+      OnOffChip(isOn: Binding(get: { !remoteWrite }, set: { remoteWrite = !$0 }))
+    }
+    PanelLine()
+    if let yaml = remoteYAML {
+      Text("In die config.yaml von Hermes auf der VM eintragen (der Schlüssel kommt beim Kopieren dazu):")
+        .font(.system(size: 12)).foregroundStyle(Theme.secondary)
+      Text(yaml.trimmingCharacters(in: .newlines))
+        .font(.system(size: 11, design: .monospaced)).foregroundStyle(Theme.secondary)
+        .fixedSize(horizontal: false, vertical: true)
+        .padding(10).frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Theme.surface2))
+      HStack(spacing: 8) {
+        Button("Kopieren") { Task { remoteNote = await model.services.copyRemoteMCPConfig() ? "Kopiert, mit Schlüssel. Die Zwischenablage wird nach 60 Sekunden geleert." : "Nicht kopiert." } }
+          .buttonStyle(PillButtonStyle(kind: .primary, compact: true))
+        Button(testing ? "Teste …" : "Verbindung testen") {
+          guard !snapshot else { return }
+          testing = true
+          Task { remoteNote = await model.services.testRemoteMCPConnection(); testing = false }
+        }
+        .buttonStyle(PillButtonStyle(kind: .secondary, compact: true)).disabled(testing)
+        Button("Schlüssel erneuern") {
+          guard !snapshot else { return }
+          Task { remoteNote = await model.services.renewRemoteMCPKey() ? "Neuer Schlüssel. Der alte gilt nicht mehr; Block neu kopieren und auf der VM eintragen." : "Nicht erneuert." }
+        }
+        .buttonStyle(PillButtonStyle(kind: .ghost, compact: true))
+        Spacer(minLength: 0)
+      }
+      .padding(.vertical, 4)
+      if let remoteNote { Text(remoteNote).font(.system(size: 12)).foregroundStyle(Theme.secondary).fixedSize(horizontal: false, vertical: true) }
+      Text("Danach auf der VM in Hermes /reload mcp eingeben.")
+        .font(.system(size: 12)).foregroundStyle(Theme.tertiary)
+    }
+    let aclPort = String(remoteStatus?.port ?? 8741)
+    Text(verbatim: "Tipp: In den Tailscale-ACLs Port \(aclPort) nur für die Hermes-VM freigeben, z. B. {\"src\": [\"tag:hermes\"], \"dst\": [\"<dieser Mac>:\(aclPort)\"]}. Anleitung: docs/TAILSCALE.md.")
+      .font(.system(size: 12)).foregroundStyle(Theme.tertiary).fixedSize(horizontal: false, vertical: true)
+    if !staleLines.isEmpty {
+      Banner(symbol: "exclamationmark.triangle.fill",
+             text: "Auf diesem Mac steht noch ein alter Eintrag „lumi“ in ~/.hermes/config.yaml. Hermes auf der VM braucht ihn nicht.", tint: Theme.amber)
+      Text(staleLines.joined(separator: "\n"))
+        .font(.system(size: 11, design: .monospaced)).foregroundStyle(Theme.tertiary).fixedSize(horizontal: false, vertical: true)
+      Button("Alten Eintrag entfernen …") { confirmRemoveStale = true }
+        .buttonStyle(PillButtonStyle(kind: .secondary, compact: true))
+    }
+  }
+
+  private func loadRemote() async {
+    guard remote, preview == nil else { return }
+    // Einstellungen speichern verzögert; kurz warten, damit der Kern schon lauscht.
+    try? await Task.sleep(nanoseconds: 900_000_000)
+    remoteStatus = await model.services.remoteMCPStatus()
+    remoteYAML = await model.services.remoteMCPConfigPreview()
+    let d = HermesConnector.detect()
+    let text = d.configPath.flatMap { try? String(contentsOfFile: $0, encoding: .utf8) } ?? ""
+    staleLines = HermesConnector.lumiBlockLines(text)
+  }
+
+  // MARK: Hermes auf diesem Mac
+
+  @ViewBuilder private var localSection: some View {
       Text("Hermes startet Lumi als MCP-Server (lumi-mcp). Lumi trägt dazu den Eintrag „lumi“ in die config.yaml von Hermes ein; vorher entsteht eine Sicherung config.yaml.lumi-bak.")
         .font(.system(size: 12)).foregroundStyle(Theme.tertiary).fixedSize(horizontal: false, vertical: true)
       if !detection.found {
@@ -142,8 +243,6 @@ struct HermesPanel: View {
         .padding(10).frame(maxWidth: .infinity, alignment: .leading)
         .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Theme.surface2))
       }
-    }
-    .task { await load() }
   }
 
   private func load() async {
@@ -203,7 +302,12 @@ struct HermesPanel: View {
 struct WebhooksPanel: View {
   @Binding var webhooks: [WebhookConfig]
   @Binding var incoming: Bool
+  /// Zusätzlich auf der Tailscale-Adresse (n8n auf einer VM).
+  @Binding var tailnet: Bool
   @EnvironmentObject private var model: AppModel
+  @Environment(\.tabySnapshot) private var snapshot
+  @State private var remote: RemoteMCPStatus?
+  @State private var urlCopied = false
   @State private var results: [String: String] = [:]
   @State private var testing: String?
   @State private var status: ConnectionsStatus?
@@ -212,7 +316,7 @@ struct WebhooksPanel: View {
 
   var body: some View {
     PanelFrame {
-      Text("Lumi ruft einen Webhook nur nach deiner Bestätigung auf. Passt zu n8n, Zapier und Make: dort „Webhook“ als Auslöser anlegen und die Adresse hier eintragen. Nur https, http nur für localhost.")
+      Text(verbatim: "Lumi ruft einen Webhook nur nach deiner Bestätigung auf. Passt zu n8n, Zapier und Make: dort „Webhook“ als Auslöser anlegen und die Adresse hier eintragen. Nur https; http nur für localhost, das Heimnetz und Tailscale (z. B. n8n auf einer eigenen VM: http://100.x.y.z:5678/webhook/…).")
         .font(.system(size: 12)).foregroundStyle(Theme.tertiary).fixedSize(horizontal: false, vertical: true)
       ForEach($webhooks) { $hook in
         VStack(alignment: .leading, spacing: 6) {
@@ -253,7 +357,7 @@ struct WebhooksPanel: View {
         .buttonStyle(PillButtonStyle(kind: .secondary, compact: true))
         .padding(.vertical, 4)
       RuhigCap(text: "Eingehend").padding(.top, 18)
-      PanelRow(title: "Eingehender Webhook", hint: "n8n, Zapier oder Make können Lumi anstoßen. Lauscht nur auf diesem Mac (127.0.0.1).") {
+      PanelRow(title: "Eingehender Webhook", hint: "n8n, Zapier oder Make können Lumi anstoßen. Lauscht auf diesem Mac (127.0.0.1), auf Wunsch auch über Tailscale.") {
         OnOffChip(isOn: $incoming)
       }
       if incoming {
@@ -271,11 +375,38 @@ struct WebhooksPanel: View {
             .buttonStyle(PillButtonStyle(kind: .ghost, compact: true))
           Spacer(minLength: 0)
         }
+        PanelLine()
+        PanelRow(title: "Auch über Tailscale", hint: "Zusätzlich auf der Tailscale-Adresse dieses Macs, z. B. für n8n auf einer VM. Gleiches Token, gleiche Grenzen; nur Geräte aus dem Tailnet.") {
+          OnOffChip(isOn: $tailnet)
+        }
+        if tailnet {
+          let url = remote?.incomingTailnetURL ?? (snapshot ? "http://100.101.102.103:8737\(IncomingWebhookInfo.path)" : nil)
+          if let url {
+            Text("In n8n (HTTP Request, POST) eintragen:").font(.system(size: 12)).foregroundStyle(Theme.secondary)
+            Text(url + "\nHeader: Authorization: Bearer <Token>\nBody: {\"type\":\"task\",\"title\":\"…\"}")
+              .font(.system(size: 11, design: .monospaced)).foregroundStyle(Theme.secondary)
+              .textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+              .padding(10).frame(maxWidth: .infinity, alignment: .leading)
+              .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Theme.surface2))
+            HStack(spacing: 8) {
+              Button(urlCopied ? "Kopiert" : "Adresse kopieren") {
+                NSPasteboard.general.clearContents(); NSPasteboard.general.setString(url, forType: .string); urlCopied = true
+              }
+              .buttonStyle(PillButtonStyle(kind: .secondary, compact: true))
+              Spacer(minLength: 0)
+            }
+          } else {
+            Text(remote?.ip == nil ? "Tailscale ist nicht verbunden." : "Startet …")
+              .font(.system(size: 11)).foregroundStyle(Theme.warn)
+          }
+        }
       }
     }
-    .task(id: incoming) {
+    .task(id: "\(incoming)-\(tailnet)") {
+      if tailnet { try? await Task.sleep(nanoseconds: 900_000_000) }  // Speichern ist verzögert
       status = await model.services.connectionsStatus()
       token = await model.services.incomingWebhookToken()
+      remote = await model.services.remoteMCPStatus()
     }
   }
 

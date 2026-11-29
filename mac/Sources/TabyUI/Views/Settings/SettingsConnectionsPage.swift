@@ -52,9 +52,11 @@ extension SettingsView {
     case "microsoft":
       SettingsMicrosoftCard(form: $form, account: state.settings.microsoftAccount)
     case "hermes":
-      HermesPanel(preview: hubPreview, onChange: { hermesInfo = $0 })
+      HermesPanel(preview: hubPreview, remote: $form.connections.remoteMCPEnabled, remoteWrite: $form.connections.remoteMCPWrite,
+                  onChange: { hermesInfo = $0 })
     case "webhooks":
-      WebhooksPanel(webhooks: $form.connections.webhooks, incoming: $form.connections.incomingWebhook)
+      WebhooksPanel(webhooks: $form.connections.webhooks, incoming: $form.connections.incomingWebhook,
+                    tailnet: $form.connections.incomingWebhookTailscale)
     case "telegram":
       TelegramPanel(enabled: $form.connections.telegramEnabled, allowedChats: $form.connections.telegramAllowedChats,
                     access: $form.connections.telegramAccess, reminders: $form.connections.telegramReminders,

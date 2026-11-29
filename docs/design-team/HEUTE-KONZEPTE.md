@@ -100,3 +100,12 @@ Ausweichlösung bei wenig Umbauzeit: Konzept 2 (kleinster Schritt von heute).
 | `···`-Menü | Kopf | Kopf | Kopf | Kopf |
 
 **Entfernt:** „Was jetzt?“ gibt es in keinem Konzept mehr. Der Tagesplan (Segment „Heute | Tagesplan“ und die automatische Planung) ist überall weg; damit hat die Seite auch kein Segment mehr. Der Play/Pause-Knopf, der bisher neben dem Segment stand, sitzt jetzt direkt in der Briefing-Zeile.
+
+---
+
+## Version b (3b Zeitleiste, 4b Eine Sache)
+Neue Dateien `mockups/heute-3b-zeitleiste.html` und `mockups/heute-4b-eins.html`; die alten bleiben.
+- **Briefing nur einmal am Tag:** Die Zeile erscheint nur morgens, solange es noch nicht gehört wurde. Nach dem Vorlesen bis zum Ende oder nach „Gelesen“ ist sie für den Rest des Tages weg, auch aus dem `···`-Menü. Standard ist der Mittagszustand ohne Briefing; der Schalter „Briefing schon gehört“ über der Insel zeigt den Morgenzustand.
+- **Fokus leise:** Statt der gefüllten Akzentkapsel gibt es den Textknopf „Fokus 25 Min“ (`t2`, kleines Timer-Symbol). In 3b steht er rechts an der Jetzt-Linie, in 4b unter der Jetzt-Aufgabe. Der laufende Fokus ist eine ruhige Zeile (Punkt ohne Pulsieren, Zeit, Pause, Beenden). Der Hover-Knopf in Aufgabenzeilen ist ebenfalls nur Text.
+- **Voller Tag um 11:20:** 6 Termine plus ein ganztägiger (Geburtstag Lena), darunter ein vergangener (Standup), zwei direkt hintereinander (1:1 mit Jonas, danach der Kundentermin Müller mit Teams-Link und „Mitschreiben“). Dazu 8 Aufgaben: 2 überfällig, 3 mit Uhrzeit, 3 ohne, 1 erledigt.
+- 3b: Ganztägiges steht oben im Ablauf, „17:30 Feierabend“ schließt ihn ab. 4b: Unter JETZT stehen der laufende und der nächste Termin; „Aufgaben 5 · Termine 7 · Überfällig 2“ öffnen die vollen Listen.

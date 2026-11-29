@@ -230,17 +230,17 @@ button.caprow:hover .cap{color:var(--t2)}
 /* ---------- Gemeinsamer Teil aller vier Heute-Konzepte ---------- */
 const $=(s,r=document)=>r.querySelector(s), $$=(s,r=document)=>[...r.querySelectorAll(s)];
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-const NOW=12*60+40; // Mockup-Uhr: Montag, 12:40
+let NOW=12*60+40; // Mockup-Uhr: Montag, 12:40
 const mins=s=>{const[h,m]=s.split(':').map(Number);return h*60+m};
 const clock=s=>Math.floor(s/60)+':'+String(s%60).padStart(2,'0');
 const span=d=>d<60?d+' Min':Math.floor(d/60)+' Std.'+(d%60?' '+d%60+' Min':'');
 const until=at=>'in '+span(mins(at)-NOW);
 const WORK={from:'9:00',to:'17:30'};
-const EVENTS=[
+let EVENTS=[
  {id:'e1',at:'9:30',end:'9:45',t:'Daily Standup',where:'Teams',meet:true},
  {id:'e2',at:'14:00',end:'15:00',t:'Kundentermin Müller',where:'Teams',meet:true},
  {id:'e3',at:'16:30',end:'17:00',t:'Zahnarzt Dr. Weber',where:'Praxis am Markt'}];
-const TASKS=[
+let TASKS=[
  {id:'t1',t:'Steuererklärung abschicken',od:'Fr'},
  {id:'t2',t:'Angebot Müller prüfen',at:'13:15',dur:20},
  {id:'t3',t:'Bericht schreiben',dur:45},
@@ -309,8 +309,8 @@ function eventRow(e,o={}){
   const rec=e.meet&&!past&&S.rec!==e.id&&(nx||isNow(e))&&!o.noRec?`<button class="link q" data-act="rec" data-id="${e.id}" title="Meeting mitschreiben (Aufnahme als Text)">${ic('rec',12)} Mitschreiben</button>`:'';
   return `<div class="lrow ev${past?' past':''}">${o.tcol?`<span class="tm">${e.at}</span>`:''}${o.slot?`<span class="ico"><span class="evb${nx||isNow(e)?' on':''}"></span></span>`:o.tcol?'':`<span class="tm">${e.at}</span>`}<span class="t">${esc(e.t)}</span><span class="m">${m.join(' · ')}</span>${rec}</div>`;
 }
-const focusBtn=(id='')=>`<button class="btn pri" data-act="focus" data-id="${id}">${ic('timer',14)}Fokus starten · 25 Min</button>`;
-const focusStartRow=(o={})=>S.focus?'':`<div class="lrow">${o.tcol?'<span class="tm"></span>':''}<span class="ico">${ic('timer')}</span><span class="t q2">Fokuszeit ohne Ablenkung</span>${focusBtn()}</div>`;
+let focusBtn=(id='')=>`<button class="btn pri" data-act="focus" data-id="${id}">${ic('timer',14)}Fokus starten · 25 Min</button>`;
+let focusStartRow=(o={})=>S.focus?'':`<div class="lrow">${o.tcol?'<span class="tm"></span>':''}<span class="ico">${ic('timer')}</span><span class="t q2">Fokuszeit ohne Ablenkung</span>${focusBtn()}</div>`;
 function focusRow(o={}){
   const f=S.focus;if(!f) return '';
   return `<div class="lrow frow">${o.tcol?'<span class="tm"></span>':''}<span class="ico"><span class="dot${f.run?'':' p'}"></span></span><span class="t">Fokus${f.id?' · '+esc(byId(f.id).t):''}</span><span class="ftime" data-k="f">${clock(f.left)}</span><button class="link q" data-act="fpause">${f.run?'Pause':'Weiter'}</button><button class="link q" data-act="fend">Beenden</button></div>`;
@@ -321,7 +321,7 @@ function recRow(o={}){
   return `<div class="lrow frow">${o.tcol?'<span class="tm"></span>':''}<span class="ico"><span class="dot w"></span></span><span class="t">Mitschreiben · ${e?esc(e.t):'Meeting'}</span><span class="ftime" data-k="r">${clock(S.recSec)}</span><button class="link q" data-act="recstop">Beenden</button></div>`;
 }
 const active=(o)=>focusRow(o)+recRow(o);
-const briefText=()=>S.empty?'Nichts geplant. Das Wetter bleibt trocken, 9 Grad.':'Kundentermin um 14:00. Die Steuererklärung ist seit Freitag offen.';
+let briefText=()=>S.empty?'Nichts geplant. Das Wetter bleibt trocken, 9 Grad.':'Kundentermin um 14:00. Die Steuererklärung ist seit Freitag offen.';
 function briefRow(){
   const b=S.brief;if(b.read) return '';
   return `<div class="lrow brief"><button class="xb pl${b.play?' on':''}" data-act="bplay" aria-pressed="${b.play}" aria-label="${b.play?'Briefing anhalten':'Briefing vorlesen'}">${ic(b.play?'pause':'play')}</button><span class="t"><b>Briefing</b> <span class="bt">${esc(briefText())}</span></span><span class="m" data-k="b">${b.play||b.pos?clock(b.pos)+' / ':''}${clock(b.len)}</span><button class="link q" data-act="bread">Gelesen</button></div>`;
@@ -334,6 +334,7 @@ function render(){
   $('#hS').textContent='Montag, 30. November';
   p.innerHTML=C.render();p.scrollTop=y;
   $('#emptyT').setAttribute('aria-pressed',S.empty);
+  const bt=$('#briefT');if(bt)bt.setAttribute('aria-pressed',S.brief.read);
 }
 let tt;
 function toast(msg,undo){
@@ -378,7 +379,7 @@ setInterval(()=>{
   const f=S.focus;
   if(f&&f.run){f.left--;if(f.left<=0){S.focus=null;render();toast('Fokus fertig. Kurze Pause?')}else $$('[data-k="f"]').forEach(x=>x.textContent=clock(f.left))}
   const b=S.brief;
-  if(b.play){b.pos++;if(b.pos>=b.len){b.play=false;b.pos=0;render()}else $$('[data-k="b"]').forEach(x=>x.textContent=clock(b.pos)+' / '+clock(b.len))}
+  if(b.play){b.pos++;if(b.pos>=b.len){b.play=false;b.pos=0;if(S.oncePerDay)b.read=true;render()}else $$('[data-k="b"]').forEach(x=>x.textContent=clock(b.pos)+' / '+clock(b.len))}
   if(S.rec){S.recSec++;$$('[data-k="r"]').forEach(x=>x.textContent=clock(S.recSec))}
 },1000);
 
@@ -413,10 +414,11 @@ document.addEventListener('click',e=>{
     case 'fpause': S.focus.run=!S.focus.run;render();break;
     case 'fend': {const f=S.focus;S.focus=null;render();toast(`Fokus beendet · ${Math.max(1,Math.round((1500-f.left)/60))} Min`,()=>{S.focus=f;render()});break}
     case 'bplay': S.brief.play=!S.brief.play;render();break;
-    case 'bread': {S.brief.play=false;S.brief.read=true;render();toast('Briefing gelesen · im „···“-Menü erneut anhören',()=>{S.brief.read=false;render()});break}
+    case 'bread': {S.brief.play=false;S.brief.read=true;render();toast('Briefing gelesen',()=>{S.brief.read=false;render()});break}
     case 'rec': startRec(id);break;
     case 'recstop': S.rec=null;render();toast('Mitschrift gespeichert in Notizen');break;
     case 'fold': S.open[a.dataset.k]=!S.open[a.dataset.k];render();break;
+    case 'bheard': S.brief.read=!S.brief.read;S.brief.play=false;S.brief.pos=0;render();break;
     case 'empty': S.empty=!S.empty;S.focus=null;S.rec=null;render();break;
     case 'more': e.preventDefault();moreMenu(a);break;
     case 'add': toast('Öffnet das Anlegen-Feld unter Aufgaben');break;

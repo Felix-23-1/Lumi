@@ -41,6 +41,8 @@ main.one figure{display:none}main.one figure.on{display:flex}
   <button data-i="10" aria-pressed="false">Heute 2 Zwei Spalten</button>
   <button data-i="11" aria-pressed="false">Heute 3 Zeitleiste</button>
   <button data-i="12" aria-pressed="false">Heute 4 Eine Sache</button>
+  <button data-i="13" aria-pressed="false">Heute 3b Zeitleiste</button>
+  <button data-i="14" aria-pressed="false">Heute 4b Eine Sache</button>
   <span class="sp"></span>
   <button id="grid" aria-pressed="false">Alle vier nebeneinander</button>
 </header>
@@ -59,6 +61,8 @@ main.one figure{display:none}main.one figure.on{display:flex}
   <figure><figcaption>Heute 2 · Zwei Spalten</figcaption><iframe src="heute-2-spalten.html" title="Heute-Konzept 2"></iframe></figure>
   <figure><figcaption>Heute 3 · Zeitleiste</figcaption><iframe src="heute-3-zeitleiste.html" title="Heute-Konzept 3"></iframe></figure>
   <figure><figcaption>Heute 4 · Eine Sache</figcaption><iframe src="heute-4-eins.html" title="Heute-Konzept 4"></iframe></figure>
+  <figure><figcaption>Heute 3b · Zeitleiste (voller Tag)</figcaption><iframe src="heute-3b-zeitleiste.html" title="Heute-Konzept 3b"></iframe></figure>
+  <figure><figcaption>Heute 4b · Eine Sache (voller Tag)</figcaption><iframe src="heute-4b-eins.html" title="Heute-Konzept 4b"></iframe></figure>
 </main>
 <script>
 const txt=[
@@ -74,7 +78,9 @@ const txt=[
  "Heute 1 – Zeitfluss: Jetzt (Fokus, Briefing, Überfälliges) → Als Nächstes (bis zum nächsten Termin) → Später heute. Vergleich: docs/design-team/HEUTE-KONZEPTE.md",
  "Heute 2 – Zwei Spalten: schmaler Kopfstreifen mit Arbeitszeit und Fokus, Briefing als eine Zeile, darunter Aufgaben | Termine.",
  "Heute 3 – Zeitleiste: eine Liste nach Uhrzeit, gerahmt von Arbeitsbeginn und Feierabend, Jetzt-Linie mit Fokus.",
- "Heute 4 – Eine Sache: das Nächste groß mit Fokus-Knopf, der nächste Termin darunter, alles andere einen Klick entfernt."
+ "Heute 4 – Eine Sache: das Nächste groß mit Fokus-Knopf, der nächste Termin darunter, alles andere einen Klick entfernt.",
+ "Heute 3b – Zeitleiste, voller Tag um 11:20: Briefing nur am Morgen (Schalter „Briefing schon gehört“), Fokus als leiser Textknopf an der Jetzt-Linie.",
+ "Heute 4b – Eine Sache, voller Tag um 11:20: Briefing nur am Morgen, Fokus leise, Aufgaben / Termine / Überfällig öffnen volle Listen."
 ];
 const m=document.getElementById('m'),bs=[...document.querySelectorAll('button[data-i]')],fs=[...m.children],g=document.getElementById('grid'),info=document.getElementById('info');
 let cur=0;

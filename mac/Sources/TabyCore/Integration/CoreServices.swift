@@ -12,6 +12,7 @@
 import AppKit
 import EventKit
 import Foundation
+import Network
 import UserNotifications
 
 @MainActor
@@ -114,6 +115,8 @@ public final class CoreServices: TabyServices {
     public var connectionSecrets: (String) -> ApiKeyStore = { KeychainApiKeyStore(account: $0) }
     /// Basis der Telegram-Bot-API (Prüfungen zeigen auf eine Attrappe).
     public var telegramBase = "https://api.telegram.org"
+    /// Tailscale-Interfaces und erlaubter Bereich (Prüfungen setzen 127.0.0.1).
+    public var tailnet = TailnetEnvironment()
 
     public init(databasePath: String? = nil, socketPath: String? = nil, relayPath: String? = nil,
                 claudeSettingsURL: URL = ClaudeHookInstaller.defaultSettingsURL, clock: Clock = SystemClock(),
@@ -154,6 +157,15 @@ public final class CoreServices: TabyServices {
   /// Verbindungen (Connections.swift): eingehender Webhook, Telegram-Abfrage, letzter Fehler, unbekannter Absender.
   var incomingServer: IncomingWebhookServer?
   var incomingError: String?
+  /// Ein Handler für beide Adressen (127.0.0.1 und Tailscale): gemeinsames Rate-Limit.
+  var incomingHookHandler: IncomingHookHandler?
+  /// Netz-MCP und eingehender Webhook auf der Tailscale-Adresse (RemoteMCP.swift).
+  var remoteMCPServer: HTTPListener?
+  var remoteMCPError: String?
+  let remoteMCPWriteBox = LockedBox(false)
+  var incomingTailnetServer: IncomingWebhookServer?
+  var tailnetWatch: Task<Void, Never>?
+  var tailnetMonitor: NWPathMonitor?
   var telegramTask: Task<Void, Never>?
   var telegramError: String?
   var telegramLastUnknown: TelegramChatCandidate?
@@ -510,6 +522,10 @@ public final class CoreServices: TabyServices {
     runner?.stop()
     hookServer?.stop()
     incomingServer?.stop()
+    incomingTailnetServer?.stop()
+    remoteMCPServer?.stop()
+    tailnetWatch?.cancel()
+    tailnetMonitor?.cancel()
     telegramTask?.cancel()
   }
 

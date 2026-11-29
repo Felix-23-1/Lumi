@@ -195,7 +195,7 @@ private struct NoteFormatBar: View {
 
   var body: some View {
     // In der schmalen Insel läuft die Leiste zur Seite, statt Knöpfe abzuschneiden.
-    if snapshot { bar } else { ScrollView(.horizontal, showsIndicators: false) { bar } }
+    if snapshot { bar.frame(maxWidth: .infinity, alignment: .leading).clipped() } else { ScrollView(.horizontal, showsIndicators: false) { bar } }
   }
 
   private var bar: some View {

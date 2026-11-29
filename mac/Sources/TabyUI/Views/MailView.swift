@@ -85,8 +85,6 @@ struct MailView: View {
       }
     }
     .animation(Theme.spring, value: local)
-    .animation(Theme.spring, value: expandedId)
-    .animation(Theme.spring, value: composer)
     .onChange(of: mail) { _, m in local = m }
   }
 
@@ -94,96 +92,166 @@ struct MailView: View {
 
   private var offView: some View {
     VStack(alignment: .leading, spacing: 10) {
-      PageHeader(title: "Mail", agent: .mail)
-      VStack(spacing: 8) {
-        Image(systemName: "envelope")
-          .font(.system(size: 26))
-          .foregroundStyle(Theme.tertiary)
-        Text("Mail ist aus")
-          .font(.system(size: 13, weight: .medium))
-          .foregroundStyle(Theme.secondary)
-        Text("Lumi liest nur Betreff und Absender aus Apple Mail. Nur lokal: Einstellungen → Datenschutz.")
-          .font(.system(size: 12))
-          .foregroundStyle(Theme.secondary)
-          .multilineTextAlignment(.center)
-          .fixedSize(horizontal: false, vertical: true)
-        Button(action: enable) { Label("Mail einschalten", systemImage: "envelope.badge") }
-          .buttonStyle(PillButtonStyle(kind: .primary, compact: true))
-          .padding(.top, 4)
-      }
-      .frame(maxWidth: .infinity)
-      .tabyCard(padding: 16)
+      Text("Mail ist aus").font(.system(size: 17, weight: .semibold)).foregroundStyle(Theme.text)
+      Text("Lumi liest nur Betreff und Absender aus Apple Mail. Nur lokal: Einstellungen → Datenschutz.")
+        .font(.system(size: 13)).foregroundStyle(Theme.secondary)
+        .frame(maxWidth: 440, alignment: .leading)
+        .fixedSize(horizontal: false, vertical: true)
+      Button(action: enable) { Text("Mail einschalten") }
+        .buttonStyle(DetailButtonStyle(kind: .primary))
       if let error { Banner(symbol: "exclamationmark.circle.fill", text: error, tint: Theme.red) }
     }
+    .frame(maxWidth: .infinity, alignment: .topLeading)
   }
 
   // MARK: Fehler
 
   private func failureView(_ text: String, denied: Bool) -> some View {
     VStack(alignment: .leading, spacing: 10) {
-      PageHeader(title: "Mail", agent: .mail, agentState: .error) { refreshButton }
+      HStack { Spacer(minLength: 0); refreshButton }
       Banner(symbol: denied ? "lock.fill" : "exclamationmark.triangle.fill", text: text, tint: Theme.red)
       if denied {
         Text("Systemeinstellungen → Datenschutz & Sicherheit → Automation → Lumi → Mail anhaken.")
-          .font(.system(size: 11)).foregroundStyle(Theme.secondary)
+          .font(.system(size: 12)).foregroundStyle(Theme.secondary)
           .fixedSize(horizontal: false, vertical: true)
-        Button(action: openPrivacySettings) {
-          Label("Systemeinstellungen öffnen", systemImage: "gearshape")
-        }
-        .buttonStyle(PillButtonStyle(kind: .secondary, compact: true))
+        Button(action: openPrivacySettings) { Text("Systemeinstellungen öffnen") }
+          .buttonStyle(DetailButtonStyle(kind: .secondary))
       }
     }
   }
 
   // MARK: Posteingang
 
-  /// Während einer Antwort ersetzt die Antwortseite die Liste (sie bleibt vollständig sichtbar).
-  @ViewBuilder
+  @Environment(\.tabyPageWidth) private var pageWidth
+  @Environment(\.tabySnapshot) private var snapshot
+  private var narrow: Bool { ListDetailLayout.isNarrow(pageWidth) }
+
   private func inbox(_ overview: MailOverview) -> some View {
-    if let c = composer, let target = overview.messages.first(where: { $0.id == c.replyId }) {
-      composePage(c, target)
-    } else {
-      listPage(overview)
+    let shown = MailLogic.filter(overview.messages, filter)
+    let seed = expandedId ?? taskDraft?.id
+    let sel = ListDetailLayout.effective(selected: seed, ids: shown.map(\.id), narrow: narrow)
+    return ListDetail(selection: sel, backTitle: "Mail", onBack: {
+      withAnimation(Theme.spring) { expandedId = nil; composer = nil; taskDraft = nil }
+    }, list: { listColumn(overview, shown, sel) }, detail: { detailColumn(overview, sel) })
+      .task(id: sel) {
+        guard let id = sel, bodies[id] == nil, bodyErrors[id] == nil else { return }
+        loadBody(id)
+      }
+  }
+
+  private func listColumn(_ overview: MailOverview, _ shown: [MailMessage], _ sel: String?) -> some View {
+    let messages = overview.messages
+    return VStack(alignment: .leading, spacing: 10) {
+      HStack(spacing: 8) {
+        QuietSegment(items: MailFilter.allCases.map { (id: $0, title: $0.title) }, selection: $filter)
+          .help("Wichtig = markiert, Antworten, Rechnungs- oder Fristwörter im Betreff oder Absender mit Vor- und Nachname")
+        Spacer(minLength: 0)
+        refreshButton
+      }
+      if let error { Banner(symbol: "exclamationmark.circle.fill", text: error, tint: Theme.red) }
+      if let note { Banner(symbol: "checkmark.circle.fill", text: note, tint: Theme.green) }
+      ListScroll {
+        VStack(alignment: .leading, spacing: 2) {
+          if shown.isEmpty {
+            Text(messages.isEmpty ? "Keine Mails in den letzten 7 Tagen." : "Hier ist nichts. Andere Filter zeigen mehr.")
+              .font(.system(size: 13)).foregroundStyle(Theme.secondary).padding(.horizontal, 12)
+          }
+          ForEach(shown) { m in
+            ListRow(title: MailLogic.senderLabel(m), time: MailLogic.relativeTime(m.date, now: now),
+                    preview: m.subject, unread: !m.read, selected: sel == m.id, flagged: m.flagged) {
+              select(m)
+            }
+            .contextMenu { moreActions(m) }
+          }
+        }
+      }
     }
   }
 
-  private func listPage(_ overview: MailOverview) -> some View {
-    let messages = overview.messages
-    let shown = MailLogic.filter(messages, filter)
-    let unread = MailLogic.unreadCount(messages)
-    return VStack(alignment: .leading, spacing: 10) {
-      PageHeader(title: "Mail", agent: .mail, agentState: AgentBotLogic.mail(unread: unread, error: mail?.error)) {
-        if unread > 0 {
-          Chip(text: "\(unread) ungelesen", tint: Theme.blue)
-            .contentTransition(.numericText())
-        }
-        refreshButton
-      }
-      filterRow
-      if let error { Banner(symbol: "exclamationmark.circle.fill", text: error, tint: Theme.red) }
-      if let note { Banner(symbol: "checkmark.circle.fill", text: note, tint: Theme.green) }
-      // Mit offener Karte wird die Liste kürzer, damit alles in die 380 pt der Insel passt.
-      CappedScroll(maxHeight: taskDraft == nil ? 280 : 60) {
-        VStack(alignment: .leading, spacing: 2) {
-          if shown.isEmpty {
-            EmptyState(symbol: "tray", title: messages.isEmpty ? "Keine Mails in den letzten 7 Tagen" : "Hier ist nichts",
-                       subtitle: messages.isEmpty ? nil : "Andere Filter zeigen mehr.")
-          }
-          ForEach(shown) { m in
-            VStack(alignment: .leading, spacing: 0) {
-              MailRow(message: m, time: MailLogic.relativeTime(m.date, now: now), expanded: expandedId == m.id) {
-                toggle(m)
-              }
-              if expandedId == m.id {
-                detail(m)
-                  .transition(.opacity.combined(with: .move(edge: .top)))
-              }
-            }
-            .transition(Theme.rowTransition)
-          }
+  private var refreshButton: some View {
+    Button(action: refresh) {
+      Image(systemName: "arrow.clockwise")
+        .font(.system(size: 12, weight: .medium)).foregroundStyle(Theme.secondary)
+        .modifier(SpinWhile(active: loading))
+        .frame(width: 28, height: 28)
+        .contentShape(Circle())
+    }
+    .buttonStyle(.plain)
+    .help("Posteingang neu abrufen")
+    .accessibilityLabel("Aktualisieren")
+  }
+
+  // MARK: Detail
+
+  @ViewBuilder private func detailColumn(_ overview: MailOverview, _ sel: String?) -> some View {
+    if let id = sel, let m = overview.messages.first(where: { $0.id == id }) {
+      Group {
+        if let c = composer, c.replyId == m.id {
+          composerView(c, m)
+        } else {
+          mailDetail(m)
         }
       }
-      if let m = taskDraft { taskCard(m) }
+      .detailRise(key: id)
+    } else {
+      Color.clear
+    }
+  }
+
+  private func mailDetail(_ m: MailMessage) -> some View {
+    VStack(alignment: .leading, spacing: 14) {
+      ListScroll {
+        VStack(alignment: .leading, spacing: 14) {
+          DetailHeading(title: m.subject.isEmpty ? MailLogic.senderLabel(m) : m.subject,
+                        meta: "\(MailLogic.senderLabel(m)) · \(MailLogic.relativeTime(m.date, now: now))")
+          if let text = bodies[m.id] {
+            DetailParagraphs(text: MailLogic.previewText(text, limit: 1200))
+          } else if let failure = bodyErrors[m.id] {
+            Banner(symbol: "exclamationmark.circle.fill", text: failure, tint: Theme.red)
+          } else {
+            TypingDots()
+          }
+          if let detected = EventDetector.detect(m.subject + "\n" + String((bodies[m.id] ?? "").prefix(2000)),
+                                                 now: nowDate) {
+            EventSuggestion(detected: detected, today: LocalTime.datePart(now))
+          }
+          if let t = taskDraft, t.id == m.id { taskCard(t) }
+        HStack(spacing: 8) {
+          Button { startReply(m.id) } label: { Text("Antwort entwerfen") }
+            .buttonStyle(DetailButtonStyle(kind: .primary))
+          Button { makeTask(m) } label: { Text("Als Aufgabe merken") }
+            .buttonStyle(DetailButtonStyle(kind: .secondary))
+          if model.state?.inbox.contains(where: { $0.id == m.id }) == true {
+            // Aus dem Eingang „Antwort nötig“: hier als erledigt markieren.
+            Button {
+              Task { await model.services.markInboxDone(m.id); await model.refresh() }
+            } label: { Text("Erledigt") }
+              .buttonStyle(DetailButtonStyle(kind: .link))
+              .help("Antwort nötig – als erledigt markieren")
+          }
+          moreMenu(m)
+        }
+        }
+      }
+    }
+  }
+
+  /// Seltene Aktionen: Markieren, Archivieren, Papierkorb.
+  @ViewBuilder private func moreActions(_ m: MailMessage) -> some View {
+    Button(m.flagged ? "Markierung lösen" : "Markieren") { toggleFlag(m) }
+    Button("Archivieren") { remove(m, trash: false) }
+    Button("In den Papierkorb", role: .destructive) { remove(m, trash: true) }
+  }
+
+  @ViewBuilder private func moreMenu(_ m: MailMessage) -> some View {
+    let icon = Image(systemName: "ellipsis").font(.system(size: 12, weight: .bold)).foregroundStyle(Theme.secondary)
+      .frame(width: 28, height: 28).background(Circle().fill(Theme.surface2))
+    if snapshot {
+      icon
+    } else {
+      Menu { moreActions(m) } label: { icon }
+        .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+        .help("Markieren, archivieren, Papierkorb").accessibilityLabel("Weitere Aktionen")
     }
   }
 
@@ -199,137 +267,39 @@ struct MailView: View {
       .transition(.opacity.combined(with: .move(edge: .bottom)))
   }
 
-  private var refreshButton: some View {
-    Button(action: refresh) {
-      Image(systemName: "arrow.clockwise")
-        .symbolEffect(.variableColor.iterative, options: .repeating, isActive: loading)
-    }
-    .buttonStyle(RoundIconButtonStyle(size: 26))
-    .help("Posteingang neu abrufen")
-    .accessibilityLabel("Aktualisieren")
-  }
+  // MARK: Antwort-Entwurf
 
-  private var filterRow: some View {
-    HStack(spacing: 6) {
-      ForEach(MailFilter.allCases) { f in
-        ChoiceChip(text: f.title, selected: filter == f) {
-          withAnimation(Theme.spring) { filter = f }
+  private func composerView(_ c: MailComposeState, _ target: MailMessage) -> some View {
+    VStack(alignment: .leading, spacing: 10) {
+      DetailHeading(title: "Antwort", meta: "an \(MailLogic.senderLabel(target))")
+      if c.hasDraft {
+        Text("Entwurf von Lumi – bitte prüfen").font(.system(size: 12, weight: .semibold)).foregroundStyle(Theme.amber)
+        QuietField(symbol: "person", placeholder: "An", text: composerBinding(\.to))
+        QuietField(symbol: "text.alignleft", placeholder: "Betreff", text: composerBinding(\.subject))
+        TextArea(placeholder: "Text der Antwort", text: composerBinding(\.body), minHeight: 90)
+        if let e = c.error { Banner(symbol: "exclamationmark.circle.fill", text: e, tint: Theme.red) }
+        Text("Nichts wird gesendet, bevor du „Senden“ drückst.")
+          .font(.system(size: 12)).foregroundStyle(Theme.tertiary)
+        HStack(spacing: 8) {
+          Button { send(c.replyId) } label: { Text("Senden") }
+            .buttonStyle(DetailButtonStyle(kind: .primary))
+            .disabled(!canSend(c))
+          Button("Verwerfen") { closeComposer() }.buttonStyle(DetailButtonStyle(kind: .link))
         }
-        .help(f == .important ? "Wichtig = markiert, Antworten, Rechnungs- oder Fristwörter im Betreff oder Absender mit Vor- und Nachname" : f.title)
+      } else {
+        QuietField(symbol: "sparkles", placeholder: "Was soll drinstehen? z. B. Ja, 19 Uhr passt",
+                   text: composerBinding(\.instruction), onSubmit: { draft(c.replyId) })
+        if let e = c.error { Banner(symbol: "exclamationmark.circle.fill", text: e, tint: Theme.red) }
+        HStack(spacing: 8) {
+          Button { draft(c.replyId) } label: { Text("Entwurf schreiben") }
+            .buttonStyle(DetailButtonStyle(kind: .primary))
+            .disabled(c.drafting || c.instruction.trimmingCharacters(in: .whitespaces).isEmpty)
+          Button("Abbrechen") { closeComposer() }.buttonStyle(DetailButtonStyle(kind: .link))
+          if c.drafting { TypingDots() }
+        }
       }
       Spacer(minLength: 0)
     }
-    .padding(.horizontal, 2)
-  }
-
-  // MARK: Aufgeklappte Mail
-
-  private func detail(_ m: MailMessage) -> some View {
-    VStack(alignment: .leading, spacing: 8) {
-      if let text = bodies[m.id] {
-        CappedScroll(maxHeight: 130) {
-          Text(MailLogic.previewText(text))
-            .font(.system(size: 12))
-            .foregroundStyle(Theme.text.opacity(0.88))
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .fixedSize(horizontal: false, vertical: true)
-            .textSelection(.enabled)
-        }
-        .padding(.horizontal, 8)
-      } else if let failure = bodyErrors[m.id] {
-        Banner(symbol: "exclamationmark.circle.fill", text: failure, tint: Theme.red)
-      } else {
-        HStack(spacing: 6) {
-          TypingDots()
-          Spacer(minLength: 0)
-        }
-        .padding(.horizontal, 8)
-      }
-      if let detected = EventDetector.detect(m.subject + "\n" + String((bodies[m.id] ?? "").prefix(2000)),
-                                             now: nowDate) {
-        EventSuggestion(detected: detected, today: LocalTime.datePart(now))
-          .padding(.horizontal, 8)
-      }
-      WrapLayout(spacing: 6) {
-        Button { startReply(m.id) } label: { Label("Antworten", systemImage: "arrowshape.turn.up.left") }
-          .buttonStyle(PillButtonStyle(kind: .primary, compact: true))
-        if model.state?.inbox.contains(where: { $0.id == m.id }) == true {
-          // Aus dem Eingang „Antwort nötig“: hier als erledigt markieren statt im Reiter Nachrichten.
-          Button {
-            Task { await model.services.markInboxDone(m.id); await model.refresh() }
-          } label: { Label("Erledigt", systemImage: "checkmark") }
-            .buttonStyle(PillButtonStyle(kind: .secondary, compact: true))
-            .help("Antwort nötig – als erledigt markieren")
-        }
-        Button { makeTask(m) } label: { Label("Daraus Aufgabe", systemImage: "checkmark.circle") }
-          .buttonStyle(PillButtonStyle(kind: .secondary, compact: true))
-        Button { toggleFlag(m) } label: {
-          Label(m.flagged ? "Markierung lösen" : "Markieren", systemImage: m.flagged ? "flag.slash" : "flag")
-        }
-        .buttonStyle(PillButtonStyle(kind: .secondary, compact: true))
-        Button { remove(m, trash: false) } label: { Label("Archivieren", systemImage: "archivebox") }
-          .buttonStyle(PillButtonStyle(kind: .ghost, compact: true))
-        Button { remove(m, trash: true) } label: { Label("Papierkorb", systemImage: "trash") }
-          .buttonStyle(PillButtonStyle(kind: .danger, compact: true))
-          .padding(.leading, 12)
-          .help("In den Papierkorb verschieben")
-      }
-      .padding(.horizontal, 8)
-    }
-    .padding(.bottom, 8)
-  }
-
-  // MARK: Antwort-Entwurf
-
-  private func composePage(_ c: MailComposeState, _ target: MailMessage) -> some View {
-    VStack(alignment: .leading, spacing: 10) {
-      PageHeader(title: "Antwort", subtitle: "an \(MailLogic.senderLabel(target))") {
-        Button("Zurück") { closeComposer() }
-          .buttonStyle(PillButtonStyle(kind: .ghost, compact: true))
-      }
-      CappedScroll(maxHeight: 300) {
-        composerView(c)
-      }
-    }
-  }
-
-  private func composerView(_ c: MailComposeState) -> some View {
-    VStack(alignment: .leading, spacing: 8) {
-      if c.hasDraft {
-        Text("Entwurf von Lumi – bitte prüfen")
-          .font(.system(size: 11, weight: .semibold)).foregroundStyle(Theme.amber)
-        InputCapsule(placeholder: "An", text: composerBinding(\.to))
-        InputCapsule(placeholder: "Betreff", text: composerBinding(\.subject))
-        TextArea(placeholder: "Text der Antwort", text: composerBinding(\.body), minHeight: 90)
-        if let e = c.error { Banner(symbol: "exclamationmark.circle.fill", text: e, tint: Theme.red) }
-        HStack(spacing: 6) {
-          Text("Nichts wird gesendet, bevor du „Senden“ drückst.")
-            .font(.system(size: 11)).foregroundStyle(Theme.secondary)
-          Spacer(minLength: 0)
-          Button("Verwerfen") { closeComposer() }
-            .buttonStyle(PillButtonStyle(kind: .ghost, compact: true))
-          Button { send(c.replyId) } label: { Label("Senden", systemImage: "paperplane.fill") }
-            .buttonStyle(PillButtonStyle(kind: .primary, compact: true))
-            .disabled(!canSend(c))
-        }
-      } else {
-        InputCapsule(placeholder: "Was soll drinstehen? z. B. Ja, 19 Uhr passt",
-                     text: composerBinding(\.instruction))
-          .onSubmit { draft(c.replyId) }
-        if let e = c.error { Banner(symbol: "exclamationmark.circle.fill", text: e, tint: Theme.red) }
-        HStack(spacing: 6) {
-          if c.drafting { TypingDots() }
-          Spacer(minLength: 0)
-          Button("Abbrechen") { closeComposer() }
-            .buttonStyle(PillButtonStyle(kind: .ghost, compact: true))
-          Button { draft(c.replyId) } label: { Label("Entwurf schreiben", systemImage: "sparkles") }
-            .buttonStyle(PillButtonStyle(kind: .primary, compact: true))
-            .disabled(c.drafting || c.instruction.trimmingCharacters(in: .whitespaces).isEmpty)
-        }
-      }
-    }
-    .padding(10)
-    .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Theme.raised))
   }
 
   private func composerBinding(_ path: WritableKeyPath<MailComposeState, String>) -> Binding<String> {
@@ -376,20 +346,13 @@ struct MailView: View {
     if let url = URL(string: MailLogic.privacySettingsURL) { NSWorkspace.shared.open(url) }
   }
 
-  private func toggle(_ m: MailMessage) {
-    if expandedId == m.id {
-      withAnimation(Theme.spring) {
-        expandedId = nil
-        composer = nil
-      }
-      return
-    }
+  /// Zeile wählen: das Detail zeigt sie, sie gilt als gelesen. Der Text lädt `.task` in `inbox`.
+  private func select(_ m: MailMessage) {
     withAnimation(Theme.spring) {
       expandedId = m.id
       composer = nil
     }
     if !m.read { markRead(m.id) }
-    if bodies[m.id] == nil { loadBody(m.id) }
   }
 
   private func loadBody(_ id: String) {
@@ -517,49 +480,6 @@ struct MailView: View {
     guard var o = local else { return }
     o.unread = MailLogic.unreadCount(o.messages)
     local = o
-  }
-}
-
-/// Eine Zeile: ungelesen-Punkt, Absender (fett, wenn ungelesen), Betreff, Zeit, Fahne.
-private struct MailRow: View {
-  let message: MailMessage
-  let time: String
-  let expanded: Bool
-  let onTap: () -> Void
-
-  var body: some View {
-    Button(action: onTap) {
-      HoverRow { _ in
-        HStack(spacing: 8) {
-          Circle()
-            .fill(message.read ? Color.clear : Theme.blue)
-            .frame(width: 6, height: 6)
-          VStack(alignment: .leading, spacing: 1) {
-            Text(MailLogic.senderLabel(message))
-              .font(.system(size: 13, weight: message.read ? .regular : .semibold))
-              .foregroundStyle(Theme.text)
-              .lineLimit(1)
-            Text(message.subject)
-              .font(.system(size: 12))
-              .foregroundStyle(message.read ? Theme.tertiary : Theme.secondary)
-              .lineLimit(1)
-          }
-          Spacer(minLength: 6)
-          if message.flagged {
-            Image(systemName: "flag.fill")
-              .font(.system(size: 10))
-              .foregroundStyle(Theme.amber)
-          }
-          Text(time)
-            .font(.system(size: 11, weight: .medium))
-            .foregroundStyle(Theme.tertiary)
-            .lineLimit(1)
-        }
-      }
-      .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(expanded ? Theme.raised : .clear))
-    }
-    .buttonStyle(.plain)
-    .accessibilityValue(message.read ? "gelesen" : "ungelesen")
   }
 }
 
@@ -758,5 +678,27 @@ struct EventConfirmCard: View {
         error = message
       }
     }
+  }
+}
+
+/// Aktualisieren-Symbol dreht beim Laden langsam (1 s); bei reduzierter Bewegung nur Deckkraft.
+private struct SpinWhile: ViewModifier {
+  let active: Bool
+  @State private var angle = 0.0
+  @State private var dim = false
+  @Environment(\.accessibilityReduceMotion) private var reduce
+
+  func body(content: Content) -> some View {
+    content
+      .rotationEffect(.degrees(angle))
+      .opacity(active && reduce && dim ? 0.4 : 1)
+      .onChange(of: active) { _, on in
+        if on {
+          if reduce { withAnimation(.easeInOut(duration: 1).repeatForever()) { dim = true } }
+          else { withAnimation(.linear(duration: 1).repeatForever(autoreverses: false)) { angle = 360 } }
+        } else {
+          withAnimation(.default) { angle = 0; dim = false }
+        }
+      }
   }
 }

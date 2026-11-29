@@ -994,6 +994,28 @@ enum TodayLogic {
       && o.missed.isEmpty && o.conflicts.isEmpty && o.unreachableCalendarSources.isEmpty
   }
 
+  /// "HH:mm" aus einer lokalen Zeit ("YYYY-MM-DDTHH:mm").
+  static func clock(_ local: String) -> String { String(local.dropFirst(11).prefix(5)) }
+
+  /// Dauer eines Termins: unter einer Stunde "N Min", sonst "bis HH:mm"; ganztägig "ganztägig", ohne Ende leer.
+  static func durationLabel(_ e: CalendarEvent) -> String {
+    if e.allDay { return "ganztägig" }
+    guard let end = e.end, let a = LocalTime.parse(e.start), let b = LocalTime.parse(end) else { return "" }
+    let minutes = Int(b.timeIntervalSince(a) / 60)
+    return minutes > 0 && minutes < 60 ? "\(minutes) Min" : "bis " + clock(end)
+  }
+
+  /// Satz unter der Begrüßung: Zahl der Termine und offenen Aufgaben, dazu der nächste Termin ab jetzt.
+  static func summaryLine(_ o: Overview, now: String) -> String {
+    let open = o.overdueTasks.count + o.todayTasks.count
+    if open == 0 && o.eventsToday.isEmpty { return fallbackBriefing(o) }
+    var line = "\(count(o.eventsToday.count, "Termin", "Termine")) und \(count(open, "offene Aufgabe", "offene Aufgaben"))."
+    if let next = o.eventsToday.filter({ !$0.allDay && $0.start >= now }).min(by: { $0.start < $1.start }) {
+      line += " Als Nächstes: \(next.title) um \(clock(next.start))."
+    }
+    return line
+  }
+
   /// Begrüßung nach Tageszeit.
   static func greeting(now: String) -> String {
     let hour = Int(GermanDate.time(now)?.prefix(2) ?? "9") ?? 9

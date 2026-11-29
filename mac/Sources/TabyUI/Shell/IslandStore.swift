@@ -166,10 +166,16 @@ final class IslandStore: ObservableObject {
 
   var tab: TabyTab { machine.tab }
 
-  /// Höchstens sichtbare Inhaltshöhe: eingeklappt 380, ausgeklappt nach Bildschirmhöhe.
+  /// Höchstens sichtbare Inhaltshöhe: eingeklappt die Mindesthöhe (Insel 680), ausgeklappt nach Bildschirmhöhe.
   var contentCap: CGFloat {
-    IslandMetrics.contentCap(expanded: expanded, screenHeight: geometry.screenFrame.height)
+    max(IslandMetrics.contentCap(expanded: expanded, screenHeight: geometry.screenFrame.height), contentFloor)
   }
+
+  /// Mindesthöhe des Inhalts: die offene Insel ist immer mindestens 680 hoch (Spec), alle Reiter der Spalte sichtbar.
+  var contentFloor: CGFloat { IslandMetrics.contentFloor(geometry) }
+
+  /// Verkleinerung der offenen Insel auf kleinen Bildschirmen (1 = keine).
+  var openScale: CGFloat { IslandMetrics.openScale(screen: geometry.screenFrame.size) }
 
   /// Zwischengespeicherte zeitabhängige Anzeige (berechnet in `refreshDerived`, je Takt bzw. bei Zustandswechsel):
   /// Zeilen des Laufbands unter der Notch (leer = kein Band), nächster Konferenzbeitritt, Bedienknöpfe der Peek-Ansicht.
@@ -207,7 +213,7 @@ final class IslandStore: ObservableObject {
     IslandMetrics.size(mode: machine.mode, geometry: geometry, contentHeight: contentHeight, bumped: bumped,
                        captureHeight: captureHeight, contentCap: contentCap, ticker: !tickerLines.isEmpty,
                        peekControls: machine.mode == .peek && peekActions != nil, split: splitActive,
-                       side: sidePaneTab != nil)
+                       side: sidePaneTab != nil, contentFloor: contentFloor)
   }
 
   /// Die Insel ist geteilt: offen, ein zweiter Reiter gewählt und gerade kein Tagesstart, Rückblick oder Meeting.

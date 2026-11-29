@@ -29,6 +29,7 @@ struct IslandView: View {
   @ObservedObject var model: AppModel
   var animateEntrance = true
   @Namespace private var ns
+  @Environment(\.tabySnapshot) private var snapshot
 
   var body: some View {
     let mode = store.mode
@@ -74,12 +75,23 @@ struct IslandView: View {
       .clipShape(shape)
     }
     .frame(width: size.width + 2 * ear, height: size.height, alignment: .top)
+    .scaleEffect(mode == .open ? store.openScale : 1, anchor: .top)
     .overlay(alignment: .top) { MascotEffectsOverlay(store: store) }
     .contentShape(shape)
     .onTapGesture {
       if store.mode != .open && store.mode != .capture { store.click() }
     }
-    .onDrop(of: [.fileURL], isTargeted: Binding(get: { store.dropTargeted }, set: { store.setDropTargeted($0) })) { providers in
+    .modifier(FileDrop(enabled: !snapshot, store: store))
+  }
+}
+
+/// Datei-Drop auf die Insel. In Snapshots aus: ImageRenderer zeichnet `onDrop` als gelbe Fläche über den Rahmen (die „Ohren“).
+private struct FileDrop: ViewModifier {
+  let enabled: Bool
+  let store: IslandStore
+  func body(content: Content) -> some View {
+    if enabled {
+      content.onDrop(of: [.fileURL], isTargeted: Binding(get: { store.dropTargeted }, set: { store.setDropTargeted($0) })) { providers in
       guard !providers.isEmpty else { return false }
       Task { @MainActor in
         var paths: [String] = []
@@ -90,6 +102,7 @@ struct IslandView: View {
       }
       return true
     }
+    } else { content }
   }
 }
 
@@ -576,9 +589,13 @@ private struct OpenBoard: View {
   /// Zeiger über der Seitenspalte bzw. Reiter unter dem Zeiger.
   @State private var hoverSidebar = false
   @State private var hoverTab: TabyTab?
+  @State private var hoverExtras = false
   @FocusState private var focusedTab: TabyTab?
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @Environment(\.tabySnapshot) private var snapshot
+
+  /// Breite der ersten Fläche: 680 allein, 470 neben einer zweiten Fläche.
+  private var paneW: CGFloat { store.splitActive ? TabLayout.contentWidth : IslandMetrics.paneWidth }
 
   /// Flow-Kurve des Mockups (cubic-bezier .22,.7,.2,1).
   private func flow(_ seconds: Double) -> Animation { .timingCurve(0.22, 0.7, 0.2, 1, duration: seconds) }
@@ -846,8 +863,12 @@ private struct OpenBoard: View {
     if let focus = state?.focus, kind == .tab {
       lines = [FocusClock.statusLine(focus, now: Date())] + lines.prefix(1)
     }
-    let subtitle = kind == .tab && store.tab == .today ? Self.dateLine(store.wallClock()) : (lines.first ?? "")
-    let h = IslandMetrics.cardContentHeight(store.contentHeight, cap: store.contentCap)
+    var subtitle = kind == .tab
+      ? StatusRules.subtitle(tab: store.tab, state: state, agentRequests: model.agentRequests.count,
+                             isThinking: model.isThinking, now: store.wallClock())
+      : (lines.first ?? "")
+    if let focus = state?.focus, kind == .tab { subtitle = FocusClock.statusLine(focus, now: Date()) + " · " + subtitle }
+    let h = IslandMetrics.cardContentHeight(store.contentHeight, cap: store.contentCap, floor: store.contentFloor)
     let top = IslandMetrics.headerHeight
     return HStack(alignment: .top, spacing: IslandMetrics.splitGap) {
       // Kopfzeile über dem Inhalt (gleiche linke Kante); Seiten- und zweite Fläche beginnen unter ihr.
@@ -877,13 +898,6 @@ private struct OpenBoard: View {
     }
     .stagger(appeared, 3)
     .padding(IslandMetrics.cardPadding)
-  }
-
-  private static func dateLine(_ d: Date) -> String {
-    let f = DateFormatter()
-    f.locale = Locale(identifier: "de_DE")
-    f.dateFormat = "EEEE, d. MMMM"
-    return f.string(from: d)
   }
 
   /// Kopfzeile rechts der Seitenspalte (40 pt): Titel mit Zeile darunter; rechts die Agenten, die gerade
@@ -919,15 +933,25 @@ private struct OpenBoard: View {
       .animation(Theme.spring, value: dockMailWaiting)
       .animation(Theme.spring, value: dockTasksWaiting)
       if kind == .tab {
-        HStack(spacing: 4) {
-          searchButton; pinButton; windowButton; expandButton
-          if store.splitAllowed { splitButton }
+        HStack(spacing: 8) {
+          // Zusatzknöpfe leise: erst beim Darüberfahren voll sichtbar.
+          HStack(spacing: 2) {
+            pinButton; windowButton; expandButton
+            if store.splitAllowed { splitButton }
+          }
+          .opacity(hoverExtras ? 1 : 0.45)
+          .onHover { hoverExtras = $0 }
+          .animation(reduceMotion ? .easeInOut(duration: 0.18) : flow(0.18), value: hoverExtras)
+          searchButton
           closeButton
         }
         .stagger(appeared, 4)
       }
     }
-    .frame(width: TabLayout.contentWidth, height: IslandMetrics.headerHeight)
+    .padding(.horizontal, Theme.pad)
+    .frame(height: 40)
+    .padding(.top, 14)
+    .frame(width: paneW, height: IslandMetrics.headerHeight, alignment: .top)
     .onChange(of: store.researchOpen) { _, on in if on { store.mascotLaunch() } }
     .onChange(of: model.agentRequests.count) { old, new in if new > old { store.mascotLaunch() } }
   }
@@ -953,7 +977,7 @@ private struct OpenBoard: View {
 
   /// Griff an der Naht: auf der einzelnen Fläche am rechten Rand (zweite Fläche aufziehen), geteilt zwischen den Flächen.
   private func seamHandle(height: CGFloat, top: CGFloat) -> some View {
-    let x = store.splitActive ? TabLayout.contentWidth + IslandMetrics.splitGap / 2 - 13 : TabLayout.contentWidth - 34
+    let x = store.splitActive ? paneW + IslandMetrics.splitGap / 2 - 13 : paneW - 34
     return splitMenu {
       Image(systemName: store.splitActive ? "xmark" : "plus")
         .font(.system(size: 11, weight: .bold))
@@ -1001,7 +1025,7 @@ private struct OpenBoard: View {
 
   private var closeButton: some View {
     Button { store.close() } label: { Image(systemName: "chevron.up") }
-      .buttonStyle(RoundIconButtonStyle(size: 24))
+      .buttonStyle(RoundIconButtonStyle(size: 28))
       .help("Schließen  Esc")
       .accessibilityLabel("Schließen")
   }
@@ -1074,7 +1098,7 @@ private struct OpenBoard: View {
   }
 
   @ViewBuilder private func content(_ kind: IslandCardKind) -> some View {
-    let h = IslandMetrics.cardContentHeight(store.contentHeight, cap: store.contentCap)
+    let h = IslandMetrics.cardContentHeight(store.contentHeight, cap: store.contentCap, floor: store.contentFloor)
     ZStack(alignment: .top) {
       Group {
         switch kind {
@@ -1102,7 +1126,8 @@ private struct OpenBoard: View {
         }
       }
       .fixedSize(horizontal: false, vertical: true)
-      .frame(width: TabLayout.contentWidth)
+      .frame(width: paneW)
+      .environment(\.tabyPageWidth, paneW)
       // Listen dürfen im ausgeklappten Zustand mehr Höhe nutzen (CappedScroll liest den Wert).
       .environment(\.tabyContentCap, store.contentCap)
       .background(GeometryReader { geo in
@@ -1110,13 +1135,13 @@ private struct OpenBoard: View {
       })
       .transition(.blurSlide(store.tabDirection))
     }
-    .frame(width: TabLayout.contentWidth, height: h, alignment: .top)
+    .frame(width: paneW, height: h, alignment: .top)
     .softBottomClip(store.contentHeight > h + 1)
   }
 
   /// Zweiter Reiter rechts neben dem ersten (geteilte Ansicht); die Höhe misst `ContentHeightKey` mit.
   @ViewBuilder private func secondPane(_ t: TabyTab) -> some View {
-    let h = IslandMetrics.cardContentHeight(store.contentHeight, cap: store.contentCap)
+    let h = IslandMetrics.cardContentHeight(store.contentHeight, cap: store.contentCap, floor: store.contentFloor)
     ZStack(alignment: .top) {
       TabContentView(tab: t).id(t)
         .fixedSize(horizontal: false, vertical: true)

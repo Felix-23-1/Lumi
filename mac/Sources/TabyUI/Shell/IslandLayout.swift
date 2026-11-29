@@ -9,10 +9,25 @@ enum IslandMetrics {
   static let sidebarWidth: CGFloat = 64
   static let sidebarExpandedWidth: CGFloat = 208
   static let sidebarItemHeight: CGFloat = 34
-  /// Rand links und rechts neben dem Inhalt (470) in der Karte rechts der Spalte.
+  /// Rand links und rechts neben dem Inhalt in der Karte rechts der Spalte.
   static let contentMargin: CGFloat = 28
-  /// Offene Insel: Spalte + Inhalt + Ränder = 590. Unabhängig von der Notch.
-  static let openWidth: CGFloat = sidebarWidth + TabLayout.contentWidth + 2 * contentMargin
+  /// Breite der einzelnen Seite (Spec: 800 − 64 − 2×28).
+  static let paneWidth: CGFloat = 680
+  /// Offene Insel: Spalte + Seite + Ränder = 800 (Spec). Unabhängig von der Notch.
+  static let openWidth: CGFloat = sidebarWidth + paneWidth + 2 * contentMargin
+  /// Höhe der offenen Insel (Spec 800 × 680). Ausgeklappt (Vergrößern) wächst sie darüber hinaus.
+  static let openHeight: CGFloat = 680
+  /// Skalierung bei kleinem Bildschirm (Spec 3.2): nichts wird abgeschnitten, Ursprung oben Mitte.
+  static func openScale(screen: CGSize) -> CGFloat {
+    guard screen.width > 0, screen.height > 0 else { return 1 }
+    return min(1, (screen.width - 32) / openWidth, (screen.height - 24) / openHeight)
+  }
+  /// Inhaltshöhe, bei der die offene Insel genau `openHeight` hoch ist.
+  static func contentFloor(_ g: NotchGeometry) -> CGFloat {
+    openHeight - (bandHeight(g) + cardTopGap + headerHeight + 2 * cardPadding + bottomInset)
+  }
+  /// Breite der Insel mit zwei Flächen: beide so breit wie `TabLayout.contentWidth` (470), sonst wäre sie breiter als das Panel.
+  static var splitWidth: CGFloat { sidebarWidth + 2 * contentMargin + TabLayout.contentWidth + splitGap + TabLayout.contentWidth }
   /// Zusatzbreite, wenn ein zweiter Reiter neben dem ersten steht (Breite des Reiters plus Abstand).
   /// Abstand zwischen Inhalt und Seitenspalte sowie zwischen zwei Flächen (die Kacheln ragen je 8 pt hinaus).
   static let dockGap: CGFloat = 26
@@ -34,8 +49,8 @@ enum IslandMetrics {
   static let greetingBodyHeight: CGFloat = 82
   /// Inhaltskarte im offenen Zustand.
   static let cardInset: CGFloat = 10
-  /// Kopfzeile über dem Inhalt (Maskottchen 34, Titel, Knöpfe, wartende Agenten).
-  static let headerHeight: CGFloat = 40
+  /// Kopfzeile über dem Inhalt (Spec 76: Titel mit Untertitel, Suchen, Schließen, wartende Agenten).
+  static let headerHeight: CGFloat = 76
   static let cardTopGap: CGFloat = 4
   static let cardPadding: CGFloat = 12
   /// Platz unter der Karte: nur noch Rand (die Reiter sitzen oben im Streifen).
@@ -77,8 +92,8 @@ enum IslandMetrics {
   static let expandedFraction: CGFloat = 0.7
   /// Obergrenze der ausgeklappten Inhaltshöhe (auch auf sehr hohen Bildschirmen).
   static let expandedMaxContent: CGFloat = 820
-  /// Platz außerhalb des Inhalts: Streifen oben (Notchhöhe, mit den Reitern), Kopfzeile (40), Kartenrand unten (`bottomInset`, 12).
-  static let expandedChrome: CGFloat = 110
+  /// Platz außerhalb des Inhalts: Streifen oben (Notchhöhe), Karten-Abstand (4), Kopfzeile (76), Kartenpolster (24), Kartenrand unten (`bottomInset`, 12).
+  static let expandedChrome: CGFloat = 154
 
   /// Höchstens sichtbare Inhaltshöhe im ausgeklappten Zustand:
   /// min(70 % der Bildschirmhöhe − Reiterleiste/Kopfzeile/Rand, 820), nie unter 380.
@@ -94,7 +109,7 @@ enum IslandMetrics {
 
   /// Höhe der offenen Insel bei der größten zulässigen Inhaltshöhe (Panel muss sie fassen).
   static func maxOpenHeight(screenHeight: CGFloat, geometry g: NotchGeometry) -> CGFloat {
-    bandHeight(g) + cardTopGap + headerHeight + maxContent(screenHeight: screenHeight) + 2 * cardPadding + bottomInset
+    max(openHeight, bandHeight(g) + cardTopGap + headerHeight + maxContent(screenHeight: screenHeight) + 2 * cardPadding + bottomInset)
   }
 
   /// Höhe des Inhaltsbereichs der Schnellerfassung (ohne Reiterleiste).
@@ -104,15 +119,15 @@ enum IslandMetrics {
 
   /// Höhe des Inhaltsbereichs der Karte (ohne Kopfzeile): gemessen, begrenzt auf Minimum und Obergrenze.
   /// Die Kopfzeile hat ihre eigene Höhe (`headerHeight`) und zwingt den Inhalt nicht mehr.
-  static func cardContentHeight(_ measured: CGFloat, cap: CGFloat = TabLayout.maxContentHeight) -> CGFloat {
-    clampContent(measured, cap: cap)
+  static func cardContentHeight(_ measured: CGFloat, cap: CGFloat = TabLayout.maxContentHeight, floor: CGFloat = 0) -> CGFloat {
+    max(floor, clampContent(measured, cap: cap))
   }
 
   /// Sichtbare Inselgröße ohne Ohren.
   static func size(mode: IslandMode, geometry g: NotchGeometry, contentHeight: CGFloat,
                    bumped: Bool = false, captureHeight: CGFloat = 120,
                    contentCap: CGFloat = TabLayout.maxContentHeight, ticker: Bool = false,
-                   peekControls: Bool = false, split: Bool = false, side: Bool = false) -> CGSize {
+                   peekControls: Bool = false, split: Bool = false, side: Bool = false, contentFloor: CGFloat = 0) -> CGSize {
     let nh = g.notchHeight
     let tickerExtra = ticker ? tickerHeight : 0
     switch mode {
@@ -130,8 +145,8 @@ enum IslandMetrics {
     case .capture:
       return CGSize(width: captureWidth, height: bandHeight(g) + captureContentHeight(captureHeight))
     case .open:
-      let card = cardContentHeight(contentHeight, cap: contentCap) + headerHeight + 2 * cardPadding
-      return CGSize(width: openWidth + (split ? splitExtra : side ? sideExtra : 0), height: bandHeight(g) + cardTopGap + card + bottomInset)
+      let card = cardContentHeight(contentHeight, cap: contentCap, floor: contentFloor) + headerHeight + 2 * cardPadding
+      return CGSize(width: split ? splitWidth : openWidth + (side ? sideExtra : 0), height: bandHeight(g) + cardTopGap + card + bottomInset)
     }
   }
 
@@ -430,6 +445,29 @@ enum StatusRules {
       return ["\(on) von \(s.mods.count) aktiv"]
     case .settings:
       return [s.settings.hasApiKey ? "Schlüssel gespeichert" : "Kein API-Schlüssel"]
+    }
+  }
+
+  /// Untertitel unter dem Seitentitel (Spec 3.3): Heute mit Datum, sonst eine Zeile zum Stand der Seite.
+  static func subtitle(tab: TabyTab, state: AppState?, agentRequests: Int, isThinking: Bool, now: Date) -> String {
+    let first = lines(tab: tab, state: state, agentRequests: agentRequests, isThinking: isThinking, now: now).first ?? ""
+    switch tab {
+    case .today:
+      let f = DateFormatter()
+      f.locale = Locale(identifier: "de_DE")
+      f.dateFormat = "EEEE, d. MMMM"
+      return f.string(from: now)
+    case .chat: return isThinking ? "Denkt nach …" : "Frag Lumi – sie sagt, was sie getan hat"
+    case .agents: return agentRequests == 0 ? "Keine offenen Anfragen" : agentRequests == 1 ? "1 wartet auf dich" : "\(agentRequests) warten auf dich"
+    case .tasks:
+      guard let s = state else { return first }
+      return "\(s.tasks.filter { !$0.done }.count) offen"
+    case .calendar:
+      guard let s = state else { return first }
+      let n = s.overview.forDisplay(settings: s.settings, now: LocalTime.format(now)).eventsToday.count
+      return "Heute, \(n) \(n == 1 ? "Termin" : "Termine")"
+    case .settings: return "Darstellung und Verhalten"
+    default: return first
     }
   }
 

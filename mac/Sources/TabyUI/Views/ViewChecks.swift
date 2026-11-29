@@ -1035,7 +1035,9 @@ enum ViewChecks {
           r.scale = 1
           let img = try expectNotNil(r.cgImage, "\(spec.name) rendert nicht")
           try expectEqual(img.width, Int(TabLayout.contentWidth), spec.name)
-          try expect(img.height <= Int(TabLayout.maxContentHeight), "\(spec.name) zu hoch: \(img.height)")
+          // Die offene Insel gibt dem Inhalt mindestens `contentFloor` (Spec 680 hoch), vorher 380.
+          let limit = Int(max(TabLayout.maxContentHeight, IslandMetrics.contentFloor(.preview)))
+          try expect(img.height <= limit, "\(spec.name) zu hoch: \(img.height)")
           try expect(img.height >= 60, "\(spec.name) zu niedrig: \(img.height)")
         }
       },

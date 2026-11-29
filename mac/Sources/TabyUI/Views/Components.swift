@@ -325,10 +325,24 @@ extension View {
   }
 
   /// Wurzel eines Reiters: Inhalt direkt auf dem Schwarz der Insel (die Kachel malt nur die geteilte Ansicht).
-  func tabyPage() -> some View {
-    self
+  func tabyPage() -> some View { modifier(TabyPageModifier()) }
+}
+
+/// Breite der Seite: 470 (`TabLayout.contentWidth`), die Hülle setzt 680 für eine einzelne Fläche.
+private struct TabyPageWidthKey: EnvironmentKey { static let defaultValue: CGFloat = TabLayout.contentWidth }
+extension EnvironmentValues {
+  var tabyPageWidth: CGFloat {
+    get { self[TabyPageWidthKey.self] }
+    set { self[TabyPageWidthKey.self] = newValue }
+  }
+}
+
+private struct TabyPageModifier: ViewModifier {
+  @Environment(\.tabyPageWidth) private var width
+  func body(content: Content) -> some View {
+    content
       .padding(Theme.pad)
-      .frame(width: TabLayout.contentWidth, alignment: .topLeading)
+      .frame(width: width, alignment: .topLeading)
       .environment(\.colorScheme, .dark)
   }
 }

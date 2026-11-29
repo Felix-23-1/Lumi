@@ -54,6 +54,14 @@ public struct ConnectionSettings: Codable, Equatable, Sendable {
   public var relayEnabled: Bool
   /// Adresse des Relays, z. B. "http://192.168.1.20:8740" oder eine Tailscale-Adresse. Leer = aus.
   public var relayURL: String
+  /// Lumi als MCP-Server übers Netz (z. B. für Hermes auf einer VM): nur auf der Tailscale-Adresse, nur mit Schlüssel
+  /// (Schlüsselbund `remote-mcp-token`). Standard aus.
+  public var remoteMCPEnabled: Bool
+  public var remoteMCPPort: Int
+  /// Über das Netz auch schreibende Werkzeuge (Bestätigung am Mac bleibt); Standard nur lesen.
+  public var remoteMCPWrite: Bool
+  /// Eingehender Webhook zusätzlich auf der Tailscale-Adresse (z. B. n8n auf einer VM); Standard nur 127.0.0.1.
+  public var incomingWebhookTailscale: Bool
   /// Apple Notizen lesen/anlegen (AppleScript).
   public var appleNotesEnabled: Bool
   /// Lumi darf im Chat Apple-Kurzbefehle starten (jeder Start mit Bestätigung).
@@ -65,8 +73,11 @@ public struct ConnectionSettings: Codable, Equatable, Sendable {
               telegramEnabled: Bool = false, telegramAllowedChats: [String] = [], appleNotesEnabled: Bool = false,
               shortcutsInChat: Bool = true, trialStartedOn: String = "", telegramAccess: TelegramAccess = .confirmOnMac,
               telegramReminders: Bool = false, telegramReminderLead: Int = 15, telegramPinEnabled: Bool = false,
-              relayEnabled: Bool = false, relayURL: String = "") {
+              relayEnabled: Bool = false, relayURL: String = "", remoteMCPEnabled: Bool = false, remoteMCPPort: Int = 8741,
+              remoteMCPWrite: Bool = false, incomingWebhookTailscale: Bool = false) {
     self.relayEnabled = relayEnabled; self.relayURL = relayURL
+    self.remoteMCPEnabled = remoteMCPEnabled; self.remoteMCPPort = min(max(remoteMCPPort, 1024), 65535)
+    self.remoteMCPWrite = remoteMCPWrite; self.incomingWebhookTailscale = incomingWebhookTailscale
     self.telegramAccess = telegramAccess; self.telegramReminders = telegramReminders
     self.telegramReminderLead = min(max(telegramReminderLead, 5), 120); self.telegramPinEnabled = telegramPinEnabled
     self.webhooks = webhooks; self.incomingWebhook = incomingWebhook; self.incomingWebhookPort = incomingWebhookPort
@@ -88,5 +99,9 @@ public struct ConnectionSettings: Codable, Equatable, Sendable {
     telegramReminderLead = min(max(v(.telegramReminderLead, d.telegramReminderLead), 5), 120)
     telegramPinEnabled = v(.telegramPinEnabled, d.telegramPinEnabled)
     relayEnabled = v(.relayEnabled, d.relayEnabled); relayURL = v(.relayURL, d.relayURL)
+    remoteMCPEnabled = v(.remoteMCPEnabled, d.remoteMCPEnabled)
+    remoteMCPPort = min(max(v(.remoteMCPPort, d.remoteMCPPort), 1024), 65535)
+    remoteMCPWrite = v(.remoteMCPWrite, d.remoteMCPWrite)
+    incomingWebhookTailscale = v(.incomingWebhookTailscale, d.incomingWebhookTailscale)
   }
 }

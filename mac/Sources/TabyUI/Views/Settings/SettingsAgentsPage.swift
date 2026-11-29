@@ -14,7 +14,7 @@ extension SettingsView {
       sectionTitle("Modus")
       modeGrid
       Text("Einen Modus „alles erlauben“ gibt es nicht. Lumi startet nie ohne Rückfrage-Schutz.")
-        .font(.system(size: 11.5)).foregroundStyle(Color.white.opacity(0.45))
+        .font(.system(size: 12)).foregroundStyle(Theme.tertiary)
         .fixedSize(horizontal: false, vertical: true)
         .padding(.top, 8)
       sectionTitle("Schutz")
@@ -24,9 +24,9 @@ extension SettingsView {
       sectionTitle("Verhalten")
       behaviorRows
     }
-    .animation(Theme.spring, value: form.agent.kind)
-    .animation(Theme.spring, value: form.agent.login)
-    .animation(Theme.spring, value: form.agent.sandbox)
+    .calm(Theme.spring, value: form.agent.kind)
+    .calm(Theme.spring, value: form.agent.login)
+    .calm(Theme.spring, value: form.agent.sandbox)
   }
 
   // MARK: Agent und Anmeldung
@@ -36,16 +36,12 @@ extension SettingsView {
     let logins = AgentConfig.logins(for: kind)
     return VStack(alignment: .leading, spacing: 0) {
       row(title: "Agent") {
-        HStack(spacing: 6) {
-          ChoiceChip(text: "Claude Code", selected: kind == .claudeCode) { setKind(.claudeCode) }
-          ChoiceChip(text: "Codex (OpenAI)", selected: kind == .codex) { setKind(.codex) }
-        }
+        RuhigSeg(items: [(id: AgentConfig.Kind.claudeCode, title: "Claude Code"), (id: .codex, title: "Codex (OpenAI)")],
+                 selected: kind) { setKind($0) }
       }
       if kind == .codex {
-        Text("Codex kann Lumi noch nicht starten. Die Einstellungen werden schon gemerkt.")
-          .font(.system(size: 12)).foregroundStyle(Theme.amber)
-          .fixedSize(horizontal: false, vertical: true)
-          .padding(.bottom, 8)
+        Banner(symbol: "exclamationmark.triangle.fill", text: "Codex kann Lumi noch nicht starten. Die Einstellungen werden schon gemerkt.")
+          .padding(.bottom, 4)
       }
       rowLine
       row(title: "Anmeldung") {
@@ -64,7 +60,7 @@ extension SettingsView {
           AgentKeyField(account: account).id(account)
         }
         Text("Der Schlüssel liegt nur im Schlüsselbund. Während eines Laufs kann der Agent ihn über Befehle lesen; lass „Befehle ausführen“ auf „Fragen“.")
-          .font(.system(size: 11)).foregroundStyle(Theme.tertiary)
+          .font(.system(size: 12)).foregroundStyle(Theme.tertiary)
           .fixedSize(horizontal: false, vertical: true)
           .padding(.bottom, 8)
       }
@@ -91,11 +87,7 @@ extension SettingsView {
 
   private var modelChips: some View {
     let choices: [(title: String, value: String)] = [("Standard", ""), ("Opus", "opus"), ("Sonnet", "sonnet"), ("Haiku", "haiku")]
-    return HStack(spacing: 6) {
-      ForEach(choices, id: \.value) { choice in
-        ChoiceChip(text: choice.title, selected: form.agent.model == choice.value) { form.agent.model = choice.value }
-      }
-    }
+    return RuhigSeg(items: choices.map { (id: $0.value, title: $0.title) }, selected: form.agent.model) { form.agent.model = $0 }
   }
 
   /// Wechselt den Agenten: Anmeldung auf die erste passende, Modus nur wenn der neue Agent ihn nicht kennt.
@@ -124,19 +116,19 @@ extension SettingsView {
   // MARK: Modus
 
   private var modeGrid: some View {
-    LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 8) {
+    VStack(alignment: .leading, spacing: 0) {
       ForEach(AgentConfig.modes(for: form.agent.kind), id: \.self) { mode in
         let selected = form.agent.mode == mode
         Button { withAnimation(Theme.snappy) { form.agent.mode = mode } } label: {
-          VStack(alignment: .leading, spacing: 4) {
-            Text(modeTitle(mode)).font(.system(size: 13, weight: .medium)).foregroundStyle(Theme.text)
-            Text(modeHint(mode)).font(.system(size: 11.5)).foregroundStyle(Color.white.opacity(0.45))
-              .fixedSize(horizontal: false, vertical: true)
+          RuhigRow(minHeight: 44) {
+            VStack(alignment: .leading, spacing: 1) {
+              Text(modeTitle(mode)).font(.system(size: 13, weight: selected ? .semibold : .regular)).foregroundStyle(Theme.text)
+              Text(modeHint(mode)).font(.system(size: 12)).foregroundStyle(Theme.tertiary)
+                .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 8)
+            if selected { RuhigDot(kind: .accent) }
           }
-          .frame(maxWidth: .infinity, minHeight: 56, alignment: .topLeading)
-          .padding(12)
-          .background(RoundedRectangle(cornerRadius: 12).fill(Color.white.opacity(selected ? 0.10 : 0.04)))
-          .contentShape(RoundedRectangle(cornerRadius: 12))
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(selected ? .isSelected : [])
@@ -213,36 +205,15 @@ extension SettingsView {
       ForEach(Array(AgentConfig.ToolGroup.allCases.enumerated()), id: \.offset) { index, group in
         if index > 0 { rowLine }
         row(title: toolTitle(group), hint: toolHint(group)) {
-          HStack(spacing: 4) {
-            ruleChip("Erlaubt", .allow, tint: Theme.green, group: group)
-            ruleChip("Fragen", .ask, tint: Theme.amber, group: group)
-            ruleChip("Verboten", .deny, tint: Theme.red, group: group)
-          }
+          RuhigSeg(items: [(id: AgentConfig.ToolRule.allow, title: "Erlaubt"), (id: .ask, title: "Fragen"), (id: .deny, title: "Verboten")],
+                   selected: form.agent.rule(group)) { form.agent.toolRules[group.rawValue] = $0 }
         }
         if group == .bash && form.agent.rule(group) == .allow {
-          Text("Befehle laufen dann ohne Rückfrage. Lass die Sandbox an.")
-            .font(.system(size: 12)).foregroundStyle(Theme.amber)
-            .fixedSize(horizontal: false, vertical: true)
-            .padding(.bottom, 8)
+          Banner(symbol: "exclamationmark.triangle.fill", text: "Befehle laufen dann ohne Rückfrage. Lass die Sandbox an.")
+            .padding(.bottom, 4)
         }
       }
     }
-  }
-
-  private func ruleChip(_ title: String, _ rule: AgentConfig.ToolRule, tint: Color, group: AgentConfig.ToolGroup) -> some View {
-    let selected = form.agent.rule(group) == rule
-    return Button {
-      withAnimation(Theme.snappy) { form.agent.toolRules[group.rawValue] = rule }
-    } label: {
-      Text(title)
-        .font(.system(size: 12, weight: .medium))
-        .foregroundStyle(selected ? tint : Theme.tertiary)
-        .padding(.horizontal, 9)
-        .frame(height: 24)
-        .background(Capsule().fill(selected ? tint.opacity(0.15) : Color.white.opacity(0.05)))
-    }
-    .buttonStyle(.plain)
-    .accessibilityValue(selected ? "gewählt" : "")
   }
 
   private func toolTitle(_ group: AgentConfig.ToolGroup) -> String {
@@ -272,22 +243,8 @@ extension SettingsView {
   private var behaviorRows: some View {
     VStack(alignment: .leading, spacing: 0) {
       block("Systemprompt", hint: "Wird an den Systemprompt des Agenten angehängt.") {
-        Group {
-          if snapshot {
-            Text(form.agent.systemPrompt)
-              .font(.system(size: 12)).foregroundStyle(Theme.text)
-              .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-              .padding(8)
-          } else {
-            TextEditor(text: $form.agent.systemPrompt)
-              .scrollContentBackground(.hidden)
-              .font(.system(size: 12))
-              .foregroundStyle(Theme.text)
-              .padding(6)
-          }
-        }
-        .frame(height: 90)
-        .background(RoundedRectangle(cornerRadius: 12).fill(Color.white.opacity(0.05)))
+        TextArea(placeholder: "Zusätzliche Anweisungen für den Agenten", text: $form.agent.systemPrompt, minHeight: 90)
+          .frame(maxHeight: 160)
       }
       rowLine
       PillToggle(title: "Für diesen Lauf merken anbieten", isOn: $form.agent.rememberPerRun)
@@ -299,12 +256,8 @@ extension SettingsView {
 
   /// Kleine Überschrift über einem Abschnitt.
   private func sectionTitle(_ text: String) -> some View {
-    Text(text.uppercased())
-      .font(.system(size: 10, weight: .semibold))
-      .tracking(0.6)
-      .foregroundStyle(Color.white.opacity(0.35))
-      .frame(maxWidth: .infinity, alignment: .leading)
-      .padding(.top, 22)
+    RuhigCap(text: text)
+      .padding(.top, 26)
       .padding(.bottom, 4)
   }
 
@@ -314,7 +267,7 @@ extension SettingsView {
       VStack(alignment: .leading, spacing: 2) {
         Text(title).font(.system(size: 13)).foregroundStyle(Theme.text)
         if let hint {
-          Text(hint).font(.system(size: 11.5)).foregroundStyle(Color.white.opacity(0.45))
+          Text(hint).font(.system(size: 12)).foregroundStyle(Theme.tertiary)
             .fixedSize(horizontal: false, vertical: true)
         }
       }
@@ -330,7 +283,7 @@ extension SettingsView {
     VStack(alignment: .leading, spacing: 8) {
       VStack(alignment: .leading, spacing: 2) {
         Text(title).font(.system(size: 13)).foregroundStyle(Theme.text)
-        Text(hint).font(.system(size: 11.5)).foregroundStyle(Color.white.opacity(0.45))
+        Text(hint).font(.system(size: 12)).foregroundStyle(Theme.tertiary)
           .fixedSize(horizontal: false, vertical: true)
       }
       content()
@@ -341,7 +294,7 @@ extension SettingsView {
 
   /// Trennlinie zwischen zwei Zeilen; nach der letzten Zeile setzt man keine.
   private var rowLine: some View {
-    Rectangle().fill(Color.white.opacity(0.05)).frame(height: 0.5)
+    Rectangle().fill(Theme.hairline).frame(height: 1)
   }
 }
 
@@ -367,7 +320,7 @@ private struct AgentKeyField: View {
             .font(.system(size: 13)).foregroundStyle(stored ? Theme.text : Theme.tertiary)
         } else {
           if stored {
-            Text("•••• hinterlegt").font(.system(size: 13)).foregroundStyle(Theme.green)
+            Text("•••• hinterlegt").font(.system(size: 13)).foregroundStyle(Theme.accent)
           }
           SecureField(stored ? "Neuer Schlüssel" : "Schlüssel einfügen", text: $draft)
             .textFieldStyle(.plain)
@@ -376,11 +329,11 @@ private struct AgentKeyField: View {
         }
       }
       .foregroundStyle(Theme.text)
-      .padding(.horizontal, 12)
-      .frame(minWidth: 220, minHeight: 32, alignment: .leading)
-      .background(Capsule().fill(Theme.capsule))
+      .padding(.horizontal, 14)
+      .frame(minWidth: 220, minHeight: 40, alignment: .leading)
+      .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Theme.surface2))
       if failed {
-        Text("Nicht gespeichert.").font(.system(size: 11.5)).foregroundStyle(Theme.red)
+        Banner(symbol: "exclamationmark.triangle.fill", text: "Nicht gespeichert.")
       }
     }
     .onAppear { stored = !snapshot && store.hasKey() }
@@ -406,7 +359,7 @@ private struct AgentFolderList: View {
     VStack(alignment: .leading, spacing: 6) {
       ForEach(dirs, id: \.self) { dir in
         HStack(spacing: 8) {
-          Image(systemName: "folder").font(.system(size: 11)).foregroundStyle(Theme.tertiary)
+          Image(systemName: "folder").font(.system(size: 12)).foregroundStyle(Theme.tertiary)
           Text((dir as NSString).abbreviatingWithTildeInPath)
             .font(.system(size: 12, design: .monospaced)).foregroundStyle(Theme.secondary)
             .lineLimit(1).truncationMode(.middle)
@@ -419,10 +372,7 @@ private struct AgentFolderList: View {
       }
       .buttonStyle(PillButtonStyle(kind: .secondary, compact: true))
       if let message {
-        Label(message, systemImage: "exclamationmark.triangle.fill")
-          .font(.system(size: 12, weight: .medium))
-          .foregroundStyle(Theme.red)
-          .fixedSize(horizontal: false, vertical: true)
+        Banner(symbol: "exclamationmark.triangle.fill", text: message)
       }
     }
   }
@@ -461,39 +411,19 @@ private struct AgentChipList: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: 8) {
-      if !items.isEmpty {
-        WrapLayout(spacing: 6) {
-          ForEach(items, id: \.self) { item in
-            HStack(spacing: 4) {
-              Text(item)
-                .font(.system(size: 12, design: mono ? .monospaced : .default))
-                .foregroundStyle(danger ? Theme.red : Theme.secondary)
-                .lineLimit(1)
-              AgentRemoveButton { items.removeAll { $0 == item } }
-            }
-            .padding(.horizontal, 10)
-            .frame(height: 26)
-            .background(Capsule().fill(danger ? Theme.red.opacity(0.12) : Theme.capsule))
-          }
+      ForEach(items, id: \.self) { item in
+        HStack(spacing: 8) {
+          if danger { RuhigDot(kind: .warn) }
+          Text(item)
+            .font(.system(size: 12, design: mono ? .monospaced : .default))
+            .foregroundStyle(Theme.secondary)
+            .lineLimit(1).truncationMode(.middle)
+          Spacer(minLength: 6)
+          AgentRemoveButton { items.removeAll { $0 == item } }
         }
+        .frame(minHeight: 28)
       }
-      HStack(spacing: 6) {
-        if snapshot {
-          Text(draft.isEmpty ? placeholder : draft)
-            .font(.system(size: 13, design: mono ? .monospaced : .default))
-            .foregroundStyle(draft.isEmpty ? Theme.tertiary : Theme.text)
-            .frame(maxWidth: .infinity, alignment: .leading)
-        } else {
-          TextField(placeholder, text: $draft)
-            .textFieldStyle(.plain)
-            .font(.system(size: 13, design: mono ? .monospaced : .default))
-            .onSubmit(add)
-        }
-      }
-      .foregroundStyle(Theme.text)
-      .padding(.horizontal, 12)
-      .frame(minHeight: 32)
-      .background(Capsule().fill(Theme.capsule))
+      RuhigField(placeholder: placeholder, text: $draft, icon: "plus", onSubmit: add) { EmptyView() }
     }
   }
 
@@ -513,7 +443,7 @@ private struct AgentRemoveButton: View {
   var body: some View {
     Button(action: action) {
       Image(systemName: "xmark")
-        .font(.system(size: 9, weight: .bold))
+        .font(.system(size: 9, weight: .semibold))
         .foregroundStyle(Theme.tertiary)
         .frame(width: 16, height: 16)
         .contentShape(Rectangle())

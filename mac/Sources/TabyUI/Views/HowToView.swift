@@ -25,7 +25,7 @@ public struct HowToView: View {
 
   public var body: some View {
     VStack(alignment: .leading, spacing: 12) {
-      Text("So geht’s").font(.system(size: 20, weight: .bold, design: .rounded)).foregroundStyle(Theme.text)
+      Text("So geht’s").font(.system(size: 20, weight: .semibold)).foregroundStyle(Theme.text)
       LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
         ForEach(Array(HowToContent.tiles.enumerated()), id: \.offset) { index, tile in
           HowToTileView(index: index, tile: tile)
@@ -52,9 +52,9 @@ private struct HowToTileView: View {
       }
       Spacer(minLength: 0)
     }
-    .padding(10)
+    .padding(.vertical, 10)
     .frame(maxWidth: .infinity, alignment: .topLeading)
-    .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Color.white.opacity(0.04)))
+    .overlay(alignment: .top) { Rectangle().fill(Theme.hairline).frame(height: 1) }
   }
 }
 
@@ -64,30 +64,30 @@ private struct HowToIllustration: View {
 
   var body: some View {
     ZStack {
-      RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Theme.raised)
+      RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Theme.surface2)
       switch index {
       case 0:
         // Notch oben, Mauszeiger darunter.
         VStack(spacing: 4) {
           Capsule().fill(Theme.text.opacity(0.85)).frame(width: 34, height: 8)
-          Image(systemName: "cursorarrow").font(.system(size: 18)).foregroundStyle(Theme.amber)
+          Image(systemName: "cursorarrow").font(.system(size: 18)).foregroundStyle(Theme.accent)
         }
       case 1:
-        Image(systemName: "hand.tap.fill").font(.system(size: 24)).foregroundStyle(Theme.amber)
+        Image(systemName: "hand.tap.fill").font(.system(size: 24)).foregroundStyle(Theme.accent)
           .offset(x: -8, y: 4)
         KeyCap(key: "Esc").scaleEffect(0.8).offset(x: 14, y: -14)
       case 2:
-        Image(systemName: "pin.fill").font(.system(size: 20)).foregroundStyle(Theme.amber)
+        Image(systemName: "pin.fill").font(.system(size: 20)).foregroundStyle(Theme.accent)
           .offset(x: -10, y: -8)
-        RoundedRectangle(cornerRadius: 4).stroke(Theme.text.opacity(0.7), lineWidth: 1.5)
+        RoundedRectangle(cornerRadius: 4).stroke(Theme.secondary, lineWidth: 1)
           .frame(width: 26, height: 20).offset(x: 10, y: 10)
       case 3:
         Image(systemName: "doc.fill").font(.system(size: 22)).foregroundStyle(Theme.text.opacity(0.85))
           .offset(x: -6, y: -8)
-        Image(systemName: "arrow.up.circle.fill").font(.system(size: 18)).foregroundStyle(Theme.amber)
+        Image(systemName: "arrow.up.circle.fill").font(.system(size: 18)).foregroundStyle(Theme.accent)
           .offset(x: 10, y: 12)
       case 4:
-        Image(systemName: "slash.circle.fill").font(.system(size: 22)).foregroundStyle(Theme.amber)
+        Image(systemName: "slash.circle.fill").font(.system(size: 22)).foregroundStyle(Theme.accent)
           .offset(x: -10, y: 0)
         Image(systemName: "brain.head.profile").font(.system(size: 20)).foregroundStyle(Theme.text.opacity(0.85))
           .offset(x: 12, y: 8)
@@ -98,7 +98,7 @@ private struct HowToIllustration: View {
           KeyCap(key: "N").scaleEffect(0.7)
         }
         .offset(y: -10)
-        Capsule().fill(Theme.amber.opacity(0.7)).frame(width: 30, height: 5).offset(y: 12)
+        Capsule().fill(Theme.accent).frame(width: 30, height: 5).offset(y: 12)
       }
     }
     .clipped()

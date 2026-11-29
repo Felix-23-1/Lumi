@@ -17,7 +17,7 @@ struct ConfirmationCards: View {
       ForEach(pending) { p in
         VStack(alignment: .leading, spacing: 8) {
           HStack(spacing: 6) {
-            Image(systemName: "hand.raised.fill").foregroundStyle(Theme.amber)
+            RuhigDot(kind: .warn)
             Text(Self.title(p)).font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.text)
           }
           Text(p.summary).font(.system(size: 13)).foregroundStyle(Theme.secondary)
@@ -27,16 +27,16 @@ struct ConfirmationCards: View {
             } label: {
               Label(expanded.contains(p.id) ? "Ausblenden" : "Alles anzeigen",
                     systemImage: expanded.contains(p.id) ? "chevron.up" : "chevron.down")
-                .font(.system(size: 11, weight: .medium)).foregroundStyle(Theme.secondary)
+                .font(.system(size: 11)).foregroundStyle(Theme.secondary)
             }
             .buttonStyle(.plain)
             if showAllDetail || expanded.contains(p.id) {
               Text(Self.plainLine(p))
-                .font(.system(size: 12, weight: .medium)).foregroundStyle(Theme.text)
+                .font(.system(size: 12)).foregroundStyle(Theme.text)
                 .fixedSize(horizontal: false, vertical: true)
               detailText(detail)
-              .padding(8)
-              .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Theme.capsule))
+              .padding(.leading, 10)
+              .overlay(alignment: .leading) { Rectangle().fill(Theme.hairline).frame(width: 2) }
               Text("Geheimnisse sind nur in der Anzeige verborgen; ausgeführt wird der Originaltext.")
                 .font(.system(size: 11)).foregroundStyle(Theme.tertiary)
             }
@@ -50,13 +50,12 @@ struct ConfirmationCards: View {
           }
           .disabled(busy.contains(p.id))
         }
-        .padding(12)
-        .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Theme.amber.opacity(0.10)))
-        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(Theme.amber.opacity(0.35), lineWidth: 1))
+        .padding(.vertical, 10)
+        .overlay(alignment: .top) { Rectangle().fill(Theme.hairline).frame(height: 1) }
         .transition(Theme.rowTransition)
       }
     }
-    .animation(Theme.spring, value: pending)
+    .calm(Theme.spring, value: pending)
   }
 
   /// Vollständiger Text, monospaced und scrollbar (im Snapshot ohne ScrollView, die dort nicht gezeichnet wird).

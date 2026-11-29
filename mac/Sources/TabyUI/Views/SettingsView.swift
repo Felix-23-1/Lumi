@@ -130,11 +130,11 @@ struct SettingsView: View {
       if layout == .window { windowLayout } else { compactLayout }
     }
     .environment(\.tabyCardStyle, .plain)
-    .animation(Theme.spring, value: status)
-    .animation(Theme.spring, value: error)
-    .animation(Theme.spring, value: addKind)
-    .animation(Theme.spring, value: sources)
-    .animation(Theme.spring, value: jobs)
+    .calm(Theme.spring, value: status)
+    .calm(Theme.spring, value: error)
+    .calm(Theme.spring, value: addKind)
+    .calm(Theme.spring, value: sources)
+    .calm(Theme.spring, value: jobs)
     .onChange(of: settings) { _, s in
       // Ein offener Entwurf riskanter Felder bleibt stehen, bis er bestätigt ist.
       if !saveScheduled { form = SettingsLogic.withRiskyFields(from: form, into: s) }
@@ -160,12 +160,10 @@ struct SettingsView: View {
         VStack(alignment: .leading, spacing: 18) {
           ForEach(SettingsPage.sections, id: \.label) { section in
             VStack(alignment: .leading, spacing: 2) {
-              Text(section.label)
-                .font(.system(size: 10, weight: .semibold)).foregroundStyle(Theme.tertiary)
-                .textCase(.uppercase).kerning(0.4).padding(.leading, 10).padding(.bottom, 2)
+              RuhigCap(text: section.label).padding(.leading, 10).padding(.bottom, 2)
               ForEach(section.pages) { p in
                 SidebarRow(title: p.title, symbol: p.symbol, selected: page == p) {
-                  withAnimation(.easeInOut(duration: 0.15)) { page = p }
+                  withAnimation(Theme.snappy) { page = p }
                 }
               }
             }
@@ -174,18 +172,17 @@ struct SettingsView: View {
         .padding(8)
       }
       .frame(width: 196, alignment: .top).frame(maxHeight: .infinity, alignment: .top)
-      .background(Color.white.opacity(0.02))
+      .overlay(alignment: .trailing) { Rectangle().fill(Theme.hairline).frame(width: 1) }
       VStack(alignment: .leading, spacing: 10) {
+        // Der Seitentitel steht schon in der Seitenleiste: hier nur der Satz dazu und der Speicherstand.
         HStack(alignment: .top, spacing: 8) {
-          VStack(alignment: .leading, spacing: 4) {
-            Text(page.title).font(.system(size: 22, weight: .semibold)).foregroundStyle(Theme.text)
-            Text(page.summary).font(.system(size: 12.5)).foregroundStyle(Color.white.opacity(0.5))
-              .fixedSize(horizontal: false, vertical: true)
-          }
+          Text(page.summary).font(.system(size: 12)).foregroundStyle(Theme.tertiary)
+            .fixedSize(horizontal: false, vertical: true)
+            .accessibilityLabel("\(page.title). \(page.summary)")
           Spacer(minLength: 0)
           savedNote
         }
-        if let error { Banner(symbol: "exclamationmark.circle.fill", text: error, tint: Theme.red) }
+        if let error { Banner(symbol: "exclamationmark.circle.fill", text: error, tint: Theme.warn) }
         SettingsScroll {
           VStack(alignment: .leading, spacing: 10) { pageContent }
             .id(page)
@@ -210,7 +207,7 @@ struct SettingsView: View {
             .buttonStyle(PillButtonStyle(kind: .secondary, compact: true))
         }
       }
-      if let error { Banner(symbol: "exclamationmark.circle.fill", text: error, tint: Theme.red) }
+      if let error { Banner(symbol: "exclamationmark.circle.fill", text: error, tint: Theme.warn) }
       // Ein Menü statt Chip-Wolke: die Insel bleibt niedrig, alle Themen sind trotzdem da.
       pageMenu
       CappedScroll(maxHeight: pageHeight) {
@@ -223,13 +220,13 @@ struct SettingsView: View {
 
   var pageMenu: some View {
     let label = HStack(spacing: 6) {
-      Image(systemName: page.symbol).font(.system(size: 11, weight: .medium))
+      Image(systemName: page.symbol).font(.system(size: 11))
       Text(page.title).font(.system(size: 12, weight: .semibold))
-      Image(systemName: "chevron.up.chevron.down").font(.system(size: 9, weight: .semibold))
+      Image(systemName: "chevron.up.chevron.down").font(.system(size: 9))
     }
     .foregroundStyle(Theme.text)
     .padding(.horizontal, 10).padding(.vertical, 5)
-    .background(Capsule().fill(Theme.capsuleHover))
+    .background(Capsule().fill(Theme.surface2))
     return HStack(spacing: 0) {
       if snapshot {
         label
@@ -238,7 +235,7 @@ struct SettingsView: View {
           ForEach(SettingsPage.sections, id: \.label) { section in
             Section(section.label) {
               ForEach(section.pages) { p in
-                Button { withAnimation(.easeInOut(duration: 0.15)) { page = p } } label: { Label(p.title, systemImage: p.symbol) }
+                Button { withAnimation(Theme.snappy) { page = p } } label: { Label(p.title, systemImage: p.symbol) }
               }
             }
           }
@@ -252,16 +249,14 @@ struct SettingsView: View {
 
   @ViewBuilder var savedNote: some View {
     if let error = model.state?.saveError {
-      Label(error, systemImage: "exclamationmark.triangle.fill")
-        .font(.system(size: 12, weight: .medium))
-        .foregroundStyle(Theme.red)
-        .fixedSize(horizontal: false, vertical: true)
-        .transition(.opacity.combined(with: .scale(scale: 0.9)))
+      HStack(alignment: .firstTextBaseline, spacing: 6) {
+        RuhigDot(kind: .warn)
+        Text(error).font(.system(size: 12)).foregroundStyle(Theme.secondary).fixedSize(horizontal: false, vertical: true)
+      }
+      .transition(.opacity)
     } else if let status {
-      Label(status, systemImage: "checkmark.circle.fill")
-        .font(.system(size: 12, weight: .medium))
-        .foregroundStyle(Theme.green)
-        .transition(.opacity.combined(with: .scale(scale: 0.9)))
+      RuhigMeta(text: status, dot: .accent)
+        .transition(.opacity)
     }
   }
 
@@ -351,7 +346,7 @@ struct SettingsView: View {
   /// Flash nach einem Dienst-Aufruf: Fehler bleibt als Banner stehen, Erfolg verschwindet nach kurzer Zeit.
   func notify(_ failure: String?, success: String = "Erledigt") {
     if let failure {
-      withAnimation(Theme.spring) { error = failure }
+      withAnimation(Theme.ease(0.32)) { error = failure }
       return
     }
     error = nil

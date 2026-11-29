@@ -36,7 +36,7 @@ extension SettingsView {
               .buttonStyle(PillButtonStyle(kind: .secondary, compact: true))
               .disabled(imapTesting)
             if let imapNote {
-              Text(imapNote).font(.system(size: 11)).foregroundStyle(Theme.secondary).lineLimit(2)
+              Text(imapNote).font(.system(size: 12)).foregroundStyle(Theme.tertiary).lineLimit(2)
             }
           }
         } else {
@@ -106,9 +106,7 @@ extension SettingsView {
                  info: "Aufgaben erscheinen auf iPhone, iPad und Watch – Abhaken und Löschen gilt auf beiden Seiten.")
       if form.appleRemindersSync, let err = model.state?.remindersError {
         VStack(alignment: .leading, spacing: 6) {
-          Label(err, systemImage: "exclamationmark.triangle.fill")
-            .font(.system(size: 12)).foregroundStyle(Theme.red)
-            .fixedSize(horizontal: false, vertical: true)
+          Banner(symbol: "exclamationmark.triangle.fill", text: err)
           if model.state?.remindersAccessDenied == true {
             Button("Systemeinstellungen öffnen") {
               if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Reminders") {
@@ -157,15 +155,15 @@ extension SettingsView {
           .disabled(syncingReminders || !settings.appleRemindersSync)
           if let m = remindersMessage {
             HStack(spacing: 5) {
-              StatusDot(color: m.ok ? Theme.green : Theme.red, size: 6)
-              Text(m.text).font(.system(size: 12)).foregroundStyle(m.ok ? Theme.green : Theme.red).lineLimit(2)
+              RuhigDot(kind: m.ok ? .accent : .warn)
+              Text(m.text).font(.system(size: 12)).foregroundStyle(Theme.secondary).lineLimit(2)
             }
             .transition(.move(edge: .leading).combined(with: .opacity))
           }
           Spacer()
         }
         if !settings.appleRemindersSync {
-          Text("Wird gleich gespeichert, dann abgleichen.").font(.system(size: 11)).foregroundStyle(Theme.secondary)
+          Text("Wird gleich gespeichert, dann abgleichen.").font(.system(size: 12)).foregroundStyle(Theme.tertiary)
         }
       }
       FieldRow(label: "Liste für Einkauf/Privates") {
@@ -182,7 +180,7 @@ extension SettingsView {
         }
       }
     }
-    .animation(Theme.spring, value: form.appleRemindersSync)
+    .calm(Theme.spring, value: form.appleRemindersSync)
     .task(id: form.appleRemindersSync) {
       guard reminderLists.isEmpty else { return }
       switch await model.services.appleReminderLists() {
@@ -211,7 +209,7 @@ extension SettingsView {
                            }))
       }
       NotionAccountAdder(accounts: notionAccounts, categories: notionCategories)
-      if let notionError { Banner(symbol: "exclamationmark.circle.fill", text: notionError, tint: Theme.red) }
+      if let notionError { Banner(symbol: "exclamationmark.circle.fill", text: notionError, tint: Theme.warn) }
       if form.notionTasksEnabled {
         HStack(spacing: 8) {
           Button {
@@ -238,22 +236,22 @@ extension SettingsView {
           .disabled(notionTasksSyncing || !settings.notionTasksEnabled || dirty)
           if let m = notionTasksMessage {
             HStack(spacing: 5) {
-              StatusDot(color: m.ok ? Theme.green : Theme.red, size: 6)
-              Text(m.text).font(.system(size: 12)).foregroundStyle(m.ok ? Theme.green : Theme.red).lineLimit(2)
+              RuhigDot(kind: m.ok ? .accent : .warn)
+              Text(m.text).font(.system(size: 12)).foregroundStyle(Theme.secondary).lineLimit(2)
             }
             .transition(.move(edge: .leading).combined(with: .opacity))
           } else if let sync = model.state?.notionTasksSync {
             Text(sync.lastError ?? "\(sync.importedCount) zuletzt um \(String(sync.lastSyncAt?.suffix(5) ?? "")) Uhr.")
-              .font(.system(size: 11)).foregroundStyle(sync.lastError == nil ? Theme.tertiary : Theme.red).lineLimit(2)
+              .font(.system(size: 11)).foregroundStyle(sync.lastError == nil ? Theme.tertiary : Theme.warn).lineLimit(2)
           }
           Spacer()
         }
         if dirty {
-          Text("Wird gleich gespeichert, dann abgleichen.").font(.system(size: 11)).foregroundStyle(Theme.secondary)
+          Text("Wird gleich gespeichert, dann abgleichen.").font(.system(size: 12)).foregroundStyle(Theme.tertiary)
         }
       }
     }
-    .animation(Theme.spring, value: form.notionTasksEnabled)
+    .calm(Theme.spring, value: form.notionTasksEnabled)
     // Quellen-Entfernen einmal für alle Zugänge. „Behalten“ trennt nur die Verbindung zu Notion, „Aufgaben löschen“ auch die Aufgaben.
     .confirmationDialog("Notion-Quelle entfernen?",
                         isPresented: Binding(get: { notionRemoval != nil }, set: { if !$0 { notionRemoval = nil } }),
@@ -275,14 +273,14 @@ extension SettingsView {
       VStack(alignment: .leading, spacing: 8) {
         SectionHeader(symbol: "arrow.left.arrow.right", title: "Notion-Stände zuordnen")
         Text(NotionStatusMapLogic.helper)
-          .font(.system(size: 11)).foregroundStyle(Theme.secondary)
+          .font(.system(size: 12)).foregroundStyle(Theme.tertiary)
           .fixedSize(horizontal: false, vertical: true)
         ForEach(rows) { row in
           HStack(spacing: 8) {
             VStack(alignment: .leading, spacing: 1) {
-              Text(row.text).font(.system(size: 12, weight: .medium)).lineLimit(1)
+              Text(row.text).font(.system(size: 12)).lineLimit(1)
               if let caption = NotionStatusMapLogic.caption(row) {
-                Text(caption).font(.system(size: 11)).foregroundStyle(Theme.tertiary).lineLimit(1)
+                Text(caption).font(.system(size: 12)).foregroundStyle(Theme.tertiary).lineLimit(1)
               }
             }
             Spacer(minLength: 8)
@@ -344,7 +342,7 @@ extension SettingsView {
           .disabled(notionTasksConnecting || notionTasksToken.trimmingCharacters(in: .whitespaces).isEmpty)
         }
         HStack(spacing: 6) {
-          Text("oder, z. B. als Gast ohne eigenen Admin-Zugang:").font(.system(size: 11)).foregroundStyle(Theme.secondary)
+          Text("oder, z. B. als Gast ohne eigenen Admin-Zugang:").font(.system(size: 12)).foregroundStyle(Theme.tertiary)
           Button("Mit Notion anmelden") { NSWorkspace.shared.open(NotionOAuthConfig.makeAuthorizeURL()) }
             .buttonStyle(PillButtonStyle(kind: .ghost, compact: true))
         }

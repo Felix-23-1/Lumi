@@ -31,12 +31,12 @@ struct CommitField<Trailing: View>: View {
       .foregroundStyle(Theme.text)
       trailing()
     }
-    .padding(.leading, 12)
-    .padding(.trailing, 4)
-    .frame(minHeight: 32)
-    .background(Capsule().fill(focused ? Theme.capsuleHover : Theme.capsule))
-    .overlay(Capsule().strokeBorder(Color.white.opacity(focused ? 0.22 : 0.0), lineWidth: 1))
-    .animation(Theme.snappy, value: focused)
+    .padding(.leading, 14)
+    .padding(.trailing, 8)
+    .frame(height: 40)
+    .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Theme.surface2))
+    .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Theme.accent, lineWidth: 2).opacity(focused ? 1 : 0))
+    .calm(value: focused)
     .onChange(of: focused) { _, now in if !now { onCommit() } }
   }
 }

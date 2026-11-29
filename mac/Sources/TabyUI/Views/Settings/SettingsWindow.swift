@@ -55,11 +55,11 @@ struct KeyField: View {
     }
     .font(.system(size: 13))
     .foregroundStyle(Theme.text)
-    .padding(.horizontal, 12)
-    .frame(minHeight: 32)
-    .background(Capsule().fill(focused ? Theme.capsuleHover : Theme.capsule))
-    .overlay(Capsule().strokeBorder(Color.white.opacity(focused ? 0.22 : 0), lineWidth: 1))
-    .animation(Theme.snappy, value: focused)
+    .padding(.horizontal, 14)
+    .frame(height: 40)
+    .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Theme.surface2))
+    .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Theme.accent, lineWidth: 2).opacity(focused ? 1 : 0))
+    .calm(value: focused)
     .onChange(of: focused) { _, now in if !now { onCommit() } }
   }
 }

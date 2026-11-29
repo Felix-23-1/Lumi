@@ -84,7 +84,7 @@ struct SettingsMicrosoftCard: View {
         connectedContent
       }
       if case .failed(let text) = phase {
-        Banner(symbol: "exclamationmark.triangle.fill", text: text, tint: Theme.red)
+        Banner(symbol: "exclamationmark.triangle.fill", text: text, tint: Theme.warn)
       }
     }
     .tabyCard()
@@ -109,7 +109,7 @@ struct SettingsMicrosoftCard: View {
           .disabled(!canSaveClientId)
       }
       if let problem = MicrosoftCardLogic.clientIdProblem(draft) {
-        Text(problem).font(.system(size: 11)).foregroundStyle(Theme.red).fixedSize(horizontal: false, vertical: true)
+        Banner(symbol: "exclamationmark.triangle.fill", text: problem)
       }
       DisclosureGroup("Wie bekomme ich eine Client-ID?", isExpanded: $helpOpen) {
         VStack(alignment: .leading, spacing: 4) {
@@ -117,15 +117,15 @@ struct SettingsMicrosoftCard: View {
             Text("\(index + 1). \(step)")
           }
         }
-        .font(.system(size: 11))
+        .font(.system(size: 12))
         .foregroundStyle(Theme.tertiary)
         .fixedSize(horizontal: false, vertical: true)
         .padding(.top, 4)
       }
-      .font(.system(size: 11, weight: .medium))
+      .font(.system(size: 12))
       .foregroundStyle(Theme.secondary)
       Text(MicrosoftCardLogic.note)
-        .font(.system(size: 11)).foregroundStyle(Theme.secondary)
+        .font(.system(size: 12)).foregroundStyle(Theme.tertiary)
         .fixedSize(horizontal: false, vertical: true)
       signInArea
     }
@@ -176,14 +176,14 @@ struct SettingsMicrosoftCard: View {
       Text("Öffne die Microsoft-Seite und gib diesen Code ein:")
         .font(.system(size: 12)).foregroundStyle(Theme.secondary)
       Text(sign.userCode)
-        .font(.system(size: 26, weight: .bold, design: .monospaced))
+        .font(.system(size: 22, weight: .semibold, design: .monospaced))
         .foregroundStyle(Theme.text)
         .textSelection(.enabled)
       Text("Seite: \(MicrosoftCardLogic.host(sign.verificationUrl))")
         .font(.system(size: 11, design: .monospaced)).foregroundStyle(Theme.secondary)
         .textSelection(.enabled)
       Text(MicrosoftCardLogic.codeWarning)
-        .font(.system(size: 11)).foregroundStyle(Theme.secondary)
+        .font(.system(size: 12)).foregroundStyle(Theme.tertiary)
         .fixedSize(horizontal: false, vertical: true)
       HStack(spacing: 8) {
         Button("Öffnen") {
@@ -202,7 +202,7 @@ struct SettingsMicrosoftCard: View {
           .buttonStyle(PillButtonStyle(kind: .secondary, compact: true))
       }
       Text("Lumi wartet, bis du bestätigt hast.")
-        .font(.system(size: 11)).foregroundStyle(Theme.secondary)
+        .font(.system(size: 12)).foregroundStyle(Theme.tertiary)
     }
   }
 
@@ -211,12 +211,12 @@ struct SettingsMicrosoftCard: View {
   private var connectedContent: some View {
     VStack(alignment: .leading, spacing: 8) {
       HStack(spacing: 6) {
-        Image(systemName: "checkmark.seal.fill").foregroundStyle(Theme.green)
+        RuhigDot(kind: .accent)
         Text("Angemeldet als \(account)")
-          .font(.system(size: 13, weight: .medium)).foregroundStyle(Theme.text).lineLimit(1).truncationMode(.middle)
+          .font(.system(size: 13)).foregroundStyle(Theme.text).lineLimit(1).truncationMode(.middle)
       }
       Text("Der Outlook-Kalender ist verbunden. Teams-Chats verbindest du unter Nachrichten.")
-        .font(.system(size: 11)).foregroundStyle(Theme.secondary)
+        .font(.system(size: 12)).foregroundStyle(Theme.tertiary)
         .fixedSize(horizontal: false, vertical: true)
       HStack {
         Spacer(minLength: 0)

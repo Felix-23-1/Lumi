@@ -148,7 +148,7 @@ public struct HandbookView: View {
   public var body: some View {
     HStack(alignment: .top, spacing: 0) {
       VStack(alignment: .leading, spacing: 8) {
-        InputCapsule(placeholder: "Im Handbuch suchen…", text: $query)
+        RuhigField(placeholder: "Im Handbuch suchen…", text: $query, icon: "magnifyingglass", showsReturn: false) { EmptyView() }
         scrolling {
           VStack(alignment: .leading, spacing: 2) {
             ForEach(shown) { c in
@@ -162,14 +162,14 @@ public struct HandbookView: View {
       }
       .frame(width: 210)
       .padding(14)
-      Divider().overlay(Color.white.opacity(0.08))
+      Rectangle().fill(Theme.hairline).frame(width: 1)
       scrolling {
         VStack(alignment: .leading, spacing: 14) {
           if let c = current {
-            Text(c.title).font(.system(size: 22, weight: .bold, design: .rounded)).foregroundStyle(Theme.text)
+            Text(c.title).font(.system(size: 20, weight: .semibold)).foregroundStyle(Theme.text)
             ForEach(c.sections, id: \.heading) { s in
               VStack(alignment: .leading, spacing: 4) {
-                Text(s.heading).font(.system(size: 14, weight: .semibold)).foregroundStyle(Theme.text)
+                Text(s.heading).font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.text)
                 Text(s.body).font(.system(size: 13)).foregroundStyle(Theme.secondary).lineSpacing(3)
                   .fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
               }

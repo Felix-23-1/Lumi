@@ -9,8 +9,9 @@ struct BirthdayRow: View {
 
   var body: some View {
     HStack(spacing: 8) {
-      Text("🎂 Heute: \(card.name)")
-        .font(.system(size: 13, weight: .medium))
+      RuhigDot(kind: .accent)
+      Text("Geburtstag heute: \(card.name)")
+        .font(.system(size: 13))
         .foregroundStyle(Theme.text)
         .lineLimit(1)
       Spacer(minLength: 0)
@@ -28,8 +29,7 @@ struct BirthdayRow: View {
         NSPasteboard.general.setString(card.name, forType: .string)
       }
     }
-    .buttonStyle(.bordered)
-    .controlSize(.small)
-    .tabyCard(tint: Theme.amber)
+    .buttonStyle(PillButtonStyle(kind: .secondary, compact: true))
+    .tabyCard()
   }
 }

@@ -764,6 +764,10 @@ enum ViewChecks {
         try expect(!TodayLogic.isEmpty(o))
         try expectEqual(TodayLogic.greeting(now: "2026-10-11T07:00"), "Guten Morgen")
         try expectEqual(TodayLogic.greeting(now: "2026-10-11T19:00"), "Guten Abend")
+        try expectEqual(TodayLogic.greeting(now: "2026-10-11T10:59"), "Guten Morgen")
+        try expectEqual(TodayLogic.greeting(now: "2026-10-11T11:20"), "Guten Tag")
+        try expectEqual(TodayLogic.greeting(now: "2026-10-11T17:59"), "Guten Tag")
+        try expectEqual(TodayLogic.greeting(now: "2026-10-11T18:00"), "Guten Abend")
       },
     ]
   }

@@ -44,7 +44,7 @@ struct ChatView: View {
   /// Beispiele im leeren Chat. Ein Tipp füllt nur das Eingabefeld und setzt den Cursor hinein; abgeschickt wird vom Nutzer.
   static let examplePrompts = [
     "Was steht heute an?",
-    "Plan meinen Tag",
+    "Was steht diese Woche an?",
     "Habe ich heute Konflikte im Kalender?",
   ]
   /// Weitere Beispiele, sichtbar nach „Mehr Beispiele“.

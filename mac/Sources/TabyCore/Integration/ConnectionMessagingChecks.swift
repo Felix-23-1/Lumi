@@ -36,13 +36,14 @@ enum ConnectionMessagingChecks {
 
   /// `hooks`/`tele`/`model` sind je ein eigener Stub-Host. `connections` wird nach dem Aufbau gesetzt.
   static func rig(model: [StubReply]? = nil, tele: [StubReply]? = nil, hook: StubServer? = nil,
-                  connections: ConnectionSettings = ConnectionSettings(), localOnly: Bool = false) async throws -> Rig {
+                  connections: ConnectionSettings = ConnectionSettings(), localOnly: Bool = false,
+                  databasePath: String? = nil) async throws -> Rig {
     let modelStub = model.map { StubServer($0) }
     let teleStub = tele.map { StubServer($0) }
     let secrets = MemorySecrets()
     let clock = ControllableClock("2026-10-12T08:00")
     let sink = SinkNotifier()
-    var opts = CoreServices.Options(databasePath: nil, socketPath: nil, clock: clock, keyStore: InMemoryApiKeyStore(),
+    var opts = CoreServices.Options(databasePath: databasePath, socketPath: nil, clock: clock, keyStore: InMemoryApiKeyStore(),
                                     systemNotifier: sink, session: (modelStub ?? teleStub ?? hook ?? StubServer([])).session,
                                     plannerInterval: nil)
     opts.appleIntelligence = false
@@ -72,7 +73,7 @@ enum ConnectionMessagingChecks {
 
   static func teleUpdates(_ items: [(Int, Int, String)]) -> StubReply {
     let arr = items.map { u, chat, text in
-      #"{"update_id":\#(u),"message":{"chat":{"id":\#(chat),"type":"private"},"from":{"id":\#(chat),"first_name":"Anna"},"text":"\#(text)"}}"#
+      #"{"update_id":\#(u),"message":{"message_id":\#(u + 100),"chat":{"id":\#(chat),"type":"private"},"from":{"id":\#(chat),"first_name":"Anna"},"text":"\#(text)"}}"#
     }.joined(separator: ",")
     return .json(status: 200, body: #"{"ok":true,"result":[\#(arr)]}"#)
   }

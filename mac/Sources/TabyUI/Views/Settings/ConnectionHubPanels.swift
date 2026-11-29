@@ -337,6 +337,9 @@ struct TelegramPanel: View {
   @Binding var enabled: Bool
   @Binding var allowedChats: [String]
   @Binding var access: TelegramAccess
+  @Binding var reminders: Bool
+  @Binding var reminderLead: Int
+  @Binding var pinEnabled: Bool
   @EnvironmentObject private var model: AppModel
   @State private var status: ConnectionsStatus?
   @State private var message: String?
@@ -364,6 +367,16 @@ struct TelegramPanel: View {
                  selected: access) { access = $0 }
         Text("Wer dein Telegram-Konto übernimmt, könnte sonst Mail und Notizen abrufen. Bestätigt wird nur am Mac.")
           .font(.system(size: 11)).foregroundStyle(Theme.tertiary).fixedSize(horizontal: false, vertical: true)
+        PanelLine()
+        PanelRow(title: "Termin-Erinnerungen per Telegram") { OnOffChip(isOn: $reminders) }
+        if reminders {
+          RuhigSeg(items: [(id: 5, title: "5 Min"), (id: 10, title: "10 Min"), (id: 15, title: "15 Min"),
+                           (id: 30, title: "30 Min"), (id: 60, title: "60 Min")],
+                   selected: reminderLead) { reminderLead = $0 }
+        }
+        Text("Nur solange der Mac wach ist.").font(.system(size: 11)).foregroundStyle(Theme.tertiary)
+        TelegramPinRow(pinEnabled: $pinEnabled)
+        PanelLine()
         ForEach(allowedChats, id: \.self) { id in
           HStack(spacing: 8) {
             Image(systemName: "person.crop.circle").font(.system(size: 12)).foregroundStyle(Theme.tertiary)
@@ -409,6 +422,56 @@ struct TelegramPanel: View {
   private func run(_ work: @escaping () async -> Void) {
     busy = true
     Task { await work(); status = await model.services.connectionsStatus(); busy = false }
+  }
+}
+
+/// Sicherheits-PIN: setzen, ändern, entfernen. Der Kern legt nur den gesalzenen Hash im Schlüsselbund ab.
+private struct TelegramPinRow: View {
+  @Binding var pinEnabled: Bool
+  @EnvironmentObject private var model: AppModel
+  @State private var editing = false
+  @State private var first = ""
+  @State private var second = ""
+  @State private var problem: String?
+
+  private var valid: Bool { (4...8).contains(first.count) && first.allSatisfy { $0.isASCII && $0.isNumber } }
+
+  var body: some View {
+    PanelLine()
+    PanelRow(title: "Sicherheits-PIN", hint: "Mit PIN in der Nachricht darf Lumi auch senden und anlegen, ohne Bestätigung am Mac. Die Nachricht mit der PIN wird sofort gelöscht.") {
+      if !editing {
+        HStack(spacing: 6) {
+          Button(pinEnabled ? "Ändern" : "Setzen") { editing = true; first = ""; second = ""; problem = nil }
+            .buttonStyle(PillButtonStyle(kind: .secondary, compact: true))
+          if pinEnabled {
+            Button("Entfernen") { Task { if await model.services.removeTelegramPin() { pinEnabled = false } else { problem = "Nicht entfernt." } } }
+              .buttonStyle(PillButtonStyle(kind: .ghost, compact: true))
+          }
+        }
+      }
+    }
+    if editing {
+      InputCapsule(placeholder: "Neue PIN (4 bis 8 Ziffern)", text: $first, secure: true) { EmptyView() }
+      InputCapsule(placeholder: "PIN wiederholen", text: $second, secure: true) { EmptyView() }
+      HStack(spacing: 8) {
+        Button("Speichern") { save() }.buttonStyle(PillButtonStyle(kind: .primary, compact: true))
+          .disabled(!valid || first != second)
+        Button("Abbrechen") { editing = false; first = ""; second = "" }.buttonStyle(PillButtonStyle(kind: .ghost, compact: true))
+        Spacer(minLength: 0)
+      }
+    }
+    if let problem { Text(problem).font(.system(size: 11)).foregroundStyle(Theme.warn) }
+  }
+
+  private func save() {
+    let pin = first
+    Task {
+      switch await model.services.setTelegramPin(pin) {
+      case .ok: pinEnabled = true; editing = false; problem = nil
+      case .failure(_, let e): problem = e
+      }
+      first = ""; second = ""
+    }
   }
 }
 

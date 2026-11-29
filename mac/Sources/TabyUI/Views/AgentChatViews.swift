@@ -118,6 +118,9 @@ struct AgentRunChips: View {
 struct AgentTranscript: View {
   @EnvironmentObject private var model: AppModel
   let run: AgentRun?
+  /// Freigaben als Karte im Verlauf; die Agenten-Seite zeigt sie stattdessen als Zeilen „Wartet auf dich“.
+  var showsRequests = true
+  var maxHeight: CGFloat = 200
 
   var body: some View {
     let lines = run.map(AgentChatLogic.lines) ?? []
@@ -135,7 +138,7 @@ struct AgentTranscript: View {
             .transition(.opacity.combined(with: .offset(y: 4)))
         }
       }
-      if let req = model.agentRequests.first {
+      if showsRequests, let req = model.agentRequests.first {
         AgentRequestCard(request: req) { decision in
           Task { await model.resolveAgentRequest(req.id, decision) }
         }
@@ -150,7 +153,7 @@ struct AgentTranscript: View {
 
     // Der Proxy steht außen: er findet die Marke im Inhalt von CappedScroll.
     ScrollViewReader { proxy in
-      CappedScroll(maxHeight: 200) { content }
+      CappedScroll(maxHeight: maxHeight) { content }
         .onChange(of: lines.count) { _, _ in scrollDown(proxy) }
         .onChange(of: model.agentRequests.first?.id) { _, _ in scrollDown(proxy) }
         .onAppear { scrollDown(proxy) }

@@ -12,6 +12,8 @@ struct AgentsView: View {
   @State private var error: String?
   @State private var showDisconnect = false
   @State private var showMore = false
+  @State private var showControls = false
+  @Environment(\.tabyNow) private var nowEnv
   /// Kontrollfeld liegt in der Seitenspalte der Insel; dann bleibt im Reiter nur der Chat.
   @Environment(\.agentControlsInSidePane) private var controlsInSidePane
 
@@ -28,44 +30,38 @@ struct AgentsView: View {
   private var selected: AgentRun? { AgentChatLogic.selected(runs, chat: chat) }
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 10) {
-      PageHeader(title: "Agenten", subtitle: "Claude Code") {
-        HStack(spacing: 6) {
-          Button {
-            withAnimation(Theme.spring) { showMore.toggle() }
-          } label: {
-            Image(systemName: "ellipsis")
-          }
-          .buttonStyle(PillButtonStyle(kind: .ghost, compact: true))
-          .help("Meldungen aus Claude Code und Hinweise zum Einrichten")
-          installButton
-            .help("Hier bestätigst du Aktionen deiner KI-Programmierer (z. B. Claude Code), ohne das Terminal zu öffnen.")
+    VStack(alignment: .leading, spacing: 20) {
+      // Titel und Zähler stehen im Kopf der Insel. Hier nur leise Knöpfe: Meldungen/Hinweise (···) und Einrichten.
+      HStack(spacing: 6) {
+        Spacer(minLength: 0)
+        installButton
+          .help("Hier bestätigst du Aktionen deiner KI-Programmierer (z. B. Claude Code), ohne das Terminal zu öffnen.")
+        Button {
+          withAnimation(Theme.ease(0.32)) { showMore.toggle() }
+        } label: {
+          Image(systemName: "ellipsis")
         }
+        .buttonStyle(RoundIconButtonStyle(size: 26))
+        .help("Meldungen aus Claude Code und Hinweise zum Einrichten")
+        .accessibilityLabel("Meldungen und Hinweise")
       }
+      .padding(.bottom, -8)
       if showMore { noticeCard.transition(.opacity) }
       if installed == false {
         Text("Noch nicht eingerichtet. Freigaben fragt Claude Code erst hier, wenn du oben „Einrichten“ wählst.")
-          .font(.system(size: 11))
+          .font(.system(size: 12))
           .foregroundStyle(Theme.tertiary)
           .fixedSize(horizontal: false, vertical: true)
       }
-      if runs.count > 1 {
-        AgentRunChips(runs: runs, selectedId: selected?.id) { id in chat.select(id) }
-      }
-      HStack(alignment: .top, spacing: 12) {
-        VStack(alignment: .leading, spacing: 8) {
-          AgentTranscript(run: selected)
-          AgentInputBar(chat: chat, run: selected)
-        }
-        .frame(maxWidth: .infinity, alignment: .topLeading)
-        if !controlsInSidePane {
-          AgentControlPanel(chat: chat, run: selected).frame(width: 130)
-        }
-      }
+      if !model.agentRequests.isEmpty { waitingSection }
+      if !running.isEmpty { runningSection }
+      if !finished.isEmpty { finishedSection }
+      chatSection
       if let error { Banner(symbol: "exclamationmark.triangle.fill", text: error, tint: Theme.red) }
     }
-    .animation(Theme.spring, value: installed)
-    .animation(Theme.spring, value: showMore)
+    .animation(Theme.ease(0.32), value: installed)
+    .animation(Theme.ease(0.32), value: showMore)
+    .animation(Theme.ease(0.32), value: model.agentRequests.map(\.id))
     .task {
       if installed == nil { installed = await model.services.agentsInstalled() }
     }
@@ -74,6 +70,135 @@ struct AgentsView: View {
       Button("Abbrechen", role: .cancel) {}
     } message: {
       Text("Lumi entfernt seine Zeile aus den Einstellungen von Claude Code. Freigaben fragt Claude Code dann wieder im Terminal.")
+    }
+  }
+
+  private var running: [AgentRun] { runs.filter { $0.status == .running }.reversed() }
+  private var finished: [AgentRun] { Array(runs.filter { $0.status != .running }.reversed().prefix(6)) }
+
+  // MARK: Abschnitte
+
+  /// „Wartet auf dich“: Status-Punkt, Text, Zulassen/Ablehnen als Textknöpfe. Tastenkürzel gelten für die erste.
+  private var waitingSection: some View {
+    VStack(alignment: .leading, spacing: 0) {
+      RuhigCap(text: "Wartet auf dich").padding(.bottom, 6)
+      ForEach(Array(model.agentRequests.enumerated()), id: \.element.id) { index, req in
+        let preview = AgentLogic.preview(req.toolInput)
+        RuhigRow(minHeight: 38) {
+          RuhigDot(kind: .accent)
+          VStack(alignment: .leading, spacing: 1) {
+            Text("\(req.toolName): \(AgentLogic.headline(req.toolName))")
+              .font(.system(size: 13)).foregroundStyle(Theme.text).lineLimit(1)
+            Text(preview.text).font(.system(size: 12, design: .monospaced)).foregroundStyle(Theme.tertiary)
+              .lineLimit(1).truncationMode(.middle)
+          }
+          .padding(.vertical, 4)
+          .frame(maxWidth: .infinity, alignment: .leading)
+          if let cwd = AgentLogic.shortPath(req.cwd) {
+            Text(cwd).font(.system(size: 12)).foregroundStyle(Theme.tertiary).lineLimit(1).truncationMode(.middle)
+              .frame(maxWidth: 140, alignment: .trailing)
+          }
+          decide(req, index: index)
+        }
+        .accessibilityElement(children: .contain)
+      }
+    }
+    .transition(.opacity)
+  }
+
+  @ViewBuilder private func decide(_ req: AgentPermissionRequest, index: Int) -> some View {
+    let allow = Button("Zulassen") {
+      Task { await model.resolveAgentRequest(req.id, AgentPermissionDecision(behavior: .allow)) }
+    }
+    .buttonStyle(RuhigLinkStyle())
+    .help("Zulassen (⌘⏎)")
+    let deny = Button("Ablehnen") {
+      Task { await model.resolveAgentRequest(req.id, AgentPermissionDecision(behavior: .deny, message: AgentLogic.denyMessage)) }
+    }
+    .buttonStyle(RuhigLinkStyle(muted: true))
+    .help("Ablehnen (⌘.)")
+    if index == 0 {
+      // Mit ⌘: einzelne Buchstaben lösten beim Tippen in anderen Apps versehentlich aus.
+      allow.keyboardShortcut(.return, modifiers: [.command])
+      deny.keyboardShortcut(".", modifiers: [.command])
+    } else {
+      allow
+      deny
+    }
+  }
+
+  /// „Läuft“: Zeile plus 3-pt-Balken; Klick wählt den Lauf für den Verlauf darunter.
+  private var runningSection: some View {
+    VStack(alignment: .leading, spacing: 0) {
+      RuhigCap(text: "Läuft").padding(.bottom, 6)
+      ForEach(running) { run in
+        VStack(alignment: .leading, spacing: 4) {
+          runRow(run, dot: .accent, meta: runMeta(run))
+          RuhigBar(value: Double(run.steps.count) / Double(run.steps.count + 4))
+        }
+        .padding(.bottom, 8)
+      }
+    }
+  }
+
+  private var finishedSection: some View {
+    VStack(alignment: .leading, spacing: 0) {
+      RuhigCap(text: "Fertig").padding(.bottom, 6)
+      ForEach(finished) { run in
+        runRow(run, dot: run.status == .failed ? .warn : .off, meta: run.status == .failed ? "fehlgeschlagen"
+               : (run.status == .stopped ? "gestoppt" : "fertig"))
+      }
+    }
+  }
+
+  private func runRow(_ run: AgentRun, dot: RuhigDot.Kind, meta: String) -> some View {
+    let isSelected = run.id == selected?.id
+    return Button { chat.select(run.id) } label: {
+      RuhigRow {
+        RuhigDot(kind: dot)
+        Text(AgentRunLogic.title(run)).font(.system(size: 13, weight: isSelected ? .semibold : .regular))
+          .foregroundStyle(Theme.text).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
+        RuhigMeta(text: meta).frame(maxWidth: 200, alignment: .trailing)
+      }
+    }
+    .buttonStyle(.plain)
+    .help("Verlauf anzeigen")
+    .accessibilityLabel("\(AgentRunLogic.title(run)), \(meta)")
+    .accessibilityAddTraits(isSelected ? .isSelected : [])
+  }
+
+  private func runMeta(_ run: AgentRun) -> String {
+    let elapsed = AgentChatLogic.elapsed(startedAt: run.startedAt, now: NowResolver.now(nowEnv))
+    let steps = run.steps.isEmpty ? nil : (run.steps.count == 1 ? "1 Schritt" : "\(run.steps.count) Schritte")
+    return [steps, elapsed].compactMap { $0 }.joined(separator: " · ").isEmpty
+      ? "läuft" : [steps, elapsed].compactMap { $0 }.joined(separator: " · ")
+  }
+
+  /// Verlauf des gewählten Laufs mit Eingabe; Kontrollfeld und „Neu“ dahinter als leise Textknöpfe.
+  private var chatSection: some View {
+    VStack(alignment: .leading, spacing: 6) {
+      HStack(spacing: 6) {
+        RuhigCap(text: selected.map { "Verlauf · \(AgentRunLogic.title($0))" } ?? "Neue Aufgabe")
+        if !controlsInSidePane {
+          Button(showControls ? "Kontrolle ausblenden" : "Kontrolle") {
+            withAnimation(Theme.ease(0.32)) { showControls.toggle() }
+          }
+          .buttonStyle(RuhigLinkStyle())
+        }
+        Button("Neu") { chat.startNew() }
+          .buttonStyle(RuhigLinkStyle())
+          .help("Eine neue Aufgabe beginnen")
+      }
+      HStack(alignment: .top, spacing: 12) {
+        VStack(alignment: .leading, spacing: 8) {
+          AgentTranscript(run: selected, showsRequests: false, maxHeight: 130)
+          AgentInputBar(chat: chat, run: selected)
+        }
+        .frame(maxWidth: .infinity, alignment: .topLeading)
+        if !controlsInSidePane && showControls {
+          AgentControlPanel(chat: chat, run: selected).frame(width: 130).transition(.opacity)
+        }
+      }
     }
   }
 
@@ -87,7 +212,7 @@ struct AgentsView: View {
         Label("Einrichten", systemImage: "plus.circle.fill")
       }
     }
-    .buttonStyle(PillButtonStyle(kind: installed == true ? .ghost : .primary, compact: true))
+    .buttonStyle(RuhigLinkStyle(muted: installed == true))
     .fixedSize()
     .disabled(busy || installed == nil)
   }
@@ -105,7 +230,6 @@ struct AgentsView: View {
         .foregroundStyle(Theme.tertiary)
         .fixedSize(horizontal: false, vertical: true)
     }
-    .tabyCard()
   }
 
   private var noticeBinding: Binding<Bool> {

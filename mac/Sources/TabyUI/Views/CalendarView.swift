@@ -25,6 +25,8 @@ struct CalendarView: View {
   @State private var formError: String?
   @State private var saving = false
   @State private var refreshing = false
+  /// Mit „Ignorieren“ weggeschickte Überschneidungen (nur diese Ansicht).
+  @State private var ignored: Set<String> = []
 
   init(state: AppState, showForm: Bool = false, outcome: ViewActions.EventOutcome? = nil, title: String = "") {
     self.state = state
@@ -47,40 +49,50 @@ struct CalendarView: View {
   }
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 10) {
-      PageHeader(title: "Kalender") {
-        HStack(spacing: 4) {
-          ChoiceChip(text: "Heute", selected: range == .today) { range = .today }
-          ChoiceChip(text: "7 Tage", selected: range == .week) { range = .week }
-          Button { refresh() } label: {
-            Image(systemName: "arrow.clockwise")
-              .symbolEffect(.variableColor.iterative, isActive: refreshing)
-          }
-          .buttonStyle(RoundIconButtonStyle(size: 26))
-          .disabled(refreshing)
-          .help("Aktualisieren")
-          .accessibilityLabel("Aktualisieren")
-          Button {
-            withAnimation(Theme.spring) { showForm.toggle(); if !showForm { outcome = nil } }
-          } label: { Image(systemName: showForm ? "xmark" : "plus") }
-            .buttonStyle(RoundIconButtonStyle(size: 26, filled: !showForm))
-            .help(showForm ? "Schließen" : "Termin eintragen")
-            .accessibilityLabel(showForm ? "Schließen" : "Termin eintragen")
+    VStack(alignment: .leading, spacing: 14) {
+      // Titel und Zähler stehen im Kopf der Insel; hier nur Segment und leise Knöpfe.
+      HStack(spacing: 8) {
+        RuhigSeg(items: [(Range.today, "Heute"), (Range.week, "7 Tage")], selected: range) { range = $0 }
+        Spacer(minLength: 0)
+        Button { refresh() } label: {
+          Image(systemName: "arrow.clockwise")
+            .symbolEffect(.variableColor.iterative, isActive: refreshing)
         }
+        .buttonStyle(RoundIconButtonStyle(size: 26))
+        .disabled(refreshing)
+        .help("Aktualisieren")
+        .accessibilityLabel("Aktualisieren")
+        Button {
+          withAnimation(Theme.ease(0.32)) { showForm.toggle(); if !showForm { outcome = nil } }
+        } label: { Image(systemName: showForm ? "xmark" : "plus") }
+          .buttonStyle(RoundIconButtonStyle(size: 26, filled: !showForm))
+          .help(showForm ? "Schließen" : "Termin eintragen")
+          .accessibilityLabel(showForm ? "Schließen" : "Termin eintragen")
       }
       if showForm && !isConflict { form.transition(.move(edge: .top).combined(with: .opacity)) }
       outcomeView
       if let msg = CalendarLogic.unreachableMessage(state.overview.unreachableCalendarSources) {
         Banner(symbol: "wifi.exclamationmark", text: msg, tint: Theme.amber)
       }
-      CappedScroll(maxHeight: showForm || outcome != nil ? 150 : 270) { agenda }
+      CappedScroll(maxHeight: showForm || outcome != nil ? 190 : 400) { agenda }
     }
-    .animation(Theme.spring, value: showForm)
-    .animation(Theme.spring, value: outcome)
-    .animation(Theme.spring, value: range)
-    .animation(Theme.spring, value: shownEvents)
+    .animation(Theme.ease(0.32), value: showForm)
+    .animation(Theme.ease(0.32), value: outcome)
+    .animation(Theme.ease(0.32), value: range)
+    .animation(Theme.ease(0.32), value: shownEvents)
     .task(id: range) { await reload() }
     .onChange(of: state.overview) { _, _ in Task { await reload() } }
+  }
+
+  /// Erstes Paar sich überschneidender Termine mit Uhrzeit; Prüfung im Code (findConflicts), nicht im Modell.
+  private var conflict: (first: CalendarEvent, later: CalendarEvent)? {
+    let timed = shownEvents.filter { !$0.allDay && !LocalTime.isDateOnly($0.start) }.sorted { $0.start < $1.start }
+    for (i, a) in timed.enumerated() {
+      let hits = findConflicts(NewEvent(title: a.title, start: a.start, end: a.end), Array(timed[(i + 1)...]))
+        .filter { $0.kind != .tooClose }
+      if let c = hits.first, !ignored.contains(a.id + "|" + c.with.id) { return (a, c.with) }
+    }
+    return nil
   }
 
   private func reload() async {
@@ -101,28 +113,61 @@ struct CalendarView: View {
 
   @ViewBuilder private var agenda: some View {
     let days = CalendarLogic.agenda(shownEvents, today: today)
-    VStack(alignment: .leading, spacing: 10) {
+    let hit = conflict
+    VStack(alignment: .leading, spacing: 26) {
       if days.isEmpty {
-        EmptyState(symbol: "calendar", title: range == .today ? "Heute keine Termine" : "Keine Termine in 7 Tagen",
-                   subtitle: "Mit + trägst du einen ein.")
+        Text(range == .today ? "Heute keine Termine. Mit + trägst du einen ein." : "Keine Termine in 7 Tagen. Mit + trägst du einen ein.")
+          .font(.system(size: 13)).foregroundStyle(Theme.secondary)
       }
       ForEach(days) { d in
-        VStack(alignment: .leading, spacing: 6) {
-          HStack(spacing: 6) {
-            Text(d.label).font(.system(size: 12, weight: .semibold))
-              .foregroundStyle(d.date == today ? Theme.amber : Theme.secondary)
-            if d.label == "Heute" || d.label == "Morgen" {
-              Text(GermanDate.short(d.date)).font(.system(size: 11)).foregroundStyle(Theme.tertiary)
-            }
-            Rectangle().fill(Color.white.opacity(0.07)).frame(height: 1)
-          }
+        VStack(alignment: .leading, spacing: 0) {
+          RuhigCap(text: d.date == today ? "Heute" : (d.label + " · " + GermanDate.short(d.date)))
+            .padding(.bottom, 6)
           ForEach(d.events) { e in
-            EventRow(event: e, sources: state.calendarSources, now: now, onDeleted: { await reload() })
+            EventRow(event: e, sources: state.calendarSources, now: now,
+                     conflicting: e.id == hit?.first.id || e.id == hit?.later.id, onDeleted: { await reload() })
           }
         }
-        .transition(Theme.rowTransition)
+        .transition(.opacity)
       }
+      if let hit { conflictNote(hit) }
       if !state.calendarSources.isEmpty { legend }
+    }
+  }
+
+  /// Satz zur Überschneidung mit „Verschieben“ (primär) und „Ignorieren“.
+  private func conflictNote(_ hit: (first: CalendarEvent, later: CalendarEvent)) -> some View {
+    let at = GermanDate.time(hit.later.start) ?? hit.later.start
+    let target = hit.first.end.flatMap { GermanDate.time($0) }
+    return VStack(alignment: .leading, spacing: 14) {
+      Text("\(hit.first.title) und \(hit.later.title) überschneiden sich ab \(at). Lumi hat das im Code geprüft, nichts wurde verschoben.")
+        .font(.system(size: 13)).foregroundStyle(Theme.secondary)
+        .fixedSize(horizontal: false, vertical: true)
+      HStack(spacing: 8) {
+        if let target, !hit.later.readOnly {
+          Button("\(hit.later.title) auf \(target)") { moveLater(hit) }
+            .buttonStyle(RuhigButtonStyle(primary: true)).disabled(saving)
+        }
+        Button("Ignorieren") { ignored.insert(hit.first.id + "|" + hit.later.id) }
+          .buttonStyle(RuhigButtonStyle())
+      }
+    }
+  }
+
+  /// Der spätere Termin beginnt, wenn der frühere endet. Erst eintragen (Konflikt-Prüfung im Code), dann den alten löschen.
+  private func moveLater(_ hit: (first: CalendarEvent, later: CalendarEvent)) {
+    guard let end = hit.first.end, let newStart = LocalTime.parse(end), let oldStart = LocalTime.parse(hit.later.start) else { return }
+    let length = hit.later.end.flatMap(LocalTime.parse).map { $0.timeIntervalSince(oldStart) } ?? 3600
+    func text(_ d: Date) -> String { "\(LocalTime.formatDate(d))T\(LocalTime.formatTime(d))" }
+    let event = NewEvent(title: hit.later.title, start: text(newStart), end: text(newStart.addingTimeInterval(length)),
+                         notes: hit.later.notes)
+    saving = true
+    Task {
+      let r = await ViewActions.addEvent(model, event, allowConflict: false, today: today)
+      if case .saved = r { _ = await model.services.deleteEvent(id: hit.later.id, sourceId: hit.later.sourceId) }
+      else { outcome = r }
+      saving = false
+      await reload()
     }
   }
 
@@ -131,20 +176,19 @@ struct CalendarView: View {
       ForEach(Array(Set(state.calendarSources.filter(\.enabled).map(\.kind))).sorted { $0.rawValue < $1.rawValue },
               id: \.self) { k in
         HStack(spacing: 4) {
-          Circle().fill(k.color).frame(width: 6, height: 6)
-          Text(k.germanName).font(.system(size: 10)).foregroundStyle(Theme.tertiary)
+          Circle().fill(Theme.tertiary.opacity(0.5)).frame(width: 6, height: 6)
+          Text(k.germanName).font(.system(size: 11)).foregroundStyle(Theme.tertiary)
         }
       }
       Spacer()
     }
-    .padding(.top, 2)
   }
 
   // MARK: Formular
 
   private var form: some View {
     VStack(alignment: .leading, spacing: 8) {
-      InputCapsule(placeholder: "Titel des Termins", text: $title)
+      RuhigField(placeholder: "Neuer Termin …", text: $title, icon: "calendar.badge.plus")
         .onSubmit { save(allowConflict: false) }
       HStack(spacing: 6) {
         ChoiceChip(text: "Heute", selected: day == .today) { day = .today }
@@ -169,12 +213,11 @@ struct CalendarView: View {
         }
         Spacer(minLength: 0)
         Button("Eintragen") { save(allowConflict: false) }
-          .buttonStyle(PillButtonStyle(kind: .primary, compact: true))
+          .buttonStyle(RuhigButtonStyle(primary: true))
           .disabled(saving || title.trimmingCharacters(in: .whitespaces).isEmpty)
       }
       if let formError { Banner(symbol: "exclamationmark.circle.fill", text: formError, tint: Theme.red) }
     }
-    .tabyCard(padding: 10)
   }
 
   private var dateValue: String {
@@ -200,15 +243,14 @@ struct CalendarView: View {
           .fixedSize(horizontal: false, vertical: true)
         HStack(spacing: 8) {
           Button("Abbrechen") { outcome = nil }
-            .buttonStyle(PillButtonStyle(kind: .primary, compact: true))
+            .buttonStyle(RuhigButtonStyle(primary: true))
           Button("Trotzdem speichern") { save(allowConflict: true) }
-            .buttonStyle(PillButtonStyle(kind: .secondary, compact: true))
+            .buttonStyle(RuhigButtonStyle())
             .disabled(saving)
           Spacer()
         }
       }
-      .tabyCard(tint: tint)
-      .transition(.scale(scale: 0.95, anchor: .top).combined(with: .opacity))
+      .transition(.opacity)
     case .saved(let info, let unreachable):
       VStack(alignment: .leading, spacing: 6) {
         Banner(symbol: "checkmark.circle.fill", text: "Termin gespeichert.", tint: Theme.green)
@@ -273,6 +315,8 @@ struct EventRow: View {
   let event: CalendarEvent
   let sources: [CalendarSourceConfig]
   let now: String
+  /// Überschneidet sich mit einem anderen Termin: Warnpunkt in der Meta.
+  var conflicting = false
   var onDeleted: () async -> Void = {}
   @EnvironmentObject private var model: AppModel
   @State private var hover = false
@@ -283,46 +327,54 @@ struct EventRow: View {
   var body: some View {
     let kind = CalendarLogic.kind(of: event.sourceId, sources: sources)
     let past = !event.allDay && (event.end ?? event.start) < now
-    VStack(alignment: .leading, spacing: 2) {
-      HStack(spacing: 10) {
-        RoundedRectangle(cornerRadius: 2).fill(kind.color).frame(width: 3.5, height: 30)
-        VStack(alignment: .leading, spacing: 1) {
-          Text(event.title).font(.system(size: 13, weight: .medium)).foregroundStyle(Theme.text).lineLimit(1)
-          Text(CalendarLogic.timeRange(event)).font(.system(size: 11, design: .rounded)).foregroundStyle(Theme.secondary)
-        }
-        Spacer()
+    VStack(alignment: .leading, spacing: 0) {
+      RuhigRow {
+        Text(event.allDay || LocalTime.isDateOnly(event.start) ? "ganzt." : (GermanDate.time(event.start) ?? ""))
+          .font(.system(size: 13)).monospacedDigit().foregroundStyle(Theme.secondary)
+          .frame(width: 46, alignment: .leading)
+        Text(event.title).font(.system(size: 13)).foregroundStyle(Theme.text).lineLimit(1)
+          .frame(maxWidth: .infinity, alignment: .leading)
         if event.readOnly {
           Image(systemName: "lock.fill").font(.system(size: 9)).foregroundStyle(Theme.tertiary)
             .help("Nur lesbar").accessibilityLabel("Nur lesbar")
-        } else {
-          // Dauerhaft gedämpft sichtbar, beim Überfahren voll.
+        } else if hover || deleting {
           Button { confirmDelete = true } label: {
             if deleting { ProgressView().controlSize(.small).scaleEffect(0.6) }
             else { Image(systemName: "trash").font(.system(size: 11)) }
           }
           .buttonStyle(.plain)
-          .foregroundStyle(Theme.red.opacity(hover || deleting ? 1 : 0.5))
+          .foregroundStyle(Theme.tertiary)
           .disabled(deleting)
           .help("Termin löschen")
           .accessibilityLabel("Termin löschen")
         }
-        Chip(text: kind.chipLabel, tint: kind.color)
+        RuhigMeta(text: metaText(kind), dot: conflicting ? .warn : nil)
+          .frame(maxWidth: 200, alignment: .trailing)
       }
       if let deleteError {
-        Text(deleteError).font(.system(size: 10)).foregroundStyle(Theme.red).lineLimit(2)
+        Text(deleteError).font(.system(size: 11)).foregroundStyle(Theme.warn).lineLimit(2)
       }
     }
-    .padding(.horizontal, 8)
-    .padding(.vertical, 5)
-    .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(kind.color.opacity(hover ? 0.12 : 0.06)))
     .opacity(past ? 0.55 : 1)
-    .onHover { h in withAnimation(Theme.snappy) { hover = h } }
+    .onHover { hover = $0 }
+    .contextMenu {
+      if !event.readOnly { Button("Termin löschen", role: .destructive) { confirmDelete = true } }
+    }
+    .accessibilityElement(children: .combine)
     .confirmationDialog("Termin „\(event.title)“ löschen?", isPresented: $confirmDelete, titleVisibility: .visible) {
       Button("Löschen", role: .destructive) { delete() }
       Button("Abbrechen", role: .cancel) {}
     } message: {
       Text("Das entfernt den Termin aus dem Kalender. Das kann nicht rückgängig gemacht werden.")
     }
+  }
+
+  /// „60 Min · Kalender“: Dauer und Quelle.
+  private func metaText(_ kind: CalendarSourceKind) -> String {
+    guard !event.allDay, let end = event.end, let s = LocalTime.parse(event.start), let e = LocalTime.parse(end),
+          e > s else { return kind.chipLabel }
+    let m = Int(e.timeIntervalSince(s) / 60)
+    return "\(m) Min · \(kind.chipLabel)"
   }
 
   private func delete() {

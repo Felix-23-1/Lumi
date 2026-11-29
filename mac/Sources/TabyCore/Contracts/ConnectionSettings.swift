@@ -43,6 +43,12 @@ public struct ConnectionSettings: Codable, Equatable, Sendable {
   public var telegramAllowedChats: [String]
   /// Was Telegram lesen darf; Standard: nur nach Bestätigung am Mac.
   public var telegramAccess: TelegramAccess
+  /// Erinnerungen an Termine als Telegram-Nachricht an die freigegebenen Chats.
+  public var telegramReminders: Bool
+  /// So viele Minuten vor Terminbeginn kommt die Telegram-Erinnerung (5…120).
+  public var telegramReminderLead: Int
+  /// Sicherheits-PIN ist gesetzt (Hash im Schlüsselbund `telegram-pin`): mit PIN darf Telegram auch senden/schreiben.
+  public var telegramPinEnabled: Bool
   /// Apple Notizen lesen/anlegen (AppleScript).
   public var appleNotesEnabled: Bool
   /// Lumi darf im Chat Apple-Kurzbefehle starten (jeder Start mit Bestätigung).
@@ -52,8 +58,10 @@ public struct ConnectionSettings: Codable, Equatable, Sendable {
 
   public init(webhooks: [WebhookConfig] = [], incomingWebhook: Bool = false, incomingWebhookPort: Int = 8737,
               telegramEnabled: Bool = false, telegramAllowedChats: [String] = [], appleNotesEnabled: Bool = false,
-              shortcutsInChat: Bool = true, trialStartedOn: String = "", telegramAccess: TelegramAccess = .confirmOnMac) {
-    self.telegramAccess = telegramAccess
+              shortcutsInChat: Bool = true, trialStartedOn: String = "", telegramAccess: TelegramAccess = .confirmOnMac,
+              telegramReminders: Bool = false, telegramReminderLead: Int = 15, telegramPinEnabled: Bool = false) {
+    self.telegramAccess = telegramAccess; self.telegramReminders = telegramReminders
+    self.telegramReminderLead = min(max(telegramReminderLead, 5), 120); self.telegramPinEnabled = telegramPinEnabled
     self.webhooks = webhooks; self.incomingWebhook = incomingWebhook; self.incomingWebhookPort = incomingWebhookPort
     self.telegramEnabled = telegramEnabled; self.telegramAllowedChats = telegramAllowedChats
     self.appleNotesEnabled = appleNotesEnabled; self.shortcutsInChat = shortcutsInChat; self.trialStartedOn = trialStartedOn
@@ -69,5 +77,8 @@ public struct ConnectionSettings: Codable, Equatable, Sendable {
     appleNotesEnabled = v(.appleNotesEnabled, d.appleNotesEnabled); shortcutsInChat = v(.shortcutsInChat, d.shortcutsInChat)
     trialStartedOn = v(.trialStartedOn, d.trialStartedOn)
     telegramAccess = v(.telegramAccess, d.telegramAccess)
+    telegramReminders = v(.telegramReminders, d.telegramReminders)
+    telegramReminderLead = min(max(v(.telegramReminderLead, d.telegramReminderLead), 5), 120)
+    telegramPinEnabled = v(.telegramPinEnabled, d.telegramPinEnabled)
   }
 }

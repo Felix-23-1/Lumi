@@ -109,3 +109,11 @@ Neue Dateien `mockups/heute-3b-zeitleiste.html` und `mockups/heute-4b-eins.html`
 - **Fokus leise:** Statt der gefüllten Akzentkapsel gibt es den Textknopf „Fokus 25 Min“ (`t2`, kleines Timer-Symbol). In 3b steht er rechts an der Jetzt-Linie, in 4b unter der Jetzt-Aufgabe. Der laufende Fokus ist eine ruhige Zeile (Punkt ohne Pulsieren, Zeit, Pause, Beenden). Der Hover-Knopf in Aufgabenzeilen ist ebenfalls nur Text.
 - **Voller Tag um 11:20:** 6 Termine plus ein ganztägiger (Geburtstag Lena), darunter ein vergangener (Standup), zwei direkt hintereinander (1:1 mit Jonas, danach der Kundentermin Müller mit Teams-Link und „Mitschreiben“). Dazu 8 Aufgaben: 2 überfällig, 3 mit Uhrzeit, 3 ohne, 1 erledigt.
 - 3b: Ganztägiges steht oben im Ablauf, „17:30 Feierabend“ schließt ihn ab. 4b: Unter JETZT stehen der laufende und der nächste Termin; „Aufgaben 5 · Termine 7 · Überfällig 2“ öffnen die vollen Listen.
+
+## Version 3c (Zeitleiste, ruhiger) – Wahl des Nutzers, leiser gemacht
+Neue Datei `mockups/heute-3c-zeitleiste.html`; 3b bleibt. Gleiche Daten und Schalter.
+- Kopf: Gruß plus **eine** Zeile, „Noch 5 Termine und 7 Aufgaben · 6 Std. 10 Min bis Feierabend“. Die eigene Arbeitszeit-Zeile entfällt.
+- Überfällig: eine leise Zeile „● 2 überfällig ›“, aufklappbar. Vergangenes (Arbeitsbeginn, Standup): eine Zeile „Vorbei · 1 ›“. Die Liste beginnt dadurch nahe bei jetzt.
+- Keine Abschnittsköpfe im Ablauf, nur „Ohne Uhrzeit“. Zeiten tabellarisch in `t3`; Akzent nur an der Jetzt-Linie.
+- Termine ohne Strich, nur ein 6-pt-Punkt in `t3`; Aufgaben haben den Ring. Ort und Countdown nur beim laufenden und nächsten Termin. Dauer, „Fokus“ (Aufgabe) und „Mitschreiben“ (laufendes/nächstes Meeting) erscheinen beim Darüberfahren oder Tastaturfokus.
+- Zeilen 42 hoch, mehr Abstand. Fokus bleibt der leise Link „Fokus 25 Min“ an der Jetzt-Linie; Briefing nur im Morgenzustand; `···` unverändert.

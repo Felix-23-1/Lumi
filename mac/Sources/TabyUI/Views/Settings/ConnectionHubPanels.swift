@@ -340,6 +340,8 @@ struct TelegramPanel: View {
   @Binding var reminders: Bool
   @Binding var reminderLead: Int
   @Binding var pinEnabled: Bool
+  @Binding var relayEnabled: Bool
+  @Binding var relayURL: String
   @EnvironmentObject private var model: AppModel
   @State private var status: ConnectionsStatus?
   @State private var message: String?
@@ -348,7 +350,7 @@ struct TelegramPanel: View {
 
   var body: some View {
     PanelFrame {
-      Text("Lumi antwortet nur auf Chats, die du unten freigibst. Was eine Bestätigung braucht, bestätigst du immer am Mac in der Insel, nie in Telegram. Den Bot legst du bei @BotFather an.")
+      Text("Lumi antwortet nur auf Chats, die du unten freigibst. Bestätigt wird immer am Mac in der Insel, nie in Telegram.")
         .font(.system(size: 12)).foregroundStyle(Theme.tertiary).fixedSize(horizontal: false, vertical: true)
       PanelRow(title: "Telegram-Bot") { OnOffChip(isOn: $enabled) }
       if enabled {
@@ -357,7 +359,7 @@ struct TelegramPanel: View {
                            has: { await model.services.hasTelegramToken() },
                            set: { await model.services.setTelegramToken($0) })
         if let s = status {
-          Text(s.telegramError ?? (s.telegramPolling ? "Bot läuft" : "Bot gestoppt (Token fehlt?)"))
+          Text(s.telegramError ?? (s.telegramPolling ? (s.relayActive ? "Bot läuft über deinen Server" : "Bot läuft") : "Bot gestoppt (Token fehlt?)"))
             .font(.system(size: 11)).foregroundStyle(s.telegramError == nil ? Theme.secondary : Theme.red)
         }
         PanelLine()
@@ -374,7 +376,7 @@ struct TelegramPanel: View {
                            (id: 30, title: "30 Min"), (id: 60, title: "60 Min")],
                    selected: reminderLead) { reminderLead = $0 }
         }
-        Text("Nur solange der Mac wach ist.").font(.system(size: 11)).foregroundStyle(Theme.tertiary)
+        RelayServerSection(enabled: $relayEnabled, url: $relayURL)
         TelegramPinRow(pinEnabled: $pinEnabled)
         PanelLine()
         ForEach(allowedChats, id: \.self) { id in
@@ -422,6 +424,83 @@ struct TelegramPanel: View {
   private func run(_ work: @escaping () async -> Void) {
     busy = true
     Task { await work(); status = await model.services.connectionsStatus(); busy = false }
+  }
+}
+
+/// Eigener Server (lumi-relay): übernimmt Telegram und Erinnerungen, wenn der Mac schläft. Schlüssel nur im Schlüsselbund.
+private struct RelayServerSection: View {
+  @Binding var enabled: Bool
+  @Binding var url: String
+  @EnvironmentObject private var model: AppModel
+  @Environment(\.tabySnapshot) private var snapshot
+  @State private var hasKey = false
+  @State private var result: (ok: Bool, text: String)?
+  @State private var busy = false
+
+  private var problem: String? {
+    url.trimmingCharacters(in: .whitespaces).isEmpty ? nil : model.services.relayAddressProblem(url)
+  }
+
+  var body: some View {
+    // Gehört zu den Erinnerungen darüber (keine eigene Linie). Ohne Server laufen Erinnerungen und Antworten nur, solange der Mac wach ist (sagt der Titel).
+    PanelRow(title: "Eigener Server (wenn der Mac schläft)") { OnOffChip(isOn: $enabled) }
+      .task { if !snapshot { hasKey = await model.services.hasRelayKey() } }
+    if enabled {
+      Text("Läuft auf deinem Server, z. B. Ubuntu mit Docker. Keine Portweiterleitung nötig; unterwegs per Tailscale.")
+        .font(.system(size: 11)).foregroundStyle(Theme.tertiary).fixedSize(horizontal: false, vertical: true)
+      RuhigField(placeholder: "Adresse, z. B. http://192.168.1.20:8740", text: $url, icon: "server.rack", showsReturn: false) { EmptyView() }
+      if let problem { Text(problem).font(.system(size: 11)).foregroundStyle(Theme.warn) }
+      HStack(spacing: 8) {
+        Button(hasKey ? "Neuer Schlüssel" : "Schlüssel erzeugen") { run {
+          let ok = await model.services.generateRelayKey()
+          hasKey = await model.services.hasRelayKey()
+          result = ok ? (true, "Neuer Schlüssel im Schlüsselbund. Einrichtungsdatei neu sichern.") : (false, "Schlüssel nicht gespeichert.")
+        } }
+        .buttonStyle(PillButtonStyle(kind: .secondary, compact: true))
+        Button("Einrichtungsdatei sichern …") { saveSetupFile() }
+          .buttonStyle(PillButtonStyle(kind: .secondary, compact: true))
+        Spacer(minLength: 0)
+      }
+      .disabled(busy)
+      HStack(spacing: 8) {
+        Button("Verbindung testen") { run {
+          switch await model.services.testRelay(url: url) {
+          case .ok(let t): result = (true, t)
+          case .failure(_, let e): result = (false, e)
+          }
+        } }
+        .buttonStyle(PillButtonStyle(kind: .secondary, compact: true))
+        .disabled(busy || problem != nil || url.trimmingCharacters(in: .whitespaces).isEmpty)
+        if let result {
+          RuhigDot(kind: result.ok ? .accent : .warn)
+          Text(result.text).font(.system(size: 12)).foregroundStyle(Theme.secondary).fixedSize(horizontal: false, vertical: true)
+        }
+        Spacer(minLength: 0)
+      }
+      Text("Die Einrichtungsdatei enthält das Bot-Token und den Schlüssel. Kopiere sie als .env auf den Server und lösche sie danach hier.")
+        .font(.system(size: 11)).foregroundStyle(Theme.tertiary).fixedSize(horizontal: false, vertical: true)
+    }
+  }
+
+  private func run(_ work: @escaping () async -> Void) {
+    busy = true
+    Task { await work(); busy = false }
+  }
+
+  private func saveSetupFile() {
+    guard !snapshot else { return }
+    let panel = NSSavePanel()
+    panel.nameFieldStringValue = "lumi-relay.env"
+    panel.canCreateDirectories = true
+    panel.message = "Enthält Geheimnisse. Nach dem Kopieren auf den Server löschen."
+    guard panel.runModal() == .OK, let target = panel.url else { return }
+    run {
+      switch await model.services.saveRelaySetupFile(to: target) {
+      case .ok: result = (true, "Gesichert als \(target.lastPathComponent). Nach dem Kopieren löschen.")
+      case .failure(_, let e): result = (false, e)
+      }
+      hasKey = await model.services.hasRelayKey()
+    }
   }
 }
 

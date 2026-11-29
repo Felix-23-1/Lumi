@@ -316,25 +316,23 @@ struct NoteDetail: View {
           .keyboardShortcut("s", modifiers: .command)
           .disabled(!dirty)
       } else {
-        Button("Bearbeiten") { editing = true }.buttonStyle(DetailButtonStyle(kind: .primary))
+        Button("Bearbeiten") { editing = true }.buttonStyle(DetailButtonStyle(kind: .secondary))
         moreMenu
         Spacer(minLength: 0)
-        Button("Löschen") { Task { _ = await ViewActions.deleteNote(model, id: note.id) } }
-          .buttonStyle(DetailButtonStyle(kind: .danger))
-          .accessibilityLabel("Notiz löschen")
       }
     }
   }
 
   /// „···“: Groß öffnen und Obsidian. In Snapshots rendert ein Menü mit Verbotssymbol; dort ein schlichtes Symbol.
   @ViewBuilder private var moreMenu: some View {
-    let icon = Image(systemName: "ellipsis").font(.system(size: 12, weight: .bold)).foregroundStyle(Theme.secondary)
+    let icon = Image(systemName: "ellipsis").font(.system(size: 12, weight: .semibold)).foregroundStyle(Theme.secondary)
       .frame(width: 28, height: 28).background(Circle().fill(Theme.surface2))
     if snapshot {
       icon
     } else {
       Menu {
         if !detached, let detach = model.onDetach { Button("Groß öffnen") { detach(.notes) } }
+        Button("Löschen", role: .destructive) { Task { _ = await ViewActions.deleteNote(model, id: note.id) } }
         if ObsidianLogic.isConnected(model.state) {
           Button("In Obsidian ablegen") {
             Task { await ObsidianActions.saveNote(model, title: note.title, content: note.content) }

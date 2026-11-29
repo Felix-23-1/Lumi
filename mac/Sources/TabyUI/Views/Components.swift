@@ -7,34 +7,54 @@ import TabyCore
 // MARK: - Theme
 
 enum Theme {
-  /// Fast schwarze Karte auf der schwarzen Insel.
-  // Ruhiges Design (Mockup "5 Ruhig"): warmes Weiß, gedämpfte Farben, eine Akzentfarbe (blue).
-  static let card = Color(red: 0.063, green: 0.067, blue: 0.078)  // #101114
-  static let cardStroke = Color.white.opacity(0.08)
-  static let raised = Color.white.opacity(0.06)
-  static let raisedHover = Color.white.opacity(0.10)
-  /// Flächen des Mockups: s2 (#17181C) und s3 (#202228), z. B. die ausgefahrene Seitenspalte.
+  // Ruhiges Design (Mockup "5 Ruhig", MOCKUP-SPEC §2): eine Akzentfarbe, Status nur über Text und Punkt.
+  /// Flächen s1 (#101114), s2 (#17181C), s3 (#202228).
+  static let surface1 = Color(red: 0.063, green: 0.067, blue: 0.078)
   static let surface2 = Color(red: 0.090, green: 0.094, blue: 0.110)
   static let surface3 = Color(red: 0.125, green: 0.133, blue: 0.157)
-  static let capsule = Color.white.opacity(0.09)
-  static let capsuleHover = Color.white.opacity(0.15)
+  /// Haarlinie: weiß 8 %.
+  static let hairline = Color.white.opacity(0.08)
+  // Alte Namen bleiben, damit die Aufrufer übersetzen; sie zeigen auf s1/s2/s3.
+  static let card = surface1
+  static let cardStroke = hairline
+  static let raised = surface2
+  static let raisedHover = surface3
+  static let capsule = surface2
+  static let capsuleHover = surface3
 
   static let text = Color(red: 0.957, green: 0.945, blue: 0.918)  // #F4F1EA
-  static let secondary = Color(red: 0.706, green: 0.722, blue: 0.753)  // #B4B8C0
-  static let tertiary = Color(red: 0.557, green: 0.576, blue: 0.612)  // #8E939C
+  static let secondary = Color(red: 0.706, green: 0.722, blue: 0.753)  // #B4B8C0 (t2)
+  static let tertiary = Color(red: 0.557, green: 0.576, blue: 0.612)  // #8E939C (t3)
 
-  static let red = Color(red: 0.88, green: 0.55, blue: 0.50)
-  static let amber = Color(red: 0.85, green: 0.69, blue: 0.44)
-  static let green = Color(red: 0.49, green: 0.75, blue: 0.62)
-  static let blue = Color(red: 0.48, green: 0.62, blue: 0.83)  // Akzent #7B9FD4
-  static let purple = Color(red: 0.65, green: 0.61, blue: 0.82)
-  static let teal = Color(red: 0.49, green: 0.74, blue: 0.73)
-  static let orange = Color(red: 0.86, green: 0.60, blue: 0.42)
+  /// Chat-Eingabepille: rgba(58,58,60,.85).
+  static let pillFill = Color(red: 58 / 255, green: 58 / 255, blue: 60 / 255).opacity(0.85)
+  /// Akzent #7EA6E8 und Text darauf #0B0C0E.
+  static let accent = Color(red: 0.494, green: 0.651, blue: 0.910)
+  static let onAccent = Color(red: 0.043, green: 0.047, blue: 0.055)
+  /// Warnpunkt #D9958B.
+  static let warn = Color(red: 0.851, green: 0.584, blue: 0.545)
 
-  // Eine Bewegungsfamilie: weich, kaum Überschwingen.
-  static let spring = Animation.spring(response: 0.42, dampingFraction: 0.86)
-  static let snappy = Animation.spring(response: 0.26, dampingFraction: 0.84)
-  static let pop = Animation.spring(response: 0.32, dampingFraction: 0.62)
+  // Alte Farbnamen auf die ruhige Palette: Warnung/überfällig = warn, aktiv/Erfolg = Akzent, Deko = t2/t3.
+  static let red = warn
+  static let amber = warn
+  static let orange = warn
+  static let green = accent
+  static let blue = accent
+  static let purple = secondary
+  static let teal = secondary
+
+  // Eine Bewegungsfamilie (180 / 320 / 520 ms, cubic-bezier .22,.7,.2,1). Die Feder gibt es nur beim Öffnen der Insel.
+  static func ease(_ seconds: Double, delay: Double = 0) -> Animation {
+    .timingCurve(0.22, 0.7, 0.2, 1, duration: seconds).delay(delay)
+  }
+  static let snappy = ease(0.18)
+  static let spring = ease(0.32)
+  static let pop = ease(0.32)
+  static let slow = ease(0.52)
+  /// Feder des Mockups (cubic-bezier .34,1.14,.5,1) nur für Öffnen/Schließen der Insel.
+  static let openSpring = Animation.timingCurve(0.34, 1.14, 0.5, 1, duration: 0.52)
+  /// Ring der offenen Aufgabe #646A74.
+  static let ringIdle = Color(red: 0.392, green: 0.416, blue: 0.455)
 
   /// Innenabstand des Inhaltsbereichs.
   static let pad: CGFloat = 12
@@ -50,12 +70,12 @@ enum Theme {
 extension CalendarSourceKind {
   var color: Color {
     switch self {
-    case .local: Theme.blue
-    case .apple: Theme.red
-    case .notion: Theme.purple
-    case .ics: Theme.teal
-    case .caldav: Theme.green
-    case .microsoft: Theme.blue
+    case .local: Theme.accent
+    case .apple: Theme.secondary
+    case .notion: Theme.tertiary
+    case .ics: Theme.secondary
+    case .caldav: Theme.tertiary
+    case .microsoft: Theme.accent
     }
   }
 
@@ -169,63 +189,41 @@ enum NowResolver {
 
 // MARK: - Knöpfe
 
-enum PillKind { case primary, secondary, ghost, danger }
+/// Bei "Bewegung reduzieren": nur Einblenden/Ausblenden (180 ms), keine Verschiebung und kein Skalieren.
+private struct CalmAnimation<V: Equatable>: ViewModifier {
+  let animation: Animation
+  let value: V
+  @Environment(\.accessibilityReduceMotion) private var reduce
+  func body(content: Content) -> some View {
+    content.animation(reduce ? Theme.snappy : animation, value: value)
+  }
+}
 
-/// Kapsel-Knopf: weiß (primär, stärkster Kontrast), grau (sekundär), ohne
-/// Hintergrund (ghost) oder rötlich (danger). Hover hellt auf, Drücken federt.
+extension View {
+  /// `.animation(_:value:)` der ruhigen Kurve, bei reduzierter Bewegung auf 180 ms Überblenden begrenzt.
+  func calm<V: Equatable>(_ animation: Animation = Theme.snappy, value: V) -> some View {
+    modifier(CalmAnimation(animation: animation, value: value))
+  }
+}
+
+/// Knopfarten des ruhigen Designs. `PillKind` und `DetailButtonKind` sind dasselbe.
+enum QuietButtonKind { case primary, secondary, ghost, link, danger }
+typealias PillKind = QuietButtonKind
+
+/// Kapsel-Knopf "btn": 28 hoch, s2 (Hover s3), 600 12, Druck 0,97; primär Akzent mit Text auf Akzent.
+/// `compact` ist 24 hoch (Zeilen). ghost/link ohne Fläche, danger = Warnfarbe als Text.
 struct PillButtonStyle: ButtonStyle {
   var kind: PillKind = .secondary
   var compact = false
 
   func makeBody(configuration: Configuration) -> some View {
-    PillBody(configuration: configuration, kind: kind, compact: compact)
-  }
-
-  private struct PillBody: View {
-    let configuration: Configuration
-    let kind: PillKind
-    let compact: Bool
-    @State private var hover = false
-    @Environment(\.isEnabled) private var enabled
-
-    var body: some View {
-      configuration.label
-        .font(.system(size: compact ? 12 : 13, weight: kind == .primary ? .semibold : .medium))
-        .foregroundStyle(foreground)
-        .padding(.horizontal, compact ? 10 : 14)
-        .padding(.vertical, compact ? 5 : 7)
-        .background(Capsule().fill(background))
-        .overlay(Capsule().strokeBorder(Color.white.opacity(kind == .ghost && hover ? 0.12 : 0), lineWidth: 1))
-        .contentShape(Capsule())
-        .scaleEffect(configuration.isPressed ? 0.94 : (hover && enabled ? 1.03 : 1))
-        .opacity(enabled ? 1 : 0.4)
-        .animation(Theme.snappy, value: configuration.isPressed)
-        .animation(Theme.snappy, value: hover)
-        .onHover { hover = $0 }
-    }
-
-    private var foreground: Color {
-      switch kind {
-      case .primary: .black
-      case .secondary, .ghost: Theme.text
-      case .danger: Theme.red
-      }
-    }
-
-    private var background: Color {
-      switch kind {
-      case .primary: hover ? .white : Color.white.opacity(0.92)
-      case .secondary: hover ? Theme.capsuleHover : Theme.capsule
-      case .ghost: hover ? Theme.raised : .clear
-      case .danger: Theme.red.opacity(hover ? 0.24 : 0.14)
-      }
-    }
+    QuietButtonBody(configuration: configuration, kind: kind, compact: compact)
   }
 }
 
-/// Runder Symbol-Knopf (z. B. Senden, Papierkorb).
+/// Runder Symbol-Knopf "xb": 28 rund, s2 mit s3 beim Darüberfahren; `filled` = Akzent (z. B. Senden).
 struct RoundIconButtonStyle: ButtonStyle {
-  var size: CGFloat = 26
+  var size: CGFloat = 28
   var filled = false
   var tint: Color = Theme.secondary
 
@@ -240,81 +238,55 @@ struct RoundIconButtonStyle: ButtonStyle {
     let tint: Color
     @State private var hover = false
     @Environment(\.isEnabled) private var enabled
+    @Environment(\.accessibilityReduceMotion) private var reduce
 
     var body: some View {
       configuration.label
-        .font(.system(size: size * 0.46, weight: .bold))
-        .foregroundStyle(filled ? Color.black : (hover ? Theme.text : tint))
+        .font(.system(size: size * 0.46, weight: .semibold))
+        .foregroundStyle(filled ? Theme.onAccent : (hover ? Theme.text : tint))
         .frame(width: size, height: size)
-        .background(Circle().fill(filled ? Color.white.opacity(hover ? 1 : 0.92) : (hover ? Theme.capsuleHover : .clear)))
+        .background(Circle().fill(filled ? Theme.accent : (hover ? Theme.surface3 : Theme.surface2)))
+        .brightness(filled && hover ? 0.06 : 0)
         // Trefferfläche mindestens 28 pt, damit kleine Knöpfe gut zu treffen sind.
         .frame(width: max(size, 28), height: max(size, 28))
         .contentShape(Circle())
-        .scaleEffect(configuration.isPressed ? 0.88 : 1)
-        .opacity(enabled ? 1 : 0.35)
-        .animation(Theme.snappy, value: configuration.isPressed)
-        .animation(Theme.snappy, value: hover)
+        .scaleEffect(configuration.isPressed && !reduce ? 0.97 : 1)
+        .opacity(enabled ? 1 : 0.4)
+        .calm(value: configuration.isPressed)
+        .calm(value: hover)
         .onHover { hover = $0 }
     }
   }
 }
 
-/// Kleine Tastenkappe ("N", "Y") in Knöpfen.
+/// Kleine Tastenkapsel ("N", "Y") in Knöpfen: 600 10, Haarlinie, Radius 4.
 struct KeyCap: View {
   let key: String
   var dark = false
   var body: some View {
     Text(key)
-      .font(.system(size: 10, weight: .semibold, design: .rounded))
-      .foregroundStyle(dark ? Color.black.opacity(0.55) : Theme.secondary)
+      .font(.system(size: 10, weight: .semibold))
+      .foregroundStyle(dark ? Theme.onAccent.opacity(0.6) : Theme.tertiary)
       .frame(minWidth: 16, minHeight: 16)
       .overlay(
         RoundedRectangle(cornerRadius: 4)
-          .strokeBorder(dark ? Color.black.opacity(0.3) : Color.white.opacity(0.3), lineWidth: 1)
+          .strokeBorder(dark ? Theme.onAccent.opacity(0.3) : Theme.hairline, lineWidth: 1)
       )
   }
 }
 
 // MARK: - Karte, Überschrift, Chips
 
+/// Keine Karte mehr: Abstand nach oben und eine Haarlinie als Trennung. `tint`/`padding` bleiben für die Aufrufer.
 struct CardModifier: ViewModifier {
   var tint: Color? = nil
   var padding: CGFloat = 12
-  @Environment(\.tabyCardStyle) private var style
 
-  @ViewBuilder func body(content: Content) -> some View {
-    if style == .plain {
-      // Ohne Karte: Abstand nach oben und eine feine Linie über die volle Breite; Hinweise behalten eine leise Fläche.
-      if let tint {
-        content
-          .padding(padding)
-          .frame(maxWidth: .infinity, alignment: .leading)
-          .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(tint.opacity(0.08)))
-      } else {
-        content
-          .padding(.top, 18)
-          .frame(maxWidth: .infinity, alignment: .leading)
-          .overlay(alignment: .top) { Rectangle().fill(Color.white.opacity(0.06)).frame(height: 0.5) }
-      }
-    } else {
-      content
-        .padding(padding)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(
-          ZStack {
-            RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Theme.raised)
-            if let tint {
-              RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .fill(RadialGradient(colors: [tint.opacity(0.16), .clear], center: .bottom, startRadius: 0,
-                                     endRadius: 260))
-            }
-          }
-        )
-        .overlay(
-          RoundedRectangle(cornerRadius: 14, style: .continuous)
-            .strokeBorder((tint ?? .white).opacity(tint == nil ? 0.06 : 0.22), lineWidth: 1)
-        )
-    }
+  func body(content: Content) -> some View {
+    content
+      .padding(.top, 14)
+      .frame(maxWidth: .infinity, alignment: .leading)
+      .overlay(alignment: .top) { Rectangle().fill(Theme.hairline).frame(height: 1) }
   }
 }
 
@@ -347,6 +319,7 @@ private struct TabyPageModifier: ViewModifier {
   }
 }
 
+/// Abschnittskopf "cap": 600 11 GROSS, Laufweite +0,5, t3. Symbol und Tönung bleiben nur für die Aufrufer.
 struct SectionHeader: View {
   let symbol: String
   let title: String
@@ -354,55 +327,24 @@ struct SectionHeader: View {
   var tint: Color = Theme.secondary
   /// Erklärung hinter dem ⓘ neben der Überschrift (statt einer losen Hinweiszeile darunter).
   var info: String? = nil
-  @Environment(\.tabyCardStyle) private var style
 
-  @ViewBuilder var body: some View {
-    if style == .plain { plainTitle } else { cardTitle }
-  }
-
-  /// Stil `.plain`: kleine Großbuchstaben ohne Symbol.
-  private var plainTitle: some View {
+  var body: some View {
     HStack(spacing: 6) {
       Text(title)
-        .font(.system(size: 10, weight: .semibold))
-        .foregroundStyle(Color.white.opacity(0.35))
+        .font(.system(size: 11, weight: .semibold))
         .textCase(.uppercase)
-        .kerning(0.6)
+        .kerning(0.5)
       if let count {
-        Text("\(count)")
-          .font(.system(size: 10, weight: .bold, design: .rounded))
-          .foregroundStyle(Color.white.opacity(0.35))
+        Text("\(count)").font(.system(size: 11)).monospacedDigit().opacity(0.7)
           .contentTransition(.numericText())
-          .animation(Theme.spring, value: count)
+          .calm(Theme.spring, value: count)
       }
       if let info { InfoTip(text: info) }
       Spacer(minLength: 0)
     }
-  }
-
-  private var cardTitle: some View {
-    HStack(spacing: 6) {
-      Image(systemName: symbol)
-        .font(.system(size: 11, weight: .semibold))
-        .foregroundStyle(tint)
-      Text(title)
-        .font(.system(size: 11, weight: .semibold))
-        .foregroundStyle(Theme.secondary)
-        .textCase(.uppercase)
-        .kerning(0.4)
-      if let count {
-        Text("\(count)")
-          .font(.system(size: 10, weight: .bold, design: .rounded))
-          .foregroundStyle(Theme.secondary)
-          .padding(.horizontal, 6)
-          .padding(.vertical, 1)
-          .background(Capsule().fill(Theme.capsule))
-          .contentTransition(.numericText())
-          .animation(Theme.spring, value: count)
-      }
-      if let info { InfoTip(text: info) }
-      Spacer(minLength: 0)
-    }
+    .foregroundStyle(Theme.tertiary)
+    .frame(minHeight: 16)
+    .accessibilityAddTraits(.isHeader)
   }
 }
 
@@ -422,13 +364,14 @@ struct CollapsibleSection<Trailing: View, Content: View>: View {
         Button { withAnimation(Theme.spring) { collapsed.toggle() } } label: {
           HStack(spacing: 6) {
             Image(systemName: collapsed ? "chevron.right" : "chevron.down")
-              .font(.system(size: 10, weight: .bold)).foregroundStyle(Theme.tertiary)
+              .font(.system(size: 10, weight: .semibold)).foregroundStyle(Theme.tertiary)
               .frame(width: 12)
             SectionHeader(symbol: symbol, title: title, count: count)
           }
           .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .accessibilityValue(collapsed ? "eingeklappt" : "ausgeklappt")
         trailing()
       }
       if !collapsed { content() }
@@ -444,6 +387,7 @@ extension CollapsibleSection where Trailing == EmptyView {
   }
 }
 
+/// Kleine Kennzeichnung: nur Text (und optional ein Symbol) in der Tönung, ohne Kapsel.
 struct Chip: View {
   let text: String
   var symbol: String? = nil
@@ -451,101 +395,76 @@ struct Chip: View {
 
   var body: some View {
     HStack(spacing: 3) {
-      if let symbol { Image(systemName: symbol).font(.system(size: 9, weight: .bold)) }
-      Text(text).font(.system(size: 11, weight: .medium)).lineLimit(1)
+      if let symbol { Image(systemName: symbol).font(.system(size: 9, weight: .semibold)) }
+      Text(text).font(.system(size: 11)).lineLimit(1)
     }
     .foregroundStyle(tint)
-    .padding(.horizontal, 7)
-    .padding(.vertical, 2)
-    .background(Capsule().fill(tint.opacity(0.15)))
   }
 }
 
-/// Auswählbare Kapsel (Segment, Schnellwahl).
+/// Auswählbarer Textknopf (Filter, Schnellwahl): aktiv Akzent 600, sonst t2. Kein Chip.
 struct ChoiceChip: View {
   let text: String
   var symbol: String? = nil
   let selected: Bool
   let action: () -> Void
-  @State private var hover = false
 
   var body: some View {
-    Button(action: action) {
-      HStack(spacing: 4) {
-        if let symbol { Image(systemName: symbol).font(.system(size: 10, weight: .semibold)) }
-        Text(text).font(.system(size: 12, weight: selected ? .semibold : .medium))
-      }
-      .foregroundStyle(selected ? Color.black : Theme.text)
-      .padding(.horizontal, 10)
-      .padding(.vertical, 5)
-      .background(Capsule().fill(selected ? Color.white.opacity(0.92) : (hover ? Theme.capsuleHover : Theme.capsule)))
-      .contentShape(Capsule())
-    }
-    .buttonStyle(PressScaleStyle())
-    .onHover { hover = $0 }
-    .animation(Theme.snappy, value: selected)
-    .animation(Theme.snappy, value: hover)
+    RuhigTab(text: text, symbol: symbol, selected: selected, action: action)
   }
 }
 
 struct PressScaleStyle: ButtonStyle {
-  var scale: CGFloat = 0.94
+  var scale: CGFloat = 0.97
+  @Environment(\.accessibilityReduceMotion) private var reduce
   func makeBody(configuration: Configuration) -> some View {
     configuration.label
-      .scaleEffect(configuration.isPressed ? scale : 1)
-      .animation(Theme.snappy, value: configuration.isPressed)
+      .scaleEffect(configuration.isPressed && !reduce ? scale : 1)
+      .calm(value: configuration.isPressed)
   }
 }
 
+/// 6-pt-Punkt, ohne Glow.
 struct StatusDot: View {
   let color: Color
-  var size: CGFloat = 7
+  var size: CGFloat = 6
   var body: some View {
-    Circle().fill(color).frame(width: size, height: size)
-      .shadow(color: color.opacity(0.6), radius: 3)
+    Circle().fill(color).frame(width: size, height: size).accessibilityHidden(true)
   }
 }
 
-/// Hinweis-/Warnzeile (rot, gelb, blau).
+/// Hinweis-/Warnzeile: 6-pt-Punkt und Text, ohne Fläche und Rahmen. `symbol` bleibt nur für die Aufrufer.
 struct Banner: View {
   let symbol: String
   let text: String
-  var tint: Color = Theme.amber
+  var tint: Color = Theme.warn
 
   var body: some View {
-    HStack(alignment: .firstTextBaseline, spacing: 8) {
-      Image(systemName: symbol).font(.system(size: 12, weight: .semibold)).foregroundStyle(tint)
-      Text(text).font(.system(size: 12)).foregroundStyle(Theme.text.opacity(0.9))
+    HStack(alignment: .top, spacing: 8) {
+      Circle().fill(tint).frame(width: 6, height: 6).padding(.top, 5).accessibilityHidden(true)
+      Text(text).font(.system(size: 12)).foregroundStyle(Theme.secondary)
         .fixedSize(horizontal: false, vertical: true)
       Spacer(minLength: 0)
     }
-    .padding(.horizontal, 10)
-    .padding(.vertical, 8)
-    .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(tint.opacity(0.12)))
-    .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(tint.opacity(0.25), lineWidth: 1))
+    .padding(.vertical, 4)
   }
 }
 
+/// Leerer Zustand: ein ruhiger Satz in t2, optional t3-Zeile. Das Symbol bleibt nur für die Aufrufer.
 struct EmptyState: View {
   let symbol: String
   let title: String
   var subtitle: String? = nil
-  @State private var bounce = 0
 
   var body: some View {
-    VStack(spacing: 6) {
-      Image(systemName: symbol)
-        .font(.system(size: 26, weight: .regular))
-        .foregroundStyle(Theme.tertiary)
-        .symbolEffect(.bounce, value: bounce)
-      Text(title).font(.system(size: 13, weight: .medium)).foregroundStyle(Theme.secondary)
+    VStack(spacing: 4) {
+      Text(title).font(.system(size: 13)).foregroundStyle(Theme.secondary).multilineTextAlignment(.center)
       if let subtitle {
         Text(subtitle).font(.system(size: 12)).foregroundStyle(Theme.tertiary).multilineTextAlignment(.center)
       }
     }
     .frame(maxWidth: .infinity)
     .padding(.vertical, 18)
-    .onAppear { bounce += 1 }
   }
 }
 
@@ -573,8 +492,8 @@ struct LumiOrb: View {
   }
 }
 
-/// Eingabekapsel mit eigenem Platzhalter (bleibt auch in Snapshots sichtbar)
-/// und dezentem Fokusring. Enter: `.onSubmit` am Aufrufer (wirkt auf das Feld).
+/// Eingabefeld "field" (40 hoch, s2, Radius 12, 2-pt-Akzentring bei Fokus) mit eigenem Platzhalter (bleibt auch
+/// in Snapshots sichtbar). Mit `orb` die Chat-Pille (54 hoch, rund, halbtransparent). Enter: `.onSubmit` am Aufrufer (wirkt auf das Feld).
 struct InputCapsule<Trailing: View>: View {
   let placeholder: String
   @Binding var text: String
@@ -589,6 +508,11 @@ struct InputCapsule<Trailing: View>: View {
   @ViewBuilder var trailing: () -> Trailing
   @FocusState private var focused: Bool
   @Environment(\.tabySnapshot) private var snapshot
+
+  /// Feld "field": 40 hoch, Radius 12. Mit `orb` (Chat) die Pille: 54 hoch, rund.
+  private var fieldShape: some InsettableShape {
+    RoundedRectangle(cornerRadius: orb ? 27 : 12, style: .continuous)
+  }
 
   var body: some View {
     HStack(alignment: grows ? .bottom : .center, spacing: 6) {
@@ -616,14 +540,15 @@ struct InputCapsule<Trailing: View>: View {
       .foregroundStyle(Theme.text)
       trailing()
     }
-    .padding(.leading, 12)
-    .padding(.trailing, 4)
-    .frame(minHeight: 32)
+    .padding(.leading, orb ? 12 : 14)
+    .padding(.trailing, orb ? 12 : 8)
+    .frame(minHeight: orb ? 54 : 40)
     .padding(.vertical, grows ? 3 : 0)
-    .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(focused ? Theme.capsuleHover : Theme.capsule))
-    .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(Color.white.opacity(focused ? 0.22 : 0.0), lineWidth: 1))
-    .animation(Theme.snappy, value: focused)
-    .animation(Theme.snappy, value: grows ? text.filter { $0 == "\n" }.count : 0)
+    .background(fieldShape.fill(orb ? Theme.pillFill : Theme.surface2))
+    .overlay(fieldShape.strokeBorder(orb ? Theme.hairline : Theme.accent, lineWidth: orb ? 1 : 2).opacity(orb || focused ? 1 : 0))
+    .shadow(color: .black.opacity(orb ? 0.28 : 0), radius: 12, y: 8)
+    .calm(value: focused)
+    .calm(value: grows ? text.filter { $0 == "\n" }.count : 0)
     .onChange(of: focusTick) { _, _ in focused = true }
   }
 }
@@ -661,10 +586,10 @@ struct TextArea: View {
     .font(.system(size: 13))
     .padding(8)
     .frame(minHeight: minHeight, alignment: .topLeading)
-    .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(focused ? Theme.capsuleHover : Theme.capsule))
+    .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Theme.surface2))
     .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous)
-      .strokeBorder(Color.white.opacity(focused ? 0.22 : 0), lineWidth: 1))
-    .animation(Theme.snappy, value: focused)
+      .strokeBorder(Theme.accent, lineWidth: 2).opacity(focused ? 1 : 0))
+    .calm(value: focused)
   }
 }
 
@@ -724,16 +649,15 @@ struct PillToggle: View {
 
   var body: some View {
     Button {
-      withAnimation(Theme.snappy) { isOn.toggle() }
+      withAnimation(Theme.spring) { isOn.toggle() }
     } label: {
       HStack {
         Text(title).font(.system(size: 13)).foregroundStyle(Theme.text)
           .background(GeometryReader { g in Color.clear.preference(key: TitleWidthKey.self, value: g.size.width) })
         Spacer()
         ZStack(alignment: isOn ? .trailing : .leading) {
-          Capsule().fill(isOn ? Theme.green : Theme.capsuleHover).frame(width: 34, height: 20)
+          Capsule().fill(isOn ? Theme.accent : Theme.surface3).frame(width: 34, height: 20)
           Circle().fill(.white).frame(width: 16, height: 16).padding(2)
-            .shadow(color: .black.opacity(0.3), radius: 1, y: 1)
         }
       }
       .contentShape(Rectangle())
@@ -762,7 +686,7 @@ struct NumberStepper: View {
       .buttonStyle(RoundIconButtonStyle(size: 24))
       .accessibilityLabel("Weniger")
       Text(value == 0 ? "aus" : "\(value)\(unit)")
-        .font(.system(size: 13, weight: .semibold, design: .rounded))
+        .font(.system(size: 13, weight: .semibold))
         .foregroundStyle(Theme.text)
         .contentTransition(.numericText(value: Double(value)))
         .frame(minWidth: 52)
@@ -782,7 +706,7 @@ struct NumberStepper: View {
 /// Runde, federnde Checkbox.
 struct CheckCircle: View {
   let checked: Bool
-  var tint: Color = Theme.green
+  var tint: Color = Theme.accent
   var size: CGFloat = 20
   let action: () -> Void
   @State private var hover = false
@@ -791,20 +715,20 @@ struct CheckCircle: View {
     Button(action: action) {
       ZStack {
         Circle()
-          .strokeBorder(checked ? tint : Color.white.opacity(hover ? 0.6 : 0.32), lineWidth: 1.6)
+          .strokeBorder(checked ? tint : (hover ? Theme.accent : Theme.ringIdle), lineWidth: 1.5)
         Circle()
           .fill(tint)
           .scaleEffect(checked ? 1 : 0.001)
         Image(systemName: "checkmark")
-          .font(.system(size: size * 0.5, weight: .heavy))
-          .foregroundStyle(.black.opacity(0.8))
+          .font(.system(size: size * 0.5, weight: .semibold))
+          .foregroundStyle(Theme.onAccent)
           .scaleEffect(checked ? 1 : 0.2)
           .opacity(checked ? 1 : 0)
       }
       .frame(width: size, height: size)
       .contentShape(Circle())
     }
-    .buttonStyle(PressScaleStyle(scale: 0.82))
+    .buttonStyle(PressScaleStyle(scale: 0.9))
     .onHover { hover = $0 }
     .animation(Theme.pop, value: checked)
     .animation(Theme.snappy, value: hover)
@@ -824,15 +748,13 @@ struct TypingDots: View {
         ForEach(0..<3, id: \.self) { i in
           let phase = sin(t * 6 - Double(i) * 0.8)
           Circle()
-            .fill(Color.white.opacity(0.45 + 0.4 * max(0, phase)))
-            .frame(width: 6, height: 6)
-            .offset(y: -3 * max(0, phase))
+            .fill(Theme.tertiary.opacity(0.5 + 0.5 * max(0, phase)))
+            .frame(width: 5, height: 5)
+            .offset(y: -2 * max(0, phase))
         }
       }
     }
-    .padding(.horizontal, 12)
     .padding(.vertical, 9)
-    .background(Capsule().fill(Theme.capsule))
     .accessibilityLabel("denkt")
   }
 }
@@ -915,7 +837,7 @@ struct HoverRow<Content: View>: View {
     content(hover)
       .padding(.horizontal, 8)
       .padding(.vertical, 6)
-      .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(hover ? Theme.raised : .clear))
+      .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(hover ? Theme.surface2 : .clear))
       .contentShape(Rectangle())
       .onHover { h in withAnimation(Theme.snappy) { hover = h } }
   }
@@ -930,7 +852,7 @@ struct CompactDatePicker: View {
   var body: some View {
     if snapshot {
       Text(time ? LocalTime.formatTime(date) : GermanDate.short(LocalTime.formatDate(date)))
-        .font(.system(size: 12, weight: .medium))
+        .font(.system(size: 12))
         .foregroundStyle(Theme.text)
         .padding(.horizontal, 8).padding(.vertical, 4)
         .background(Capsule().fill(Theme.capsule))
@@ -954,11 +876,11 @@ struct TimeOfDayField: View {
     // Vorschauen zeigen nur den Wert: das native Eingabefeld rendert dort mit einem Verbotssymbol.
     if snapshot {
       Text(time.isEmpty ? "HH:mm" : time)
-        .font(.system(size: 13, weight: .semibold, design: .rounded).monospacedDigit())
+        .font(.system(size: 13, weight: .semibold).monospacedDigit())
         .foregroundStyle(Theme.text)
         .frame(width: 88)
         .padding(.horizontal, 4).padding(.vertical, 3)
-        .background(Capsule().fill(Color.white.opacity(0.08)))
+        .background(Capsule().fill(Theme.surface2))
     } else {
       liveField
     }
@@ -969,7 +891,7 @@ struct TimeOfDayField: View {
       stepButton("minus", label: "15 Minuten früher") { time = SettingsLogic.shiftTime(time, by: -15) }
       TextField("HH:mm", text: $text)
         .textFieldStyle(.plain)
-        .font(.system(size: 13, weight: .semibold, design: .rounded).monospacedDigit())
+        .font(.system(size: 13, weight: .semibold).monospacedDigit())
         .multilineTextAlignment(.center)
         .frame(width: 52)
         .focused($focused)
@@ -978,7 +900,7 @@ struct TimeOfDayField: View {
       stepButton("plus", label: "15 Minuten später") { time = SettingsLogic.shiftTime(time, by: 15) }
     }
     .padding(.horizontal, 4).padding(.vertical, 3)
-    .background(Capsule().fill(Color.white.opacity(0.08)))
+    .background(Capsule().fill(Theme.surface2))
     .onAppear { text = time }
     .onChange(of: time) { _, t in text = t }
     .accessibilityLabel("Uhrzeit \(time)")
@@ -991,11 +913,11 @@ struct TimeOfDayField: View {
   private func stepButton(_ symbol: String, label: String, _ action: @escaping () -> Void) -> some View {
     Button(action: action) {
       Image(systemName: symbol)
-        .font(.system(size: 10, weight: .bold))
+        .font(.system(size: 10, weight: .semibold))
         .frame(width: 22, height: 22)
         .contentShape(Rectangle())
     }
     .buttonStyle(.plain)
-    .foregroundStyle(.white.opacity(0.75))
+    .foregroundStyle(Theme.secondary)
   }
 }

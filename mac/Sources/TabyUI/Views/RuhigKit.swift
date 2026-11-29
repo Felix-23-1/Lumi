@@ -1,19 +1,9 @@
 // Bausteine des Designs "Ruhig" (docs/design-team/MOCKUP-SPEC.md §5): Abschnittskopf, Listenzeile,
 // Aufgaben-Ring, Status-Punkt, Fortschrittsbalken, Eingabefeld, Segment, Textknopf und Knopf.
-// Nur diese Bausteine, keine neuen Farben, Rahmen oder Karten.
+// Nur diese Bausteine, keine neuen Farben, Rahmen oder Karten. Jeder Baustein hat genau eine Umsetzung;
+// die Quiet*-/Detail*-Namen der Liste+Detail-Ansichten zeigen darauf.
 import SwiftUI
 import TabyCore
-
-extension Theme {
-  /// Warnpunkt #D9958B.
-  static let warn = Color(red: 0.851, green: 0.584, blue: 0.545)
-  /// Ring der offenen Aufgabe #646A74.
-  static let ringIdle = Color(red: 0.392, green: 0.416, blue: 0.455)
-  /// Ruhige Kurve des Mockups (cubic-bezier .22,.7,.2,1).
-  static func ease(_ seconds: Double, delay: Double = 0) -> Animation {
-    .timingCurve(0.22, 0.7, 0.2, 1, duration: seconds).delay(delay)
-  }
-}
 
 /// Abschnittskopf ("cap"): 600 11 GROSS t3, optional Anzahl.
 struct RuhigCap: View {
@@ -43,7 +33,7 @@ struct RuhigDot: View {
 
   private var color: Color {
     switch kind {
-    case .accent: Theme.blue
+    case .accent: Theme.accent
     case .warn: Theme.warn
     case .off: Theme.tertiary.opacity(0.5)
     }
@@ -90,14 +80,14 @@ struct RuhigRing: View {
   var body: some View {
     Button(action: action) {
       ZStack {
-        Circle().stroke(hover && !checked ? Theme.blue : Theme.ringIdle, lineWidth: 1.5)
+        Circle().stroke(hover && !checked ? Theme.accent : Theme.ringIdle, lineWidth: 1.5)
           .opacity(checked ? 0 : 1)
         Circle().trim(from: 0, to: checked ? 1 : 0)
-          .stroke(Theme.blue, style: StrokeStyle(lineWidth: 1.8, lineCap: .round))
+          .stroke(Theme.accent, style: StrokeStyle(lineWidth: 1.8, lineCap: .round))
           .rotationEffect(.degrees(-90))
           .animation(Theme.ease(0.32), value: checked)
         RuhigCheck().trim(from: 0, to: checked ? 1 : 0)
-          .stroke(Theme.blue, style: StrokeStyle(lineWidth: 1.8, lineCap: .round, lineJoin: .round))
+          .stroke(Theme.accent, style: StrokeStyle(lineWidth: 1.8, lineCap: .round, lineJoin: .round))
           .animation(Theme.ease(0.18, delay: checked ? 0.2 : 0), value: checked)
       }
       .frame(width: 20, height: 20)
@@ -162,7 +152,7 @@ struct RuhigBar: View {
     GeometryReader { g in
       ZStack(alignment: .leading) {
         Capsule().fill(Theme.surface3)
-        Capsule().fill(Theme.blue).frame(width: g.size.width * min(1, max(0, value)))
+        Capsule().fill(Theme.accent).frame(width: g.size.width * min(1, max(0, value)))
       }
     }
     .frame(height: 3)
@@ -186,7 +176,7 @@ struct RuhigLinkStyle: ButtonStyle {
     var body: some View {
       configuration.label
         .font(.system(size: 12, weight: .semibold))
-        .foregroundStyle(muted ? Theme.tertiary : Theme.blue)
+        .foregroundStyle(muted ? Theme.tertiary : Theme.accent)
         .padding(.horizontal, 6).padding(.vertical, 2)
         .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(hover ? Theme.surface2 : .clear))
         .onHover { hover = $0 }
@@ -198,26 +188,59 @@ struct RuhigLinkStyle: ButtonStyle {
 struct RuhigButtonStyle: ButtonStyle {
   var primary = false
   func makeBody(configuration: Configuration) -> some View {
-    Inner(configuration: configuration, primary: primary)
+    QuietButtonBody(configuration: configuration, kind: primary ? .primary : .secondary, compact: false)
+  }
+}
+
+typealias DetailButtonKind = QuietButtonKind
+/// Knöpfe des Details: dieselbe Umsetzung wie `RuhigButtonStyle` und `PillButtonStyle`.
+struct DetailButtonStyle: ButtonStyle {
+  var kind: DetailButtonKind = .secondary
+  func makeBody(configuration: Configuration) -> some View {
+    QuietButtonBody(configuration: configuration, kind: kind, compact: false)
+  }
+}
+
+/// Die eine Knopf-Umsetzung: 600 12, Pille, Druck 0,97, Hover s3 (primär: 6 % heller).
+struct QuietButtonBody: View {
+  let configuration: ButtonStyleConfiguration
+  let kind: QuietButtonKind
+  let compact: Bool
+  @State private var hover = false
+  @Environment(\.isEnabled) private var enabled
+  @Environment(\.accessibilityReduceMotion) private var reduce
+
+  var body: some View {
+    configuration.label
+      .font(.system(size: 12, weight: .semibold))
+      .foregroundStyle(foreground)
+      .padding(.horizontal, compact || kind != .primary && kind != .secondary ? 10 : 14)
+      .frame(height: compact ? 24 : 28)
+      .background(Capsule().fill(fill))
+      .brightness(kind == .primary && hover ? 0.06 : 0)
+      .contentShape(Capsule())
+      .scaleEffect(configuration.isPressed && !reduce ? 0.97 : 1)
+      .opacity(enabled ? 1 : 0.4)
+      .calm(value: configuration.isPressed)
+      .calm(value: hover)
+      .onHover { hover = $0 }
   }
 
-  private struct Inner: View {
-    let configuration: Configuration
-    let primary: Bool
-    @State private var hover = false
-    @Environment(\.isEnabled) private var enabled
-    var body: some View {
-      configuration.label
-        .font(.system(size: 12, weight: .semibold))
-        .foregroundStyle(primary ? Color(red: 0.043, green: 0.047, blue: 0.055) : Theme.text)
-        .padding(.horizontal, 14).frame(height: 28)
-        .background(Capsule().fill(primary ? Theme.blue : (hover ? Theme.surface3 : Theme.surface2)))
-        .brightness(primary && hover ? 0.06 : 0)
-        .contentShape(Capsule())
-        .scaleEffect(configuration.isPressed ? 0.97 : 1)
-        .opacity(enabled ? 1 : 0.4)
-        .animation(Theme.ease(0.18), value: configuration.isPressed)
-        .onHover { hover = $0 }
+  private var foreground: Color {
+    switch kind {
+    case .primary: Theme.onAccent
+    case .secondary: Theme.text
+    case .ghost: hover ? Theme.text : Theme.secondary
+    case .link: Theme.accent
+    case .danger: Theme.warn
+    }
+  }
+
+  private var fill: Color {
+    switch kind {
+    case .primary: Theme.accent
+    case .secondary: hover ? Theme.surface3 : Theme.surface2
+    case .ghost, .link, .danger: hover ? Theme.surface2 : .clear
     }
   }
 }
@@ -239,6 +262,7 @@ struct RuhigField<Trailing: View>: View {
   var icon = "plus"
   var focusTick = 0
   var showsReturn = true
+  var onSubmit: () -> Void = {}
   @ViewBuilder var trailing: () -> Trailing
   @FocusState private var focused: Bool
   @Environment(\.tabySnapshot) private var snapshot
@@ -251,7 +275,7 @@ struct RuhigField<Trailing: View>: View {
         if snapshot {
           Text(text).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
         } else {
-          TextField("", text: $text).textFieldStyle(.plain).focused($focused)
+          TextField("", text: $text).textFieldStyle(.plain).focused($focused).onSubmit(onSubmit)
         }
       }
       .font(.system(size: 13))
@@ -262,8 +286,8 @@ struct RuhigField<Trailing: View>: View {
     .padding(.leading, 14).padding(.trailing, 8)
     .frame(height: 40)
     .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Theme.surface2))
-    .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Theme.blue, lineWidth: 2).opacity(focused ? 1 : 0))
-    .animation(Theme.ease(0.18), value: focused)
+    .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Theme.accent, lineWidth: 2).opacity(focused ? 1 : 0))
+    .calm(value: focused)
     .onChange(of: focusTick) { _, _ in focused = true }
   }
 }
@@ -297,7 +321,7 @@ struct RuhigSeg<ID: Hashable>: View {
     }
     .padding(2)
     .background(Capsule().fill(Theme.surface2))
-    .animation(Theme.ease(0.18), value: selected)
+    .calm(value: selected)
   }
 }
 
@@ -315,7 +339,7 @@ struct RuhigTab: View {
         if let symbol { Image(systemName: symbol).font(.system(size: 10, weight: .semibold)) }
         Text(text).font(.system(size: 12, weight: selected ? .semibold : .regular)).lineLimit(1)
       }
-      .foregroundStyle(selected ? Theme.blue : (hover ? Theme.text : Theme.secondary))
+      .foregroundStyle(selected ? Theme.accent : (hover ? Theme.text : Theme.secondary))
       .padding(.horizontal, 6).padding(.vertical, 2)
       .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(hover ? Theme.surface2 : .clear))
       .contentShape(Rectangle())
@@ -323,5 +347,53 @@ struct RuhigTab: View {
     .buttonStyle(.plain)
     .onHover { hover = $0 }
     .accessibilityAddTraits(selected ? .isSelected : [])
+  }
+}
+
+/// Eingabefeld der Liste+Detail-Ansichten: dieselbe Umsetzung wie `RuhigField` (Symbol statt `icon`).
+struct QuietField<Trailing: View>: View {
+  let symbol: String
+  let placeholder: String
+  @Binding var text: String
+  var onSubmit: () -> Void = {}
+  @ViewBuilder var trailing: () -> Trailing
+
+  var body: some View {
+    RuhigField(placeholder: placeholder, text: $text, icon: symbol, onSubmit: onSubmit, trailing: trailing)
+  }
+}
+
+extension QuietField where Trailing == EmptyView {
+  init(symbol: String, placeholder: String, text: Binding<String>, onSubmit: @escaping () -> Void = {}) {
+    self.init(symbol: symbol, placeholder: placeholder, text: text, onSubmit: onSubmit) { EmptyView() }
+  }
+}
+
+/// Umschalter mit Binding: dieselbe Umsetzung wie `RuhigSeg`.
+struct QuietSegment<ID: Hashable>: View {
+  let items: [(id: ID, title: String)]
+  @Binding var selection: ID
+
+  var body: some View {
+    RuhigSeg(items: items, selected: selection) { id in withAnimation(Theme.snappy) { selection = id } }
+      .fixedSize()
+  }
+}
+
+/// Textknopf im Filter: dieselbe Umsetzung wie `RuhigTab`.
+typealias QuietPill = RuhigTab
+
+/// Runder Symbolknopf (`xb`) für Aktionen im Detail und im Feld.
+struct QuietIconButton: View {
+  let symbol: String
+  let label: String
+  var size: CGFloat = 28
+  let action: () -> Void
+
+  var body: some View {
+    Button(action: action) { Image(systemName: symbol) }
+      .buttonStyle(RoundIconButtonStyle(size: size))
+      .help(label)
+      .accessibilityLabel(label)
   }
 }

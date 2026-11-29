@@ -1,0 +1,26 @@
+# lumi-relay für Lumi. Start: docker compose up -d
+# Die Geheimnisse stehen in .env (aus Lumi: „Einrichtungsdatei sichern …“), Rechte 0600.
+services:
+  lumi-relay:
+    build: .
+    image: lumi-relay:latest
+    container_name: lumi-relay
+    restart: unless-stopped
+    env_file: .env
+    # Standard: im LAN erreichbar. Nur über Tailscale: RELAY_BIND=<deine Tailscale-IP, z. B. 100.x.y.z> in .env setzen.
+    ports:
+      - "${RELAY_BIND:-0.0.0.0}:8740:8740"
+    volumes:
+      - relay-data:/data
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    logging:
+      driver: json-file
+      options: { max-size: "1m", max-file: "3" }
+
+volumes:
+  relay-data:

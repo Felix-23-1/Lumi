@@ -83,6 +83,21 @@ struct GlobalSearchView: View {
 // MARK: - Logik
 
 enum PaletteLogic {
+  private static let launchable: Set<String> = ["app", "command", "tool", "sh", "zsh", "bash", "terminal", "workflow", "action",
+                                                "scpt", "applescript", "pkg", "dmg", "jar", "py", "pl", "rb", "js", "exe", "bat"]
+
+  /// Programme und Skripte: Return zeigt sie im Finder, statt sie zu starten.
+  static func launchesCode(path: String, isExecutable: Bool, isDirectory: Bool) -> Bool {
+    launchable.contains((path as NSString).pathExtension.lowercased()) || (isExecutable && !isDirectory)
+  }
+
+  static func launchesCode(path: String) -> Bool {
+    var dir: ObjCBool = false
+    let exists = FileManager.default.fileExists(atPath: path, isDirectory: &dir)
+    return launchesCode(path: path, isExecutable: exists && FileManager.default.isExecutableFile(atPath: path),
+                        isDirectory: dir.boolValue)
+  }
+
   enum Action {
     case page(TabyTab), newTask, focus, ask(String), hit(SearchHit), file(FileHit)
   }
@@ -371,7 +386,11 @@ struct SearchPanel: View {
     guard let it = item(at: i, in: items) else { return }
     switch it.action {
     case .hit(let h): onOpen(h)
-    case .file(let f): NSWorkspace.shared.open(URL(fileURLWithPath: f.path)); onClose()
+    case .file(let f):
+      let url = URL(fileURLWithPath: f.path)
+      if PaletteLogic.launchesCode(path: f.path) { NSWorkspace.shared.activateFileViewerSelecting([url]) }
+      else { NSWorkspace.shared.open(url) }
+      onClose()
     default: onAction(it.action)
     }
   }

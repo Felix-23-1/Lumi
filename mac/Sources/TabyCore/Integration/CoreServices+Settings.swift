@@ -80,7 +80,8 @@ extension CoreServices {
     if want, mcpServer == nil, let path = options.mcpSocketPath {
       let box = calendarBox
       let host = TabyMCPHost(store: store, clock: clock, calendar: { box.value },
-                             onMutation: { [weak self] in Task { @MainActor in self?.changed() } })
+                             onMutation: { [weak self] in Task { @MainActor in self?.changed() } },
+                             readOnlyMode: { HermesConnector.status(configPath: HermesConnector.detect().configPath).readOnly })
       let server = MCPBridgeServer(socketPath: path, host: host)
       do {
         try server.start()

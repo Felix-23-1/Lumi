@@ -511,6 +511,11 @@ struct AgendaDay: Equatable, Identifiable {
 }
 
 enum CalendarLogic {
+  /// „Verschieben“ nur, wo der Kern den Termin an Ort und Stelle versetzt (Apple Kalender); sonst würde neu angelegt und gelöscht.
+  static func canMoveInPlace(_ e: CalendarEvent, sources: [CalendarSourceConfig]) -> Bool {
+    !e.readOnly && !e.allDay && sources.first(where: { $0.id == e.sourceId })?.kind == .apple
+  }
+
   /// Art der Quelle aus der Quell-ID ("apple", "notion:abc", "ics-3", "local").
   static func kind(of sourceId: String, sources: [CalendarSourceConfig] = []) -> CalendarSourceKind {
     if let s = sources.first(where: { $0.id == sourceId }) { return s.kind }
@@ -939,15 +944,23 @@ enum AgentLogic {
   struct Preview: Equatable {
     let text: String
     let isCommand: Bool
+    /// Gekürzt: Freigaben dürfen so nie erteilt werden (siehe `approvalPreview`, das nie kürzt).
+    var truncated = false
   }
+
+  /// Freigabe-Ansicht: der volle Text, nie gekürzt – wer zulässt, soll den ganzen Befehl gesehen haben.
+  static func approvalPreview(_ input: JSONValue) -> Preview { preview(input, limit: .max) }
 
   /// Vorschau der Werkzeug-Eingabe: Befehl, Dateipfad oder kompaktes JSON.
   static func preview(_ input: JSONValue, limit: Int = 220) -> Preview {
-    if let cmd = input["command"]?.stringValue { return Preview(text: clip(cmd, limit), isCommand: true) }
-    for key in ["file_path", "path", "url", "pattern", "query"] {
-      if let v = input[key]?.stringValue { return Preview(text: clip(v, limit), isCommand: false) }
+    func make(_ s: String, _ isCommand: Bool) -> Preview {
+      Preview(text: clip(s, limit), isCommand: isCommand, truncated: s.count > limit)
     }
-    return Preview(text: clip(input.jsonString(), limit), isCommand: false)
+    if let cmd = input["command"]?.stringValue { return make(cmd, true) }
+    for key in ["file_path", "path", "url", "pattern", "query"] {
+      if let v = input[key]?.stringValue { return make(v, false) }
+    }
+    return make(input.jsonString(), false)
   }
 
   static func headline(_ toolName: String) -> String {
@@ -968,7 +981,7 @@ enum AgentLogic {
   static let denyMessage = "Vom Nutzer in Lumi abgelehnt."
 
   private static func clip(_ s: String, _ n: Int) -> String {
-    s.count > n ? String(s.prefix(n)) + "…" : s
+    s.count > n ? String(s.prefix(n)) + "… (\(s.count - n) Zeichen mehr)" : s
   }
 }
 

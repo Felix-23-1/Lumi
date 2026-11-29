@@ -55,6 +55,16 @@ enum DiagnosticsChecks {
       try expect(text.contains("hook.example.com") && text.contains("n8n"), "Name und Host bleiben")
       try expect(!text.contains("geheim") && !text.contains("Rechnung") && !text.contains("424242"), "Pfad, Zweck, Chats weg")
     },
+    CheckCase("Diagnose: Freitexte, Ordner, Nutzernamen und Heimpfad fallen weg") {
+      var settings = TabySettings.defaults
+      settings.markdownVaultPath = "/Users/anna/Dokumente/Vault"
+      settings.exportFolder = "/Users/anna/Export"
+      settings.imapUser = "anna@example.com"
+      let text = String(decoding: try DiagnosticsExport.settingsJSON(settings), as: UTF8.self)
+      try expect(!text.contains("anna") && !text.contains("Vault"), "persönliche Angaben im Export: \(text)")
+      try expectEqual(DiagnosticsExport.sanitizeString("/Users/anna/x/y", home: "/Users/anna"), "~/x/y")
+      try expectEqual(DiagnosticsExport.sanitizeString("/Users/anna/x", home: "/"), "/Users/anna/x", "Wurzel nie ersetzen")
+    },
     CheckCase("Einstellungen: Geburtstag fällt weg") {
       var settings = TabySettings.defaults
       settings.birthday = "10-15"

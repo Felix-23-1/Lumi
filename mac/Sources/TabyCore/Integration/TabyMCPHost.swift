@@ -20,8 +20,13 @@ final class TabyMCPHost: MCPToolHost, @unchecked Sendable {
   private let calendar: () -> ToolCalendarAccess
   /// Nach einer Änderung (UI neu laden, Erinnerungen abgleichen).
   private let onMutation: () -> Void
+  /// „Nur lesen“ in der Hermes-Verbindung: dann bietet und führt der Host nur lesende Werkzeuge aus (Lumi setzt es selbst durch,
+  /// nicht nur Hermes' eigene Konfiguration). Gilt für alle Clients am Socket, solange es gesetzt ist.
+  private let readOnlyMode: () -> Bool
 
-  init(store: Store, clock: Clock, calendar: @escaping () -> ToolCalendarAccess, onMutation: @escaping () -> Void) {
+  init(store: Store, clock: Clock, calendar: @escaping () -> ToolCalendarAccess, onMutation: @escaping () -> Void,
+       readOnlyMode: @escaping () -> Bool = { false }) {
+    self.readOnlyMode = readOnlyMode
     self.store = store
     self.clock = clock
     self.calendar = calendar
@@ -30,8 +35,9 @@ final class TabyMCPHost: MCPToolHost, @unchecked Sendable {
 
   func tools() -> [MCPTool] {
     let readOnly = Set(ToolRegistry.definitions(for: .readOnly).map(\.name))
+    let lock = readOnlyMode()
     return ToolRegistry.definitions
-      .filter { Self.allowed.contains($0.name) }
+      .filter { Self.allowed.contains($0.name) && (!lock || Self.isRead($0.name)) }
       .map { def in
         MCPTool(name: def.name, title: Self.title(def.name), description: def.description,
                 inputSchema: def.parameters, readOnly: readOnly.contains(def.name))
@@ -42,12 +48,18 @@ final class TabyMCPHost: MCPToolHost, @unchecked Sendable {
     guard Self.allowed.contains(name) else {
       return MCPToolResult(text: "Werkzeug \"\(name)\" ist für externe Agenten nicht freigegeben.", isError: true)
     }
+    if readOnlyMode(), !Self.isRead(name) {
+      return MCPToolResult(text: "Lumi ist für diese Verbindung auf „Nur lesen“ gestellt; \"\(name)\" ändert Daten.", isError: true)
+    }
     let ctx = ToolContext(store: store, calendar: calendar(), mode: .standard, actor: .assistant, clock: clock)
     let result = await ToolRegistry.execute(name: name, args: arguments, ctx: ctx)
     let ok = result["ok"]?.boolValue ?? false
     if ok, !ToolRegistry.readOnlyAllowed.contains(name) { onMutation() }
     return MCPToolResult(text: result.jsonString(), isError: !ok)
   }
+
+  /// Lesende Werkzeuge der freigegebenen Liste (gleiche Regel wie `HermesConnector.readOnlyTools`).
+  static func isRead(_ name: String) -> Bool { HermesConnector.readOnlyTools.contains(name) }
 
   static func title(_ name: String) -> String {
     switch name {

@@ -528,6 +528,12 @@ private struct SkillCreatedCard: View {
   @EnvironmentObject private var model: AppModel
   @State private var busy = false
   @State private var approved = false
+  @State private var showDetails = false
+
+  /// Der Skill, den das Modell angelegt hat: seine Anleitung und Werkzeuge sieht man vor dem Übernehmen.
+  private var manifest: ModManifest? {
+    model.state?.mods.first { $0.id == card.id || $0.manifest.command == card.command }?.manifest
+  }
 
   var body: some View {
     VStack(alignment: .leading, spacing: 8) {
@@ -535,13 +541,29 @@ private struct SkillCreatedCard: View {
         .font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.text)
       Text(approved ? "Freigegeben. Er läuft jetzt." : "Ist aus. Erst nach deiner Freigabe läuft er.")
         .font(.system(size: 12)).foregroundStyle(Theme.secondary)
+      if !approved, showDetails, let m = manifest {
+        Text("Anleitung").font(.system(size: 11, weight: .semibold)).foregroundStyle(Theme.tertiary)
+        CappedScroll(maxHeight: 120) {
+          Text(m.prompt ?? "").font(.system(size: 12)).foregroundStyle(Theme.text).textSelection(.enabled)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        Text("Werkzeuge: " + ((m.tools ?? []).isEmpty ? "nur lesende" : (m.tools ?? []).joined(separator: ", ")))
+          .font(.system(size: 12)).foregroundStyle(Theme.secondary)
+        if let times = m.schedule, !times.isEmpty {
+          Text("Zeitplan: " + times.map(\.time).joined(separator: ", "))
+            .font(.system(size: 12)).foregroundStyle(Theme.secondary)
+        }
+      }
       if !approved {
         HStack(spacing: 8) {
+          Button(showDetails ? "Verbergen" : "Anzeigen") { showDetails.toggle() }
+            .buttonStyle(PillButtonStyle(kind: .secondary, compact: true))
           Button("Ansehen") { model.onOpenTab?(.mods) }
             .buttonStyle(PillButtonStyle(kind: .secondary, compact: true))
-          Button("Freigeben", action: approve)
+          // Erst nach dem Aufklappen: wer übernimmt, hat Anleitung und Werkzeuge gesehen.
+          Button("Übernehmen", action: approve)
             .buttonStyle(PillButtonStyle(kind: .primary, compact: true))
-            .disabled(busy)
+            .disabled(busy || !showDetails)
         }
       }
     }

@@ -83,14 +83,17 @@ struct AgentsView: View {
     VStack(alignment: .leading, spacing: 0) {
       RuhigCap(text: "Wartet auf dich").padding(.bottom, 6)
       ForEach(Array(model.agentRequests.enumerated()), id: \.element.id) { index, req in
-        let preview = AgentLogic.preview(req.toolInput)
+        let preview = AgentLogic.approvalPreview(req.toolInput)
         RuhigRow(minHeight: 38) {
           RuhigDot(kind: .accent)
           VStack(alignment: .leading, spacing: 1) {
             Text("\(req.toolName): \(AgentLogic.headline(req.toolName))")
               .font(.system(size: 13)).foregroundStyle(Theme.text).lineLimit(1)
-            Text(preview.text).font(.system(size: 12, design: .monospaced)).foregroundStyle(Theme.tertiary)
-              .lineLimit(1).truncationMode(.middle)
+            // Der ganze Befehl, auswählbar und scrollbar: nie gekürzt, bevor jemand zulässt.
+            CappedScroll(maxHeight: 96) {
+              Text(preview.text).font(.system(size: 12, design: .monospaced)).foregroundStyle(Theme.secondary)
+                .textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
+            }
           }
           .padding(.vertical, 4)
           .frame(maxWidth: .infinity, alignment: .leading)
@@ -280,7 +283,7 @@ struct AgentRequestCard: View {
   let onDecide: (AgentPermissionDecision) -> Void
 
   var body: some View {
-    let preview = AgentLogic.preview(request.toolInput)
+    let preview = AgentLogic.approvalPreview(request.toolInput)
     VStack(alignment: .leading, spacing: 10) {
       HStack(spacing: 7) {
         AgentBot(kind: .code, state: .waiting, size: 30)
@@ -292,12 +295,13 @@ struct AgentRequestCard: View {
         if preview.isCommand {
           Text("$").font(.system(size: 12, weight: .semibold, design: .monospaced)).foregroundStyle(Theme.tertiary)
         }
-        Text(preview.text)
-          .font(.system(size: 12, design: .monospaced))
-          .foregroundStyle(Theme.text)
-          .lineLimit(4)
-          .textSelection(.enabled)
-          .fixedSize(horizontal: false, vertical: true)
+        CappedScroll(maxHeight: 96) {
+          Text(preview.text)
+            .font(.system(size: 12, design: .monospaced))
+            .foregroundStyle(Theme.text)
+            .textSelection(.enabled)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
       }
       .padding(.horizontal, 10)
       .padding(.vertical, 7)

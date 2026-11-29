@@ -144,7 +144,7 @@ struct CalendarView: View {
         .font(.system(size: 13)).foregroundStyle(Theme.secondary)
         .fixedSize(horizontal: false, vertical: true)
       HStack(spacing: 8) {
-        if let target, !hit.later.readOnly {
+        if let target, CalendarLogic.canMoveInPlace(hit.later, sources: state.calendarSources) {
           Button("\(hit.later.title) auf \(target)") { moveLater(hit) }
             .buttonStyle(RuhigButtonStyle(primary: true)).disabled(saving)
         }
@@ -154,18 +154,18 @@ struct CalendarView: View {
     }
   }
 
-  /// Der spätere Termin beginnt, wenn der frühere endet. Erst eintragen (Konflikt-Prüfung im Code), dann den alten löschen.
+  /// Der spätere Termin beginnt, wenn der frühere endet. Der Kern versetzt ihn an Ort und Stelle (Teilnehmer, Ort, Serie
+  /// bleiben); das Rückgängig-Band erscheint danach von selbst.
   private func moveLater(_ hit: (first: CalendarEvent, later: CalendarEvent)) {
     guard let end = hit.first.end, let newStart = LocalTime.parse(end), let oldStart = LocalTime.parse(hit.later.start) else { return }
     let length = hit.later.end.flatMap(LocalTime.parse).map { $0.timeIntervalSince(oldStart) } ?? 3600
     func text(_ d: Date) -> String { "\(LocalTime.formatDate(d))T\(LocalTime.formatTime(d))" }
-    let event = NewEvent(title: hit.later.title, start: text(newStart), end: text(newStart.addingTimeInterval(length)),
-                         notes: hit.later.notes)
     saving = true
     Task {
-      let r = await ViewActions.addEvent(model, event, allowConflict: false, today: today)
-      if case .saved = r { _ = await model.services.deleteEvent(id: hit.later.id, sourceId: hit.later.sourceId) }
-      else { outcome = r }
+      let r = await model.services.moveEventInPlace(id: hit.later.id, sourceId: hit.later.sourceId, start: text(newStart),
+                                                    end: text(newStart.addingTimeInterval(length)))
+      if case .failure(_, let error) = r { outcome = .failed(error) }
+      await model.refresh()
       saving = false
       await reload()
     }

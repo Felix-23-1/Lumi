@@ -1515,7 +1515,7 @@ enum ViewSnapshots {
   @MainActor static var all: [SnapshotSpec] {
     // Oben ausgerichtet; der Rest des 420-pt-Rahmens zeigt die natürliche Höhe.
     (tabSpecs + [daystart]).map { spec in
-      SnapshotSpec(spec.name, size: size) {
+      SnapshotSpec(spec.name, size: CGSize(width: size.width, height: max(size.height, spec.size.height))) {
         AnyView(spec.make().frame(maxHeight: .infinity, alignment: .top))
       }
     } + PackageFourChecks.snapshots + MeetingPrepChecks.snapshots + ListeningChecks.snapshots + MailChecks.snapshots + NetworkChecks.snapshots + NetworkProUIChecks.snapshots + MusicChecks.snapshots + onboardingSpecs
@@ -1815,7 +1815,7 @@ enum ViewSnapshots {
         fake.current.dayEndPrompt = true
         return wrap(DayEndView(preview: fake.current.overview), model)
       },
-      SnapshotSpec("view-today-focus", size: size) {
+      SnapshotSpec("view-today-focus", size: CGSize(width: size.width, height: 560)) {
         let fake = FakeServices()
         fake.current.focus = FocusSession(id: "f", title: "Präsentation üben", startedAt: "2026-10-11T09:00:00",
                                           endsAt: "2026-10-11T09:25:00", minutes: 25)

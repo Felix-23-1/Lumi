@@ -92,8 +92,8 @@ public struct DetachedAgentsView: View {
         Text(AgentRunLogic.title(run))
           .font(.system(size: 12, weight: isSelected ? .semibold : .regular))
           .foregroundStyle(isSelected ? Theme.text : Theme.secondary)
-          .lineLimit(2)
-          .multilineTextAlignment(.leading)
+          .lineLimit(1)
+          .truncationMode(.tail)
         Spacer(minLength: 0)
       }
       .padding(.horizontal, 8)

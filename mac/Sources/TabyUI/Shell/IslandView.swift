@@ -965,6 +965,8 @@ private struct OpenBoard: View {
           closeButton
         }
         .stagger(appeared, 4)
+      } else if kind == .weeklyReview {
+        HStack(spacing: 8) { searchButton; closeButton }.stagger(appeared, 4)
       }
     }
     .padding(.horizontal, Theme.pad)
@@ -1139,7 +1141,7 @@ private struct OpenBoard: View {
           if let preview = store.previewContent {
             preview.id(store.tab)
           } else {
-            TabContentView(tab: store.tab).id(store.tab)
+            TabContentView(tab: store.tab, preview: model.state == nil ? store.previewState : nil).id(store.tab)
           }
         }
       }

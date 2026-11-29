@@ -8,6 +8,7 @@ struct TodayView: View {
   let state: AppState
   @EnvironmentObject private var model: AppModel
   @Environment(\.tabyNow) private var nowEnv
+  @Environment(\.tabyPageWidth) private var pageWidth
   @State private var completing: Set<String> = []
   /// Tastatur: die mit Pfeiltasten gewählte Aufgabe (Enter hakt sie ab).
   @State private var keySelection: String?
@@ -57,6 +58,7 @@ struct TodayView: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: 10) {
+      if let f = state.focus { RunningFocusRow(focus: f) }
       // Lead wie im Mockup (26 pt); Seitentitel und Datum stehen in der Kopfzeile der Insel.
       HStack(alignment: .firstTextBaseline, spacing: 8) {
         Text(TodayLogic.greeting(now: now) + ".")
@@ -105,7 +107,8 @@ struct TodayView: View {
       if planOpen {
         planView
       } else {
-        CappedScroll(maxHeight: 200) {
+        // Läuft ein Fokus, nimmt dessen Zeile oben Platz: die Liste darunter bekommt entsprechend weniger.
+        CappedScroll(maxHeight: state.focus == nil ? 200 : 150) {
           VStack(alignment: .leading, spacing: 14) {
             if let hint = FreeDayLogic.offWorkHint(settings: state.settings, now: now) {
               Text(hint)
@@ -186,13 +189,15 @@ struct TodayView: View {
 
   /// AUFGABEN (bis 4 offene, überfällig zuerst) und TERMINE (Zeit, Titel, Dauer) nebeneinander.
   private var overviewColumns: some View {
-    let tasks = Array((overview.overdueTasks + overview.todayTasks).prefix(4))
-    let events = Array(CalendarLogic.agenda(overview.eventsToday, today: today).flatMap(\.events).prefix(5))
-    return HStack(alignment: .top, spacing: 48) {
+    // Untereinander (schmal) je 2–3 Zeilen, damit die Ansicht nicht über die Maximalhöhe wächst; die Listen darunter zeigen alles.
+    let narrow = pageWidth < 560
+    let tasks = Array((overview.overdueTasks + overview.todayTasks).prefix(narrow ? 3 : 4))
+    let events = Array(CalendarLogic.agenda(overview.eventsToday, today: today).flatMap(\.events).prefix(narrow ? 2 : 5))
+    let columns = Group {
       VStack(alignment: .leading, spacing: 0) {
         cap("AUFGABEN")
         if tasks.isEmpty {
-          Text("Alles erledigt. Gut.").font(.system(size: 13)).foregroundStyle(Theme.tertiary).frame(minHeight: 38)
+          Text("Alles erledigt. Gut.").font(.system(size: 13)).foregroundStyle(Theme.tertiary).frame(minHeight: narrow ? 30 : 38)
         }
         ForEach(tasks) { t in
           let chip = TaskLogic.dueChip(t.due, now: now)
@@ -204,7 +209,7 @@ struct TodayView: View {
             }
             .buttonStyle(.plain)
             .accessibilityLabel("\(t.title) erledigen")
-            Text(t.title).font(.system(size: 13)).foregroundStyle(Theme.text).lineLimit(1)
+            Text(t.title).font(.system(size: 13)).foregroundStyle(Theme.text).lineLimit(1).layoutPriority(1)
             Spacer(minLength: 4)
             if let chip {
               HStack(spacing: 5) {
@@ -213,27 +218,32 @@ struct TodayView: View {
               }
             }
           }
-          .frame(minHeight: 38)
+          .frame(minHeight: narrow ? 30 : 38)
         }
       }
       .frame(maxWidth: .infinity, alignment: .topLeading)
       VStack(alignment: .leading, spacing: 0) {
         cap("TERMINE")
         if events.isEmpty {
-          Text("Keine Termine heute.").font(.system(size: 13)).foregroundStyle(Theme.tertiary).frame(minHeight: 38)
+          Text("Keine Termine heute.").font(.system(size: 13)).foregroundStyle(Theme.tertiary).frame(minHeight: narrow ? 30 : 38)
         }
         ForEach(events) { e in
           HStack(spacing: 12) {
             Text(e.allDay ? "–" : TodayLogic.clock(e.start))
               .font(.system(size: 13).monospacedDigit()).foregroundStyle(Theme.secondary).frame(width: 46, alignment: .leading)
-            Text(e.title).font(.system(size: 13)).foregroundStyle(Theme.text).lineLimit(1)
+            Text(e.title).font(.system(size: 13)).foregroundStyle(Theme.text).lineLimit(1).layoutPriority(1)
             Spacer(minLength: 4)
             Text(TodayLogic.durationLabel(e)).font(.system(size: 12)).foregroundStyle(Theme.tertiary).lineLimit(1)
           }
-          .frame(minHeight: 38)
+          .frame(minHeight: narrow ? 30 : 38)
         }
       }
       .frame(maxWidth: .infinity, alignment: .topLeading)
+    }
+    // Unter ca. 560 pt zu eng für zwei Spalten: Aufgaben, dann Termine untereinander.
+    return Group {
+      if narrow { VStack(alignment: .leading, spacing: 12) { columns } }
+      else { HStack(alignment: .top, spacing: 48) { columns } }
     }
   }
 

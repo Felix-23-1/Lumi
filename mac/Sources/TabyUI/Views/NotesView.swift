@@ -121,6 +121,8 @@ struct NotesView: View {
               withAnimation(Theme.spring) { selected = n.id; editingId = n.id }
             })
             .contextMenu { noteMenu(n) }
+            // Tastatur und VoiceOver: Löschen auch ohne Rechtsklick (das „···“ steht in der geöffneten Notiz).
+            .accessibilityAction(named: "Notiz löschen") { Task { _ = await ViewActions.deleteNote(model, id: n.id) } }
             .id(n.id)
           }
         }

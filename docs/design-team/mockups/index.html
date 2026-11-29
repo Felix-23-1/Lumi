@@ -33,6 +33,10 @@ main.one figure{display:none}main.one figure.on{display:flex}
   <button data-i="2" aria-pressed="false">3 Perle</button>
   <button data-i="3" aria-pressed="false">4 Stille Dichte</button>
   <button data-i="4" aria-pressed="false">5 Ruhig (Flow)</button>
+  <button data-i="5" aria-pressed="false">Aufgaben 1 Heute zuerst</button>
+  <button data-i="6" aria-pressed="false">Aufgaben 2 Ein Satz</button>
+  <button data-i="7" aria-pressed="false">Aufgaben 3 Liste und Detail</button>
+  <button data-i="8" aria-pressed="false">Aufgaben 4 Tasten und Ansichten</button>
   <span class="sp"></span>
   <button id="grid" aria-pressed="false">Alle vier nebeneinander</button>
 </header>
@@ -43,6 +47,10 @@ main.one figure{display:none}main.one figure.on{display:flex}
   <figure><figcaption>3 Perle</figcaption><iframe src="3-perle.html" title="Konzept 3"></iframe></figure>
   <figure><figcaption>4 Stille Dichte</figcaption><iframe src="4-stille-dichte.html" title="Konzept 4"></iframe></figure>
   <figure><figcaption>5 Ruhig (Flow)</figcaption><iframe src="5-ruhig-flow.html" title="Konzept 5"></iframe></figure>
+  <figure><figcaption>Aufgaben 1 · Heute zuerst</figcaption><iframe src="aufgaben-1-heute.html" title="Aufgaben-Konzept 1"></iframe></figure>
+  <figure><figcaption>Aufgaben 2 · Ein Satz, ein Filter</figcaption><iframe src="aufgaben-2-satz.html" title="Aufgaben-Konzept 2"></iframe></figure>
+  <figure><figcaption>Aufgaben 3 · Liste und Detail</figcaption><iframe src="aufgaben-3-detail.html" title="Aufgaben-Konzept 3"></iframe></figure>
+  <figure><figcaption>Aufgaben 4 · Tasten und Ansichten</figcaption><iframe src="aufgaben-4-tasten.html" title="Aufgaben-Konzept 4"></iframe></figure>
 </main>
 <script>
 const txt=[
@@ -50,7 +58,11 @@ const txt=[
  "Stufen: 5 Hauptziele plus ⌘K statt 13 Reitern, 7 Notch-Zustände, Flows Morgenstart und Meeting, Schnellerfassung mit Alt+Leertaste.",
  "Perle: ruhiger Begleiter mit Tageslicht (Morgen bis Nacht) und Stimmungen, kein Streak, keine Strafe. Aufgaben abhaken lässt die Perle reagieren.",
  "Stille Dichte: Power-User, dichte Listen, Tastatur zuerst, Hell/Dunkel mit Kontrast-Overlay.",
- "Ruhig (Flow): alle 13 Reiter gruppiert, eine Akzentfarbe, ⌘K-Suche, Chat mit Streaming und ruhige Animationen. Knopf „Flow ansehen“ spielt eine Sequenz ab."
+ "Ruhig (Flow): alle 13 Reiter gruppiert, eine Akzentfarbe, ⌘K-Suche, Chat mit Streaming und ruhige Animationen. Knopf „Flow ansehen“ spielt eine Sequenz ab.",
+ "Aufgaben 1 – Heute zuerst: nur Heute offen, Später und Ohne Datum zugeklappt, Filter im „…“-Menü, Details klappen in der Zeile auf. Vergleich: docs/design-team/AUFGABEN-KONZEPTE.md",
+ "Aufgaben 2 – Ein Satz, ein Filter: ein Feld legt an, sucht und filtert („morgen 15 Uhr 30 Min #kunde“), darunter eine Segmentzeile plus „Filter“.",
+ "Aufgaben 3 – Liste und Detail: schmale Liste links, alle Eigenschaften rechts, ↑↓ wechselt die Aufgabe.",
+ "Aufgaben 4 – Tasten und Ansichten: ein Schalter „Ansicht“ mit gespeicherten Ansichten, Tasten J K X F S D V und „/“-Befehle."
 ];
 const m=document.getElementById('m'),bs=[...document.querySelectorAll('button[data-i]')],fs=[...m.children],g=document.getElementById('grid'),info=document.getElementById('info');
 let cur=0;

@@ -5,6 +5,9 @@ import Foundation
 import Network
 import Security
 
+/// Für die Oberfläche: Pfad des eingehenden Webhooks.
+public enum IncomingWebhookInfo { public static let path = IncomingHook.path }
+
 enum IncomingHook {
   static let path = "/lumi/hook"
   static let maxBody = 64 * 1024
@@ -50,7 +53,7 @@ enum IncomingHook {
   }
 
   /// Roh-Bytes → Anfrage. Meldet „zu groß“ schon anhand von Content-Length, ohne den Rumpf abzuwarten.
-  static func parse(_ data: Data) -> Parsed {
+  static func parse(_ data: Data, maxBody: Int = maxBody) -> Parsed {
     let sep = Data("\r\n\r\n".utf8)
     guard let end = data.range(of: sep) else { return data.count > maxHeader ? .malformed : .incomplete }
     guard end.lowerBound <= maxHeader else { return .malformed }
@@ -147,17 +150,59 @@ final class IncomingHookHandler: @unchecked Sendable {
   }
 }
 
-/// TCP-Server nur auf der Loopback-Adresse. Je Verbindung eine Anfrage, danach zu.
-final class IncomingWebhookServer: @unchecked Sendable {
+/// Rohe HTTP-Antwort eines `HTTPListener`.
+struct HTTPReply: Equatable {
+  var status: Int
+  var headers: [String: String] = [:]
+  var body = Data()
+
+  static func json(_ status: Int, _ v: JSONValue) -> HTTPReply {
+    HTTPReply(status: status, headers: ["Content-Type": "application/json"], body: Data(v.jsonString().utf8))
+  }
+
+  init(status: Int, headers: [String: String] = [:], body: Data = Data()) {
+    self.status = status; self.headers = headers; self.body = body
+  }
+
+  /// Antwort des eingehenden Webhooks: {"ok","message"}.
+  init(_ r: IncomingHook.Response) {
+    self = .json(r.status, .object(["ok": .bool(r.status == 200), "message": .string(r.message)]))
+  }
+
+  var reason: String {
+    switch status {
+    case 202: "Accepted"
+    case 403: "Forbidden"
+    default: IncomingHook.Response(status: status, message: "").reason
+    }
+  }
+}
+
+/// Kleiner TCP/HTTP-Server (Network.framework) auf genau einer IPv4-Adresse. Je Verbindung eine Anfrage, danach zu.
+/// Gegenstellen, die `allowPeer` nicht erlaubt, werden sofort geschlossen.
+class HTTPListener: @unchecked Sendable {
   let port: Int
-  private let handler: IncomingHookHandler
-  private let queue = DispatchQueue(label: "lumi.incoming-webhook")
+  /// Adresse, auf der gelauscht wird (Standard 127.0.0.1; für Tailscale die eigene 100.x-Adresse).
+  let bindHost: String
+  private let maxBody: Int
+  private let maxConnections: Int
+  private let allowPeer: @Sendable (String) -> Bool
+  private let respond: @Sendable (IncomingHook.Request, String) async -> HTTPReply
+  private let queue = DispatchQueue(label: "lumi.http-listener")
   private var listener: NWListener?
   private var open = 0
   private let ready = DispatchSemaphore(value: 0)
   private var failure: String?
+  /// Bis dahin muss der Kopf da sein (Sekunden); danach hat die Antwort noch bis `maxSeconds`.
+  static let headerTimeout: Double = 10
+  static let maxSeconds: Double = 60
 
-  init(port: Int, handler: IncomingHookHandler) { self.port = port; self.handler = handler }
+  init(port: Int, bindHost: String = "127.0.0.1", maxBody: Int, maxConnections: Int,
+       allowPeer: @escaping @Sendable (String) -> Bool,
+       respond: @escaping @Sendable (IncomingHook.Request, String) async -> HTTPReply) {
+    self.port = port; self.bindHost = bindHost; self.maxBody = maxBody; self.maxConnections = maxConnections
+    self.allowPeer = allowPeer; self.respond = respond
+  }
 
   /// Gebundener Port (bei Port 0 der vom System gewählte).
   var boundPort: Int? { queue.sync { listener?.port.map { Int($0.rawValue) } } }
@@ -168,7 +213,7 @@ final class IncomingWebhookServer: @unchecked Sendable {
     l.start(queue: queue)
     listener = l
     _ = ready.wait(timeout: .now() + 3)
-    if let failure { l.cancel(); listener = nil; throw NSError(domain: "IncomingWebhook", code: 1, userInfo: [NSLocalizedDescriptionKey: failure]) }
+    if let failure { l.cancel(); listener = nil; throw NSError(domain: "HTTPListener", code: 1, userInfo: [NSLocalizedDescriptionKey: failure]) }
   }
 
   /// Startet ohne zu warten; `completion` (auf der Server-Queue) meldet einen Fehler, sobald er bekannt ist.
@@ -184,15 +229,17 @@ final class IncomingWebhookServer: @unchecked Sendable {
   private var onFailure: (@Sendable (String) -> Void)?
 
   private func makeListener() throws -> NWListener {
+    guard let address = IPv4Address(bindHost) else {
+      throw NSError(domain: "HTTPListener", code: 2, userInfo: [NSLocalizedDescriptionKey: "Ungültige Adresse"])
+    }
     let params = NWParameters.tcp
     let p = port == 0 ? NWEndpoint.Port.any : NWEndpoint.Port(rawValue: UInt16(port)) ?? .any
-    params.requiredLocalEndpoint = .hostPort(host: .ipv4(.loopback), port: p)
-    params.requiredInterfaceType = .loopback
+    params.requiredLocalEndpoint = .hostPort(host: .ipv4(address), port: p)
+    if address.isLoopback { params.requiredInterfaceType = .loopback }
     let l = try NWListener(using: params)
     l.newConnectionHandler = { [weak self] c in
-      // Nur Gegenstellen auf diesem Mac.
-      guard Self.isLoopback(c.endpoint) else { c.cancel(); return }
-      self?.serve(c)
+      guard let self, let peer = Self.peerIPv4(c.endpoint), self.allowPeer(peer) else { c.cancel(); return }
+      self.serve(c, peer: peer)
     }
     l.stateUpdateHandler = { [weak self] state in
       switch state {
@@ -202,6 +249,18 @@ final class IncomingWebhookServer: @unchecked Sendable {
       }
     }
     return l
+  }
+
+  /// IPv4 der Gegenstelle als „a.b.c.d“ (ohne Zonen-Anhang); alles andere nil.
+  static func peerIPv4(_ e: NWEndpoint) -> String? {
+    guard case .hostPort(let host, _) = e else { return nil }
+    switch host {
+    case .ipv4(let a): return a.rawValue.map(String.init).joined(separator: ".")
+    case .ipv6(let a):
+      if a.isLoopback { return "127.0.0.1" }
+      return a.asIPv4.map { $0.rawValue.map(String.init).joined(separator: ".") }
+    default: return nil
+    }
   }
 
   static func isLoopback(_ e: NWEndpoint) -> Bool {
@@ -214,43 +273,62 @@ final class IncomingWebhookServer: @unchecked Sendable {
     }
   }
 
+  /// Schließt den Listener sofort (Not-Aus); offene Verbindungen enden spätestens nach `maxSeconds`.
   func stop() { queue.sync { listener?.cancel(); listener = nil } }
 
-  private final class Buffer { var data = Data() }
+  private final class Buffer { var data = Data(); var parsed = false }
 
-  private func serve(_ c: NWConnection) {
-    guard open < 8 else { c.cancel(); return }
+  private func serve(_ c: NWConnection, peer: String) {
+    guard open < maxConnections else { c.cancel(); return }
     open += 1
     c.stateUpdateHandler = { [weak self] s in
       if case .cancelled = s { self?.queue.async { self?.open -= 1 } }
     }
     c.start(queue: queue)
-    queue.asyncAfter(deadline: .now() + 10) { c.cancel() }
     let buf = Buffer()
+    queue.asyncAfter(deadline: .now() + Self.headerTimeout) { if !buf.parsed { c.cancel() } }
+    queue.asyncAfter(deadline: .now() + Self.maxSeconds) { c.cancel() }
+    let maxBody = self.maxBody
     func receive() {
       c.receive(minimumIncompleteLength: 1, maximumLength: 16 * 1024) { [weak self] data, _, done, err in
         guard let self else { return }
         if let data { buf.data.append(data) }
-        switch IncomingHook.parse(buf.data) {
+        if buf.data.count > maxBody + IncomingHook.maxHeader { self.reply(c, .json(413, .object(["ok": false]))); return }
+        switch IncomingHook.parse(buf.data, maxBody: maxBody) {
         case .incomplete:
           if done || err != nil { c.cancel() } else { receive() }
         case .request(let r):
-          Task { self.reply(c, await self.handler.handle(r)) }
+          buf.parsed = true
+          let respond = self.respond
+          Task { self.reply(c, await respond(r, peer)) }
         case .tooLarge:
-          self.reply(c, .init(status: 413, message: "Zu groß (höchstens 64 KB)."))
+          buf.parsed = true
+          self.reply(c, .json(413, .object(["ok": false, "message": .string("Zu groß.")])))
         case .malformed:
-          self.reply(c, .init(status: 400, message: "Ungültige Anfrage."))
+          buf.parsed = true
+          self.reply(c, .json(400, .object(["ok": false, "message": .string("Ungültige Anfrage.")])))
         }
       }
     }
     receive()
   }
 
-  private func reply(_ c: NWConnection, _ r: IncomingHook.Response) {
-    let body = Data(JSONValue.object(["ok": .bool(r.status == 200), "message": .string(r.message)]).jsonString().utf8)
-    var out = Data("HTTP/1.1 \(r.status) \(r.reason)\r\nContent-Type: application/json\r\nContent-Length: \(body.count)\r\nConnection: close\r\n\r\n".utf8)
-    out.append(body)
+  private func reply(_ c: NWConnection, _ r: HTTPReply) {
+    var head = "HTTP/1.1 \(r.status) \(r.reason)\r\n"
+    for (k, v) in r.headers.sorted(by: { $0.key < $1.key }) { head += "\(k): \(v)\r\n" }
+    head += "Content-Length: \(r.body.count)\r\nConnection: close\r\n\r\n"
+    var out = Data(head.utf8)
+    out.append(r.body)
     c.send(content: out, contentContext: .finalMessage, isComplete: true, completion: .contentProcessed { _ in c.cancel() })
+  }
+}
+
+/// Eingehender Webhook: standardmäßig nur 127.0.0.1; mit Tailscale zusätzlich eine zweite Instanz auf der 100.x-Adresse.
+final class IncomingWebhookServer: HTTPListener, @unchecked Sendable {
+  init(port: Int, handler: IncomingHookHandler, bindHost: String = "127.0.0.1",
+       allowPeer: @escaping @Sendable (String) -> Bool = { $0.hasPrefix("127.") }) {
+    super.init(port: port, bindHost: bindHost, maxBody: IncomingHook.maxBody, maxConnections: 8, allowPeer: allowPeer,
+               respond: { r, _ in HTTPReply(await handler.handle(r)) })
   }
 }
 
@@ -269,6 +347,14 @@ extension CoreServices {
       audit(actor: AuditActor.webhook, tool: "incoming_notify", confirmed: false, ok: true, summary: "Benachrichtigung über Webhook")
     }
     changed()
+  }
+
+  /// Derselbe Handler für 127.0.0.1 und Tailscale (gemeinsames Rate-Limit).
+  func incomingHandler() -> IncomingHookHandler {
+    if let h = incomingHookHandler { return h }
+    let h = makeIncomingHandler()
+    incomingHookHandler = h
+    return h
   }
 
   func makeIncomingHandler() -> IncomingHookHandler {
@@ -294,11 +380,12 @@ extension CoreServices {
   func applyConnections() {
     let c = settings.connections
     if c.incomingWebhook { ensureIncomingToken() }
+    applyTailnet()
     guard options.plannerInterval != nil else { return }  // nur die laufende App öffnet Port und Netz
     if c.incomingWebhook {
       if incomingServer?.port != c.incomingWebhookPort {
         incomingServer?.stop(); incomingServer = nil
-        let server = IncomingWebhookServer(port: c.incomingWebhookPort, handler: makeIncomingHandler())
+        let server = IncomingWebhookServer(port: c.incomingWebhookPort, handler: incomingHandler())
         // Asynchron: der MainActor wartet nicht auf den Listener.
         incomingServer = server
         incomingError = nil

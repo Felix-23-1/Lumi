@@ -48,6 +48,8 @@ extension CoreServices {
     // Eigener Takt: ein langsamer oder toter Mailserver darf den 30-s-Takt nicht anhalten.
     Task { await refreshMailIfStale() }
     mailReminderTick()
+    // Eigener Takt: das Senden darf den 30-s-Takt nicht anhalten; gesendete Termine werden vor dem Senden gemerkt.
+    Task { @MainActor [weak self] in await self?.telegramReminderTick(events, s) }
     overdueAskTick()
     await networkWatchTick()
     await notionTasksTickIfStale()

@@ -77,7 +77,9 @@ enum TodayTimeline {
     // An freien Tagen gibt es weder Arbeitsbeginn noch Feierabend.
     let hours = freeHint == nil ? WorkWeek.hours(settings, date: today) : nil
 
-    let timed = o.eventsToday.filter { !$0.allDay }.sorted { ($0.start, $0.title) < ($1.start, $1.title) }
+    // Abgelehnte Einladungen stehen nicht im Tag.
+    let shown = o.eventsToday.filter { $0.declined != true }
+    let timed = shown.filter { !$0.allDay }.sorted { ($0.start, $0.title) < ($1.start, $1.title) }
     let nextStart = timed.first(where: { $0.start > now })?.start
     func rel(_ e: CalendarEvent) -> Rel {
       if let end = e.end { if end <= now { return .past } } else if e.start < now { return .past }
@@ -119,14 +121,14 @@ enum TodayTimeline {
 
     let eventsLeft = timed.filter { rel($0) != .past }.count
     let loose = o.todayTasks.filter { clock($0) == nil && !overdueIds.contains($0.id) }
-    let isEmpty = o.eventsToday.isEmpty && open.isEmpty
+    let isEmpty = shown.isEmpty && open.isEmpty
 
     return Model(
       lead: TodayLogic.greeting(now: now) + ".",
       summary: summary(eventsLeft: eventsLeft, openTasks: open.count, untilEnd: untilWorkEnd(hours: hours, now: now),
                        freeHint: freeHint, empty: isEmpty),
       showsBriefing: showsBriefing(now: now, doneOn: briefingDoneOn),
-      allDay: o.eventsToday.filter(\.allDay),
+      allDay: shown.filter(\.allDay),
       overdue: o.overdueTasks, past: past, pastEvents: pastEvents, entries: entries, loose: loose,
       isEmpty: isEmpty, isFreeDay: freeHint != nil)
   }

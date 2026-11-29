@@ -110,7 +110,9 @@ public final class MicrosoftCalendarProvider: CalendarProvider {
     let subject = (raw["subject"] as? String) ?? ""
     let link = (raw["onlineMeeting"] as? [String: Any])?["joinUrl"] as? String
     return CalendarEvent(id: eid, sourceId: id, title: subject.isEmpty ? "(ohne Titel)" : subject,
-                         start: start, end: end, allDay: allDay, notes: link.map { "Teams: \($0)" }, readOnly: false)
+                         start: start, end: end, allDay: allDay, notes: link.map { "Teams: \($0)" }, readOnly: false,
+                         declined: ((raw["responseStatus"] as? [String: Any])?["response"] as? String).map { $0 == "declined" },
+                         location: ((raw["location"] as? [String: Any])?["displayName"] as? String).flatMap { $0.isEmpty ? nil : $0 })
   }
 
   /// `{dateTime, timeZone}` → lokale, zonenlose Zeit. Ganztägig bleibt das Datum.
@@ -148,7 +150,7 @@ public final class MicrosoftCalendarProvider: CalendarProvider {
       URLQueryItem(name: "startDateTime", value: utc.string(from: start)),
       URLQueryItem(name: "endDateTime", value: utc.string(from: end)),
       URLQueryItem(name: "$top", value: "\(pageSize)"),
-      URLQueryItem(name: "$select", value: "id,subject,start,end,isAllDay,isCancelled,onlineMeeting"),
+      URLQueryItem(name: "$select", value: "id,subject,start,end,isAllDay,isCancelled,onlineMeeting,responseStatus,location"),
     ])
   }
 

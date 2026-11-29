@@ -32,6 +32,8 @@ Apple Intelligence. Native macOS-App in Swift/SwiftUI.
 
 Eine Tour mit Bildern: **[docs/ANLEITUNG.md](docs/ANLEITUNG.md)**
 
+Telegram auch bei schlafendem Mac: eigener kleiner Server, siehe **[relay/README.md](relay/README.md)**.
+
 ## Herunterladen
 
 **[⬇ Lumi.dmg (aktuelle Version)](https://github.com/Felix-23-1/Lumi/raw/main/download/Lumi.dmg)**

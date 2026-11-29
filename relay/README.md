@@ -109,7 +109,8 @@ cd relay && python3 -m unittest -v
 
 Alle Anfragen außer `/v1/health` tragen `X-Lumi-Time` (Unix-Sekunden) und
 `X-Lumi-Sig = base64(HMAC-SHA256(Schlüssel, Methode + "\n" + Pfad mit Query + "\n" + Zeit + "\n" + Body))`.
-Mehr als 300 s Zeitabweichung, Wiederholungen und Bodies über 256 KB werden abgelehnt.
+Mehr als 300 s Zeitabweichung, Wiederholungen und Bodies über 256 KB werden abgelehnt. Lumi hängt an jede Anfrage
+einen Zufallswert `n=…` an (Teil des signierten Pfads), damit zwei gleiche Anfragen in einer Sekunde keine Wiederholung sind.
 
 | Anfrage | Zweck |
 | --- | --- |

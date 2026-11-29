@@ -609,3 +609,18 @@ Nur mit einem echten Bot, einem freigegebenen Chat und echten Kalendertermine pr
 - Mit PIN „lösch die Aufgabe X“ oder „starte Kurzbefehl Y“: trotzdem Karte in der Insel. Bei „Nur notieren“ ändert die PIN nichts.
 - 3× falsche PIN („PIN 1111 …“) in 15 Min: Hinweis „Telegram-PIN gesperrt“ in der Insel; auch die richtige PIN geht 15 Min nicht. Telegram verrät weder Treffer noch Sperre.
 - Löschen verweigert (z. B. Nachricht älter als 48 h): einmal der Hinweis „Telegram-Nachricht nicht gelöscht“ in der Insel.
+
+## Telegram: Eigener Server (lumi-relay, echte VM und echter Bot)
+
+Nur mit einer Ubuntu-VM mit Docker, einem echten Bot und einem freigegebenen Chat prüfbar. Anleitung: `relay/README.md`.
+- In Lumi (Einstellungen → Verbindungen → Telegram → „Eigener Server“): „Schlüssel erzeugen“, „Einrichtungsdatei sichern …“. Die Datei hat die Rechte `-rw-------` (`ls -l`), enthält nur `TELEGRAM_BOT_TOKEN`, `ALLOWED_CHAT_IDS`, `RELAY_KEY`, `TZ`.
+- Datei als `.env` neben `relay/docker-compose.yml` auf die VM, `docker compose up -d`; `docker compose ps` zeigt „healthy“. `curl http://<vm>:8740/v1/health` → nur `{"ok":true,"version":"…"}`; `curl -X POST http://<vm>:8740/v1/heartbeat` → 401.
+- Adresse eintragen, Schalter an, „Verbindung testen“ → Punkt und „Verbunden mit lumi-relay …“. Falscher Schlüssel (neu erzeugen, ohne Datei neu zu kopieren) → „Schlüssel passt nicht“.
+- Status „Bot läuft über deinen Server“. Nachricht an den Bot → Antwort wie bisher; PIN-Nachricht wird gelöscht; „lösch …“ → Karte am Mac.
+- Termin in 20 Min mit Vorlauf 15 Min anlegen, Mac zuklappen (Ruhezustand): nach 5 Min kommt die Erinnerung trotzdem. Antwort „nochmal in 5 Min“ (als Antwort auf die Erinnerung) → „Okay, …“ und 5 Min später „Nochmal zur Erinnerung: …“, alles bei schlafendem Mac.
+- Mac schläft, Nachricht an den Bot → einmal „Lumi ist gerade nicht erreichbar (Mac schläft) …“; zweite Nachricht innerhalb von 30 Min → keine weitere Auto-Antwort. Mac aufwecken → Lumi beantwortet beide Nachrichten.
+- `docker compose stop` → nach ca. 2 Min holt Lumi selbst ab (Antworten kommen wieder, Status nennt den Rückfall), Erinnerungen kommen vom Mac; `docker compose start` → nach spätestens einem Abruf übernimmt der Server wieder. Keine Erinnerung kommt doppelt.
+- `docker compose logs lumi-relay`: keine Nachrichtentexte, kein Token, kein Schlüssel; nur Zahlen und Fehler.
+- Tailscale: Tailscale auf VM und Mac, Tailscale-Adresse (`http://100.x.y.z:8740` oder `*.ts.net`) eintragen, Mac ins Mobilfunknetz: „Verbindung testen“ grün. `RELAY_BIND=<Tailscale-IP>` in `.env`, neu starten: aus dem LAN nicht mehr erreichbar.
+- Neustart der VM: Container startet von selbst, gesendete Erinnerungen kommen nicht nochmal, wartende Nachrichten bleiben.
+- Abgelehnte Einladung (Apple oder Outlook) in 10 Min: keine Erinnerung, steht nicht im Heute-Ablauf. Termin um 00:10 mit Vorlauf 15 Min: Erinnerung um 23:55. WLAN kurz aus, während eine Erinnerung fällig wird: sie kommt nach dem Wiederverbinden (bis zu 3 Versuche, nur vor Beginn).

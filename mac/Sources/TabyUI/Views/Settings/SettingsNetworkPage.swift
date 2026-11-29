@@ -16,16 +16,15 @@ extension SettingsView {
         .opacity(form.networkToolsEnabled ? 1 : 0.4)
       VStack(alignment: .leading, spacing: 4) {
         Text("Ins Internet geht nur auf Knopfdruck:")
-          .font(.system(size: 12, weight: .medium)).foregroundStyle(Theme.secondary)
+          .font(.system(size: 12, weight: .semibold)).foregroundStyle(Theme.secondary)
         Text("• Speedtest → Apple (networkQuality)\n• Öffentliche IP → ipify.org\n• DNS-Abfrage → dein DNS-Server")
-          .font(.system(size: 11)).foregroundStyle(Theme.secondary)
+          .font(.system(size: 12)).foregroundStyle(Theme.tertiary)
           .fixedSize(horizontal: false, vertical: true)
         Text("Ping, Portprüfung und Geräte bleiben in deinem Netz. Gerätedaten bleiben lokal auf dem Mac.")
-          .font(.system(size: 11)).foregroundStyle(Theme.secondary)
+          .font(.system(size: 12)).foregroundStyle(Theme.tertiary)
           .fixedSize(horizontal: false, vertical: true)
       }
     }
-    .tabyCard()
   }
 
 }

@@ -154,7 +154,7 @@ struct NotionBodyView: View {
     case .toggle:
       HStack(alignment: .firstTextBaseline, spacing: 6) {
         Image(systemName: "chevron.right")
-          .font(.system(size: 9, weight: .bold))
+          .font(.system(size: 9, weight: .semibold))
           .foregroundStyle(Theme.tertiary)
           .frame(width: 10)
         plain(l.text, Theme.text)

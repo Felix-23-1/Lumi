@@ -84,7 +84,8 @@ struct PlanPickerView: View {
                     .font(.system(size: 11, weight: .regular))
                     .foregroundStyle(Theme.tertiary)
                     .padding(.horizontal, 8)
-                    .padding(.top, 2)
+                    .padding(.top, 14)
+                    .padding(.bottom, 2)
                 }
                 ForEach(group.tasks) { t in taskRow(t) }
               }
@@ -141,7 +142,9 @@ struct PlanPickerView: View {
         .foregroundStyle(Theme.text)
         .lineLimit(1)
       Spacer(minLength: 4)
-      if let chip = TaskLogic.dueChip(t.due, now: now) { DueChipView(info: chip) }
+      if let chip = TaskLogic.dueChip(t.due, now: now) {
+        RuhigMeta(text: chip.label, dot: chip.kind == .overdue ? .warn : nil, tone: chip.kind == .overdue ? Theme.secondary : Theme.tertiary)
+      }
     }
     .padding(.horizontal, 8)
     .padding(.vertical, 5)
@@ -198,7 +201,7 @@ struct PlanPickerView: View {
         }
       }
       if let warning {
-        Banner(symbol: "exclamationmark.triangle.fill", text: warning)
+        RuhigMeta(text: warning, dot: .warn, tone: Theme.secondary, lines: 3)
       }
     }
     .padding(.vertical, 6)

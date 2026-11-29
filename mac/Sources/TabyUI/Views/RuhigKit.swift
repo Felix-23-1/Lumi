@@ -44,11 +44,14 @@ struct RuhigDot: View {
 struct RuhigMeta: View {
   let text: String
   var dot: RuhigDot.Kind?
+  /// Warnungen in t2 statt t3 (Punkt + Text, kein Ausrufezeichen).
+  var tone: Color = Theme.tertiary
+  var lines = 1
 
   var body: some View {
     HStack(spacing: 6) {
       if let dot { RuhigDot(kind: dot) }
-      Text(text).font(.system(size: 12)).foregroundStyle(Theme.tertiary).lineLimit(1).truncationMode(.tail)
+      Text(text).font(.system(size: 12)).foregroundStyle(tone).lineLimit(lines).truncationMode(.tail)
     }
   }
 }

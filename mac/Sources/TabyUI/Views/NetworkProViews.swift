@@ -17,9 +17,9 @@ struct NetworkProPreview {
 extension StatusTone {
   var color: Color {
     switch self {
-    case .good: Theme.green
+    case .good: Theme.accent
     case .neutral: Theme.tertiary
-    case .warn: Theme.amber
+    case .warn: Theme.warn
     }
   }
 }
@@ -99,7 +99,7 @@ private struct ScanPane: View {
         Spacer(minLength: 0)
       }
       if let error {
-        Banner(symbol: "exclamationmark.circle.fill", text: error, tint: Theme.red)
+        Banner(symbol: "exclamationmark.circle.fill", text: error, tint: Theme.warn)
         if refused {
           Text(NetworkProLogic.refusalHint).font(.system(size: 12)).foregroundStyle(Theme.tertiary)
             .fixedSize(horizontal: false, vertical: true)
@@ -112,7 +112,7 @@ private struct ScanPane: View {
   private func result(_ r: ScanReport) -> some View {
     VStack(alignment: .leading, spacing: 6) {
       HStack(spacing: 8) {
-        Chip(text: r.up ? "Host aktiv" : "Host antwortet nicht", tint: r.up ? Theme.green : Theme.red)
+        Chip(text: r.up ? "Host aktiv" : "Host antwortet nicht", tint: r.up ? Theme.accent : Theme.warn)
         Text(r.ip.map { "\(r.host) · \($0)" } ?? r.host)
           .font(.system(size: 12, design: .monospaced)).foregroundStyle(Theme.text.opacity(0.9))
           .lineLimit(1)
@@ -190,7 +190,7 @@ private struct ConnectionsPane: View {
           .buttonStyle(PillButtonStyle(kind: .secondary, compact: true))
           .disabled(busy)
       }
-      if let error { Banner(symbol: "exclamationmark.circle.fill", text: error, tint: Theme.red) }
+      if let error { Banner(symbol: "exclamationmark.circle.fill", text: error, tint: Theme.warn) }
       CollapsibleSection(symbol: "arrow.left.arrow.right", title: "Offene Verbindungen",
                          count: network.connections.isEmpty ? nil : network.connections.count,
                          collapsed: $collapsed) {
@@ -215,7 +215,7 @@ private struct ConnectionsPane: View {
       VStack(alignment: .leading, spacing: 2) {
         HStack(spacing: 6) {
           Text(c.app).font(.system(size: 13)).foregroundStyle(Theme.text).lineLimit(1)
-          Chip(text: NetworkProLogic.connectionTag(c), tint: c.isLocal ? Theme.blue : Theme.amber)
+          Chip(text: NetworkProLogic.connectionTag(c), tint: c.isLocal ? Theme.accent : Theme.warn)
         }
         Text("→ \(NetworkProLogic.connectionTarget(c))")
           .font(.system(size: 11, design: .monospaced)).foregroundStyle(Theme.secondary).lineLimit(1)
@@ -267,7 +267,7 @@ private struct CapturePane: View {
   var body: some View {
     VStack(alignment: .leading, spacing: 8) {
       if !running {
-        Banner(symbol: "lock.shield", text: NetworkProLogic.captureWarning, tint: Theme.amber)
+        Banner(symbol: "lock.shield", text: NetworkProLogic.captureWarning, tint: Theme.warn)
         Text("Mitschnitt zeichnet den Datenverkehr deines Macs auf, um Verbindungen nachzuvollziehen.")
           .font(.system(size: 12)).foregroundStyle(Theme.tertiary)
           .fixedSize(horizontal: false, vertical: true)
@@ -275,7 +275,7 @@ private struct CapturePane: View {
       } else {
         live
       }
-      if let error { Banner(symbol: "exclamationmark.circle.fill", text: error, tint: Theme.red) }
+      if let error { Banner(symbol: "exclamationmark.circle.fill", text: error, tint: Theme.warn) }
       Text("Nur die Kopfdaten werden angezeigt. Die .pcap enthält die vollständigen Pakete und bleibt lokal auf deinem Mac.")
         .font(.system(size: 12)).foregroundStyle(Theme.tertiary)
         .fixedSize(horizontal: false, vertical: true)
@@ -444,7 +444,7 @@ private struct ServersPane: View {
         Text("Noch keine eigenen Server eingetragen.").font(.system(size: 12)).foregroundStyle(Theme.tertiary)
       }
       ForEach(network.ownServers) { s in serverRow(s) }
-      if let error { Banner(symbol: "exclamationmark.circle.fill", text: error, tint: Theme.red) }
+      if let error { Banner(symbol: "exclamationmark.circle.fill", text: error, tint: Theme.warn) }
       if formOpen {
         form
       } else {

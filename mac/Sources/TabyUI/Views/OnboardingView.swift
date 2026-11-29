@@ -472,9 +472,9 @@ public struct OnboardingView: View {
   }
 
   private var donePage: some View {
-    VStack(spacing: 14) {
-      Spacer(minLength: 6)
-      TabyMascot(mood: .love, size: 90, glow: true)
+    VStack(spacing: 10) {
+      // Normale Lumi-Gestalt (wie im Chat), nicht die rosa Liebes-Stimmung mit Schimmer.
+      TabyMascot(mood: .idle, size: 64)
       HStack(spacing: 8) {
         Text("Alles bereit!").font(.system(size: 26)).tracking(-0.2).foregroundStyle(Theme.text)
         Button { go(.howTo) } label: { Image(systemName: "questionmark.circle").font(.system(size: 16)).foregroundStyle(Theme.tertiary) }
@@ -482,7 +482,8 @@ public struct OnboardingView: View {
           .help("So geht’s")
           .accessibilityLabel("So geht’s")
       }
-      VStack(alignment: .leading, spacing: 6) {
+      LazyVGrid(columns: [GridItem(.flexible(), alignment: .leading), GridItem(.flexible(), alignment: .leading)],
+                alignment: .leading, spacing: 6) {
         // Nur gehakt, was tatsächlich gespeichert ist (nicht, was gerade ausgewählt ist).
         summary(model.state?.settings.hasApiKey == true || model.state?.settings.llmModel == TabySettings.appleIntelligenceModel,
                 "Sprachmodell")
@@ -509,7 +510,6 @@ public struct OnboardingView: View {
         .buttonStyle(PillButtonStyle(kind: .secondary, compact: true))
       Text("Alles lässt sich später in den Einstellungen ändern.")
         .font(.system(size: 12)).foregroundStyle(Theme.tertiary)
-      Spacer(minLength: 0)
     }
     .frame(maxWidth: .infinity)
   }
@@ -570,8 +570,17 @@ public struct OnboardingView: View {
   }
 
   private func summary(_ ok: Bool, _ text: String) -> some View {
-    Label(text, systemImage: ok ? "checkmark.circle" : "circle")
-      .font(.system(size: 13)).foregroundStyle(ok ? Theme.text : Theme.tertiary)
+    HStack(spacing: 6) {
+      if ok {
+        Image(systemName: "checkmark").font(.system(size: 10, weight: .semibold)).foregroundStyle(Theme.accent).frame(width: 12)
+      } else {
+        RuhigDot(kind: .off).frame(width: 12)
+      }
+      Text(text).font(.system(size: 13)).foregroundStyle(ok ? Theme.text : Theme.tertiary).lineLimit(1)
+      if !ok { Text("später").font(.system(size: 11)).foregroundStyle(Theme.tertiary) }
+    }
+    .accessibilityElement(children: .combine)
+    .accessibilityValue(ok ? "erledigt" : "später")
   }
 
   // MARK: Aktionen

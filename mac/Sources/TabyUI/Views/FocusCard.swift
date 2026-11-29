@@ -1,4 +1,4 @@
-// Fokus-Timer in "Heute": Start-Knopf (die laufende Sitzung zeigt `RunningFocusRow`). Die Restzeit-Rechnung
+// Fokus-Timer in "Heute": Start sitzt an der Jetzt-Linie (die laufende Sitzung zeigt `RunningFocusRow`). Die Restzeit-Rechnung
 // ist rein (bekommt `now`); nur die Anzeige nutzt die echte Uhr (TimelineView, 1 s, nur solange ein Fokus läuft).
 import SwiftUI
 import TabyCore
@@ -18,69 +18,6 @@ enum FocusLogic {
     guard minutes > 0 else { return nil }
     if minutes < 60 { return "Heute fokussiert: \(minutes) Min" }
     return "Heute fokussiert: \(minutes / 60) Std \(minutes % 60) Min"
-  }
-}
-
-struct FocusCard: View {
-  let state: AppState
-  @EnvironmentObject private var model: AppModel
-  @Environment(\.tabySnapshot) private var snapshot
-  /// Ergebnis von „Was jetzt?“ (nur Anzeige, bis zum nächsten Druck).
-  @State private var pick: WhatNowPick?
-  @State private var pickError: String?
-
-  /// `pick` nur für Snapshots: Ergebnis von „Was jetzt?“ sofort zeigen.
-  init(state: AppState, pick: WhatNowPick? = nil) {
-    self.state = state
-    _pick = State(initialValue: pick)
-  }
-
-  var body: some View {
-    VStack(alignment: .leading, spacing: 8) {
-      if state.focus == nil {
-        HStack(spacing: 8) {
-          Button {
-            Task {
-              _ = await model.services.startFocus(taskId: nil, minutes: nil)
-              await model.refresh()
-            }
-          } label: {
-            Label("Fokus starten · \(state.settings.focusMinutes) Min", systemImage: "timer").lineLimit(1)
-          }
-          .buttonStyle(PillButtonStyle(kind: .primary, compact: true))
-          .fixedSize()
-          // Zweitknopf: klein, ohne Füllung. Pause und Statistik liegen im „…“-Menü der Kopfzeile.
-          Button { whatNow() } label: {
-            Label("Was jetzt?", systemImage: "sparkles").lineLimit(1)
-          }
-          .buttonStyle(PillButtonStyle(kind: .ghost, compact: true))
-          .fixedSize()
-          .help("Nächste Aufgabe wählen und Fokus dafür starten")
-          Spacer(minLength: 0)
-        }
-      }
-      // Auch nach dem Start sichtbar: „Was jetzt?“ startet den Fokus selbst.
-      if let pick {
-        (Text("Jetzt: ").foregroundStyle(Theme.secondary)
-          + Text(pick.task.title).font(.system(size: 12, weight: .semibold)).foregroundStyle(Theme.text)
-          + Text(" – \(pick.reason)").foregroundStyle(Theme.secondary))
-          .font(.system(size: 12))
-          .lineLimit(2)
-      }
-      if let pickError {
-        Text(pickError).font(.system(size: 11)).foregroundStyle(Theme.tertiary)
-      }
-    }
-  }
-
-  private func whatNow() {
-    Task {
-      switch await model.services.whatNow() {
-      case .ok(let p): pick = p; pickError = nil
-      case .failure(_, let error): pick = nil; pickError = error
-      }
-      await model.refresh()
-    }
   }
 }
 

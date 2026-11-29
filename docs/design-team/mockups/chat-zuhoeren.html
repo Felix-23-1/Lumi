@@ -1,0 +1,356 @@
+<!doctype html>
+<html lang="de" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lumi – Chat Zuhören</title>
+<!--
+  Zuhören-Atmosphäre im Chat (Ruhig/Flow). Drei Varianten, Schale und Chat aus 5-ruhig-flow.html.
+  Ein Pegel-Modell für alle Varianten (siehe Skript):
+    --lv  Stimmpegel 0…1, geglättet mit ~120 ms Zeitkonstante
+    --on  Hüllkurve an/aus: Einblenden ~120 ms, Ausblenden genau 500 ms (ease-out)
+  Effekte liegen in .fx (z-index 0) HINTER .page (z-index 1); sie nehmen keine Klicks an.
+  Nur transform + opacity werden pro Bild geändert, höchstens 30 Mal pro Sekunde, und nur solange
+  zugehört wird oder die Ausblendung läuft (.live). Sonst sind die Ebenen versteckt und pausiert.
+
+  SwiftUI-Zuordnung (allgemein):
+    - Pegel kommt aus dem Audio-Tap (RMS → dB → 0…1), dort mit einem Einpol-Filter (τ 120 ms) geglättet.
+    - TimelineView(.animation(minimumInterval: 1/30, paused: !isListening && fade == 0)) liest den Pegel;
+      außerhalb des Zuhörens läuft KEINE Timeline.
+    - --on = withAnimation(.easeIn(duration: 0.12)) beim Start, .easeOut(duration: 0.5) beim Stopp.
+    - Ebene als .background { … } des Chat-Inhalts, .allowsHitTesting(false), .drawingGroup() nicht nötig.
+    - Bewegung reduzieren (@Environment(\.accessibilityReduceMotion) oder Einstellung): keine Skalierung,
+      keine Drift, keine Wellen-Animation; nur .opacity folgt dem Pegel.
+-->
+<style>
+:root{
+  --isl:#050506; --s1:#101114; --s2:#17181C; --s3:#202228;
+  --text:#F4F1EA; --t2:#B4B8C0; --t3:#8E939C;
+  --accent:#7EA6E8; --on-accent:#0B0C0E; --ring:#8FD3FF;
+  --hair:rgba(255,255,255,.08);
+  --d1:180ms; --d2:320ms; --d3:520ms;
+  --ease:cubic-bezier(.22,.7,.2,1);
+  --font:-apple-system,"SF Pro Text","SF Pro",system-ui,"Segoe UI",sans-serif;
+}
+*{box-sizing:border-box;margin:0}
+html,body{height:100%}
+body{font:400 13px/20px var(--font);color:var(--text);overflow:hidden;background:#0b0d12;-webkit-font-smoothing:antialiased}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:6px}
+.desk{position:fixed;inset:0;background:
+  radial-gradient(1100px 620px at 22% 12%,rgba(74,92,142,.34),transparent 62%),
+  radial-gradient(900px 560px at 82% 88%,rgba(70,54,102,.30),transparent 62%),
+  linear-gradient(170deg,#0c0f17,#12141d 55%,#0e0f16)}
+
+/* ---------- Bühne (nicht Teil der App) ---------- */
+.bar{position:fixed;top:14px;left:0;right:0;z-index:20;display:flex;flex-direction:column;align-items:center;gap:6px;padding:0 16px}
+.row{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:10px}
+.seg{display:flex;padding:2px;border-radius:999px;background:var(--s2);box-shadow:0 0 0 1px var(--hair)}
+.seg button{height:26px;padding:0 12px;border-radius:999px;color:var(--t2);font:400 12px var(--font);transition:background var(--d1) var(--ease),color var(--d1) var(--ease)}
+.seg button[aria-pressed="true"]{background:var(--s3);color:var(--text);font-weight:600}
+.talk{height:30px;padding:0 16px;border-radius:999px;background:var(--accent);color:var(--on-accent);font:600 12px var(--font);user-select:none;touch-action:none;transition:transform 120ms var(--ease)}
+.talk:active{transform:scale(.97)}
+.talk[aria-pressed="true"]{background:var(--ring)}
+.sw{display:flex;align-items:center;gap:8px;color:var(--t2);font-size:12px;cursor:pointer}
+.sw i{position:relative;width:34px;height:20px;border-radius:999px;background:var(--s3);transition:background var(--d2) var(--ease)}
+.sw i::after{content:"";position:absolute;left:2px;top:2px;width:16px;height:16px;border-radius:50%;background:#fff;transition:transform var(--d2) var(--ease)}
+.sw input{position:absolute;opacity:0;pointer-events:none}
+.sw input:checked+i{background:var(--accent)}
+.sw input:checked+i::after{transform:translateX(14px)}
+.sw input:focus-visible+i{outline:2px solid var(--accent);outline-offset:2px}
+.note{font-size:12px;color:var(--t3);text-align:center;max-width:720px}
+
+/* ---------- Insel (offen, fest auf Chat) ---------- */
+.stage{position:fixed;top:96px;left:0;right:0;display:flex;justify-content:center;transform-origin:50% 0;z-index:10}
+.island{position:relative;flex:none;width:800px;height:680px;border-radius:0 0 26px 26px;background:var(--isl);overflow:hidden;
+  box-shadow:0 0 0 1px var(--hair),0 24px 60px rgba(0,0,0,.45),0 8px 20px rgba(0,0,0,.3)}
+.rail{position:absolute;left:0;top:0;bottom:0;width:64px;padding:76px 12px 24px;display:flex;flex-direction:column;z-index:6;background:var(--isl)}
+.rail .head{position:absolute;left:16px;top:20px;width:32px;height:32px}
+.nav{position:relative;flex:none;height:34px;display:flex;align-items:center;padding:0 12px;border-radius:8px;color:var(--t2)}
+.nav svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+.nav.on{background:var(--s2);color:var(--text)}.nav.on svg{color:var(--accent)}
+.nav.on::before{content:"";position:absolute;left:0;top:8px;bottom:8px;width:2px;border-radius:2px;background:var(--accent)}
+.grp{height:24px;flex:none;position:relative}
+.grp::before{content:"";position:absolute;left:13px;top:50%;width:14px;height:1px;background:var(--hair)}
+.rail .push{flex:1}
+.main{position:absolute;left:64px;top:0;right:0;bottom:0}
+.hd{height:76px;padding:20px 28px 0 28px;display:flex;align-items:flex-start;gap:12px}
+.hd h2{font:600 17px/24px var(--font)}
+.hd small{display:block;font:400 12px/16px var(--font);color:var(--t3);transition:color var(--d2) var(--ease)}
+.pages.on .hd small,.hd small.on{color:var(--t2)}
+.hd .sp{flex:1}
+.pill{height:28px;padding:0 12px;border-radius:999px;background:var(--s2);color:var(--t2);display:inline-flex;align-items:center;gap:8px;font:400 12px var(--font)}
+.kbd{font:600 10px var(--font);color:var(--t3);border:1px solid var(--hair);border-radius:4px;padding:0 5px;line-height:16px}
+.xb{width:28px;height:28px;border-radius:50%;color:var(--t3);display:grid;place-items:center}
+
+/* ---------- Seite + Effektebene ---------- */
+.pages{position:absolute;left:0;right:0;top:76px;bottom:0;overflow:hidden;--lv:0;--on:0}
+.page{position:absolute;inset:0;z-index:1;padding:4px 28px 36px 28px}
+.fx{position:absolute;inset:0;z-index:0;pointer-events:none;overflow:hidden}
+.pages:not(.live) .fx{visibility:hidden}
+.pages:not(.live) .anim{animation-play-state:paused}
+.v{position:absolute;inset:0;display:none}
+.pages[data-v="a"] .va,.pages[data-v="b"] .vb,.pages[data-v="c"] .vc{display:block}
+
+/* A · Atem — großes, weiches Radiallicht hinter der Pille, atmet, Größe/Helligkeit folgen dem Pegel.
+   SwiftUI: Ellipse().fill(RadialGradient([#8FD3FF .42, #7EA6E8 .22, #7EA6E8 .07, clear], endRadius: 490))
+            .frame(980×560).position(Pillenmitte)
+            .scaleEffect(0.78 + 0.32·lv × atem).opacity(on · (0.35 + 0.65·lv)).
+   Atmen: scaleEffect 0,96 ↔ 1,04 mit .easeInOut(5,2 s).repeatForever – nur solange zugehört wird. */
+.va .glow{position:absolute;left:50%;bottom:63px;width:980px;height:560px;margin:0 0 -280px -490px;opacity:var(--on)}
+.va .breath{position:absolute;inset:0;animation:atem 5.2s ease-in-out infinite}
+.va .lvl{position:absolute;inset:0;border-radius:50%;
+  background:radial-gradient(closest-side,rgba(143,211,255,.52),rgba(126,166,232,.26) 40%,rgba(126,166,232,.08) 68%,transparent);
+  opacity:calc(.35 + .65*var(--lv));transform:scale(calc(.78 + .32*var(--lv)))}
+@keyframes atem{0%,100%{transform:scale(.96);opacity:.86}50%{transform:scale(1.04);opacity:1}}
+
+/* B · Wellen — 3 weiche Lichtwellen laufen von der Kugel in der Pille über den unteren Chatbereich.
+   SwiftUI: ForEach(0..<3) { Circle().fill(RadialGradient(Ring-Stops)).frame(1100)
+            .scaleEffect(p).opacity(fade(p)) }, p = Phase aus TimelineView-Datum (3,9 s, versetzt um 1/3),
+            Gruppe .scaleEffect(0.85 + 0.25·lv, anchor: Kugel).opacity(on · (0.25 + 0.75·lv)).
+   Kern: kleiner RadialGradient an der Kugel, opacity folgt lv. */
+.vb .src{position:absolute;left:54px;bottom:63px;width:0;height:0;opacity:var(--on);transform:scale(calc(.85 + .25*var(--lv)))}
+.vb .amp{position:absolute;left:0;top:0;opacity:calc(.25 + .75*var(--lv))}
+.vb .wv{position:absolute;left:-550px;top:-550px;width:1100px;height:1100px;border-radius:50%;opacity:0;
+  background:radial-gradient(circle closest-side,transparent 50%,rgba(126,166,232,.09) 74%,rgba(143,211,255,.28) 93%,transparent);
+  animation:welle 3.9s cubic-bezier(.22,.7,.2,1) infinite}
+.vb .wv:nth-child(2){animation-delay:-1.3s}
+.vb .wv:nth-child(3){animation-delay:-2.6s}
+.vb .core{position:absolute;left:-120px;top:-120px;width:240px;height:240px;border-radius:50%;
+  background:radial-gradient(closest-side,rgba(143,211,255,.40),rgba(126,166,232,.12) 55%,transparent)}
+@keyframes welle{0%{transform:scale(.06);opacity:0}16%{opacity:1}100%{transform:scale(1);opacity:0}}
+
+/* C · Aura — der ganze Chat-Hintergrund bekommt eine leise, driftende Aurora; die Kugel glüht sanft.
+   SwiftUI: ZStack mit 3 Ellipsen + RadialGradient, je .offset/.scaleEffect über langsame
+            .easeInOut(19/23/29 s).repeatForever(autoreverses:) – nur solange zugehört wird;
+            Gruppe .opacity(on · (0.25 + 0.75·lv)). Kugel: Circle RadialGradient hinter dem Maskottchen
+            in der Pille, .opacity(on · (0.35 + 0.65·lv)).scaleEffect(0.9 + 0.2·lv). Kein .blur nötig. */
+.vc .aur{position:absolute;inset:0;opacity:calc(var(--on)*(.25 + .75*var(--lv)))}
+.vc .aur::before{content:"";position:absolute;inset:0;background:linear-gradient(to top,rgba(126,166,232,.10),transparent 62%)}
+.vc .b{position:absolute;border-radius:50%}
+.vc .b1{left:-22%;bottom:-38%;width:82%;height:88%;background:radial-gradient(closest-side,rgba(126,166,232,.30),transparent);animation:dr1 19s ease-in-out infinite alternate}
+.vc .b2{right:-18%;bottom:-30%;width:72%;height:80%;background:radial-gradient(closest-side,rgba(143,211,255,.22),transparent);animation:dr2 23s ease-in-out infinite alternate}
+.vc .b3{left:22%;top:-24%;width:62%;height:62%;background:radial-gradient(closest-side,rgba(96,128,200,.13),transparent);animation:dr3 29s ease-in-out infinite alternate}
+@keyframes dr1{to{transform:translate(22%,-8%) scale(1.14)}}
+@keyframes dr2{to{transform:translate(-20%,-12%) scale(.9)}}
+@keyframes dr3{to{transform:translate(-14%,16%) scale(1.12)}}
+.halo{position:absolute;left:-15px;top:-15px;width:62px;height:62px;border-radius:50%;pointer-events:none;opacity:0;
+  background:radial-gradient(closest-side,rgba(143,211,255,.55),rgba(126,166,232,.18) 58%,transparent)}
+.pages[data-v="c"] .halo{opacity:calc(var(--on)*(.35 + .65*var(--lv)));transform:scale(calc(.9 + .2*var(--lv)))}
+
+/* Bewegung reduzieren: statisches weiches Licht, keine Skalierung/Drift/Wellen; nur Deckkraft folgt dem Pegel. */
+html[data-rm="1"] .anim{animation:none!important}
+html[data-rm="1"] .va .lvl,html[data-rm="1"] .vb .src,html[data-rm="1"] .halo{transform:none!important}
+html[data-rm="1"] .vb .wv{opacity:1}
+html[data-rm="1"] .vb .wv:nth-child(1){transform:scale(.34);opacity:.55}
+html[data-rm="1"] .vb .wv:nth-child(2){transform:scale(.6);opacity:.32}
+html[data-rm="1"] .vb .wv:nth-child(3){transform:scale(.88);opacity:.16}
+
+/* ---------- Chat (aus 5-ruhig-flow.html) ---------- */
+.chatw{display:flex;flex-direction:column;height:100%}
+.log{flex:1;overflow:auto;display:flex;flex-direction:column;gap:16px;padding:4px 4px 12px 0;scrollbar-width:thin;scrollbar-color:var(--s3) transparent}
+.log>:first-child{margin-top:auto}
+.msg.u{align-self:flex-end;max-width:70%;background:var(--s2);border-radius:14px;padding:8px 14px}
+.msg.l{display:flex;gap:12px;align-items:flex-start;max-width:560px}
+.msg.l .av{width:22px;height:22px;flex:none}
+.msg .did{display:block;color:var(--t3);font-size:12px;margin-top:2px}
+.field.pill{position:relative;display:flex;align-items:center;margin:8px 0 0;height:54px;padding:0 12px 0 10px;gap:12px;border-radius:999px;background:rgba(58,58,60,.85);box-shadow:0 8px 24px rgba(0,0,0,.28);backdrop-filter:blur(14px)}
+/* bestehender Zuhör-Ring: 1,5 pt #8FD3FF, Deckkraft folgt dem Pegel */
+.field.pill::after{content:"";position:absolute;inset:0;border-radius:inherit;box-shadow:inset 0 0 0 1.5px var(--ring);pointer-events:none;opacity:calc(var(--on)*(.25 + .75*var(--lv)))}
+.ow{position:relative;width:32px;height:32px;flex:none}
+.ow .orb{position:relative;width:32px;height:32px;animation:breathe 6s ease-in-out infinite}
+.dict{flex:1;min-width:0;display:flex;overflow:hidden;white-space:nowrap;font-size:14px;line-height:20px}
+.dict.ov{justify-content:flex-end;-webkit-mask-image:linear-gradient(90deg,transparent,#000 28px);mask-image:linear-gradient(90deg,transparent,#000 28px)}
+.dict .dt{white-space:pre}
+.dict .ph{color:#9A9A9E}
+.dict .fin{color:#F4F1EA}
+.dict .par{color:#B4B8C0}
+.ib{width:28px;height:28px;border-radius:50%;display:grid;place-items:center;color:var(--t3);transition:color var(--d1) var(--ease),background var(--d1) var(--ease)}
+.ib:hover{background:var(--s3);color:var(--text)}
+.pages.on .ib.mic{color:var(--ring)}
+.send{width:28px;height:28px;border-radius:50%;background:var(--s3);color:var(--t3);display:grid;place-items:center;transition:background var(--d1) var(--ease),color var(--d1) var(--ease)}
+.send.on{background:var(--accent);color:var(--on-accent)}
+.orb{display:block;flex:none;filter:drop-shadow(0 0 2px rgba(8,66,118,.6))}
+.orb .arc{opacity:0}
+.orb .eye{transform-box:fill-box;transform-origin:center;transform:scale(1,var(--es,1));transition:transform 160ms var(--ease)}
+.pages.on .ow .orb,.rail.on .head .orb{--es:1.25}
+@keyframes breathe{50%{transform:scale(1.05)}}
+html[data-rm="1"] .ow .orb{animation:none}
+</style>
+</head>
+<body>
+<div class="desk"></div>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+  <radialGradient id="og" cx="50%" cy="36%" r="72%"><stop offset="0" stop-color="#2E84F0"/><stop offset=".55" stop-color="#3489F3"/><stop offset="1" stop-color="#3A8DF5"/></radialGradient>
+  <radialGradient id="ig" cx="50%" cy="108%" r="62%"><stop offset="0" stop-color="#8CCBFF" stop-opacity=".8"/><stop offset=".6" stop-color="#5FAEFF" stop-opacity=".32"/><stop offset="1" stop-color="#5FAEFF" stop-opacity="0"/></radialGradient>
+  <clipPath id="oc"><circle cx="20" cy="20" r="18"/></clipPath><clipPath id="oc2"><circle cx="20" cy="20" r="17"/></clipPath>
+  <filter id="sb" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation=".28"/></filter></defs></svg>
+
+<div class="bar">
+  <div class="row">
+    <div class="seg" role="group" aria-label="Variante">
+      <button data-v="a" aria-pressed="true">A · Atem</button><button data-v="b" aria-pressed="false">B · Wellen</button><button data-v="c" aria-pressed="false">C · Aura</button>
+    </div>
+    <button class="talk" id="talk" aria-pressed="false">Sprechen</button>
+    <label class="sw"><input type="checkbox" id="rm"><i></i>Bewegung reduzieren</label>
+  </div>
+  <div class="note" id="note"></div>
+</div>
+
+<div class="stage" id="stage">
+  <div class="island">
+    <nav class="rail" id="rail" aria-label="Seiten"><span class="head" id="head"></span></nav>
+    <div class="main">
+      <div class="hd"><div><h2>Chat</h2><small id="hS">Frag Lumi – sie sagt, was sie getan hat</small></div><span class="sp"></span>
+        <span class="pill">Suchen <span class="kbd">⌘K</span></span>
+        <span class="xb"><svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M2 8l4-4 4 4"/></svg></span></div>
+      <div class="pages" id="pg" data-v="a">
+        <div class="fx" aria-hidden="true">
+          <div class="v va"><div class="glow"><div class="breath anim"><div class="lvl"></div></div></div></div>
+          <div class="v vb"><div class="src"><div class="amp"><div class="core"></div><div class="wv anim"></div><div class="wv anim"></div><div class="wv anim"></div></div></div></div>
+          <div class="v vc"><div class="aur"><div class="b b1 anim"></div><div class="b b2 anim"></div><div class="b b3 anim"></div></div></div>
+        </div>
+        <div class="page"><div class="chatw">
+          <div class="log" id="log" role="log" aria-label="Chatverlauf"></div>
+          <div class="field pill">
+            <span class="ow"><span class="halo"></span><span id="pillorb"></span></span>
+            <div class="dict" id="dict" aria-live="polite"></div>
+            <button class="ib mic" id="mic" aria-label="Diktieren"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/></svg></button>
+            <button class="ib" aria-label="Gespräch"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4 10v4M8 7v10M12 4v16M16 8v8M20 11v2"/></svg></button>
+            <span class="kbd">⏎</span>
+            <button class="send" id="send" aria-label="Senden"><svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M6 10V2M2.5 5.5L6 2l3.5 3.5"/></svg></button>
+          </div>
+        </div></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+(() => {
+const $ = s => document.querySelector(s);
+const root = document.documentElement, pg = $('#pg'), dict = $('#dict'), talk = $('#talk'), hS = $('#hS'), rail = $('#rail');
+const RM = () => root.dataset.rm === '1';
+
+/* ---------- Maskottchen und Inhalt ---------- */
+const EYE = x => `<g transform="translate(${x} 14.6) rotate(6)"><rect class="eye" x="-1.5" y="-3.6" width="3" height="7.2" rx="1.5" fill="#fff"/></g>`;
+const ORB = cls => `<svg class="orb ${cls}" viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="18" fill="url(#og)"/><g clip-path="url(#oc)"><circle cx="20" cy="22" r="20" fill="url(#ig)"/></g><g clip-path="url(#oc2)"><g filter="url(#sb)">${EYE(19.3)}${EYE(28.7)}</g></g></svg>`;
+$('#head').innerHTML = ORB('');
+$('#pillorb').outerHTML = ORB('');
+$('.ow .orb').style.width = $('.ow .orb').style.height = '32px';
+$('#head .orb').style.width = $('#head .orb').style.height = '32px';
+const IC = ['<circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6L7 7M17 17l1.4 1.4M18.4 5.6L17 7M7 17l-1.4 1.4"/>',
+  '<path d="M4 5h16v11H9.5L5 20v-4H4z"/>', null,
+  '<circle cx="12" cy="12" r="8"/><path d="M8.5 12l2.5 2.5 4.5-5"/>', '<path d="M6 3h9l4 4v14H6z"/><path d="M9 12h7M9 16h5"/>',
+  '<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/>', 'push',
+  '<path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1"/><circle cx="15" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="18" r="2"/>'];
+rail.insertAdjacentHTML('beforeend', IC.map((p, i) => p === null ? '<div class="grp"></div>' : p === 'push' ? '<div class="push"></div>'
+  : `<span class="nav${i === 1 ? ' on' : ''}"><svg viewBox="0 0 24 24">${p}</svg></span>`).join(''));
+const esc = s => s.replace(/[&<>]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;'}[c]));
+const MSGS = [
+  {r: 'u', t: 'Was steht heute an?'},
+  {r: 'l', t: 'Drei Termine und vier Aufgaben. Die Steuererklärung ist überfällig, als Nächstes steht der Zahnarzt um 11:00 an.', did: 'Geprüft im Code, nichts geändert.'},
+  {r: 'u', t: 'Und heute Nachmittag?'},
+  {r: 'l', t: 'Design-Review und Kundencall überschneiden sich ab 14:30. Soll ich das Review auf 15:30 schieben?'}];
+$('#log').innerHTML = MSGS.map(m => m.r === 'u' ? `<div class="msg u">${esc(m.t)}</div>`
+  : `<div class="msg l">${ORB('av')}<div><p>${esc(m.t)}</p>${m.did ? `<span class="did">${esc(m.did)}</span>` : ''}</div></div>`).join('');
+
+/* ---------- Varianten ---------- */
+const NOTE = {
+  a: 'Atem: weiches Licht steigt hinter der Pille auf, atmet langsam, Größe und Helligkeit folgen der Stimme.',
+  b: 'Wellen: drei sanfte Lichtwellen laufen von der Kugel über den unteren Chat, Stärke folgt der Stimme.',
+  c: 'Aura: leise Aurora im ganzen Chat-Hintergrund, Kugel glüht sanft, Intensität folgt der Stimme.'};
+const setV = v => {
+  pg.dataset.v = v; $('#note').textContent = NOTE[v] + ' Halten oder Leertaste = sprechen, kurz klicken = umschalten.';
+  document.querySelectorAll('.seg button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === v));
+};
+document.querySelectorAll('.seg button').forEach(b => b.onclick = () => setV(b.dataset.v));
+setV('a');
+const rmBox = $('#rm');
+rmBox.checked = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const syncRM = () => { root.dataset.rm = rmBox.checked ? '1' : '0'; };
+rmBox.onchange = syncRM; syncRM();
+
+/* ---------- Diktat-Text (final weiß, vorläufig grau) ---------- */
+const PHRASE = 'Erinner mich morgen um neun an den Zahnarzt und schieb das Review auf halb vier'.split(' ');
+const syl = w => Math.max(1, (w.match(/[aeiouäöüy]+/gi) || []).length);
+let fin = [], par = '', parN = 0, parDone = 0, wi = 0;
+function renderDict() {
+  const send = $('#send');
+  if (!fin.length && !par) { dict.innerHTML = '<span class="dt ph">Frag Lumi ...</span>'; dict.classList.remove('ov'); send.classList.remove('on'); return; }
+  const p = par ? par.slice(0, Math.ceil(par.length * parDone / parN)) : '';
+  dict.innerHTML = `<span class="dt"><span class="fin">${esc(fin.join(' '))}</span>${p ? `<span class="par">${fin.length ? ' ' : ''}${esc(p)}</span>` : ''}</span>`;
+  dict.classList.toggle('ov', dict.scrollWidth > dict.clientWidth + 1);
+  send.classList.toggle('on', !speaking);
+}
+
+/* ---------- Pegel-Simulation: geglättetes Rauschen + silbenartige Stöße ----------
+   Silben treiben auch den Diktat-Text, damit Licht und Wörter zusammen passieren. */
+let speaking = false, on = 0, lv = 0, env = 0, noise = 0, raf = 0, last = 0, lastW = 0, nextSyl = 0, stopAt = 0, onAtStop = 0;
+function tick(t) {
+  const dt = last ? Math.min(.05, (t - last) / 1000) : .016; last = t;
+  if (speaking && t >= nextSyl) {
+    if (parDone >= parN) {                       // neues Wort beginnt, vorheriges wird final
+      if (wi >= PHRASE.length) { wi = 0; fin = []; }
+      if (par) fin.push(par);
+      par = PHRASE[wi++]; parN = syl(par); parDone = 0;
+    }
+    parDone++;
+    env = Math.max(env, .5 + .5 * Math.random());
+    const wordEnd = parDone >= parN;
+    nextSyl = t + 140 + Math.random() * 130 + (wordEnd ? (Math.random() < .22 ? 380 + Math.random() * 320 : 70) : 0);
+    renderDict();
+  }
+  env *= Math.exp(-dt / .11);
+  noise += (Math.random() - noise) * Math.min(1, dt * 6);
+  const target = speaking ? Math.min(1, .08 + .16 * noise + .8 * env) : 0;
+  lv += (target - lv) * (1 - Math.exp(-dt / .12));            // ~120 ms Glättung
+  if (speaking) on += (1 - on) * (1 - Math.exp(-dt / .12));
+  else { const p = Math.min(1, (t - stopAt) / 500); on = onAtStop * (1 - p) * (1 - p); } // 500 ms ease-out
+  if (t - lastW >= 33 || (!speaking && on === 0)) {           // höchstens 30 Schreibvorgänge pro Sekunde
+    pg.style.setProperty('--lv', lv.toFixed(3)); pg.style.setProperty('--on', on.toFixed(3)); lastW = t;
+  }
+  if (speaking || on > 0) raf = requestAnimationFrame(tick);
+  else { raf = 0; last = 0; pg.classList.remove('live'); }
+}
+function start() {
+  if (speaking) return;
+  speaking = true; fin = []; par = ''; parN = parDone = 0; wi = 0; nextSyl = performance.now() + 240;
+  pg.classList.add('live', 'on'); rail.classList.add('on'); talk.setAttribute('aria-pressed', 'true'); talk.textContent = 'Hört zu …';
+  hS.textContent = 'Lumi hört zu'; hS.classList.add('on'); renderDict();
+  if (!raf) raf = requestAnimationFrame(tick);
+}
+function stop() {
+  if (!speaking) return;
+  speaking = false; stopAt = performance.now(); onAtStop = on;
+  if (par) { fin.push(par.slice(0, Math.ceil(par.length * parDone / parN))); par = ''; }
+  pg.classList.remove('on'); rail.classList.remove('on'); talk.setAttribute('aria-pressed', 'false'); talk.textContent = 'Sprechen';
+  hS.textContent = 'Frag Lumi – sie sagt, was sie getan hat'; hS.classList.remove('on'); renderDict();
+  if (!raf) raf = requestAnimationFrame(tick);
+}
+renderDict();
+
+/* Halten = sprechen, solange gedrückt; kurz klicken = umschalten. */
+let wasOn = false, downAt = 0;
+const press = () => { wasOn = speaking; downAt = performance.now(); if (!wasOn) start(); };
+const release = () => { if (wasOn) stop(); else if (performance.now() - downAt > 300) stop(); };
+talk.addEventListener('pointerdown', e => { talk.setPointerCapture(e.pointerId); press(); });
+talk.addEventListener('pointerup', release);
+talk.addEventListener('pointercancel', release);
+talk.addEventListener('click', e => { if (e.detail === 0) speaking ? stop() : start(); }); // Tastatur (Enter)
+$('#mic').onclick = () => speaking ? stop() : start();
+let spaceDown = false;
+addEventListener('keydown', e => {
+  if (e.key === 'Escape') { stop(); return; }
+  if (e.code === 'Space' && !(e.target instanceof HTMLInputElement)) { e.preventDefault(); if (!e.repeat && !spaceDown) { spaceDown = true; press(); } }
+  if (['1', '2', '3'].includes(e.key)) setV('abc'[+e.key - 1]);
+});
+addEventListener('keyup', e => { if (e.code === 'Space' && spaceDown) { e.preventDefault(); spaceDown = false; release(); } });
+
+/* Insel auf kleine Fenster skalieren */
+const fit = () => { $('#stage').style.transform = `scale(${Math.min(1, (innerWidth - 32) / 800, (innerHeight - 112) / 680)})`; };
+addEventListener('resize', fit); fit();
+})();
+</script>
+</body>
+</html>

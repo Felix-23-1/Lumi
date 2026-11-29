@@ -4,7 +4,10 @@ FROM python:3.12-slim
 ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 DATA_DIR=/data PORT=8740
 RUN useradd --system --uid 10001 --home-dir /nonexistent --shell /usr/sbin/nologin relay \
  && mkdir -p /data && chown relay /data
-COPY --chown=root:root --chmod=0644 lumi_relay.py /app/lumi_relay.py
+# Rechte per RUN statt COPY --chmod: der klassische Builder (docker.io ohne BuildKit) ignoriert --chmod,
+# dann übernimmt das Bild die Rechte der Host-Datei und der Nutzer "relay" kann sie nicht lesen.
+COPY lumi_relay.py /app/lumi_relay.py
+RUN chown -R root:root /app && chmod 0755 /app && chmod 0644 /app/lumi_relay.py
 USER relay
 VOLUME ["/data"]
 EXPOSE 8740

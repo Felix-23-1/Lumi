@@ -13,53 +13,50 @@ public struct DayStartView: View {
   public var body: some View {
     let o = model.state?.overview ?? .empty
     VStack(alignment: .leading, spacing: 12) {
-      HStack(alignment: .top, spacing: 12) {
-        Image(systemName: "sun.horizon.fill")
-          .font(.system(size: 20))
-          .foregroundStyle(Theme.amber)
-          .symbolEffect(.bounce, value: appeared)
-          .frame(width: 38, height: 38)
-          .background(Circle().fill(Theme.amber.opacity(0.15)))
-        VStack(alignment: .leading, spacing: 4) {
-          Text("Guten Morgen! Soll ich dein Briefing für heute vorbereiten?")
-            .font(.system(size: 14, weight: .semibold))
-            .foregroundStyle(Theme.text)
-            .fixedSize(horizontal: false, vertical: true)
-          Text(summary(o))
-            .font(.system(size: 12))
-            .foregroundStyle(Theme.secondary)
+      Text("Guten Morgen.").font(.system(size: 26)).tracking(-0.2).foregroundStyle(Theme.text)
+      Text("Soll ich dein Briefing für heute vorbereiten?")
+        .font(.system(size: 13)).foregroundStyle(Theme.secondary)
+        .fixedSize(horizontal: false, vertical: true)
+      VStack(alignment: .leading, spacing: 2) {
+        RuhigCap(text: "Heute")
+        let lines = summaryLines(o)
+        if lines.isEmpty {
+          Text("Heute ist noch nichts eingetragen.").font(.system(size: 13)).foregroundStyle(Theme.tertiary)
+            .frame(minHeight: 38, alignment: .leading)
         }
-        Spacer(minLength: 0)
+        ForEach(lines, id: \.0) { l in
+          RuhigRow(minHeight: 34) {
+            Text(l.0).font(.system(size: 13)).foregroundStyle(Theme.text)
+            Spacer(minLength: 0)
+            RuhigMeta(text: l.1)
+          }
+        }
       }
       HStack(spacing: 8) {
-        Spacer()
         Button("Heute nicht") { answer(.skip) }
           .buttonStyle(PillButtonStyle(kind: .ghost))
           .keyboardShortcut(.escape, modifiers: [])
-        Button {
-          answer(.later)
-        } label: {
-          HStack(spacing: 4) { Text("Später"); Text("30 Min").font(.system(size: 11)).foregroundStyle(Theme.tertiary) }
-        }
-        .buttonStyle(PillButtonStyle(kind: .secondary))
+        Spacer()
+        Button("Später · 30 Min") { answer(.later) }
+          .buttonStyle(PillButtonStyle(kind: .secondary))
         Button("Ja") { answer(.yes) }
           .buttonStyle(PillButtonStyle(kind: .primary))
           .keyboardShortcut(.return, modifiers: [])
       }
       .disabled(answering)
     }
-    .tabyCard(tint: Theme.amber, padding: 14)
+    .tabyCard(padding: 14)
     .tabyPage()
     .onAppear { appeared = true }
   }
 
-  private func summary(_ o: Overview) -> String {
-    var parts: [String] = []
-    if !o.eventsToday.isEmpty { parts.append(TodayLogic.count(o.eventsToday.count, "Termin", "Termine")) }
+  private func summaryLines(_ o: Overview) -> [(String, String)] {
+    var l: [(String, String)] = []
+    if !o.eventsToday.isEmpty { l.append(("Termine", "\(o.eventsToday.count)")) }
     let tasks = o.todayTasks.count + o.overdueTasks.count
-    if tasks > 0 { parts.append(TodayLogic.count(tasks, "Aufgabe", "Aufgaben")) }
-    if !o.missed.isEmpty { parts.append("\(o.missed.count) verpasst") }
-    return parts.isEmpty ? "Heute ist noch nichts eingetragen." : "Heute: " + parts.joined(separator: " · ")
+    if tasks > 0 { l.append(("Aufgaben", "\(tasks)")) }
+    if !o.missed.isEmpty { l.append(("Verpasst", "\(o.missed.count)")) }
+    return l
   }
 
   private func answer(_ a: DayStartAnswer) {

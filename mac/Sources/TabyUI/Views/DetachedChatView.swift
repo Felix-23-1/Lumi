@@ -24,8 +24,8 @@ public struct DetachedChatView: View {
       sidebar
         .frame(width: 170)
         .frame(maxHeight: .infinity, alignment: .top)
-        .background(Color.white.opacity(0.02))
-      Rectangle().fill(Color.white.opacity(0.06)).frame(width: 1)
+        .background(Theme.surface1)
+      Rectangle().fill(Theme.hairline).frame(width: 1)
       ChatView(state: state, controller: chat)
         .frame(maxWidth: 720, maxHeight: .infinity, alignment: .top)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
@@ -43,7 +43,6 @@ public struct DetachedChatView: View {
         Task { await chat.clear(model) }
       } label: {
         Label("Neuer Chat", systemImage: "plus")
-          .font(.system(size: 12, weight: .medium))
           .frame(maxWidth: .infinity)
       }
       .buttonStyle(PillButtonStyle(kind: .secondary, compact: true))

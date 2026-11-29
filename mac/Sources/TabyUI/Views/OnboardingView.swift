@@ -163,7 +163,7 @@ public struct OnboardingView: View {
       footer
     }
     .frame(width: 560, height: 520)
-    .background(Color(red: 0.05, green: 0.05, blue: 0.06))
+    .background(Theme.surface1)
     .environment(\.colorScheme, .dark)
     .task { await loadSettings() }
     .onChange(of: step) { _, _ in Task { await refreshPermissions() } }
@@ -213,31 +213,25 @@ public struct OnboardingView: View {
 
   private var header: some View {
     VStack(spacing: 10) {
-      HStack(spacing: 6) {
-        ForEach(OnboardingStep.allCases) { s in
-          Capsule()
-            .fill(s.rawValue <= step.rawValue ? Theme.amber : Color.white.opacity(0.12))
-            .frame(height: 4)
-        }
-      }
+      RuhigBar(value: Double(step.rawValue + 1) / Double(OnboardingStep.allCases.count))
       HStack(spacing: 12) {
-        Text(step.title.uppercased()).font(.system(size: 11, weight: .semibold)).foregroundStyle(Theme.tertiary)
+        RuhigCap(text: step.title)
         Spacer()
         Text("\(step.rawValue + 1) von \(OnboardingStep.allCases.count)")
           .font(.system(size: 11)).foregroundStyle(Theme.tertiary)
         // Schließt nur das Fenster: der Schritt bleibt gemerkt, Lumi fragt beim nächsten Start weiter.
         if step != .done {
           Button("Später") { later() }
-            .buttonStyle(PillButtonStyle(kind: .ghost, compact: true))
+            .buttonStyle(RuhigLinkStyle(muted: true))
             .help("Fenster schließen – die Einrichtung kommt beim nächsten Start wieder, bis sie abgeschlossen ist")
           Button("Nicht mehr anzeigen") { confirmDismiss = true }
-            .buttonStyle(PillButtonStyle(kind: .ghost, compact: true))
+            .buttonStyle(RuhigLinkStyle(muted: true))
         }
       }
     }
     .padding(.horizontal, 28)
     .padding(.top, 22)
-    .animation(Theme.spring, value: step)
+    .calm(Theme.spring, value: step)
     .confirmationDialog("Einrichtung nicht mehr anzeigen?", isPresented: $confirmDismiss, titleVisibility: .visible) {
       Button("Nicht mehr anzeigen") { dismissForGood() }
       Button("Abbrechen", role: .cancel) {}
@@ -313,12 +307,12 @@ public struct OnboardingView: View {
   private var setupPage: some View {
     VStack(spacing: 14) {
       TabyMascot(mood: .happy, size: 84, waving: true, glow: true)
-      Text("Hallo! Ich bin Lumi.").font(.system(size: 24, weight: .bold, design: .rounded)).foregroundStyle(Theme.text)
+      Text("Hallo! Ich bin Lumi.").font(.system(size: 26)).tracking(-0.2).foregroundStyle(Theme.text)
       Text("Dein Assistent in der Notch: Aufgaben, Termine und Notizen. Ein letzter Schritt, damit macOS dich nicht ständig nach Freigaben fragt:")
         .font(.system(size: 13)).foregroundStyle(Theme.secondary).multilineTextAlignment(.center)
         .fixedSize(horizontal: false, vertical: true)
       VStack(alignment: .leading, spacing: 8) {
-        Text("Einrichtung abschließen").font(.system(size: 14, weight: .semibold)).foregroundStyle(Theme.text)
+        Text("Einrichtung abschließen").font(.system(size: 17, weight: .semibold)).foregroundStyle(Theme.text)
         Text("Lumi legt einmalig ein eigenes Zertifikat auf diesem Mac an und startet nach dem Signieren neu. Beim Schlüsselbund-Dialog auf „Erlauben“ klicken (nicht „Immer erlauben“), dann bleiben Freigaben auch nach Updates erhalten.")
           .font(.system(size: 12)).foregroundStyle(Theme.secondary).fixedSize(horizontal: false, vertical: true)
         switch setup {
@@ -328,7 +322,7 @@ public struct OnboardingView: View {
           HStack(spacing: 6) { ProgressView().controlSize(.small); Text("Lumi wird eingerichtet…").font(.system(size: 12)) }
             .foregroundStyle(Theme.secondary)
         case .failed(let reason):
-          Text(reason).font(.system(size: 12)).foregroundStyle(Theme.red).fixedSize(horizontal: false, vertical: true)
+          Text(reason).font(.system(size: 12)).foregroundStyle(Theme.warn).fixedSize(horizontal: false, vertical: true)
           HStack(spacing: 8) {
             Button("Anleitung öffnen") { openInstructions() }
               .buttonStyle(PillButtonStyle(kind: .secondary, compact: true))
@@ -337,9 +331,7 @@ public struct OnboardingView: View {
           }
         }
       }
-      .padding(14)
       .frame(maxWidth: .infinity, alignment: .leading)
-      .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Color.white.opacity(0.04)))
     }
     .frame(maxWidth: .infinity)
   }
@@ -364,23 +356,20 @@ public struct OnboardingView: View {
       withAnimation(Theme.spring) { think = choice }
     } label: {
       HStack(spacing: 12) {
-        Image(systemName: symbol).font(.system(size: 16)).foregroundStyle(Theme.amber)
-          .frame(width: 34, height: 34)
-          .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Theme.raised))
-        Text(title).font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.text)
+        Image(systemName: symbol).font(.system(size: 14)).foregroundStyle(selected ? Theme.text : Theme.secondary)
+          .frame(width: 20)
+        Text(title).font(.system(size: 13, weight: selected ? .semibold : .regular)).foregroundStyle(Theme.text)
           .multilineTextAlignment(.leading)
         Spacer()
-        Image(systemName: selected ? "largecircle.fill.circle" : "circle")
-          .foregroundStyle(selected ? Theme.amber : Theme.tertiary)
+        if selected { RuhigDot(kind: .accent) }
       }
-      .padding(12)
+      .padding(.horizontal, 14).padding(.vertical, 12)
       .frame(maxWidth: .infinity, alignment: .leading)
-      .background(RoundedRectangle(cornerRadius: 14, style: .continuous)
-        .fill(Color.white.opacity(selected ? 0.08 : 0.04)))
-      .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous)
-        .stroke(selected ? Theme.amber : Color.clear, lineWidth: 1.5))
+      // Auswahl: s3-Fläche (ruhig, kein Rahmen).
+      .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(selected ? Theme.surface3 : Theme.surface2))
     }
     .buttonStyle(.plain)
+    .accessibilityAddTraits(selected ? .isSelected : [])
   }
 
   private var cloudDetails: some View {
@@ -397,10 +386,8 @@ public struct OnboardingView: View {
         if let url = URL(string: provider.keyUrl) { NSWorkspace.shared.open(url) }
       } label: {
         Label("Schlüssel bei \(provider.name) anlegen", systemImage: "arrow.up.right.square")
-          .font(.system(size: 12, weight: .medium))
       }
-      .buttonStyle(.plain)
-      .foregroundStyle(Theme.amber)
+      .buttonStyle(RuhigLinkStyle())
       FieldRow(label: "API-Schlüssel") {
         HStack(spacing: 8) {
           InputCapsule(placeholder: model.state?.settings.hasApiKey == true ? "Gesetzt (zum Ändern neu eingeben)" : "Schlüssel",
@@ -419,7 +406,7 @@ public struct OnboardingView: View {
               Text("Speichern & testen")
             }
           }
-          .buttonStyle(PillButtonStyle(kind: .secondary, compact: true))
+          .buttonStyle(RuhigButtonStyle())
           .disabled(testing || (apiKey.isEmpty && model.state?.settings.hasApiKey != true))
         }
       }
@@ -429,8 +416,8 @@ public struct OnboardingView: View {
         }
       }
       if let r = testResult {
-        Label(r.message, systemImage: r.ok ? "checkmark.circle.fill" : "xmark.circle.fill")
-          .font(.system(size: 12)).foregroundStyle(r.ok ? Theme.green : Theme.red).lineLimit(2)
+        Label(r.message, systemImage: r.ok ? "checkmark.circle" : "xmark.circle")
+          .font(.system(size: 12)).foregroundStyle(r.ok ? Theme.accent : Theme.warn).lineLimit(2)
       }
     }
   }
@@ -440,7 +427,7 @@ public struct OnboardingView: View {
       pageTitle("Kalender & Erinnerungen", "Lumi liest deine Termine fürs Briefing und warnt bei Überschneidungen. Aufgaben gleicht Lumi mit Apple Erinnerungen ab – so sind sie auch auf iPhone und Watch.")
       if OnboardingResume.isSigningReturn() {
         Text("Nach dem Signieren fragt macOS die Freigaben noch einmal.")
-          .font(.system(size: 12, weight: .medium)).foregroundStyle(Theme.amber)
+          .font(.system(size: 12)).foregroundStyle(Theme.accent)
       }
       permissionRow(.calendar, symbol: "calendar", title: "Apple Kalender",
                     why: "Wofür: Termine fürs Briefing lesen und Termine eintragen, die du anlegst.")
@@ -489,14 +476,11 @@ public struct OnboardingView: View {
       Spacer(minLength: 6)
       TabyMascot(mood: .love, size: 90, glow: true)
       HStack(spacing: 8) {
-        Text("Alles bereit!").font(.system(size: 24, weight: .bold, design: .rounded)).foregroundStyle(Theme.text)
-        Button { go(.howTo) } label: {
-          Text("?").font(.system(size: 13, weight: .bold)).foregroundStyle(Theme.text)
-            .frame(width: 26, height: 26)
-            .background(Circle().fill(Color.white.opacity(0.1)))
-        }
-        .buttonStyle(.plain)
-        .help("So geht’s")
+        Text("Alles bereit!").font(.system(size: 26)).tracking(-0.2).foregroundStyle(Theme.text)
+        Button { go(.howTo) } label: { Image(systemName: "questionmark.circle").font(.system(size: 16)).foregroundStyle(Theme.tertiary) }
+          .buttonStyle(.plain)
+          .help("So geht’s")
+          .accessibilityLabel("So geht’s")
       }
       VStack(alignment: .leading, spacing: 6) {
         // Nur gehakt, was tatsächlich gespeichert ist (nicht, was gerade ausgewählt ist).
@@ -534,7 +518,7 @@ public struct OnboardingView: View {
 
   private func pageTitle(_ title: String, _ text: String) -> some View {
     VStack(alignment: .leading, spacing: 6) {
-      Text(title).font(.system(size: 20, weight: .bold, design: .rounded)).foregroundStyle(Theme.text)
+      Text(title).font(.system(size: 17, weight: .semibold)).foregroundStyle(Theme.text)
       Text(text).font(.system(size: 13)).foregroundStyle(Theme.secondary).fixedSize(horizontal: false, vertical: true)
     }
   }
@@ -543,18 +527,17 @@ public struct OnboardingView: View {
   private func permissionRow(_ kind: PermissionKind, symbol: String, title: String, why: String) -> some View {
     let state = perm[kind] ?? .unasked
     return HStack(alignment: .center, spacing: 12) {
-      Image(systemName: symbol).font(.system(size: 16)).foregroundStyle(Theme.amber)
-        .frame(width: 36, height: 36)
-        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Theme.raised))
+      Image(systemName: symbol).font(.system(size: 15)).foregroundStyle(Theme.secondary)
+        .frame(width: 24)
       VStack(alignment: .leading, spacing: 2) {
-        Text(title).font(.system(size: 14, weight: .semibold)).foregroundStyle(Theme.text)
-        Text(why).font(.system(size: 12)).foregroundStyle(Theme.secondary).fixedSize(horizontal: false, vertical: true)
+        Text(title).font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.text)
+        Text(why).font(.system(size: 12)).foregroundStyle(Theme.tertiary).fixedSize(horizontal: false, vertical: true)
         if state == .denied {
           HStack(spacing: 10) {
             Button("Erneut versuchen") { Task { await request(kind) } }
-              .buttonStyle(PillButtonStyle(kind: .secondary, compact: true))
+              .buttonStyle(RuhigButtonStyle())
             Link("Systemeinstellungen öffnen", destination: kind.settingsURL)
-              .font(.system(size: 12, weight: .medium)).foregroundStyle(Theme.amber)
+              .font(.system(size: 12, weight: .semibold)).foregroundStyle(Theme.accent)
           }
           .padding(.top, 4)
         }
@@ -566,17 +549,16 @@ public struct OnboardingView: View {
           .buttonStyle(PillButtonStyle(kind: .primary, compact: true))
       case .pending:
         Label("Wird gefragt…", systemImage: "hourglass")
-          .font(.system(size: 12, weight: .medium)).foregroundStyle(Theme.secondary)
+          .font(.system(size: 12)).foregroundStyle(Theme.secondary)
       case .granted:
-        Label("Erlaubt", systemImage: "checkmark.circle.fill")
-          .font(.system(size: 12, weight: .medium)).foregroundStyle(Theme.green)
+        Label("Erlaubt", systemImage: "checkmark.circle")
+          .font(.system(size: 12)).foregroundStyle(Theme.accent)
       case .denied:
         Label("Nicht erlaubt", systemImage: "xmark.circle")
-          .font(.system(size: 12, weight: .medium)).foregroundStyle(Theme.red)
+          .font(.system(size: 12)).foregroundStyle(Theme.warn)
       }
     }
-    .padding(12)
-    .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Color.white.opacity(0.04)))
+    .padding(.vertical, 6)
   }
 
   private func shortcutRow(keys: [String], text: String) -> some View {
@@ -588,7 +570,7 @@ public struct OnboardingView: View {
   }
 
   private func summary(_ ok: Bool, _ text: String) -> some View {
-    Label(text, systemImage: ok ? "checkmark.circle.fill" : "circle")
+    Label(text, systemImage: ok ? "checkmark.circle" : "circle")
       .font(.system(size: 13)).foregroundStyle(ok ? Theme.text : Theme.tertiary)
   }
 

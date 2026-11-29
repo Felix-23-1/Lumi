@@ -5,6 +5,30 @@ import TabyCore
 enum UndoBannerChecks {
   @MainActor static var cases: [CheckCase] {
     [
+      CheckCase("Palette ⌘K: alle Wörter müssen vorkommen, beginnt +3, enthält +2") {
+        try expectEqual(PaletteLogic.score(title: "Angebot schreiben", query: "angebot"), 3)
+        try expectEqual(PaletteLogic.score(title: "Neues Angebot", query: "angebot"), 2)
+        try expectEqual(PaletteLogic.score(title: "Angebot schreiben", query: "angebot kunde"), nil, "ein Wort fehlt")
+        try expectEqual(PaletteLogic.score(title: "Kunde Angebot", query: "angebot kunde"), 2)
+      },
+      CheckCase("Palette ⌘K: leer = Vorschläge und Seiten; mit Text höchstens 8 Treffer und zuletzt „Lumi fragen“") {
+        let empty = PaletteLogic.items(query: "", hits: [], files: [])
+        try expectEqual(Array(Set(empty.map(\.group))).sorted(), ["Seiten", "Vorschläge"])
+        try expect(!empty.contains { $0.id == "ask" }, "leer ohne Lumi-fragen-Zeile")
+        let hits = (0..<12).map { SearchHit(id: "t\($0)", kind: .task, title: "Angebot \($0)") }
+        let files = [FileHit(path: "/a/Angebot.pdf", name: "Angebot.pdf", modifiedAt: "2026-10-14T16:20", kind: "PDF")]
+        let items = PaletteLogic.items(query: "Angebot", hits: hits, files: files)
+        try expectEqual(items.count, PaletteLogic.maxHits + 1)
+        try expectEqual(items.last?.title, "Lumi fragen: Angebot")
+        let none = PaletteLogic.items(query: "qqqq", hits: [], files: [])
+        try expectEqual(none.count, 1, "ohne Treffer nur die Lumi-fragen-Zeile")
+      },
+      CheckCase("Palette ⌘K: Mail- und Chat-Treffer landen in eigenen Gruppen ohne Präfix") {
+        let mail = PaletteLogic.classify(SearchHit(id: "m", kind: .note, title: "Mail: Rechnung"))
+        try expectEqual(mail.group, "Mails"); try expectEqual(mail.title, "Rechnung")
+        let chat = PaletteLogic.classify(SearchHit(id: "c", kind: .note, title: "Chat: Anna"))
+        try expectEqual(chat.group, "Nachrichten")
+      },
       CheckCase("Apple-Kalender wählen: Umschalten, „alle“ = leer, Rückkehr zu allen") {
         let all = ["a", "b", "c"]
         try expectEqual(AppleCalendarChoice.toggled("b", current: [], all: all), ["a", "c"])

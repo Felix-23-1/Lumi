@@ -21,8 +21,8 @@ struct MeetingOutlineView: View {
                   .foregroundStyle(Theme.tertiary)
                   .frame(width: 10)
                 Text(section.heading)
-                  .font(.system(size: 11, weight: .semibold))
-                  .foregroundStyle(Theme.secondary)
+                  .font(.system(size: 11, weight: .semibold)).textCase(.uppercase).kerning(0.5)
+                  .foregroundStyle(Theme.tertiary)
                 Spacer(minLength: 0)
               }
               .contentShape(Rectangle())
@@ -34,13 +34,13 @@ struct MeetingOutlineView: View {
               VStack(alignment: .leading, spacing: 4) {
                 if !sub.heading.isEmpty && sub.heading != section.heading {
                   Text(sub.heading)
-                    .font(.system(size: 11, weight: .medium))
+                    .font(.system(size: 11))
                     .foregroundStyle(Theme.tertiary)
                     .padding(.top, 2)
                 }
                 ForEach(Array(sub.items.enumerated()), id: \.offset) { _, item in
                   HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    Text("•").foregroundStyle(Theme.tertiary)
+                    Text("·").foregroundStyle(Theme.tertiary)
                     Text(item)
                       .foregroundStyle(Theme.text)
                       .fixedSize(horizontal: false, vertical: true)

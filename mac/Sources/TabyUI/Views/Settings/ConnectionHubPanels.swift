@@ -299,6 +299,8 @@ struct ServiceSecretField: View {
   @State private var draft = ""
   @State private var stored = false
   @State private var failed = false
+  @State private var saved = false
+  @FocusState private var focused: Bool
   @Environment(\.tabySnapshot) private var snapshot
 
   var body: some View {
@@ -310,15 +312,27 @@ struct ServiceSecretField: View {
       } else {
         SecureField(stored ? "•••• hinterlegt, neu eintippen zum Ersetzen" : placeholder, text: $draft)
           .textFieldStyle(.plain).font(.system(size: 12)).onSubmit { save(draft) }
+          .focused($focused)
+          // Saved also when leaving the field: pasting and clicking elsewhere must not lose the key.
+          .onChange(of: focused) { _, now in if !now, !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { save(draft) } }
           .padding(.horizontal, 12).frame(minHeight: 30)
           .background(Capsule().fill(Theme.surface2))
-        if stored {
+        if !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+          Button("Sichern") { save(draft) }.buttonStyle(PillButtonStyle(kind: .primary, compact: true))
+        } else if stored {
           Button("Entfernen") { save("") }.buttonStyle(PillButtonStyle(kind: .ghost, compact: true))
         }
       }
-      if failed { Text("Nicht gespeichert.").font(.system(size: 11)).foregroundStyle(Theme.warn) }
+      if failed { Text("Nicht gespeichert.").font(.system(size: 12)).foregroundStyle(Theme.warn) }
+      else if saved { Text("Gespeichert").font(.system(size: 12)).foregroundStyle(Theme.tertiary) }
     }
     .task { if !snapshot { stored = await has() } }
+    // Pasted keys are saved 1.5 s after the last change, even if the field keeps focus (macOS buttons don't take it).
+    .task(id: draft) {
+      guard !snapshot, !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+      try? await Task.sleep(nanoseconds: 1_500_000_000)
+      if !Task.isCancelled { save(draft) }
+    }
   }
 
   private func save(_ text: String) {
@@ -327,6 +341,7 @@ struct ServiceSecretField: View {
       failed = !(await set(key))
       draft = ""
       stored = await has()
+      saved = !failed && !key.isEmpty
     }
   }
 }

@@ -47,6 +47,35 @@ enum ListenRingChecks {
         try expectEqual(ListenRing.spread(level: 1, reduceMotion: true), 0)
         try expectEqual(ListenRing.spread(level: nil, reduceMotion: false), 0)
       },
+      CheckCase("Atem: leise ist klein und blass, laut groß und hell, stetig im Pegel") {
+        try expect(abs(ListenGlow.opacity(level: 0, reduceMotion: false) - 0.35) < 1e-6, "leise 35 %")
+        try expect(abs(ListenGlow.opacity(level: 1, reduceMotion: false) - 1) < 1e-6, "laut 100 %")
+        try expect(abs(ListenGlow.opacity(level: nil, reduceMotion: false) - 0.35) < 1e-6, "ohne Pegel wie leise")
+        try expect(abs(ListenGlow.scale(level: 0, reduceMotion: false, t: 2.6) - 0.78 * 1.04) < 1e-6, "leise, Atem oben")
+        try expect(abs(ListenGlow.scale(level: 1, reduceMotion: false, t: 0) - 1.10 * 0.96) < 1e-6, "laut, Atem unten")
+        try expect(ListenGlow.scale(level: 1, reduceMotion: false, t: 0) > ListenGlow.scale(level: 0, reduceMotion: false, t: 0), "laut größer")
+        let d = abs(ListenGlow.scale(level: 0.51, reduceMotion: false) - ListenGlow.scale(level: 0.5, reduceMotion: false))
+        try expect(d < 0.01, "kleiner Pegelschritt, kleiner Sprung \(d)")
+        try expect(abs(ListenGlow.breath(at: 5.2) - ListenGlow.breath(at: 0)) < 1e-9, "Periode 5,2 s")
+      },
+      CheckCase("Atem: Glättung ~120 ms über den Pegel, Ausblenden in 0,5 s") {
+        var v: Float = 0
+        v = ListenLevel.smooth(previous: v, new: 1)
+        let a = ListenGlow.opacity(level: v, reduceMotion: false)
+        try expect(a > 0.35 && a < 1, "ein Schritt springt nicht: \(a)")
+        try expectEqual(ListenGlow.fadeOut, 0.5)
+        try expectEqual(ListenGlow.presence(listening: true, sinceEnd: 0), 1)
+        try expectEqual(ListenGlow.presence(listening: false, sinceEnd: 0), 1, "gleich nach dem Ende noch da")
+        try expect(abs(ListenGlow.presence(listening: false, sinceEnd: 0.25) - 0.5) < 1e-9, "halb weg")
+        try expectEqual(ListenGlow.presence(listening: false, sinceEnd: 0.5), 0)
+        try expectEqual(ListenGlow.presence(listening: false, sinceEnd: 3), 0, "bleibt aus")
+      },
+      CheckCase("Atem: bei reduzierter Bewegung fest, ohne Atmen und Skalieren") {
+        for l: Float? in [nil, 0, 0.5, 1] {
+          try expectEqual(ListenGlow.scale(level: l, reduceMotion: true, t: 1.3), 0.94)
+          try expectEqual(ListenGlow.opacity(level: l, reduceMotion: true), 0.6)
+        }
+      },
       CheckCase("Chat-Figur bleibt beim Zuhören lebendig") {
         try expect(!ChatView.mascotStill(snapshot: false, idleStill: true, thinking: false, listening: true), "hört zu")
       },

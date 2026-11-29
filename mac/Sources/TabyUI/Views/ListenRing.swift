@@ -63,3 +63,87 @@ struct PillRing: View {
     .animation(.linear(duration: 0.12), value: level)
   }
 }
+
+/// „A · Atem“: weiches Licht hinter der Pille beim Zuhören. Reine Regeln für Größe, Deckkraft, Atmen und Ausblenden.
+enum ListenGlow {
+  static let fadeOut = 0.5          // s, Ausblenden nach dem Zuhören
+  static let fadeIn = 0.3           // s
+  static let breathPeriod = 5.2     // s
+
+  private static func clamp(_ l: Float?) -> Double { Double(min(1, max(0, l ?? 0))) }
+
+  /// Größe: 0,78…1,10 mit dem Pegel, mal Atmen 0,96…1,04; bei reduzierter Bewegung fest 0,94.
+  static func scale(level: Float?, reduceMotion: Bool, t: Double = 0) -> Double {
+    if reduceMotion { return 0.94 }
+    return (0.78 + 0.32 * clamp(level)) * breath(at: t)
+  }
+
+  /// Atmen 0,96…1,04 in 5,2 s.
+  static func breath(at t: Double) -> Double {
+    0.96 + 0.08 * (0.5 - 0.5 * cos(2 * .pi * t / breathPeriod))
+  }
+
+  /// Helligkeit 35 %…100 % mit dem Pegel; bei reduzierter Bewegung fest 60 %.
+  static func opacity(level: Float?, reduceMotion: Bool) -> Double {
+    reduceMotion ? 0.6 : 0.35 + 0.65 * clamp(level)
+  }
+
+  /// Anwesenheit: 1 beim Zuhören, sonst linear in 0,5 s auf 0 (`sinceEnd` Sekunden nach dem Ende).
+  static func presence(listening: Bool, sinceEnd: Double) -> Double {
+    listening ? 1 : max(0, 1 - sinceEnd / fadeOut)
+  }
+}
+
+/// Der Lichtschein hinter der Chat-Seite, verankert an der Pille. Die Zeitleiste gibt es nur, solange er sichtbar ist.
+struct ListenGlowView: View {
+  let listening: Bool
+  let level: Float?
+  let reduceMotion: Bool
+  let snapshot: Bool
+  @State private var shown: Bool
+  @State private var on: Double
+
+  init(listening: Bool, level: Float?, reduceMotion: Bool, snapshot: Bool) {
+    self.listening = listening; self.level = level
+    self.reduceMotion = reduceMotion; self.snapshot = snapshot
+    _shown = State(initialValue: listening); _on = State(initialValue: listening ? 1 : 0)
+  }
+
+  var body: some View {
+    ZStack {
+      if shown {
+        // 30 Bilder/s; im Snapshot und bei reduzierter Bewegung steht das Licht.
+        TimelineView(.animation(minimumInterval: 1.0 / 30, paused: reduceMotion || snapshot)) { tl in
+          let t = reduceMotion || snapshot ? 0 : tl.date.timeIntervalSinceReferenceDate
+          Ellipse()
+            .fill(RadialGradient(stops: [
+              .init(color: Theme.listen.opacity(0.42), location: 0),
+              .init(color: Color(red: 0x7E / 255, green: 0xA6 / 255, blue: 0xE8 / 255).opacity(0.22), location: 0.4),
+              .init(color: Color(red: 0x7E / 255, green: 0xA6 / 255, blue: 0xE8 / 255).opacity(0.07), location: 0.68),
+              .init(color: .clear, location: 1)], center: .center, startRadius: 0, endRadius: 490))
+            .frame(width: 980, height: 560)
+            .scaleEffect(ListenGlow.scale(level: level, reduceMotion: reduceMotion, t: t))
+            .opacity(ListenGlow.opacity(level: level, reduceMotion: reduceMotion) * on)
+            .animation(.linear(duration: 0.12), value: level)   // Glättung ~120 ms
+        }
+        .frame(width: 980, height: 560)
+        .offset(y: 250)   // Mitte auf Höhe der Pille
+        .transition(.identity)
+      }
+    }
+    .allowsHitTesting(false)
+    .accessibilityHidden(true)
+    .onChange(of: listening) { _, now in
+      if now {
+        shown = true
+        withAnimation(.easeOut(duration: ListenGlow.fadeIn)) { on = 1 }
+      } else {
+        withAnimation(.easeOut(duration: ListenGlow.fadeOut)) { on = 0 }
+        Task { @MainActor in
+          try? await Task.sleep(nanoseconds: UInt64(ListenGlow.fadeOut * 1_000_000_000))
+          if !listening { shown = false }
+        }
+      }
+    }
+  }
+}

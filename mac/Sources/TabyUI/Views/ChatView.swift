@@ -94,6 +94,9 @@ struct ChatView: View {
     .animation(Theme.spring, value: display.count)
     .animation(Theme.spring, value: chat.thinking)
     .animation(Theme.spring, value: chat.error)
+    .background(alignment: .bottom) {
+      ListenGlowView(listening: listeningNow, level: model.listenLevel, reduceMotion: reduceMotion, snapshot: snapshot)
+    }
   }
 
   /// Roter Balken: Text, Schließen und der Weg in die Einstellungen in einer Fläche.

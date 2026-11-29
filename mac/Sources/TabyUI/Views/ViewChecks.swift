@@ -2063,7 +2063,8 @@ enum ViewSnapshots {
       SnapshotSpec("view-settings-telegram-access", size: CGSize(width: TabLayout.contentWidth, height: 640)) {
         let model = AppModel(services: FakeServices())
         return wrap(TelegramPanel(enabled: .constant(true), allowedChats: .constant(["424242"]), access: .constant(.confirmOnMac),
-                                reminders: .constant(true), reminderLead: .constant(15), pinEnabled: .constant(true)).tabyPage(), model)
+                                reminders: .constant(true), reminderLead: .constant(15), pinEnabled: .constant(true),
+                                relayEnabled: .constant(false), relayURL: .constant("")).tabyPage(), model)
       },
       tab("view-messages-list", .messages, sample: false) { fake, _ in
         fake.current.messengerAccounts = [MessengerAccount(id: "acc-im", service: .imessage, user: "Felix")]
@@ -2358,7 +2359,17 @@ extension ViewSnapshots {
         view.pageHeight = 740
         return wrap(view.tabyPage().frame(maxHeight: .infinity, alignment: .top), model)
       }
-    }
+    } + [
+      // Im Einstellungsfenster (scrollt), darum nicht unter der Inselhöhe der Reiter.
+      SnapshotSpec("view-settings-telegram-relay", size: CGSize(width: TabLayout.contentWidth, height: 900)) {
+        // Eigener Server an: Adresse, Schlüssel, Einrichtungsdatei, Test; Hinweise in t3.
+        let model = AppModel(services: FakeServices())
+        return wrap(TelegramPanel(enabled: .constant(true), allowedChats: .constant(["424242"]), access: .constant(.confirmOnMac),
+                                reminders: .constant(true), reminderLead: .constant(15), pinEnabled: .constant(true),
+                                relayEnabled: .constant(true), relayURL: .constant("http://192.168.1.20:8740")).tabyPage()
+                      .frame(maxHeight: .infinity, alignment: .top), model)
+      },
+    ]
   }
 
   /// Seite „Tagesablauf“ mit Freien Tagen (Name ohne „view-“, damit `settings-rhythm` als Filter greift).

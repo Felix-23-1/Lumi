@@ -58,7 +58,8 @@ extension SettingsView {
     case "telegram":
       TelegramPanel(enabled: $form.connections.telegramEnabled, allowedChats: $form.connections.telegramAllowedChats,
                     access: $form.connections.telegramAccess, reminders: $form.connections.telegramReminders,
-                    reminderLead: $form.connections.telegramReminderLead, pinEnabled: $form.connections.telegramPinEnabled)
+                    reminderLead: $form.connections.telegramReminderLead, pinEnabled: $form.connections.telegramPinEnabled,
+                    relayEnabled: $form.connections.relayEnabled, relayURL: $form.connections.relayURL)
     case "applenotes":
       HubTogglePanel(title: "Apple Notizen", hint: "Lumi darf Notizen lesen und neue anlegen.",
                      note: "macOS fragt beim ersten Zugriff nach der Freigabe.", isOn: $form.connections.appleNotesEnabled)

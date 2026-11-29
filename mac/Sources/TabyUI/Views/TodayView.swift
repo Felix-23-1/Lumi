@@ -33,7 +33,7 @@ struct TodayView: View {
   @State private var customTimerOpen = false
   @State private var reading = false
   @AppStorage("taby.today.tasksOpen") private var tasksOpen = false
-  @AppStorage("taby.today.eventsOpen") private var eventsOpen = true
+  @AppStorage("taby.today.eventsOpen") private var eventsOpen = false
   @Environment(\.tabySnapshot) private var snapshot
   @State private var error: String?
 
@@ -57,7 +57,13 @@ struct TodayView: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: 10) {
-      PageHeader(title: TodayLogic.greeting(now: now), subtitle: GermanDate.short(today)) {
+      // Lead wie im Mockup (26 pt); Seitentitel und Datum stehen in der Kopfzeile der Insel.
+      HStack(alignment: .firstTextBaseline, spacing: 8) {
+        Text(TodayLogic.greeting(now: now) + ".")
+          .font(.system(size: 26)).tracking(-0.2)
+          .foregroundStyle(Theme.text)
+          .lineLimit(1).minimumScaleFactor(0.7)
+        Spacer(minLength: 0)
         let level = UsageLogic.level(state.usage)
         if let text = UsageLogic.chipText(level) {
           Chip(text: text, symbol: level == .reached ? "pause.circle.fill" : "exclamationmark.triangle.fill",
@@ -82,6 +88,11 @@ struct TodayView: View {
           }
         }
       }
+      Text(TodayLogic.summaryLine(overview, now: now))
+        .font(.system(size: 13)).foregroundStyle(Theme.secondary)
+        .frame(maxWidth: 520, alignment: .leading)
+        .fixedSize(horizontal: false, vertical: true)
+      if !TodayLogic.isEmpty(overview) { overviewColumns.padding(.top, 8) }
       // Beschriftete Auswahl statt Symbol: „Heute“ (Liste) oder „Tagesplan“.
       HStack(spacing: 6) {
         ChoiceChip(text: "Heute", selected: !planOpen) { withAnimation(Theme.spring) { planOpen = false } }
@@ -94,7 +105,7 @@ struct TodayView: View {
       if planOpen {
         planView
       } else {
-        CappedScroll(maxHeight: 280) {
+        CappedScroll(maxHeight: 200) {
           VStack(alignment: .leading, spacing: 14) {
             if let hint = FreeDayLogic.offWorkHint(settings: state.settings, now: now) {
               Text(hint)
@@ -163,6 +174,66 @@ struct TodayView: View {
       if let label = model.undoBannerLabel, ViewSupportLogic.undoVisible(label) {
         UndoBanner(label: label).transition(.opacity)
       }
+    }
+  }
+
+  // MARK: Zwei Spalten (Aufgaben, Termine)
+
+  private func cap(_ text: String) -> some View {
+    Text(text).font(.system(size: 11, weight: .semibold)).tracking(0.5).foregroundStyle(Theme.tertiary)
+      .padding(.bottom, 6)
+  }
+
+  /// AUFGABEN (bis 4 offene, überfällig zuerst) und TERMINE (Zeit, Titel, Dauer) nebeneinander.
+  private var overviewColumns: some View {
+    let tasks = Array((overview.overdueTasks + overview.todayTasks).prefix(4))
+    let events = Array(CalendarLogic.agenda(overview.eventsToday, today: today).flatMap(\.events).prefix(5))
+    return HStack(alignment: .top, spacing: 48) {
+      VStack(alignment: .leading, spacing: 0) {
+        cap("AUFGABEN")
+        if tasks.isEmpty {
+          Text("Alles erledigt. Gut.").font(.system(size: 13)).foregroundStyle(Theme.tertiary).frame(minHeight: 38)
+        }
+        ForEach(tasks) { t in
+          let chip = TaskLogic.dueChip(t.due, now: now)
+          HStack(spacing: 12) {
+            Button { complete(t) } label: {
+              Image(systemName: completing.contains(t.id) ? "checkmark.circle.fill" : "circle")
+                .font(.system(size: 19, weight: .light))
+                .foregroundStyle(completing.contains(t.id) ? Theme.blue : Theme.tertiary)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("\(t.title) erledigen")
+            Text(t.title).font(.system(size: 13)).foregroundStyle(Theme.text).lineLimit(1)
+            Spacer(minLength: 4)
+            if let chip {
+              HStack(spacing: 5) {
+                if chip.kind == .overdue { Circle().fill(Theme.red).frame(width: 5, height: 5) }
+                Text(chip.label).font(.system(size: 12)).foregroundStyle(Theme.tertiary).lineLimit(1)
+              }
+            }
+          }
+          .frame(minHeight: 38)
+        }
+      }
+      .frame(maxWidth: .infinity, alignment: .topLeading)
+      VStack(alignment: .leading, spacing: 0) {
+        cap("TERMINE")
+        if events.isEmpty {
+          Text("Keine Termine heute.").font(.system(size: 13)).foregroundStyle(Theme.tertiary).frame(minHeight: 38)
+        }
+        ForEach(events) { e in
+          HStack(spacing: 12) {
+            Text(e.allDay ? "–" : TodayLogic.clock(e.start))
+              .font(.system(size: 13).monospacedDigit()).foregroundStyle(Theme.secondary).frame(width: 46, alignment: .leading)
+            Text(e.title).font(.system(size: 13)).foregroundStyle(Theme.text).lineLimit(1)
+            Spacer(minLength: 4)
+            Text(TodayLogic.durationLabel(e)).font(.system(size: 12)).foregroundStyle(Theme.tertiary).lineLimit(1)
+          }
+          .frame(minHeight: 38)
+        }
+      }
+      .frame(maxWidth: .infinity, alignment: .topLeading)
     }
   }
 

@@ -500,7 +500,7 @@ enum ShellChecks {
         let b = IslandMetrics.size(mode: .closed, geometry: g, contentHeight: 0, bumped: true)
         try expectEqual(b.width, s.width + IslandMetrics.bumpWidth)
       },
-      CheckCase("Offen: Breite openWidth (590 = 64 Spalte + 470 + 2×28), Höhe folgt dem Inhalt mit Kopfzeile (begrenzt)") {
+      CheckCase("Offen: Breite openWidth (800 = 64 Spalte + 680 + 2×28), Höhe folgt dem Inhalt mit Kopfzeile (begrenzt)") {
         let g = NotchGeometry(hasNotch: true, notchWidth: 209, notchHeight: 38, screenFrame: .zero)
         // Kopfzeile (40) zählt zur Kartenhöhe mit; die Karte zwingt den Inhalt nicht mehr auf 172.
         let fixed = IslandMetrics.bandHeight(g) + IslandMetrics.cardTopGap + IslandMetrics.headerHeight
@@ -623,8 +623,8 @@ enum ShellChecks {
         try expectEqual(d(idle: 301, open: true), .idle)
         try expectEqual(d(idle: 100), .idle)
       },
-      CheckCase("Seitenspalte: Breite 64 + Inhalt + Ränder, unabhängig von der Notch (vorher 622, von der Notch abhängig)") {
-        try expectEqual(IslandMetrics.openWidth, 590)
+      CheckCase("Seitenspalte: Breite 64 + Seite 680 + Ränder = 800, unabhängig von der Notch (vorher 590/622)") {
+        try expectEqual(IslandMetrics.openWidth, 800, "Spec: 800 = 64 + 680 + 2×28")
         try expectEqual(IslandMetrics.sidebarWidth, 64)
         try expect(IslandMetrics.sidebarExpandedWidth == 208 && IslandMetrics.sidebarWidth < IslandMetrics.sidebarExpandedWidth)
         try expect(IslandMetrics.sidebarExpandedWidth < IslandMetrics.openWidth, "ausgefahren bleibt in der Insel")
@@ -917,14 +917,15 @@ enum ShellChecks {
           try expectEqual(store.mood, .error)
         }
       },
-      CheckCase("Store: Tippen hält offen, Inhaltshöhe federt mit") {
+      CheckCase("Store: Tippen hält offen, offene Insel hat feste Höhe 680 (Spec), unabhängig von der Inhaltshöhe") {
         try await MainActor.run {
           let (store, _, _, clock) = makeStore()
           store.open(tab: .chat)
           store.setContentHeight(200)
           let h1 = store.targetSize.height
           store.setContentHeight(260)
-          try expectEqual(store.targetSize.height, h1 + 60)
+          try expectEqual(h1, IslandMetrics.openHeight, "Inhalt unter der Mindesthöhe: Insel bleibt 680 hoch")
+          try expectEqual(store.targetSize.height, h1)
           store.setTyping(true)
           store.mouseLeft()
           clock.advance(3); store.tick()
@@ -1126,7 +1127,7 @@ enum ShellSnapshots {
     return s
   }
 
-  @MainActor static func island(_ name: String, height: CGFloat = 470, geometry: NotchGeometry = .preview,
+  @MainActor static func island(_ name: String, height: CGFloat = 720, geometry: NotchGeometry = .preview,
                                 _ setup: @escaping (IslandStore, FakeServices) -> Void) -> SnapshotSpec {
     SnapshotSpec("shell-island-\(name)", size: CGSize(width: panel.width, height: height)) {
       let s = store(geometry: geometry, setup)
@@ -1141,7 +1142,7 @@ enum ShellSnapshots {
   }
 
   /// Wie `island`, aber mit festem Zeitpunkt (für Countdown-Texte der Meeting-Karte).
-  @MainActor static func islandAt(_ name: String, now: String, height: CGFloat = 470,
+  @MainActor static func islandAt(_ name: String, now: String, height: CGFloat = 720,
                                   _ setup: @escaping (IslandStore, FakeServices) -> Void) -> SnapshotSpec {
     SnapshotSpec("shell-island-\(name)", size: CGSize(width: panel.width, height: height)) {
       let s = store(geometry: .preview, setup)
@@ -1193,9 +1194,12 @@ enum ShellSnapshots {
         fake.emit(.flash(TabyNotification(title: "Zahnarzt anrufen", body: "Fällig um 11:00 – jetzt erledigen?")))
       },
       island("open-today") { s, _ in s.open(tab: .today) },
-      island("open-sidebar-expanded", height: 780) { s, _ in
-        s.previewSidebarExpanded = true; s.open(tab: .today); s.toggleExpanded(); s.setContentHeight(900)
+      islandAt("open-today-day", now: "2026-10-11T09:00") { s, _ in
+        // Mit Beispieldaten (Aufgaben, Termine); der Store lädt den Zustand im Snapshot nicht.
+        s.previewContent = AnyView(TabContentView(tab: .today, preview: s.previewState))
+        s.open(tab: .today)
       },
+      island("open-sidebar-expanded") { s, _ in s.previewSidebarExpanded = true; s.open(tab: .today) },
       island("open-split-chat-tasks") { s, _ in s.previewState?.settings.twoPanes = true; s.open(tab: .chat); s.setSplit(.tasks) },
       island("open-split-notes-calendar") { s, _ in s.previewState?.settings.twoPanes = true; s.open(tab: .notes); s.setSplit(.calendar) },
       island("open-calendar-side") { s, _ in s.open(tab: .calendar) },
@@ -1395,14 +1399,14 @@ extension ShellChecks {
 
   @MainActor static var expansionCases: [CheckCase] {
     [
-      CheckCase("Ausgeklappt: Höhe je Bildschirm (900 px → 520, 1440 px → 820, nie unter 380)") {
-        // Chrome 110 = Reiterleiste/Rand 70 + Kopfzeile 40, damit die Insel bei 70 % Bildschirmhöhe bleibt.
-        try expectEqual(IslandMetrics.maxContent(screenHeight: 900), 520)
+      CheckCase("Ausgeklappt: Höhe je Bildschirm (900 px → 476, 1440 px → 820, nie unter 380)") {
+        // Chrome 154 = Streifen/Rand 78 + Kopfzeile 76 (vorher 110 mit Kopfzeile 40), damit die Insel bei 70 % Bildschirmhöhe bleibt.
+        try expectEqual(IslandMetrics.maxContent(screenHeight: 900), 476)
         try expectEqual(IslandMetrics.maxContent(screenHeight: 1440), 820)
-        try expectEqual(IslandMetrics.maxContent(screenHeight: 1000), 590)
+        try expectEqual(IslandMetrics.maxContent(screenHeight: 1000), 546)
         try expectEqual(IslandMetrics.maxContent(screenHeight: 300), 380)
         try expectEqual(IslandMetrics.contentCap(expanded: false, screenHeight: 1440), 380)
-        try expectEqual(IslandMetrics.contentCap(expanded: true, screenHeight: 900), 520)
+        try expectEqual(IslandMetrics.contentCap(expanded: true, screenHeight: 900), 476)
       },
       CheckCase("Ausgeklappt: Insel wächst, eingeklappt bleibt bei 380") {
         let g = NotchGeometry.preview
@@ -1444,10 +1448,10 @@ extension ShellChecks {
         try await MainActor.run {
           let (store, _, _, _) = makeStore()
           store.open(tab: .mail)
-          try expectEqual(store.contentCap, 380)
+          try expectEqual(store.contentCap, store.contentFloor, "eingeklappt: Mindesthöhe der 680-Insel (vorher 380)")
           store.toggleExpanded()
           try expect(store.expanded, "ausgeklappt")
-          try expectEqual(store.contentCap, IslandMetrics.maxContent(screenHeight: NotchGeometry.preview.screenFrame.height))
+          try expectEqual(store.contentCap, max(IslandMetrics.maxContent(screenHeight: NotchGeometry.preview.screenFrame.height), store.contentFloor))
           store.selectTab(.tasks)
           try expect(!store.expanded, "Aufgaben sind eingeklappt")
           store.selectTab(.mail)
@@ -1548,7 +1552,8 @@ extension ShellChecks {
           let g = NotchGeometry.preview
           let plain = IslandMetrics.size(mode: .open, geometry: g, contentHeight: 200)
           let wide = IslandMetrics.size(mode: .open, geometry: g, contentHeight: 200, split: true)
-          try expectEqual(wide.width, plain.width + IslandMetrics.splitExtra, "offen: um Reiterbreite plus Abstand breiter")
+          try expectEqual(wide.width, IslandMetrics.splitWidth, "offen: zwei Flächen à 470 plus Abstand (sonst breiter als das Panel)")
+          try expect(wide.width + 2 * IslandMetrics.earRadius(.open) < IslandWindowController.panelSize.width, "passt ins Panel")
           try expectEqual(wide.height, plain.height, "Höhe bleibt")
           try expectEqual(IslandMetrics.size(mode: .closed, geometry: g, contentHeight: 200, split: true),
                           IslandMetrics.size(mode: .closed, geometry: g, contentHeight: 200), "zu: keine Teilung")
@@ -1556,7 +1561,7 @@ extension ShellChecks {
           store.setSplit(.tasks)
           try expectEqual(store.splitTab, .tasks)
           try expect(store.splitActive, "offen mit Reiter: geteilt")
-          try expectEqual(store.targetSize.width, IslandMetrics.openWidth + IslandMetrics.splitExtra)
+          try expectEqual(store.targetSize.width, IslandMetrics.splitWidth)
           store.selectTab(.tasks)
           try expectEqual(store.tab, .tasks, "rechter Reiter wird links")
           try expectEqual(store.splitTab, .chat, "alter linker Reiter geht nach rechts")

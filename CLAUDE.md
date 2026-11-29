@@ -23,6 +23,7 @@ Vorher `mac/RELEASE-NOTES.txt` mit den Neuerungen füllen und committen (wird al
 
 ## Regeln
 - UI-Texte Deutsch; Code, Bezeichner, Commits Englisch.
+- Jede Oberfläche (auch neue Funktionen, Fenster, Einstellungen) folgt dem Design „Ruhig (Flow)“: `docs/design-team/mockups/5-ruhig-flow.html` (gilt bei Widerspruch), `MOCKUP-SPEC.md`, `ANTWORT-EXTRAS.md`. Nur deren Bausteine und `Theme`-Tokens, keine neuen Farben, Rahmen oder Karten; keine Funktion fällt dafür weg.
 - Zeit als lokale zonenlose ISO-Strings; überall `Clock` injizieren, nie `Date()` direkt in Logik.
 - Keine Geheimnisse in Code, Tests, Logs, Berichten. Schlüssel nur im Schlüsselbund.
 - Was du nicht lösen oder prüfen kannst (z. B. Systemfreigabe am echten Mac): in `docs/BLOCKERS.md` und `docs/HANDTEST.md` eintragen und im Bericht ehrlich sagen.

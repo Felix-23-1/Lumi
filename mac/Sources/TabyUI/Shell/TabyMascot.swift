@@ -516,23 +516,28 @@ extension MascotMood {
 /// wo die Insel sitzt. Nur für die Anzeige, nicht für Logik.
 enum MascotGaze {
   /// Letzter Blick und seine Uhrzeit: höchstens 10× je Sekunde die Maus abfragen (Takt der Figur ist 30/s).
-  nonisolated(unsafe) private static var cache: (t: Double, value: CGPoint?)?
+  /// Per gaze area (key = frame): several figures with different frames must not share one spring,
+  /// or each overwrites the other's sample and the eyes dart back and forth without mouse movement.
+  nonisolated(unsafe) private static var caches: [String: (t: Double, value: CGPoint?)] = [:]
   private struct State {
     var eye = MascotSpring(), body = MascotSpring()
     var t: Double?
     var raw: CGPoint?
     var moved = -Double.infinity
   }
-  nonisolated(unsafe) private static var state = State()
+  nonisolated(unsafe) private static var states: [String: State] = [:]
 
-  /// Körper folgt nur wenig (siehe `current`): Position der trägen Körperfeder.
-  static var bodyLook: CGPoint { state.body.pos }
+  static func key(_ frame: CGRect?) -> String { frame.map { "\($0.minX),\($0.minY),\($0.width),\($0.height)" } ?? "screen" }
+
+  /// Körper folgt nur wenig (siehe `current`): Position der trägen Körperfeder dieser Blickfläche.
+  static func bodyLook(_ frame: CGRect?) -> CGPoint { states[key(frame)]?.body.pos ?? .zero }
 
   /// Blick der Augen als Feder (response 0,25, damping 0,8); nach 3 s ohne Mausbewegung zurück zur Mitte
   /// (dann nil, damit die Figur wieder von selbst umherschaut).
   static func current(at t: Double, frame: CGRect? = nil) -> CGPoint? {
     let raw = sampled(at: t, frame: frame)
-    var s = state
+    let k = key(frame)
+    var s = states[k] ?? State()
     if let last = s.t, t < last || t - last > 1 { s.eye = MascotSpring(); s.body = MascotSpring(); s.t = nil }
     if let r = raw {
       if s.raw.map({ hypot(r.x - $0.x, r.y - $0.y) >= 0.03 }) ?? true { s.moved = t }
@@ -544,15 +549,16 @@ enum MascotGaze {
     s.eye.step(to: target, dt: dt, response: 0.25, damping: 0.8)
     s.body.step(to: target, dt: dt, response: 0.45, damping: 0.8)
     s.t = t
-    state = s
+    states[k] = s
     if resting, hypot(s.eye.pos.x, s.eye.pos.y) < 0.03 { return nil }
     return s.eye.pos
   }
 
   private static func sampled(at t: Double, frame: CGRect?) -> CGPoint? {
-    if let c = cache, t >= c.t, t - c.t < 0.1 { return c.value }
+    let k = key(frame)
+    if let c = caches[k], t >= c.t, t - c.t < 0.1 { return c.value }
     let value = sample(frame: frame)
-    cache = (t, value)
+    caches[k] = (t, value)
     return value
   }
 
@@ -666,7 +672,7 @@ public struct TabyMascot: View {
     var s = s
     guard !reduceMotion else { return s }
     if let h = hoverStart { s.pose.hover = CGFloat(MascotSpring.rise(now - h, response: 0.3, damping: 0.6)) }
-    if following { s.pose.leanX = MascotGaze.bodyLook.x * 0.12 * 8 }
+    if following { s.pose.leanX = MascotGaze.bodyLook(gazeFrame).x * 0.12 * 8 }
     return s
   }
 

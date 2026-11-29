@@ -79,7 +79,7 @@ enum InboxChecks {
       },
 
       CheckCase("Eingang: Erledigt überlebt einen Neustart") {
-        let path = NSTemporaryDirectory() + "inbox-\(UUID().uuidString).sqlite"
+        let path = CheckTemp.root.path + "/inbox-\(UUID().uuidString).sqlite"
         defer { try? FileManager.default.removeItem(atPath: path) }
         let clock = ControllableClock("2026-10-12T08:00")
         do {

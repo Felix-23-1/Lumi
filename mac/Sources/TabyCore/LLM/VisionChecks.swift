@@ -14,7 +14,7 @@ enum VisionChecks {
     for i in stride(from: 3, to: px.count, by: 4) { px[i] = 255 }
     let ctx = CGContext(data: &px, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
                         space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
-    let url = URL(fileURLWithPath: NSTemporaryDirectory() + "lumi-vision-\(UUID().uuidString).\(ext)")
+    let url = URL(fileURLWithPath: CheckTemp.root.path + "/lumi-vision-\(UUID().uuidString).\(ext)")
     let type = ext == "png" ? UTType.png : UTType.jpeg
     let dest = CGImageDestinationCreateWithURL(url as CFURL, type.identifier as CFString, 1, nil)!
     var props: [CFString: Any] = [:]

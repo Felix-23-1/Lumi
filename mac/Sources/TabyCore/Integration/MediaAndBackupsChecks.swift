@@ -24,7 +24,7 @@ enum MediaAndBackupsChecks {
   }
 
   static func tempDir() throws -> String {
-    let dir = NSTemporaryDirectory() + "taby-media-\(UUID().uuidString)"
+    let dir = CheckTemp.root.path + "/taby-media-\(UUID().uuidString)"
     try FileManager.default.createDirectory(atPath: dir + "/Backups", withIntermediateDirectories: true)
     return dir
   }

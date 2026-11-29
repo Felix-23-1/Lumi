@@ -72,6 +72,7 @@ struct IslandView: View {
       .overlay {
         if store.dropTargeted { DropOverlay().transition(.opacity) }
       }
+      .overlay { if mode == .open { PaletteOverlay(store: store) } }
       .clipShape(shape)
     }
     .frame(width: size.width + 2 * ear, height: size.height, alignment: .top)
@@ -1026,7 +1027,7 @@ private struct OpenBoard: View {
 
   /// Aktuellen Reiter in einem eigenen Fenster öffnen (mehr Platz, frei größenverstellbar).
   private var searchButton: some View {
-    Button { withAnimation(.islandResize) { store.searchOpen.toggle() } } label: {
+    Button { store.toggleSearch() } label: {
       HStack(spacing: 8) {
         Text("Suchen").font(.system(size: 12)).fixedSize()
         Text("⌘K").font(.system(size: 10, weight: .semibold)).foregroundStyle(Theme.tertiary)
@@ -1038,7 +1039,6 @@ private struct OpenBoard: View {
       .background(Capsule().fill(store.searchOpen ? Theme.surface3 : Theme.surface2))
     }
     .buttonStyle(.plain)
-    .keyboardShortcut("k", modifiers: .command)
     .help("Suchen in Aufgaben, Notizen, Terminen und Dateien  ⌘K")
     .accessibilityLabel("Suchen")
   }
@@ -1135,8 +1135,6 @@ private struct OpenBoard: View {
                             onDone: { store.closeMeetingCard() })
               .id("meeting")
           }
-        case .tab where store.searchOpen:
-          GlobalSearchView(onClose: { withAnimation(.islandResize) { store.searchOpen = false } }).id("search")
         case .tab:
           if let preview = store.previewContent {
             preview.id(store.tab)
@@ -1249,4 +1247,24 @@ private struct Stagger: ViewModifier {
 
 extension View {
   fileprivate func stagger(_ shown: Bool, _ index: Int) -> some View { modifier(Stagger(shown: shown, index: index)) }
+}
+
+
+/// ⌘K-Palette über der ganzen offenen Insel (MOCKUP-SPEC §8): Scrim schwarz 42 %, Palette 540 breit, 76 von oben.
+private struct PaletteOverlay: View {
+  @ObservedObject var store: IslandStore
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
+  var body: some View {
+    ZStack(alignment: .top) {
+      if store.searchOpen {
+        Color.black.opacity(0.42).contentShape(Rectangle())
+          .onTapGesture { store.searchOpen = false }
+          .transition(.opacity)
+        GlobalSearchView(onClose: { store.searchOpen = false })
+          .frame(width: 540).padding(.top, 76)
+          .transition(reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.97, anchor: .top)))
+      }
+    }
+    .animation(.easeOut(duration: 0.18), value: store.searchOpen)
+  }
 }

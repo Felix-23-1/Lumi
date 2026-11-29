@@ -157,6 +157,10 @@ public final class CoreServices: TabyServices {
   var telegramTask: Task<Void, Never>?
   var telegramError: String?
   var telegramLastUnknown: TelegramChatCandidate?
+  /// Sicherheits-PIN (TelegramSecurity.swift): Fehlversuche, Sperre und einmaliger Hinweis (nur im Speicher).
+  var telegramPinFails: [Date] = []
+  var telegramPinLockedUntil: Date?
+  var telegramPinDeleteWarned = false
   /// Ausführung wartender Telegram-Lesezugriffe, nach Karten-ID (nur im Speicher).
   var telegramReadRuns: [String: AgentToolExecutor] = [:]
   /// Zuletzt gemeldete Verpasst-IDs (nur bei Änderung neu zeichnen).

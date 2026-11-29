@@ -44,7 +44,7 @@ extension CoreServices {
   /// Ein Nutzer-Turn. `systemNote` geht nur in den Systemprompt, nicht in den Verlauf.
   /// `toolFilter` schränkt die Werkzeuge ein (Skills); nil = alle.
   func chatTurn(_ text: String, systemNote: String?, toolFilter: ((String) -> Bool)? = nil,
-                images: [EncodedImage] = [], fromTelegram: Bool = false,
+                images: [EncodedImage] = [], fromTelegram: Bool = false, telegramUnlocked: Bool = false,
                 onPartial: (@MainActor (String) -> Void)? = nil) async throws -> [ChatMessage] {
     guard !chatInFlight else {
       throw LlmError(.unknown, "Es läuft noch eine Anfrage. Bitte kurz warten oder abbrechen.")
@@ -128,6 +128,11 @@ extension CoreServices {
     var deps = AgentDeps(
       llm: llm, tools: offered.filter { (toolFilter?($0.name) ?? true) && !(fromTelegram && access == .captureOnly && !TelegramRules.captureTools.contains($0.name)) },
       executeTool: { [weak self] name, argsJson in
+        // Mit PIN (nur dieser Turn, nie bei „Nur notieren“): Senden/Anlegen und Lesen ohne Bestätigung am Mac.
+        if fromTelegram, telegramUnlocked, access != .captureOnly, let self {
+          if TelegramPin.pinUnlockable.contains(name) { return await self.runPinUnlocked(name, argsJson).jsonString() }
+          if !TelegramRules.captureTools.contains(name), !TelegramRules.isAlreadyGated(name) { return try await run(name, argsJson) }
+        }
         // Telegram: Lesen je nach Einstellung sperren oder erst am Mac bestätigen lassen (nie über Telegram).
         if fromTelegram, !TelegramRules.captureTools.contains(name), !TelegramRules.isAlreadyGated(name) {
           switch access {

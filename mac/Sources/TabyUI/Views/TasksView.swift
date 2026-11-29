@@ -6,10 +6,11 @@ import TabyCore
 
 /// Gruppierung der offenen Aufgaben. „Keine“ ist eine flache Liste.
 enum TaskGrouping: String, CaseIterable {
-  case none, category, status, tag
+  case due, none, category, status, tag
 
   var title: String {
     switch self {
+    case .due: "Fälligkeit"
     case .none: "Keine"
     case .category: "Kategorie"
     case .status: "Stand"
@@ -20,7 +21,7 @@ enum TaskGrouping: String, CaseIterable {
 
 /// Gruppierung und Filter der Aufgabenliste, gemerkt in UserDefaults. Kaputte Werte fallen auf den Standard zurück.
 struct TaskViewPrefs: Equatable {
-  var grouping: TaskGrouping = .category
+  var grouping: TaskGrouping = .due
   var statuses: Set<TaskStatus> = []
   var tags: [String] = []
   var sources: Set<TaskSourceChoice> = []
@@ -270,9 +271,11 @@ struct TasksView: View {
       ? NotionSectionLogic.filter(base, search: notionSearch, sourceIds: notionSourceIds, sourceLinks: links) : base
     let byStatus = TaskStatusLogic.filter(inNotion, statuses: statusFilter)
     let byFacets = TaskStatusLogic.filter(byStatus, sources: sourceFilter, due: dueFilter, sourceLinks: links, now: now)
-    return TagLogic.filter(byFacets, selected: tagFilter, notes: allNotes)
+    return TagLogic.filter(byFacets, selected: tagFilter, notes: allNotes).filter { !folding.contains($0.id) }
   }
   private var open: [TabyTask] { TaskLogic.sortOpen(filtered()) }
+  /// Gerade zusammenfaltende (abgehakte) Zeilen: sie fehlen in der Liste, bis die Aufgabe als erledigt gespeichert ist.
+  @State private var folding: Set<String> = []
   private var done: [TabyTask] { TaskLogic.sortDone(filtered()) }
   /// Alle Kennzeichen aus Aufgaben und Notizen (Vorschläge, Ansicht-Menü).
   private var tagNames: [String] { TagLogic.allTags(tasks: tasks, notes: allNotes).map(\.name) }
@@ -299,6 +302,7 @@ struct TasksView: View {
            name: g.title, tasks: g.tasks)
         }
     }
+    if grouping == .due { return TaskDueGroups.groups(open, now: now) }
     // „Alle“ (ohne Kategorie und Ordner) ist immer die Übersicht nach Kategorie, auch ohne Ordner.
     guard grouping == .category, folderFilter == nil else { return nil }
     if categoryFilter != nil && visibleFolders.isEmpty { return nil }
@@ -314,23 +318,24 @@ struct TasksView: View {
   @FocusState private var listFocused: Bool
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 10) {
-      PageHeader(title: "Aufgaben", subtitle: openTotal == 0 ? nil : "\(openTotal) offen", agent: .tasks,
-                 agentState: AgentBotLogic.tasks(overdue: model.state?.overview.overdueTasks.count ?? 0)) {
-        if !planning {
-          Button { planning = true } label: { Label("Heute planen", systemImage: "sun.max") }
-            .buttonStyle(PillButtonStyle(kind: .ghost, compact: true))
-            .fixedSize()
-          ansichtButton
-        }
-      }
+    VStack(alignment: .leading, spacing: 14) {
       if planning {
         PlanPickerView(tasks: TaskLogic.sortOpen(tasks), plan: model.state?.plan,
                        events: model.state?.overview.eventsToday ?? [], onClose: { planning = false })
       } else {
         // Snapshots zeigen das Ansicht-Menü direkt, weil ein Popover im Renderer nicht erscheint.
         if snapshot && optionsOpen { optionsPanel }
-        addRow
+        HStack(spacing: 8) {
+          addRow
+          Button { planning = true } label: { Image(systemName: "sun.max") }
+            .buttonStyle(RoundIconButtonStyle(size: 28))
+            .help("Heute planen")
+            .accessibilityLabel("Heute planen")
+          ansichtButton
+        }
+        viewSeg
+        tagLinks
+        if let f = model.state?.focus { focusRow(f) }
         if showDue { dueRow.transition(.move(edge: .top).combined(with: .opacity)) }
         filterRows
         if notionView { notionBar.transition(.opacity) }
@@ -341,14 +346,14 @@ struct TasksView: View {
         CappedScroll(maxHeight: (showDue ? 194 : 236) - (visibleFolders.isEmpty ? 0 : 32) - (originAccounts.isEmpty ? 0 : 30)
                        - (undoShown ? 40 : 0) - activeRowHeight - notionBarHeight) {
           ScrollViewReader { proxy in
-          VStack(alignment: .leading, spacing: 2) {
+          VStack(alignment: .leading, spacing: 0) {
             if open.isEmpty && done.isEmpty && notionView && anyFilterActive {
               notionNothingFound
             } else if open.isEmpty && done.isEmpty {
-              EmptyState(symbol: "checkmark.circle", title: "Keine Aufgaben",
-                         subtitle: "Schreib oben etwas rein und drück Enter.")
+              Text("Keine Aufgaben. Schreib oben etwas rein und drück Enter.")
+                .font(.system(size: 13)).foregroundStyle(Theme.secondary)
             } else if open.isEmpty {
-              EmptyState(symbol: "party.popper", title: "Alles erledigt!")
+              Text("Alles erledigt. Gut.").font(.system(size: 13)).foregroundStyle(Theme.secondary)
             }
             if let groups {
               ForEach(groups, id: \.id) { g in
@@ -424,10 +429,10 @@ struct TasksView: View {
             notionCategories: notionCats, notionAccountName: accountName(t), onAssigned: { assigned(t, to: $0) },
             knownTags: tagNames)
       .id(t.id)
-      .background(RoundedRectangle(cornerRadius: 10, style: .continuous)
-        .fill(Theme.blue.opacity(flashTaskId == t.id ? 0.22 : (keySelection == t.id ? 0.12 : 0))))
-      .animation(Theme.spring, value: flashTaskId)
-      .transition(Theme.rowTransition)
+      .background(RoundedRectangle(cornerRadius: 8, style: .continuous)
+        .fill(Theme.blue.opacity(flashTaskId == t.id ? 0.18 : (keySelection == t.id ? 0.10 : 0))).padding(.horizontal, -10))
+      .animation(Theme.ease(0.32), value: flashTaskId)
+      .transition(.ruhigFold)
   }
 
   /// Sichtbare offene Aufgaben in Anzeigereihenfolge (zugeklappte Abschnitte fehlen).
@@ -481,7 +486,7 @@ struct TasksView: View {
   /// Ordner-Abschnitt in "Alle": Kopf mit Name und Anzahl, einklappbar.
   private func groupSection(id: String, name: String, tasks: [TabyTask]) -> some View {
     let folded = collapsed.contains(id)
-    return VStack(alignment: .leading, spacing: 2) {
+    return VStack(alignment: .leading, spacing: 0) {
       sectionHeader(name: name, count: tasks.count, folded: folded) {
         if folded { collapsed.remove(id) } else { collapsed.insert(id) }
       }
@@ -494,7 +499,7 @@ struct TasksView: View {
   /// Abschnitt im Notion-Bereich: klappt zu und merkt sich das. Ein aktiver Filter klappt ihn immer auf.
   private func notionSection(id: String, name: String, tasks: [TabyTask]) -> some View {
     let folded = NotionSectionLogic.isFolded(id, collapsed: notionCollapsed, filterActive: anyFilterActive)
-    return VStack(alignment: .leading, spacing: 2) {
+    return VStack(alignment: .leading, spacing: 0) {
       sectionHeader(name: name, count: tasks.count, folded: folded) {
         if notionCollapsed.contains(id) { notionCollapsed.remove(id) } else { notionCollapsed.insert(id) }
       }
@@ -504,28 +509,23 @@ struct TasksView: View {
     }
   }
 
-  /// Kopfzeile eines einklappbaren Abschnitts: Chevron, Name, Anzahl.
+  /// Kopfzeile eines einklappbaren Abschnitts: „cap“ mit Anzahl; ein kleiner Pfeil zeigt, dass er sich zuklappen lässt.
   private func sectionHeader(name: String, count: Int, folded: Bool, toggle: @escaping () -> Void) -> some View {
     Button {
-      withAnimation(Theme.spring) { toggle() }
+      withAnimation(Theme.ease(0.32)) { toggle() }
     } label: {
       HStack(spacing: 6) {
+        RuhigCap(text: name, count: count)
         Image(systemName: "chevron.right")
-          .font(.system(size: 10, weight: .bold))
+          .font(.system(size: 9, weight: .semibold))
+          .foregroundStyle(Theme.tertiary.opacity(0.7))
           .rotationEffect(.degrees(folded ? 0 : 90))
-        Text(name).font(.system(size: 11, weight: .semibold))
-        Text("\(count)").font(.system(size: 10, weight: .bold, design: .rounded))
-          .padding(.horizontal, 6).padding(.vertical, 1)
-          .background(Capsule().fill(Theme.capsule))
-        Spacer()
       }
-      .foregroundStyle(Theme.secondary)
-      .padding(.horizontal, 8)
-      .padding(.vertical, 6)
       .contentShape(Rectangle())
     }
     .buttonStyle(.plain)
-    .padding(.top, 6)
+    .padding(.top, 20)
+    .padding(.bottom, 6)
     .accessibilityLabel("\(name), \(count) offen, \(folded ? "eingeklappt" : "aufgeklappt")")
   }
 
@@ -567,9 +567,9 @@ struct TasksView: View {
   /// Quellen-Auswahl des Zugangs: „Alle“ oder einzelne Quellen (mehrere möglich).
   private var notionSourceRow: some View {
     let chips = HStack(spacing: 6) {
-      ChoiceChip(text: "Alle", selected: notionSourceIds.isEmpty) { notionSourceIds = [] }.fixedSize()
+      RuhigTab(text: "Alle", selected: notionSourceIds.isEmpty) { notionSourceIds = [] }.fixedSize()
       ForEach(notionSourceList) { s in
-        ChoiceChip(text: s.name, selected: notionSourceIds.contains(s.id)) {
+        RuhigTab(text: s.name, selected: notionSourceIds.contains(s.id)) {
           if notionSourceIds.contains(s.id) { notionSourceIds.remove(s.id) } else { notionSourceIds.insert(s.id) }
         }
         .fixedSize()
@@ -758,13 +758,13 @@ struct TasksView: View {
   /// Kategorie-Zeile: "Alle", je Kategorie mit Symbol, "+" öffnet die Eingabe für eine neue Kategorie.
   private var categoryRow: some View {
     let chips = HStack(spacing: 6) {
-      ChoiceChip(text: "Alle", selected: categoryFilter == nil) { categoryFilter = nil }.fixedSize()
+      RuhigTab(text: "Alle", selected: categoryFilter == nil) { categoryFilter = nil }.fixedSize()
       ForEach(defs) { d in
-        ChoiceChip(text: d.name, symbol: d.symbol, selected: categoryFilter == d.id) { categoryFilter = d.id }
+        RuhigTab(text: d.name, symbol: d.symbol, selected: categoryFilter == d.id) { categoryFilter = d.id }
           .fixedSize()
           .accessibilityLabel("Kategorie \(d.name)")
       }
-      ChoiceChip(text: "+", selected: addingCategory) {
+      RuhigTab(text: "+", selected: addingCategory) {
         withAnimation(Theme.spring) { addingCategory.toggle() }
         newCategoryFocused = addingCategory
       }
@@ -817,7 +817,7 @@ struct TasksView: View {
   /// den neuen Ordner in dieser Kategorie an.
   private var folderRow: some View {
     let chips = HStack(spacing: 6) {
-      ChoiceChip(text: "Alle", selected: folderFilter == nil) { folderFilter = nil }.fixedSize()
+      RuhigTab(text: "Alle", selected: folderFilter == nil) { folderFilter = nil }.fixedSize()
       ForEach(visibleFolders) { folderChip($0) }
       addFolderControl
     }
@@ -845,7 +845,7 @@ struct TasksView: View {
         .onExitCommand { addingFolder = false; newFolderName = "" }
         .accessibilityLabel("Ordnername")
     } else {
-      ChoiceChip(text: "+ Ordner", selected: false) {
+      RuhigTab(text: "+ Ordner", selected: false) {
         addingFolder = true
         newFolderFocused = true
       }
@@ -869,7 +869,7 @@ struct TasksView: View {
         .accessibilityLabel("Ordner umbenennen")
     } else {
       let n = TaskFolderLogic.openCount(tasks, folder: f.id)
-      ChoiceChip(text: "\(f.name) (\(n))", symbol: "folder", selected: folderFilter == f.id) { folderFilter = f.id }
+      RuhigTab(text: "\(f.name) (\(n))", symbol: "folder", selected: folderFilter == f.id) { folderFilter = f.id }
         .fixedSize()
         .accessibilityLabel("Ordner \(f.name), \(n) offen")
         .contextMenu {
@@ -977,38 +977,80 @@ struct TasksView: View {
   }
 
   private var addRow: some View {
-    InputCapsule(placeholder: "Neue Aufgabe…", text: $title, focusTick: focusTick) {
+    RuhigField(placeholder: "Neue Aufgabe …", text: $title, focusTick: focusTick) {
       DurationMenu(minutes: $newMinutes)
       RecurrenceMenu(recurrence: $newRecurrence, showsTitle: newRecurrence != nil)
       Button {
-        withAnimation(Theme.spring) {
+        withAnimation(Theme.ease(0.32)) {
           showDue.toggle()
           if showDue && dueMode == .none { dueMode = .today }
         }
       } label: {
         if let text = dueChipText {
-          Label(text, systemImage: "calendar").font(.system(size: 11, weight: .medium))
-            .foregroundStyle(Theme.amber).padding(.horizontal, 8).padding(.vertical, 3)
-            .background(Capsule().fill(Theme.capsule))
+          Label(text, systemImage: "calendar").font(.system(size: 12, weight: .semibold))
+            .foregroundStyle(Theme.blue).padding(.horizontal, 6)
         } else {
           Image(systemName: "calendar.badge.plus")
         }
       }
-      .buttonStyle(RoundIconButtonStyle(size: 26, tint: dueMode == .none ? Theme.secondary : Theme.amber))
+      .buttonStyle(RoundIconButtonStyle(size: 26, tint: dueMode == .none ? Theme.secondary : Theme.blue))
       .help("Fälligkeit")
       .accessibilityLabel("Fälligkeit")
       .accessibilityValue(dueChipText ?? "ohne")
-      Button(action: add) { Image(systemName: "plus") }
-        .buttonStyle(RoundIconButtonStyle(size: 26, filled: true))
-        .disabled(title.trimmingCharacters(in: .whitespaces).isEmpty)
-        .help("Aufgabe anlegen")
-        .accessibilityLabel("Aufgabe anlegen")
     }
     .onSubmit(add)
     .onAppear {
       guard Self.focusInputOnAppear else { return }
       Self.focusInputOnAppear = false
       focusTick += 1
+    }
+    .accessibilityLabel("Neue Aufgabe")
+  }
+
+  /// Eine Segment-Zeile: Ansicht nach Fälligkeit (schließen sich aus). Mehrfachauswahl liegt im Ansicht-Menü.
+  private var viewSeg: some View {
+    let items: [(id: String, title: String)] = [("all", "Alle"), ("today", "Heute"), ("overdue", "Überfällig"), ("week", "Diese Woche")]
+    let current: String? = dueFilter.isEmpty ? "all" : (dueFilter.count == 1 ? dueFilter.first!.rawValue : nil)
+    return HStack {
+      RuhigSeg(items: items, selected: current) { id in
+        dueFilter = id == "all" ? [] : (TaskDueChoice(rawValue: id).map { [$0] } ?? [])
+      }
+      Spacer(minLength: 0)
+    }
+  }
+
+  /// Kennzeichen als Textknöpfe (aktiv: Akzent + 600), waagerecht scrollend. Ohne Kennzeichen keine Zeile.
+  @ViewBuilder private var tagLinks: some View {
+    if !tagCounts.isEmpty {
+      let links = HStack(spacing: 4) {
+        ForEach(tagCounts, id: \.name) { c in
+          RuhigTab(text: "#\(c.name)", selected: TagLogic.contains(tagFilter, name: c.name)) { toggleTag(c.name) }
+            .accessibilityLabel("Kennzeichen \(c.name), \(c.count)")
+        }
+      }
+      if snapshot { links } else { ScrollView(.horizontal, showsIndicators: false) { links } }
+    }
+  }
+
+  /// Läuft ein Fokus: oberste Zeile mit Akzentpunkt, Titel, Zeit und Pause/Beenden.
+  private func focusRow(_ f: FocusSession) -> some View {
+    TimelineView(.periodic(from: .now, by: 1)) { ctx in
+      let at = f.pausedAt.flatMap(LocalTime.parse) ?? ctx.date
+      let left = FocusLogic.remaining(endsAt: f.endsAt, now: at)
+      RuhigRow {
+        RuhigDot(kind: f.pausedAt == nil ? .accent : .off)
+        Text(f.title).font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.text).lineLimit(1)
+          .frame(maxWidth: .infinity, alignment: .leading)
+        Text(String(format: "%d:%02d", left / 60, left % 60)).font(.system(size: 12)).monospacedDigit()
+          .foregroundStyle(Theme.tertiary)
+        Button(f.pausedAt == nil ? "Pause" : "Weiter") {
+          Task { if f.pausedAt == nil { await model.services.pauseFocus() } else { await model.services.resumeFocus() }
+                 await model.refresh() }
+        }.buttonStyle(RuhigLinkStyle())
+        Button("Beenden") { Task { await model.services.stopFocus(); await model.refresh() } }
+          .buttonStyle(RuhigLinkStyle(muted: true))
+      }
+      .accessibilityElement(children: .contain)
     }
   }
 
@@ -1032,36 +1074,30 @@ struct TasksView: View {
   }
 
   private var doneSection: some View {
-    VStack(alignment: .leading, spacing: 2) {
+    VStack(alignment: .leading, spacing: 0) {
       Button {
-        showDone.toggle()
+        withAnimation(Theme.ease(0.32)) { showDone.toggle() }
       } label: {
         HStack(spacing: 6) {
+          RuhigCap(text: "Erledigt", count: done.count).contentTransition(.numericText())
           Image(systemName: "chevron.right")
-            .font(.system(size: 10, weight: .bold))
+            .font(.system(size: 9, weight: .semibold))
+            .foregroundStyle(Theme.tertiary.opacity(0.7))
             .rotationEffect(.degrees(showDone ? 90 : 0))
-          Text("Erledigt").font(.system(size: 11, weight: .semibold)).textCase(.uppercase).kerning(0.4)
-          Text("\(done.count)").font(.system(size: 10, weight: .bold, design: .rounded))
-            .padding(.horizontal, 6).padding(.vertical, 1)
-            .background(Capsule().fill(Theme.capsule))
-            .contentTransition(.numericText())
-          Spacer()
         }
-        .foregroundStyle(Theme.secondary)
-        .padding(.horizontal, 8)
-        .padding(.vertical, 6)
         .contentShape(Rectangle())
       }
       .buttonStyle(.plain)
-      .padding(.top, 6)
+      .padding(.top, 20)
+      .padding(.bottom, 6)
       if showDone {
         ForEach(done) { t in
           TaskRow(task: t, now: now, completing: false, onToggle: { toggle(t) }, notes: allNotes, categories: defs,
                   notionCategories: notionCats, notionAccountName: accountName(t), knownTags: tagNames)
             .id(t.id)
-            .background(RoundedRectangle(cornerRadius: 10, style: .continuous)
-              .fill(Theme.blue.opacity(flashTaskId == t.id ? 0.22 : 0)))
-            .transition(Theme.rowTransition)
+            .background(RoundedRectangle(cornerRadius: 8, style: .continuous)
+              .fill(Theme.blue.opacity(flashTaskId == t.id ? 0.18 : 0)).padding(.horizontal, -10))
+            .transition(.opacity)
         }
       }
     }
@@ -1092,10 +1128,14 @@ struct TasksView: View {
       Task { error = await ViewActions.setTaskDone(model, id: t.id, done: false) }
       return
     }
-    withAnimation(Theme.pop) { _ = completing.insert(t.id) }
+    // Ring, Haken, Strich (620 ms), dann faltet die Zeile zu (320 ms); nach 1000 ms speichern, der Toast „Erledigt“ folgt.
+    _ = completing.insert(t.id)
     Task {
+      try? await Task.sleep(nanoseconds: 620_000_000)
+      withAnimation(Theme.ease(0.32)) { _ = folding.insert(t.id) }
       try? await Task.sleep(nanoseconds: 380_000_000)
       error = await ViewActions.setTaskDone(model, id: t.id, done: true)
+      folding.remove(t.id)
       completing.remove(t.id)
     }
   }
@@ -1155,27 +1195,13 @@ private struct MoveFlash: Equatable {
   let undoLabel: String?
 }
 
-/// Kleiner, dezenter Chip für die Herkunfts-Zeile (sonst wie ChoiceChip).
+/// Herkunfts-Zeile: ruhiger Textknopf (wie die anderen Filterzeilen).
 private struct OriginChip: View {
   let text: String
   let selected: Bool
   let action: () -> Void
-  @State private var hover = false
 
-  var body: some View {
-    Button(action: action) {
-      Text(text)
-        .font(.system(size: 11, weight: selected ? .semibold : .medium))
-        .foregroundStyle(selected ? Color.black : Theme.secondary)
-        .padding(.horizontal, 8)
-        .padding(.vertical, 3)
-        .background(Capsule().fill(selected ? Color.white.opacity(0.92) : (hover ? Theme.capsuleHover : Theme.capsule)))
-        .contentShape(Capsule())
-    }
-    .buttonStyle(PressScaleStyle())
-    .onHover { hover = $0 }
-    .animation(Theme.snappy, value: selected)
-  }
+  var body: some View { RuhigTab(text: text, selected: selected, action: action) }
 }
 
 /// Eine Aufgabe: Häkchen, Titel (Doppelklick = bearbeiten), Fälligkeit, Papierkorb.
@@ -1290,125 +1316,80 @@ struct TaskRow: View {
     }
   }
 
+  @State private var hover = false
+
+  /// Meta rechts (12 t3): Fälligkeit, Priorität, Stand, Notizen, Wiederholung, #Kennzeichen; Punkt für Warnung/Stand.
+  private var meta: (text: String, dot: RuhigDot.Kind?) {
+    var parts: [String] = []
+    var dot: RuhigDot.Kind?
+    if !task.done {
+      if let planned = plannedTime, planned != GermanDate.time(task.due ?? "") { parts.append("geplant \(planned)") }
+      if let chip = TaskLogic.dueChip(task.due, now: now) {
+        parts.append(chip.label)
+        if chip.kind == .overdue { dot = .warn }
+      }
+      if task.priority != .none { parts.append(task.priority.title) }
+      if task.status != .open {
+        parts.append(task.status.title)
+        dot = task.status == .needsInfo ? .warn : (dot ?? .accent)
+      }
+    }
+    if !linkedNotes.isEmpty { parts.append(linkedNotes.count == 1 ? "1 Notiz" : "\(linkedNotes.count) Notizen") }
+    if let r = task.recurrence { parts.append("↻ \(ViewSupportLogic.recurrenceTitle(r))") }
+    if !chipTags.isEmpty { parts.append(chipTags.map { "#\($0)" }.joined(separator: " ")) }
+    return (parts.joined(separator: " · "), dot)
+  }
+
   var body: some View {
-    HoverRow { hover in
-      VStack(alignment: .leading, spacing: 8) {
-        HStack(spacing: 10) {
-          CheckCircle(checked: checked, action: onToggle)
-          if editing && snapshot {
-            Text(draft).font(.system(size: 13)).foregroundStyle(Theme.text)
-          } else if editing {
-            TextField("", text: $draft)
-              .textFieldStyle(.plain)
-              .font(.system(size: 13))
-              .foregroundStyle(Theme.text)
-              .focused($focused)
-              .onSubmit(commit)
-              .onExitCommand { editing = false }
-          } else {
-            // Klick nur auf Titel und Leerraum: an der ganzen Zeile schluckte die Geste Haken und Papierkorb.
-            HStack(spacing: 0) {
-              Text(task.title)
-                .font(.system(size: 13))
-                .foregroundStyle(checked ? Theme.tertiary : Theme.text)
-                .strikethrough(checked, color: Theme.tertiary)
-                .lineLimit(2)
-                .animation(Theme.spring, value: checked)
-              Spacer(minLength: 4)
-            }
-            .contentShape(Rectangle())
-            .gesture(rowTap)
+    VStack(alignment: .leading, spacing: 8) {
+      HStack(spacing: 12) {
+        RuhigRing(checked: checked, action: onToggle)
+        if editing && snapshot {
+          Text(draft).font(.system(size: 13)).foregroundStyle(Theme.text)
+        } else if editing {
+          TextField("", text: $draft)
+            .textFieldStyle(.plain)
+            .font(.system(size: 13))
+            .foregroundStyle(Theme.text)
+            .focused($focused)
+            .onSubmit(commit)
+            .onExitCommand { editing = false }
+        } else {
+          // Klick nur auf Titel und Leerraum: an der ganzen Zeile schluckte die Geste Ring und Menü.
+          HStack(spacing: 0) {
+            RuhigStrikeText(text: task.title, struck: checked)
+            Spacer(minLength: 4)
           }
-          if editing { Spacer(minLength: 4) }
-          if editing {
-            // Speichern übernimmt Titel und Fälligkeit. Kein Speichern beim Verlassen des Feldes,
-            // sonst würde ein Klick auf einen Fälligkeits-Chip die Bearbeitung beenden.
-            Button(action: commit) { Image(systemName: "checkmark") }
-              .buttonStyle(RoundIconButtonStyle(size: 22, filled: true))
-              .help("Speichern")
-              .accessibilityLabel("Speichern")
-          } else if !task.done {
-            if let planned = plannedTime, planned != GermanDate.time(task.due ?? "") {
-              Text("geplant \(planned)").font(.system(size: 11, design: .rounded)).foregroundStyle(Theme.tertiary)
-            }
-            if let chip = TaskLogic.dueChip(task.due, now: now) { DueChipView(info: chip) }
-          }
-          if !editing && !task.done { TaskPriorityChip(priority: task.priority) }
-          if !editing && !task.done { TaskStatusChip(status: task.status) }
-          if !editing && !linkedNotes.isEmpty {
-            Label("\(linkedNotes.count)", systemImage: "note.text")
-              .font(.system(size: 10, weight: .semibold))
-              .foregroundStyle(Theme.secondary)
-              .help("\(linkedNotes.count) verknüpfte Notizen")
-              .accessibilityLabel("\(linkedNotes.count) verknüpfte Notizen")
-          }
-          if !editing, let r = task.recurrence {
-            Image(systemName: "arrow.triangle.2.circlepath")
-              .font(.system(size: 10, weight: .semibold))
-              .foregroundStyle(Theme.secondary)
-              .help("Wiederholt sich: \(ViewSupportLogic.recurrenceTitle(r))")
-              .accessibilityLabel("Wiederholt sich, \(ViewSupportLogic.recurrenceTitle(r))")
-          }
-          if hover && !editing {
-            HStack(spacing: 0) {
-              TaskCategoryButton(current: currentCategory, notionAccount: isNotion ? (notionAccountName ?? "Notion") : nil) {
-                categoryItems
-              }
-              Menu {
-                ForEach(folderList) { f in
-                  Button { setFolder(f.id) } label: {
-                    Label(f.name, systemImage: task.folderId == f.id ? "checkmark" : "folder")
-                  }
-                }
-                if folderList.isEmpty { Text("Noch keine Ordner") }
-                if task.folderId != nil {
-                  Divider()
-                  Button("Aus Ordner nehmen") { setFolder(nil) }
-                }
-              } label: {
-                Image(systemName: task.folderId == nil ? "folder" : "folder.fill")
-                  .font(.system(size: 10, weight: .semibold))
-                  .foregroundStyle(task.folderId == nil ? Theme.secondary : Theme.blue)
-                  .frame(width: 22, height: 22)
-                  .background(Circle().fill(Theme.capsule))
-              }
-              .menuStyle(.borderlessButton)
-              .menuIndicator(.hidden)
-              .fixedSize()
-              .help("In Ordner verschieben")
-              .accessibilityLabel("In Ordner verschieben")
-              if !task.done {
-                Button {
-                  Task {
-                    _ = await ViewActions.finish(model, await model.services.startFocus(taskId: task.id, minutes: nil).errorMessage, success: .itemAdded)
-                    await model.refresh()
-                  }
-                } label: { Image(systemName: "play.fill") }
-                  .buttonStyle(RoundIconButtonStyle(size: 22, tint: Theme.amber))
-                  .help("Fokus starten")
-                Button { togglePriority() } label: { Image(systemName: prioritized ? "star.fill" : "star") }
-                  .buttonStyle(RoundIconButtonStyle(size: 22, tint: prioritized ? Theme.amber : Theme.secondary))
-                  .help(prioritized ? "Nicht mehr priorisieren" : "Priorisieren")
-                Button(action: startEdit) { Image(systemName: "pencil") }
-                  .buttonStyle(RoundIconButtonStyle(size: 22))
-                  .help("Bearbeiten")
-              }
-              Button {
-                Task { _ = await ViewActions.deleteTask(model, id: task.id) }
-              } label: { Image(systemName: "trash") }
-                .buttonStyle(RoundIconButtonStyle(size: 22, tint: Theme.red.opacity(0.8)))
-                .help("Löschen")
-            }
-            .transition(.scale(scale: 0.6).combined(with: .opacity))
-          }
+          .contentShape(Rectangle())
+          .gesture(rowTap)
         }
-        .contentShape(Rectangle())
-        // Aufgeklappt zeigt der Kennzeichen-Editor die eigenen Chips schon; geerbte bleiben hier sichtbar.
-        if !editing && !expanded && !chipTags.isEmpty {
-          TagChipList(own: chipOwn, inherited: chipInherited)
-            .padding(.leading, 28)
+        if editing { Spacer(minLength: 4) }
+        if editing {
+          // Speichern übernimmt Titel und Fälligkeit. Kein Speichern beim Verlassen des Feldes,
+          // sonst würde ein Klick auf einen Fälligkeits-Chip die Bearbeitung beenden.
+          Button(action: commit) { Image(systemName: "checkmark") }
+            .buttonStyle(RoundIconButtonStyle(size: 22, filled: true))
+            .help("Speichern")
+            .accessibilityLabel("Speichern")
+        } else {
+          let m = meta
+          if !m.text.isEmpty {
+            RuhigMeta(text: m.text, dot: m.dot)
+              .frame(maxWidth: 260, alignment: .trailing)
+              .opacity(checked ? 0.5 : 1)
+              .animation(Theme.ease(0.32, delay: 0.12), value: checked)
+          }
+          if hover && !task.done && !completing {
+            Button("Jetzt beginnen") { startFocus() }
+              .buttonStyle(RuhigButtonStyle(primary: true))
+              .help("Fokus für diese Aufgabe starten")
+              .transition(.opacity)
+          }
+          if hover { moreMenu.transition(.opacity) }
         }
-        if expanded && !editing {
+      }
+      .frame(minHeight: 38)
+      if expanded && !editing {
           if !task.done {
             HStack(spacing: 8) {
               TaskPriorityMenu(priority: task.priority) { p in
@@ -1424,14 +1405,14 @@ struct TaskRow: View {
                 Task { _ = await model.services.updateTask(task.id, TaskPatch(minutes: m ?? 0)); await model.refresh() }
               }), showsTitle: true)
               Button(action: startEdit) { Label("Neu planen", systemImage: "calendar.badge.clock").lineLimit(1) }
-                .buttonStyle(PillButtonStyle(kind: .secondary, compact: true))
+                .buttonStyle(RuhigButtonStyle())
                 .fixedSize()
               Spacer(minLength: 0)
             }
-            .padding(.leading, 28)
+            .padding(.leading, 34)
           }
           TagEditor(tags: task.tags, known: knownTags, onChange: setTags)
-            .padding(.leading, 28)
+            .padding(.leading, 34)
           TaskNotesDetail(task: task, notes: linkedNotes)
             .transition(.move(edge: .top).combined(with: .opacity))
         }
@@ -1441,11 +1422,59 @@ struct TaskRow: View {
           RecurrenceMenu(recurrence: $recurrenceDraft, showsTitle: true)
             .transition(.move(edge: .top).combined(with: .opacity))
         }
-      }
     }
+    .padding(.horizontal, 10)
+    .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(hover || expanded ? Theme.surface2 : .clear))
+    .contentShape(Rectangle())
+    .onHover { h in withAnimation(Theme.ease(0.18)) { hover = h } }
+    .padding(.horizontal, -10)
     .contextMenu {
       if !isNotion { Menu("Kategorie") { categoryItems } }
+      if !task.done { Button("Jetzt beginnen") { startFocus() } }
+      Button(prioritized ? "Nicht mehr priorisieren" : "Priorisieren") { togglePriority() }
+      Button("Bearbeiten") { startEdit() }
+      Button("Löschen", role: .destructive) { Task { _ = await ViewActions.deleteTask(model, id: task.id) } }
     }
+  }
+
+  private func startFocus() {
+    Task {
+      _ = await ViewActions.finish(model, await model.services.startFocus(taskId: task.id, minutes: nil).errorMessage, success: .itemAdded)
+      await model.refresh()
+    }
+  }
+
+  /// Seltene Aktionen hinter „···“: Kategorie, Ordner, Priorität, Bearbeiten, Löschen.
+  private var moreMenu: some View {
+    Menu {
+      if !isNotion { Menu("Kategorie") { categoryItems } }
+      Menu("In Ordner verschieben") {
+        ForEach(folderList) { f in
+          Button { setFolder(f.id) } label: {
+            Label(f.name, systemImage: task.folderId == f.id ? "checkmark" : "folder")
+          }
+        }
+        if folderList.isEmpty { Text("Noch keine Ordner") }
+        if task.folderId != nil {
+          Divider()
+          Button("Aus Ordner nehmen") { setFolder(nil) }
+        }
+      }
+      if !task.done {
+        Button(prioritized ? "Nicht mehr priorisieren" : "Priorisieren") { togglePriority() }
+        Button("Bearbeiten", action: startEdit)
+      }
+      Divider()
+      Button("Löschen", role: .destructive) { Task { _ = await ViewActions.deleteTask(model, id: task.id) } }
+    } label: {
+      Image(systemName: "ellipsis").font(.system(size: 12, weight: .semibold)).foregroundStyle(Theme.secondary)
+        .frame(width: 28, height: 28).contentShape(Circle())
+    }
+    .menuStyle(.borderlessButton)
+    .menuIndicator(.hidden)
+    .fixedSize()
+    .help("Mehr")
+    .accessibilityLabel("Mehr")
   }
 
   /// Notion-Aufgaben: die Kategorie kommt vom Zugang (`notionTaskCategories`), nie eigene Kategorie.
@@ -1513,17 +1542,17 @@ struct DueChips: View {
 
   var body: some View {
     HStack(spacing: 6) {
-      ChoiceChip(text: "Ohne", selected: mode == .none) { mode = .none }.fixedSize()
-      ChoiceChip(text: "Heute", selected: mode == .today) { mode = .today }.fixedSize()
-      ChoiceChip(text: "Morgen", selected: mode == .tomorrow) { mode = .tomorrow }.fixedSize()
+      RuhigTab(text: "Ohne", selected: mode == .none) { mode = .none }.fixedSize()
+      RuhigTab(text: "Heute", selected: mode == .today) { mode = .today }.fixedSize()
+      RuhigTab(text: "Morgen", selected: mode == .tomorrow) { mode = .tomorrow }.fixedSize()
       if mode == .custom {
         CompactDatePicker(date: $pickedDate)
       } else {
-        ChoiceChip(text: "Datum…", symbol: "calendar", selected: false) { mode = .custom }.fixedSize()
+        RuhigTab(text: "Datum…", symbol: "calendar", selected: false) { mode = .custom }.fixedSize()
       }
       Spacer(minLength: 0)
       if mode != .none {
-        ChoiceChip(text: "Uhrzeit", symbol: "clock", selected: withTime) { withTime.toggle() }.fixedSize()
+        RuhigTab(text: "Uhrzeit", symbol: "clock", selected: withTime) { withTime.toggle() }.fixedSize()
         if withTime {
           CompactDatePicker(date: $pickedTime, time: true)
         }

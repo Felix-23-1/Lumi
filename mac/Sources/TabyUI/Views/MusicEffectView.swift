@@ -19,7 +19,7 @@ struct MusicEffectView: View {
         case .off: break
         case .bars: Self.drawBars(&gc, size, t)
         case .waves: Self.drawWaves(&gc, size, t)
-        case .glow: Self.drawGlow(&gc, size, t, hue: MusicLogic.hue(title))
+        case .glow: Self.drawBars(&gc, size, t) // kein Glühen mehr: dieselben ruhigen Balken
         }
       }
     }
@@ -35,7 +35,7 @@ struct MusicEffectView: View {
     for (i, h) in MusicLogic.barHeights(count: n, t: t).enumerated() {
       let bh = size.height * CGFloat(h)
       let r = CGRect(x: CGFloat(i) * (w + gap), y: size.height - bh, width: w, height: bh)
-      gc.fill(Path(roundedRect: r, cornerRadius: w / 2), with: .color(Theme.blue.opacity(0.2)))
+      gc.fill(Path(roundedRect: r, cornerRadius: w / 2), with: .color(Theme.accent.opacity(0.18)))
     }
   }
 
@@ -49,21 +49,7 @@ struct MusicEffectView: View {
         let pt = CGPoint(x: size.width * x, y: mid + amp * CGFloat(MusicLogic.waveOffset(line: line, x: x, t: t)))
         step == 0 ? p.move(to: pt) : p.addLine(to: pt)
       }
-      gc.stroke(p, with: .color(Theme.blue.opacity(0.35 - 0.08 * Double(line))), lineWidth: 1.6)
-    }
-  }
-
-  private static func drawGlow(_ gc: inout GraphicsContext, _ size: CGSize, _ t: Double, hue: Double) {
-    let k = MusicLogic.glowPulse(t: t)
-    let c1 = Color(hue: hue, saturation: 0.6, brightness: 0.9)
-    let c2 = Color(hue: (hue + 0.12).truncatingRemainder(dividingBy: 1), saturation: 0.6, brightness: 0.9)
-    for (i, c) in [c1, c2].enumerated() {
-      let r = size.height * (1.1 + 0.15 * CGFloat(k))
-      let cx = size.width * (i == 0 ? 0.3 : 0.7) + CGFloat(sin(t * 0.5 + Double(i) * 2)) * 20
-      let rect = CGRect(x: cx - r, y: size.height - r * 0.7, width: r * 2, height: r * 1.4)
-      gc.fill(Path(ellipseIn: rect),
-              with: .radialGradient(Gradient(colors: [c.opacity(0.4 * k), c.opacity(0)]),
-                                    center: CGPoint(x: cx, y: size.height * 0.9), startRadius: 0, endRadius: r))
+      gc.stroke(p, with: .color(Theme.accent.opacity(0.3 - 0.08 * Double(line))), lineWidth: 1.6)
     }
   }
 }

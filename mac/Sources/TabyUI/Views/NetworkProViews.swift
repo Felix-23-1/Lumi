@@ -37,9 +37,9 @@ struct NetworkProSection: View {
   }
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 8) {
-      SectionHeader(symbol: "scope", title: "Profi")
-      Banner(symbol: "macwindow", text: "Diese Werkzeuge laufen direkt in diesem Reiter.", tint: Theme.blue)
+    VStack(alignment: .leading, spacing: 10) {
+      RuhigCap(text: "Profi")
+      Text("Diese Werkzeuge laufen direkt in diesem Reiter.").font(.system(size: 12)).foregroundStyle(Theme.tertiary)
       WrapLayout(spacing: 4) {
         ForEach(ProTool.allCases) { t in
           ChoiceChip(text: t.title, selected: tool == t) {
@@ -54,7 +54,6 @@ struct NetworkProSection: View {
       case .servers: ServersPane(network: network, preview: preview)
       }
     }
-    .tabyCard()
   }
 }
 
@@ -77,8 +76,7 @@ private struct ScanPane: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: 8) {
-      InputCapsule(placeholder: "Gerät im Netz, z. B. 192.168.178.40", text: $host, mono: true)
-        .onSubmit { scan() }
+      RuhigField(placeholder: "Gerät im Netz, z. B. 192.168.178.40", text: $host, icon: "pencil", showsReturn: false, onSubmit: { scan() }) { EmptyView() }
       WrapLayout(spacing: 4) {
         ForEach(ScanDepth.allCases, id: \.self) { d in
           ChoiceChip(text: NetworkProLogic.depthLabel(d), selected: depth == d) {
@@ -103,7 +101,7 @@ private struct ScanPane: View {
       if let error {
         Banner(symbol: "exclamationmark.circle.fill", text: error, tint: Theme.red)
         if refused {
-          Text(NetworkProLogic.refusalHint).font(.system(size: 11)).foregroundStyle(Theme.secondary)
+          Text(NetworkProLogic.refusalHint).font(.system(size: 12)).foregroundStyle(Theme.tertiary)
             .fixedSize(horizontal: false, vertical: true)
         }
       }
@@ -132,7 +130,7 @@ private struct ScanPane: View {
           Text("Version").frame(maxWidth: .infinity, alignment: .leading)
           Text("Status").frame(width: 84, alignment: .leading)
         }
-        .font(.system(size: 10, weight: .semibold)).foregroundStyle(Theme.tertiary)
+        .font(.system(size: 11, weight: .semibold)).foregroundStyle(Theme.tertiary)
         ForEach(Array(r.ports.enumerated()), id: \.offset) { _, p in
           portRow(p)
         }
@@ -213,10 +211,10 @@ private struct ConnectionsPane: View {
   }
 
   private func connectionRow(_ c: Connection) -> some View {
-    HStack(alignment: .center, spacing: 8) {
+    RuhigRow(minHeight: 44, spacing: 8) {
       VStack(alignment: .leading, spacing: 2) {
         HStack(spacing: 6) {
-          Text(c.app).font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.text).lineLimit(1)
+          Text(c.app).font(.system(size: 13)).foregroundStyle(Theme.text).lineLimit(1)
           Chip(text: NetworkProLogic.connectionTag(c), tint: c.isLocal ? Theme.blue : Theme.amber)
         }
         Text("→ \(NetworkProLogic.connectionTarget(c))")
@@ -227,12 +225,9 @@ private struct ConnectionsPane: View {
         Chip(text: NetworkProLogic.connectionStateWord(c.state),
              tint: NetworkProLogic.connectionStateTone(c.state).color)
         Text("Port \(NetworkProLogic.localPort(c.localAddress))")
-          .font(.system(size: 10, design: .monospaced)).foregroundStyle(Theme.tertiary)
+          .font(.system(size: 11, design: .monospaced)).foregroundStyle(Theme.tertiary)
       }
     }
-    .padding(.horizontal, 10)
-    .padding(.vertical, 7)
-    .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Theme.raised))
   }
 
   private func load() {
@@ -274,7 +269,7 @@ private struct CapturePane: View {
       if !running {
         Banner(symbol: "lock.shield", text: NetworkProLogic.captureWarning, tint: Theme.amber)
         Text("Mitschnitt zeichnet den Datenverkehr deines Macs auf, um Verbindungen nachzuvollziehen.")
-          .font(.system(size: 11)).foregroundStyle(Theme.secondary)
+          .font(.system(size: 12)).foregroundStyle(Theme.tertiary)
           .fixedSize(horizontal: false, vertical: true)
         setup
       } else {
@@ -282,10 +277,10 @@ private struct CapturePane: View {
       }
       if let error { Banner(symbol: "exclamationmark.circle.fill", text: error, tint: Theme.red) }
       Text("Nur die Kopfdaten werden angezeigt. Die .pcap enthält die vollständigen Pakete und bleibt lokal auf deinem Mac.")
-        .font(.system(size: 11)).foregroundStyle(Theme.secondary)
+        .font(.system(size: 12)).foregroundStyle(Theme.tertiary)
         .fixedSize(horizontal: false, vertical: true)
       if let savedNote {
-        Text(savedNote).font(.system(size: 11)).foregroundStyle(Theme.green)
+        Text(savedNote).font(.system(size: 11)).foregroundStyle(Theme.accent)
           .fixedSize(horizontal: false, vertical: true)
       }
     }
@@ -307,13 +302,13 @@ private struct CapturePane: View {
   private var setup: some View {
     let effective = NetworkProLogic.effectiveInterface(chosen: chosen, available: interfaces)
     return VStack(alignment: .leading, spacing: 8) {
-      Text("Schnittstelle").font(.system(size: 11)).foregroundStyle(Theme.tertiary)
+      RuhigCap(text: "Schnittstelle")
       WrapLayout(spacing: 4) {
         ForEach(interfaces, id: \.self) { iface in
           ChoiceChip(text: iface, selected: effective == iface) { chosen = iface }
         }
       }
-      InputCapsule(placeholder: NetworkProLogic.filterPlaceholder, text: $filter, mono: true)
+      RuhigField(placeholder: NetworkProLogic.filterPlaceholder, text: $filter, icon: "pencil", showsReturn: false) { EmptyView() }
       Text(NetworkProLogic.filterHint).font(.system(size: 11)).foregroundStyle(Theme.tertiary)
       HStack {
         Button { start(effective) } label: { Label("Mitschnitt starten", systemImage: "record.circle") }
@@ -329,9 +324,9 @@ private struct CapturePane: View {
     let count = cap?.packetCount ?? network.recentPackets.count
     return VStack(alignment: .leading, spacing: 8) {
       HStack(spacing: 8) {
-        StatusDot(color: Theme.red)
+        StatusDot(color: Theme.warn)
         Text("läuft · \(NetworkProLogic.packetsText(count)) · \(duration(cap))")
-          .font(.system(size: 12, weight: .medium)).foregroundStyle(Theme.text).lineLimit(1)
+          .font(.system(size: 12, weight: .semibold)).foregroundStyle(Theme.text).lineLimit(1)
         Spacer(minLength: 0)
         Button { stop() } label: { Label("Stopp", systemImage: "stop.fill") }
           .buttonStyle(PillButtonStyle(kind: .danger, compact: true))
@@ -366,7 +361,7 @@ private struct CapturePane: View {
         }
       }
       if let stats = cap?.byHost, !stats.isEmpty {
-        SectionHeader(symbol: "globe", title: "Nach Gegenstelle")
+        RuhigCap(text: "Nach Gegenstelle")
         ForEach(NetworkProLogic.rankedHosts(stats)) { s in
           Text(NetworkProLogic.hostStatLine(s))
             .font(.system(size: 12, design: .monospaced)).foregroundStyle(Theme.text.opacity(0.9)).lineLimit(1)
@@ -443,9 +438,8 @@ private struct ServersPane: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: 8) {
-      Banner(symbol: "exclamationmark.shield", text: NetworkProLogic.serverHint, tint: Theme.amber)
-      SectionHeader(symbol: "server.rack", title: "Meine Server",
-                    count: network.ownServers.isEmpty ? nil : network.ownServers.count)
+      Banner(symbol: "exclamationmark.shield", text: NetworkProLogic.serverHint, tint: Theme.warn)
+      RuhigCap(text: "Meine Server", count: network.ownServers.isEmpty ? nil : network.ownServers.count)
       if network.ownServers.isEmpty {
         Text("Noch keine eigenen Server eingetragen.").font(.system(size: 12)).foregroundStyle(Theme.tertiary)
       }
@@ -463,11 +457,11 @@ private struct ServersPane: View {
   }
 
   private func serverRow(_ s: OwnServer) -> some View {
-    HStack(spacing: 10) {
-      Image(systemName: "server.rack").font(.system(size: 13, weight: .medium))
+    RuhigRow {
+      Image(systemName: "server.rack").font(.system(size: 13))
         .foregroundStyle(Theme.secondary).frame(width: 20)
       VStack(alignment: .leading, spacing: 1) {
-        Text(NetworkProLogic.serverTitle(s)).font(.system(size: 13, weight: .medium)).foregroundStyle(Theme.text)
+        Text(NetworkProLogic.serverTitle(s)).font(.system(size: 13)).foregroundStyle(Theme.text)
           .lineLimit(1)
         Text(s.host).font(.system(size: 11, design: .monospaced)).foregroundStyle(Theme.tertiary).lineLimit(1)
       }
@@ -479,16 +473,13 @@ private struct ServersPane: View {
         .help("Server entfernen")
         .accessibilityLabel("Server entfernen")
     }
-    .padding(.horizontal, 10)
-    .padding(.vertical, 8)
-    .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Theme.raised))
   }
 
   private var form: some View {
     VStack(alignment: .leading, spacing: 8) {
-      Text("+ Server hinzufügen").font(.system(size: 11, weight: .semibold)).foregroundStyle(Theme.secondary)
-      InputCapsule(placeholder: "Host oder IP, z. B. 203.0.113.10", text: $newHost, mono: true)
-      InputCapsule(placeholder: "Bezeichnung, z. B. Heimserver", text: $newLabel)
+      RuhigCap(text: "Server hinzufügen")
+      RuhigField(placeholder: "Host oder IP, z. B. 203.0.113.10", text: $newHost, icon: "pencil", showsReturn: false) { EmptyView() }
+      RuhigField(placeholder: "Bezeichnung, z. B. Heimserver", text: $newLabel, icon: "pencil", showsReturn: false) { EmptyView() }
       PillToggle(title: NetworkProLogic.confirmTitle, isOn: $confirmed)
       HStack(spacing: 6) {
         Button("Abbrechen") { withAnimation(Theme.spring) { formOpen = false } }
@@ -499,8 +490,6 @@ private struct ServersPane: View {
           .disabled(!canAdd || busy)
       }
     }
-    .padding(10)
-    .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Theme.raised))
   }
 
   private func add() {

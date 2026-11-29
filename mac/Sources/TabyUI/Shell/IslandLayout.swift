@@ -448,15 +448,19 @@ enum StatusRules {
     }
   }
 
+  private static let todaySubtitleFormatter: DateFormatter = {
+    let f = DateFormatter()
+    f.locale = Locale(identifier: "de_DE")
+    f.dateFormat = "EEEE, d. MMMM"
+    return f
+  }()
+
   /// Untertitel unter dem Seitentitel (Spec 3.3): Heute mit Datum, sonst eine Zeile zum Stand der Seite.
   static func subtitle(tab: TabyTab, state: AppState?, agentRequests: Int, isThinking: Bool, now: Date) -> String {
     let first = lines(tab: tab, state: state, agentRequests: agentRequests, isThinking: isThinking, now: now).first ?? ""
     switch tab {
     case .today:
-      let f = DateFormatter()
-      f.locale = Locale(identifier: "de_DE")
-      f.dateFormat = "EEEE, d. MMMM"
-      return f.string(from: now)
+      return todaySubtitleFormatter.string(from: now)
     case .chat: return isThinking ? "Denkt nach …" : "Frag Lumi – sie sagt, was sie getan hat"
     case .agents: return agentRequests == 0 ? "Keine offenen Anfragen" : agentRequests == 1 ? "1 wartet auf dich" : "\(agentRequests) warten auf dich"
     case .tasks:

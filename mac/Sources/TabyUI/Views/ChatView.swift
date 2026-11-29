@@ -16,6 +16,12 @@ struct ChatView: View {
   @Environment(\.tabyPageWidth) private var pageWidth
   @Environment(\.tabyNow) private var nowEnv
   @Environment(\.tabySnapshot) private var snapshot
+  @Environment(\.islandIdleStill) private var idleStill
+
+  /// Figur ruht im Snapshot oder nach Ruhe der Insel; beim Antworten bleibt sie lebendig.
+  static func mascotStill(snapshot: Bool, idleStill: Bool, thinking: Bool) -> Bool {
+    snapshot || (idleStill && !thinking)
+  }
   /// Eigenes Fenster: der Verlauf füllt die Höhe statt der Insel-Deckelung.
   @Environment(\.tabyFillHeight) private var fillHeight
   @Environment(\.tabyContentCap) private var contentCap
@@ -370,7 +376,9 @@ struct ChatView: View {
   private var inputRow: some View {
     HStack(spacing: 10) {
       // Live figure (gaze, breathing, "denkt" while answering) instead of the static orb, per spec section 7.
-      TabyMascot(mood: chat.thinking ? .thinking : .idle, size: 32, badge: false, still: snapshot)
+      TabyMascot(mood: chat.thinking ? .thinking : .idle, size: 32,
+                 lowPower: true, badge: false,
+                 still: ChatView.mascotStill(snapshot: snapshot, idleStill: idleStill, thinking: chat.thinking))
       ZStack(alignment: .leading) {
         if chat.input.isEmpty {
           Text(display.isEmpty ? "Frag Lumi ..." : "Weiterschreiben ...")

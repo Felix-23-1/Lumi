@@ -20,6 +20,10 @@ final class ProductivityRuntime {
   var todayEvents: [CalendarEvent] = []
   /// Termine von heute für 60 s (siehe `TodayEventsCache`).
   var eventsCache = TodayEventsCache()
+  /// Zählt jedes `.stateChanged` (Aufgaben, Plan, Einstellungen ...); Teil des Umplanungs-Schlüssels.
+  var stateGeneration = 0
+  /// Eingaben der letzten Umplanung; unverändert heißt: kein SQLite-Lesen, kein Umplanen.
+  var lastReplanKey: Int?
   let focus: FocusEnvironment
   let speech = SpeechRecognizer()
 
@@ -117,6 +121,19 @@ extension CoreServices {
 
   /// Kommt ein Termin dazwischen oder ist eine Aufgabe erledigt, wird der Rest neu verteilt.
   private func replanIfNeeded(_ events: [CalendarEvent], _ s: TabySettings) async {
+    // Gleiche Termine, gleiche Auszeit-Blöcke, gleiche 5-Minuten-Stufe und kein `.stateChanged` seit dem
+    // letzten Lauf: nichts kann sich verschoben haben (spart SQLite-Lesen und Umplanen im 30-s-Takt).
+    let breaks = breakBusyEvents()
+    let bucket = String(nowString.prefix(15)) + String((Int(nowString.dropFirst(15).prefix(1)) ?? 0) / 5)
+    func key() -> Int {
+      var h = Hasher()
+      h.combine(events.map { "\($0.id)|\($0.title)|\($0.start)|\($0.end ?? "")" })
+      h.combine(breaks.map { "\($0.start)|\($0.end ?? "")" })
+      h.combine(bucket); h.combine(p4.stateGeneration)
+      return h.finalize()
+    }
+    if p4.lastReplanKey == key() { return }
+    defer { p4.lastReplanKey = key() }  // nach den eigenen `.stateChanged` dieses Laufs
     guard let plan = try? store.dayPlans.get(todayString), !plan.blocks.isEmpty else { return }
     let w = AutoPlanner.window(s, date: todayString)
     let tasks = (try? store.tasks.list()) ?? []

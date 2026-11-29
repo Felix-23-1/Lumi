@@ -642,7 +642,8 @@ final class IslandStore: ObservableObject {
     let nextExpanded = m.tab != machine.tab ? expansion.isExpanded(m.tab) : expanded
     if m.mode != old {
       let grows = m.mode.rank > old.rank
-      if m.mode == .open { openSerial += 1 }
+      if m.mode == .open { openSerial += 1; model.refreshNowIfPending() }
+      model.eventRefreshInterval = m.mode == .closed ? 5 : 1
       let pair = m.mode == .open && old != .open ? autoPartner(for: m.tab) : nil
       withAnimation(grows ? .islandOpen : .islandClose) {
         machine = m; expanded = nextExpanded

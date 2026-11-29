@@ -432,7 +432,8 @@ public final class CoreServices: TabyServices {
       p4Loop = Task { @MainActor [weak self] in
         while !Task.isCancelled {
           await self?.packageFourTick()
-          try? await Task.sleep(nanoseconds: 30_000_000_000)
+          let wait = PowerPace.delay(interval: 30, lowPower: ProcessInfo.processInfo.isLowPowerModeEnabled)
+          try? await Task.sleep(nanoseconds: UInt64(wait * 1_000_000_000))
         }
       }
     }
@@ -507,6 +508,7 @@ public final class CoreServices: TabyServices {
   // MARK: - Hilfen
 
   func emit(_ event: AppEvent) {
+    if event == .stateChanged { p4.stateGeneration &+= 1 }
     for h in handlers { h(event) }
   }
 

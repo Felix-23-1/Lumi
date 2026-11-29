@@ -500,7 +500,7 @@ enum ShellChecks {
         let b = IslandMetrics.size(mode: .closed, geometry: g, contentHeight: 0, bumped: true)
         try expectEqual(b.width, s.width + IslandMetrics.bumpWidth)
       },
-      CheckCase("Offen: Breite openWidth (622), Höhe folgt dem Inhalt mit Kopfzeile (begrenzt)") {
+      CheckCase("Offen: Breite openWidth (590 = 64 Spalte + 470 + 2×28), Höhe folgt dem Inhalt mit Kopfzeile (begrenzt)") {
         let g = NotchGeometry(hasNotch: true, notchWidth: 209, notchHeight: 38, screenFrame: .zero)
         // Kopfzeile (40) zählt zur Kartenhöhe mit; die Karte zwingt den Inhalt nicht mehr auf 172.
         let fixed = IslandMetrics.bandHeight(g) + IslandMetrics.cardTopGap + IslandMetrics.headerHeight
@@ -532,9 +532,9 @@ enum ShellChecks {
         try expectEqual(IslandMetrics.earRadius(.capture), 14)
         try expectEqual(IslandMetrics.bottomRadius(.capture), IslandMetrics.bottomRadius(.open))
       },
-      CheckCase("Offene Insel: Inhalt (470) mittig, links und rechts gleicher Rand, keine Dock-Spalte") {
+      CheckCase("Offene Insel: Inhalt (470) mittig rechts der Seitenspalte, gleicher Rand links und rechts") {
         // Rand bis zur Inselkante: Karteninset + Kartenpolster, der Rest der Breite wird gleich verteilt.
-        let inner = IslandMetrics.openWidth - 2 * IslandMetrics.cardInset - 2 * IslandMetrics.cardPadding
+        let inner = IslandMetrics.openWidth - IslandMetrics.sidebarWidth - 2 * IslandMetrics.cardInset - 2 * IslandMetrics.cardPadding
         try expect(inner >= TabLayout.contentWidth, "Inhalt passt in die Karte: \(inner)")
         try expectEqual((inner - TabLayout.contentWidth).truncatingRemainder(dividingBy: 2), 0,
                         "Rest gleichmäßig verteilbar")
@@ -623,15 +623,15 @@ enum ShellChecks {
         try expectEqual(d(idle: 301, open: true), .idle)
         try expectEqual(d(idle: 100), .idle)
       },
-      CheckCase("Reiterleiste: auch mit allen optionalen Reitern passt alles neben die Notch") {
-        let n = TabyTab.allCases.count
+      CheckCase("Seitenspalte: Breite 64 + Inhalt + Ränder, unabhängig von der Notch (vorher 622, von der Notch abhängig)") {
+        try expectEqual(IslandMetrics.openWidth, 590)
+        try expectEqual(IslandMetrics.sidebarWidth, 64)
+        try expect(IslandMetrics.sidebarExpandedWidth == 208 && IslandMetrics.sidebarWidth < IslandMetrics.sidebarExpandedWidth)
+        try expect(IslandMetrics.sidebarExpandedWidth < IslandMetrics.openWidth, "ausgefahren bleibt in der Insel")
         for notch in [CGFloat(160), 185, 210] {
-          let w = IslandMetrics.tabButtonWidth(count: n, notchWidth: notch)
-          let used = 44 + notch + 12 + CGFloat(n) * w + 4 * CGFloat(n - 2)
-          try expect(used <= IslandMetrics.openWidth, "Notch \(notch): \(used) > \(IslandMetrics.openWidth)")
-          try expect(w >= 24, "Knöpfe noch klickbar: \(w)")
+          let g = NotchGeometry(hasNotch: true, notchWidth: notch, notchHeight: 38, screenFrame: .zero)
+          try expectEqual(IslandMetrics.size(mode: .open, geometry: g, contentHeight: 250).width, IslandMetrics.openWidth)
         }
-        try expectEqual(IslandMetrics.tabButtonWidth(count: 8, notchWidth: 185), 34)
       },
       CheckCase("Reiterleiste: jeder Reiter hat genau ein Symbol") {
         let shown = OpenBoardTabs.left + OpenBoardTabs.right
@@ -651,14 +651,14 @@ enum ShellChecks {
                          .music, .agents, .mods, .notion, .network, .settings])
         try expectEqual(OpenBoardTabs.right.last, .settings)
       },
-      CheckCase("Reiterleiste: Name neben dem aktiven Reiter nur, wenn die Breite passt") {
-        for notch in [CGFloat(160), 185, 210] {
-          // Alle 13 Reiter: kein Platz für einen Namen, Hilfetext wie bisher.
-          try expect(!IslandMetrics.activeLabelFits("Einstellungen", count: TabyTab.allCases.count, notchWidth: notch),
-                     "13 Reiter, Notch \(notch)")
-          // Wenige Reiter (z. B. ausgeblendete): Name passt.
-          try expect(IslandMetrics.activeLabelFits("Einstellungen", count: 6, notchWidth: notch), "6 Reiter, Notch \(notch)")
-        }
+      CheckCase("Seitenspalte: Alt+↑/↓ wechselt rundherum, aus „Mehr“ heraus vorn bzw. hinten") {
+        let tabs: [TabyTab] = [.today, .chat, .tasks]
+        try expectEqual(OpenBoardTabs.adjacent(to: .today, in: tabs, step: 1), .chat)
+        try expectEqual(OpenBoardTabs.adjacent(to: .tasks, in: tabs, step: 1), .today)
+        try expectEqual(OpenBoardTabs.adjacent(to: .today, in: tabs, step: -1), .tasks)
+        try expectEqual(OpenBoardTabs.adjacent(to: .notion, in: tabs, step: 1), .today)
+        try expectEqual(OpenBoardTabs.adjacent(to: .notion, in: tabs, step: -1), .tasks)
+        try expectEqual(OpenBoardTabs.adjacent(to: .today, in: [], step: 1), nil)
       },
       CheckCase("Reiter-Reihenfolge: unbekannte und doppelte Namen ignoriert, jeder Reiter genau einmal") {
         let r = OpenBoardTabs.ordered(["bogus", "tasks", "tasks", "", "notion"])
@@ -668,17 +668,14 @@ enum ShellChecks {
         let all = OpenBoardTabs.ordered(TabyTab.allCases.reversed().map(\.rawValue))
         try expectEqual(all, Array(TabyTab.allCases.reversed()))
       },
-      CheckCase("Reiter-Reihenfolge: Teilung links/rechts, Breite bleibt in der offenen Insel") {
-        let all = OpenBoardTabs.ordered(["notion"])
-        for notch in [CGFloat(160), 185, 210] {
-          for n in 1...all.count {
-            let (l, rt) = OpenBoardTabs.split(Array(all.prefix(n)))
-            try expectEqual(l.count, (n + 1) / 2, "links bei \(n)")
-            try expectEqual(l + rt, Array(all.prefix(n)), "Reihenfolge bei \(n)")
-            let w = IslandMetrics.tabButtonWidth(count: n, notchWidth: notch)
-            let used = 44 + notch + 12 + CGFloat(n) * w + 4 * CGFloat(max(0, n - 2))
-            try expect(used <= IslandMetrics.openWidth, "Notch \(notch), \(n) Reiter: \(used)")
-          }
+      CheckCase("Reiter-Reihenfolge: Gruppen der Spalte (Tag, Kommunikation, Arbeit, Mehr, System), Breite bleibt") {
+        let all = OpenBoardTabs.ordered([])
+        try expectEqual(Set(all.map(OpenBoardTabs.group)), Set(0...4))
+        try expectEqual(OpenBoardTabs.groupTitle(0), "Tag")
+        try expectEqual(OpenBoardTabs.groupTitle(4), "System")
+        for n in 1...all.count {
+          let (p, m) = OpenBoardTabs.bar(Array(all.prefix(n)), hidden: [])
+          try expectEqual(p.count + m.count, n)
         }
       },
       CheckCase("Maskottchen-Klicks: 1× springen, 2× lachen, 3× Überraschung, Pause setzt zurück") {
@@ -1196,6 +1193,9 @@ enum ShellSnapshots {
         fake.emit(.flash(TabyNotification(title: "Zahnarzt anrufen", body: "Fällig um 11:00 – jetzt erledigen?")))
       },
       island("open-today") { s, _ in s.open(tab: .today) },
+      island("open-sidebar-expanded", height: 780) { s, _ in
+        s.previewSidebarExpanded = true; s.open(tab: .today); s.toggleExpanded(); s.setContentHeight(900)
+      },
       island("open-split-chat-tasks") { s, _ in s.previewState?.settings.twoPanes = true; s.open(tab: .chat); s.setSplit(.tasks) },
       island("open-split-notes-calendar") { s, _ in s.previewState?.settings.twoPanes = true; s.open(tab: .notes); s.setSplit(.calendar) },
       island("open-calendar-side") { s, _ in s.open(tab: .calendar) },

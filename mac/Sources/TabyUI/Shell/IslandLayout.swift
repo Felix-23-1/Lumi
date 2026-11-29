@@ -5,9 +5,14 @@ import SwiftUI
 import TabyCore
 
 enum IslandMetrics {
-  /// Kleinste Breite, bei der alle 13 Reiter mit je 24 pt neben einer 210 pt breiten Notch passen
-  /// (Formel in `tabButtonWidth`). Der Inhalt (470) steht mittig, links und rechts je 76 pt Abstand zur Kante.
-  static let openWidth: CGFloat = 622
+  /// Seitenspalte links mit den Reitern als Symbolen (eingefahren) bzw. mit Namen (ausgefahren, legt sich über den Inhalt).
+  static let sidebarWidth: CGFloat = 64
+  static let sidebarExpandedWidth: CGFloat = 208
+  static let sidebarItemHeight: CGFloat = 34
+  /// Rand links und rechts neben dem Inhalt (470) in der Karte rechts der Spalte.
+  static let contentMargin: CGFloat = 28
+  /// Offene Insel: Spalte + Inhalt + Ränder = 590. Unabhängig von der Notch.
+  static let openWidth: CGFloat = sidebarWidth + TabLayout.contentWidth + 2 * contentMargin
   /// Zusatzbreite, wenn ein zweiter Reiter neben dem ersten steht (Breite des Reiters plus Abstand).
   /// Abstand zwischen Inhalt und Seitenspalte sowie zwischen zwei Flächen (die Kacheln ragen je 8 pt hinaus).
   static let dockGap: CGFloat = 26
@@ -17,21 +22,6 @@ enum IslandMetrics {
   static let sidePaneWidth: CGFloat = 220
   static var sideExtra: CGFloat { sidePaneWidth + dockGap }
 
-  /// Breite eines Reiter-Knopfs: 34 pt, bei vielen Reitern schmaler (mind. 24), damit links und
-  /// rechts der Notch alles in die offene Insel passt.
-  static func tabButtonWidth(count: Int, notchWidth: CGFloat) -> CGFloat {
-    guard count > 0 else { return 34 }
-    let available = openWidth - 44 - (notchWidth + 12) - 4 * CGFloat(max(0, count - 2))
-    return min(34, max(24, (available / CGFloat(count)).rounded(.down)))
-  }
-  /// Name neben dem aktiven Reiter (geschätzt, 11 pt semibold): nur wenn die Leiste dafür Platz hat,
-  /// sonst bleibt es beim Symbol mit Hilfetext. `count` = Reiter in der Leiste (inkl. „Mehr“).
-  static func activeLabelWidth(_ title: String) -> CGFloat { CGFloat(title.count) * 6.5 + 10 }
-  static func activeLabelFits(_ title: String, count: Int, notchWidth: CGFloat) -> Bool {
-    let w = tabButtonWidth(count: count, notchWidth: notchWidth)
-    let used = 44 + notchWidth + 12 + CGFloat(count) * w + 4 * CGFloat(max(0, count - 2))
-    return used + activeLabelWidth(title) <= openWidth
-  }
   /// Breite je Flügel neben der Notch (geschlossen / Peek).
   static let closedWing: CGFloat = 74
   static let peekWing: CGFloat = 90

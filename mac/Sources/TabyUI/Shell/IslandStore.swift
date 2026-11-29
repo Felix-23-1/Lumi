@@ -188,6 +188,20 @@ final class IslandStore: ObservableObject {
     return true
   }
 
+  /// Alt+↑/↓: nächster bzw. vorheriger sichtbarer Reiter der Spalte (rundherum), nur bei offener Insel ohne Suche.
+  @discardableResult func selectAdjacentTab(step: Int) -> Bool {
+    guard machine.mode == .open, !searchOpen else { return false }
+    let settings = appState?.settings
+    let visible = IslandExpansionRules.visible(OpenBoardTabs.ordered(settings?.tabOrder ?? []), settings: settings)
+    let (primary, _) = OpenBoardTabs.bar(visible, hidden: settings?.hiddenTabs ?? [])
+    guard let next = OpenBoardTabs.adjacent(to: machine.tab, in: primary, step: step) else { return false }
+    selectTab(next)
+    return true
+  }
+
+  /// Nur Vorschau: Seitenspalte ausgefahren zeigen (Snapshot).
+  var previewSidebarExpanded = false
+
   /// Zielgröße (ohne Ohren) des aktuellen Zustands.
   var targetSize: CGSize {
     IslandMetrics.size(mode: machine.mode, geometry: geometry, contentHeight: contentHeight, bumped: bumped,

@@ -263,6 +263,13 @@ public final class IslandWindowController {
         let handled = MainActor.assumeIsolated { self?.store.selectTab(number: digit) ?? false }
         return handled ? nil : event
       }
+      // Alt+↑/↓ (126/125) wechseln die Seite.
+      if event.modifierFlags.intersection(.deviceIndependentFlagsMask) == .option,
+         event.keyCode == 126 || event.keyCode == 125 {
+        let step = event.keyCode == 125 ? 1 : -1
+        let handled = MainActor.assumeIsolated { self?.store.selectAdjacentTab(step: step) ?? false }
+        return handled ? nil : event
+      }
       // ⌘⏎ hakt die Aufgabe der Benachrichtigungskarte ab (Return 36, Enter 76).
       if event.modifierFlags.intersection(.deviceIndependentFlagsMask) == .command,
          event.keyCode == 36 || event.keyCode == 76 {

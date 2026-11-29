@@ -101,7 +101,8 @@ public final class AppleCalendarProvider: CalendarProvider {
   // MARK: Abbildung (ohne EventKit-Freigabe prüfbar)
 
   static func makeEvent(identifier: String, sourceId: String, title: String?, start: Date, end: Date?,
-                        allDay: Bool, notes: String?, writable: Bool) -> CalendarEvent {
+                        allDay: Bool, notes: String?, writable: Bool, declined: Bool? = nil,
+                        location: String? = nil) -> CalendarEvent {
     let s = allDay ? LocalTime.formatDate(start) : LocalTime.format(start)
     var e: String?
     if let end {
@@ -112,7 +113,8 @@ public final class AppleCalendarProvider: CalendarProvider {
     return CalendarEvent(
       // Wiederholungen teilen sich die eventIdentifier → Start anhängen, damit ids eindeutig sind.
       id: "\(identifier)|\(s)", sourceId: sourceId, title: t.isEmpty ? "(ohne Titel)" : t,
-      start: s, end: e, allDay: allDay, notes: notes.flatMap { $0.isEmpty ? nil : $0 }, readOnly: !writable)
+      start: s, end: e, allDay: allDay, notes: notes.flatMap { $0.isEmpty ? nil : $0 }, readOnly: !writable,
+      declined: declined, location: location.flatMap { $0.isEmpty ? nil : $0 })
   }
 
   /// NewEvent → Zeitpunkte für EventKit. Ohne Ende: 1 Stunde (Uhrzeit) bzw. derselbe Tag (ganztägig).
@@ -149,7 +151,8 @@ public final class AppleCalendarProvider: CalendarProvider {
         Self.makeEvent(
           identifier: ev.eventIdentifier ?? ev.calendarItemIdentifier, sourceId: sourceId, title: ev.title,
           start: ev.startDate, end: ev.endDate, allDay: ev.isAllDay, notes: ev.notes,
-          writable: ev.calendar?.allowsContentModifications ?? false)
+          writable: ev.calendar?.allowsContentModifications ?? false,
+          declined: ev.attendees?.first(where: \.isCurrentUser).map { $0.participantStatus == .declined }, location: ev.location)
       }
     }
       .filter { CalendarSupport.inRange($0, from: from, to: to) }

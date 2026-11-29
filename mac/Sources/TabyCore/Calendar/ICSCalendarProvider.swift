@@ -114,13 +114,15 @@ public enum ICSParser {
           events.append(CalendarEvent(
             id: c["UID"]?.value ?? UUID().uuidString, sourceId: sourceId, title: title,
             start: start.value, end: end, allDay: start.allDay,
-            notes: c["DESCRIPTION"].map { unescape($0.value) }, readOnly: true))
+            notes: c["DESCRIPTION"].map { unescape($0.value) }, readOnly: true,
+            // Abgelehnt (PARTSTAT=DECLINED) bleibt nil: der eigene ATTENDEE ist in ICS nicht sicher erkennbar.
+            location: c["LOCATION"].map { unescape($0.value) }.flatMap { $0.isEmpty ? nil : $0 }))
         }
         cur = nil
         continue
       }
       guard cur != nil, let p = parseProperty(line) else { continue }
-      if ["SUMMARY", "UID", "DTSTART", "DTEND", "DESCRIPTION"].contains(p.name) {
+      if ["SUMMARY", "UID", "DTSTART", "DTEND", "DESCRIPTION", "LOCATION"].contains(p.name) {
         cur?[p.name] = p
       }
     }

@@ -55,6 +55,17 @@ enum TodayTimelineChecks {
         o.eventsToday.append(ev("e7", "Genau jetzt", "11:20", "11:50"))
         try expectEqual(Array(build(o).entries.map(\.id).prefix(3)), ["e-e2", "now", "e-e7"])
       },
+      CheckCase("Heute 3c: Abgelehnte Termine stehen nicht im Ablauf und zählen nicht mit") {
+        var o = fullDay
+        o.eventsToday.append(CalendarEvent(id: "d1", sourceId: "apple", title: "Abgelehnt", start: "\(monday)T14:00",
+                                           end: "\(monday)T14:30", declined: true))
+        o.eventsToday.append(CalendarEvent(id: "d2", sourceId: "apple", title: "Abgelehnt ganztägig", start: monday,
+                                           allDay: true, declined: true))
+        let m = build(o)
+        try expect(!m.entries.contains { $0.id == "e-d1" }, "abgelehnt nicht im Ablauf")
+        try expectEqual(m.allDay.map(\.id), ["a1"])
+        try expectEqual(m.summary, build(fullDay).summary, "Zusammenfassung unverändert")
+      },
       CheckCase("Heute 3c: Ganztägiges steht zuerst und nicht im Ablauf; Aufgaben ohne Uhrzeit am Ende") {
         let m = build(fullDay)
         try expectEqual(m.allDay.map(\.id), ["a1"])

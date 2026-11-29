@@ -47,6 +47,30 @@ enum MicrosoftCalendarChecks {
         try expectEqual(query(call.url, "endDateTime"), "2026-10-23T22:00:00Z")
       },
 
+      CheckCase("Abgelehnt und Ort: Outlook (responseStatus, location), Apple (eigener Teilnehmer), ICS (LOCATION)") {
+        let p = try provider(MicrosoftHarness())
+        func graph(_ response: String?, location: String?) -> CalendarEvent? {
+          var raw: [String: Any] = ["id": "e1", "subject": "Sync", "isAllDay": false,
+                                    "start": ["dateTime": "2026-10-20T09:00:00.0000000", "timeZone": "Europe/Berlin"],
+                                    "end": ["dateTime": "2026-10-20T09:30:00.0000000", "timeZone": "Europe/Berlin"]]
+          if let response { raw["responseStatus"] = ["response": response] }
+          if let location { raw["location"] = ["displayName": location] }
+          return p.event(raw)
+        }
+        try expectEqual(graph("declined", location: "Raum 3")?.declined, true)
+        try expectEqual(graph("declined", location: "Raum 3")?.location, "Raum 3")
+        try expectEqual(graph("accepted", location: "")?.declined, false)
+        try expect(graph("accepted", location: "")?.location == nil && graph(nil, location: nil)?.declined == nil, "leer/unbekannt")
+        let url = try MicrosoftCalendarProvider.calendarViewURL(from: "2026-10-20", to: "2026-10-21", zone: berlin)
+        try expect(query(url, "$select")?.contains("responseStatus,location") == true, "abgefragt")
+        let start = LocalTime.parse("2026-10-12T09:00")!
+        let apple = AppleCalendarProvider.makeEvent(identifier: "EK", sourceId: "apple", title: "x", start: start, end: nil,
+                                                    allDay: false, notes: nil, writable: true, declined: true, location: "Büro")
+        try expect(apple.declined == true && apple.location == "Büro", "Apple")
+        let ics = "BEGIN:VCALENDAR\nBEGIN:VEVENT\nUID:u1\nDTSTART:20261012T090000\nSUMMARY:A\nLOCATION:Raum 4\\, 2. OG\nEND:VEVENT\nEND:VCALENDAR"
+        try expectEqual(ICSParser.parseEvents(ics).first?.location, "Raum 4, 2. OG")
+      },
+
       CheckCase("Outlook: Seiten werden gefolgt, höchstens fünf") {
         let h = MicrosoftHarness()
         let p = try provider(h)

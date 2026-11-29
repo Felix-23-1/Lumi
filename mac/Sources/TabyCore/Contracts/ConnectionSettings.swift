@@ -22,6 +22,17 @@ public struct WebhookConfig: Codable, Equatable, Identifiable, Sendable {
   public var keychainAccount: String { "webhook-\(id)" }
 }
 
+/// Was ein freigegebener Telegram-Chat lesen darf. Ein gekapertes Telegram-Konto soll nicht still Mail, Notizen
+/// oder Vault abrufen können.
+public enum TelegramAccess: String, Codable, CaseIterable, Sendable {
+  /// Nur notieren: Aufgaben, Notizen, Termine anlegen (mit den üblichen Bestätigungen); keine Lese-Werkzeuge.
+  case captureOnly
+  /// Lesen nur nach Bestätigung am Mac (Insel), nie über Telegram selbst. Standard.
+  case confirmOnMac
+  /// Lesen ohne Nachfrage (altes Verhalten).
+  case readAllowed
+}
+
 public struct ConnectionSettings: Codable, Equatable, Sendable {
   public var webhooks: [WebhookConfig]
   /// Eingehender Webhook auf 127.0.0.1 (für n8n/Zapier über Tunnel), aus = kein Port offen.
@@ -30,6 +41,8 @@ public struct ConnectionSettings: Codable, Equatable, Sendable {
   /// Telegram-Bot: Token im Schlüsselbund (`telegram-bot-token`); nur diese Chat-IDs dürfen mit Lumi reden.
   public var telegramEnabled: Bool
   public var telegramAllowedChats: [String]
+  /// Was Telegram lesen darf; Standard: nur nach Bestätigung am Mac.
+  public var telegramAccess: TelegramAccess
   /// Apple Notizen lesen/anlegen (AppleScript).
   public var appleNotesEnabled: Bool
   /// Lumi darf im Chat Apple-Kurzbefehle starten (jeder Start mit Bestätigung).
@@ -39,7 +52,8 @@ public struct ConnectionSettings: Codable, Equatable, Sendable {
 
   public init(webhooks: [WebhookConfig] = [], incomingWebhook: Bool = false, incomingWebhookPort: Int = 8737,
               telegramEnabled: Bool = false, telegramAllowedChats: [String] = [], appleNotesEnabled: Bool = false,
-              shortcutsInChat: Bool = true, trialStartedOn: String = "") {
+              shortcutsInChat: Bool = true, trialStartedOn: String = "", telegramAccess: TelegramAccess = .confirmOnMac) {
+    self.telegramAccess = telegramAccess
     self.webhooks = webhooks; self.incomingWebhook = incomingWebhook; self.incomingWebhookPort = incomingWebhookPort
     self.telegramEnabled = telegramEnabled; self.telegramAllowedChats = telegramAllowedChats
     self.appleNotesEnabled = appleNotesEnabled; self.shortcutsInChat = shortcutsInChat; self.trialStartedOn = trialStartedOn
@@ -54,5 +68,6 @@ public struct ConnectionSettings: Codable, Equatable, Sendable {
     telegramEnabled = v(.telegramEnabled, d.telegramEnabled); telegramAllowedChats = v(.telegramAllowedChats, d.telegramAllowedChats)
     appleNotesEnabled = v(.appleNotesEnabled, d.appleNotesEnabled); shortcutsInChat = v(.shortcutsInChat, d.shortcutsInChat)
     trialStartedOn = v(.trialStartedOn, d.trialStartedOn)
+    telegramAccess = v(.telegramAccess, d.telegramAccess)
   }
 }

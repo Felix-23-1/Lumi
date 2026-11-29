@@ -19,6 +19,6 @@ extension SettingsView {
   /// Wird oben auf der Datenschutz-Seite gezeigt.
   var privacyRouteBanner: some View {
     let r = PrivacyRoute.line(llmModel: form.llmModel, llmBaseUrl: form.llmBaseUrl)
-    return Banner(symbol: r.local ? "lock.fill" : "arrow.up.right", text: r.text, tint: r.local ? Theme.green : Theme.amber)
+    return Banner(symbol: r.local ? "lock.fill" : "arrow.up.right", text: r.text, tint: r.local ? Theme.accent : Theme.tertiary)
   }
 }

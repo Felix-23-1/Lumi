@@ -7,7 +7,7 @@ import TabyCore
 extension SettingsView {
   var shortcutsSection: some View {
     VStack(alignment: .leading, spacing: 10) {
-      SectionHeader(symbol: "command", title: "Tastenkürzel", info: "Klick auf eine Kombination, dann die neue Tastenfolge drücken. Esc bricht ab. "
+      SectionHeader(symbol: "command", title: "Überall in macOS", info: "Klick auf eine Kombination, dann die neue Tastenfolge drücken. Esc bricht ab. "
         + "Mit „Zurücksetzen“ kommt die Vorgabe zurück.")
       shortcutField("Notch ein- und ausblenden", $form.globalShortcut, defaultValue: "Control+Option+Space")
       shortcutField("Schnellerfassung", $form.quickCaptureShortcut, defaultValue: "Control+Option+N")
@@ -17,8 +17,19 @@ extension SettingsView {
       shortcutField("Gespräch mit Lumi", $form.voiceChatShortcut, defaultValue: "Control+Option+G")
       shortcutField("Markierten Text erklären", $form.explainShortcut, defaultValue: "Control+Option+E")
       shortcutField("Einkreisen und fragen", $form.circleShortcut, defaultValue: "Control+Option+K")
+      // Feste Tasten in Lumi selbst (nicht änderbar).
+      SectionHeader(symbol: "keyboard", title: "Tastatur").padding(.top, 8)
+      keyRow("Suche und Befehle", ["⌘K"])
+      keyRow("Seite wechseln", ["Alt", "↑", "↓"])
+      keyRow("Zurück, schließen", ["Esc"])
     }
     .tabyCard()
+  }
+
+  func keyRow(_ title: String, _ keys: [String]) -> some View {
+    FieldRow(label: title, inline: true) {
+      HStack(spacing: 4) { ForEach(keys, id: \.self) { RuhigKbd(key: $0) } }
+    }
   }
 
   func shortcutField(_ title: String, _ value: Binding<String>, defaultValue: String) -> some View {
@@ -27,20 +38,14 @@ extension SettingsView {
     // Nur was korrekt geschrieben ist, kann „belegt“ sein; alles andere ist schlicht unbekannt.
     let taken = !text.isEmpty && parses && model.shortcutConflicts.contains(text)
     let unknown = !text.isEmpty && !parses
-    return VStack(alignment: .leading, spacing: 4) {
-      HStack(spacing: 8) {
-        Text(title).font(.system(size: 13)).foregroundStyle(Theme.text)
-        Spacer(minLength: 4)
+    return VStack(alignment: .leading, spacing: 0) {
+      FieldRow(label: title, inline: true) {
         ShortcutRecorder(value: value, defaultValue: defaultValue) { commit() }
       }
       if unknown {
-        Text("Unbekannte Tastenkombination")
-          .font(.system(size: 11)).foregroundStyle(Theme.red)
-          .fixedSize(horizontal: false, vertical: true)
+        Banner(symbol: "exclamationmark.triangle.fill", text: "Unbekannte Tastenkombination")
       } else if taken {
-        Text("Schon von einer anderen App belegt – bitte andere Kombination wählen.")
-          .font(.system(size: 11)).foregroundStyle(Theme.red)
-          .fixedSize(horizontal: false, vertical: true)
+        Banner(symbol: "exclamationmark.triangle.fill", text: "Schon von einer anderen App belegt – bitte andere Kombination wählen.")
       }
     }
   }
@@ -66,7 +71,7 @@ struct ShortcutRecorder: View {
     HStack(spacing: 6) {
       Button(action: { recording ? stop() : start() }) {
         Text(recording ? (notice ?? "Tasten drücken…") : (value.isEmpty ? "Keiner" : value))
-          .font(.system(size: 12, weight: .medium, design: .monospaced))
+          .font(.system(size: 12, design: .monospaced))
           .lineLimit(1)
           .frame(width: 190, alignment: .trailing)
       }

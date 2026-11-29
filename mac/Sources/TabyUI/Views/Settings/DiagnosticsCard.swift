@@ -28,16 +28,16 @@ struct DiagnosticsCard: View {
       }
       if crashCount > 0 {
         Text("\(crashCount) Absturzberichte gefunden – sie gehen im Export mit (Prüfe sie vorher, wenn du magst).")
-          .font(.system(size: 11)).foregroundStyle(Theme.secondary)
+          .font(.system(size: 12)).foregroundStyle(Theme.tertiary)
       }
       if let path {
         Text(path)
-          .font(.system(size: 11)).foregroundStyle(Theme.secondary)
+          .font(.system(size: 12)).foregroundStyle(Theme.tertiary)
           .lineLimit(2).textSelection(.enabled)
       }
       if let message {
         Banner(symbol: message.ok ? "checkmark.circle.fill" : "exclamationmark.circle.fill", text: message.text,
-               tint: message.ok ? Theme.green : Theme.red)
+               tint: message.ok ? Theme.accent : Theme.warn)
       }
     }
     .tabyCard()

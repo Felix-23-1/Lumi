@@ -56,9 +56,9 @@ struct NetworkTabView: View {
     VStack(alignment: .leading, spacing: 10) {
       HStack(spacing: 4) {
         ChoiceChip(text: "Laufwerke", symbol: "externaldrive.connected.to.line.below", selected: !tools) {
-          withAnimation(Theme.spring) { tools = false }
+          withAnimation(Theme.ease(0.32)) { tools = false }
         }
-        ChoiceChip(text: "Werkzeuge", symbol: "network", selected: tools) { withAnimation(Theme.spring) { tools = true } }
+        ChoiceChip(text: "Werkzeuge", symbol: "network", selected: tools) { withAnimation(Theme.ease(0.32)) { tools = true } }
         Spacer(minLength: 0)
       }
       if tools { NetworkView(network: state.network) } else { DrivesView(state: state) }
@@ -141,7 +141,7 @@ struct DrivesView: View {
           .help("Ordner darüber")
           .accessibilityLabel("Ordner darüber")
       }
-      Text(DrivesLogic.crumb(path, drive: drive)).font(.system(size: 12, weight: .medium))
+      Text(DrivesLogic.crumb(path, drive: drive)).font(.system(size: 12, weight: .regular))
         .foregroundStyle(Theme.secondary).lineLimit(1).truncationMode(.head)
       Spacer(minLength: 4)
       if path != drive.path { starButton(path) }
@@ -180,7 +180,7 @@ struct DrivesView: View {
         Button { activate(entry) } label: {
           HStack(spacing: 8) {
             Image(systemName: entry.isFolder ? "folder.fill" : "doc").font(.system(size: 12))
-              .foregroundStyle(entry.isFolder ? Theme.blue : Theme.secondary).frame(width: 18)
+              .foregroundStyle(entry.isFolder ? Theme.accent : Theme.secondary).frame(width: 18)
             Text(entry.name).font(.system(size: 13)).foregroundStyle(Theme.text).lineLimit(1)
             Spacer(minLength: 4)
             if searching {
@@ -200,7 +200,7 @@ struct DrivesView: View {
         }
       }
       if let note = notes[entry.path] {
-        Text(note).font(.system(size: 11.5)).foregroundStyle(Theme.secondary).padding(.leading, 26)
+        Text(note).font(.system(size: 12)).foregroundStyle(Theme.secondary).padding(.leading, 26)
           .fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
       }
     }

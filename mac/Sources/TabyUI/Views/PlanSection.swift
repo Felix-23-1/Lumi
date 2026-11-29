@@ -64,7 +64,7 @@ struct PlanSection: View {
   private func planned(_ plan: DayPlan) -> some View {
     VStack(alignment: .leading, spacing: 6) {
       HStack(spacing: 8) {
-        SectionHeader(symbol: "wand.and.stars", title: "Plan", count: plan.blocks.count, tint: Theme.amber)
+        SectionHeader(symbol: "wand.and.stars", title: "Plan", count: plan.blocks.count)
         Spacer(minLength: 4)
         Button("Aufgaben wählen") { openPicker() }
           .buttonStyle(PillButtonStyle(kind: .ghost, compact: true))
@@ -76,14 +76,14 @@ struct PlanSection: View {
       }
       .padding(.horizontal, 4)
       if let hint = PlanLogic.unplannedHint(plan.unplanned.count) {
-        Text(hint).font(.system(size: 11)).foregroundStyle(Theme.tertiary).padding(.horizontal, 4)
+        Text(hint).font(.system(size: 12)).foregroundStyle(Theme.tertiary).padding(.horizontal, 4)
       }
       VStack(spacing: 2) {
         ForEach(Array(plan.blocks.enumerated()), id: \.element.id) { i, b in blockRow(b, at: i, in: plan) }
       }
       .padding(.horizontal, 4)
-      .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: dragSlot)
-      .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: dragId)
+      .animation(reduceMotion ? nil : Theme.snappy, value: dragSlot)
+      .animation(reduceMotion ? nil : Theme.snappy, value: dragId)
       // Loslassen außerhalb einer Zeile: Ziehzustand zurücksetzen (Zeilen behandeln ihr Loslassen selbst).
       .modifier(PlanListDragCancel(enabled: !snapshot, dragging: Binding(
         get: { dragId != nil },
@@ -104,7 +104,7 @@ struct PlanSection: View {
         HStack(spacing: 10) {
           HStack(spacing: 4) {
             Text(PlanLogic.timeRange(b))
-              .font(.system(size: 12, weight: .medium, design: .rounded))
+              .font(.system(size: 12, weight: .regular))
               .foregroundStyle(current ? Theme.text : Theme.secondary)
               .monospacedDigit()
             if b.isPinned {
@@ -113,12 +113,9 @@ struct PlanSection: View {
             }
           }
           .frame(width: 98, alignment: .leading)
-          Circle()
-            .fill(current ? Theme.amber : Theme.tertiary)
-            .frame(width: 7, height: 7)
-            .shadow(color: current ? Theme.amber.opacity(0.9) : .clear, radius: 4)
+          RuhigDot(kind: current ? .accent : .off)
           Text(b.title)
-            .font(.system(size: 13, weight: current ? .semibold : .medium))
+            .font(.system(size: 13, weight: current ? .semibold : .regular))
             .foregroundStyle(Theme.text)
             .lineLimit(1)
           Spacer(minLength: 4)
@@ -135,7 +132,7 @@ struct PlanSection: View {
         .help(reason)
         .accessibilityLabel("Grund anzeigen")
       }
-      if current { Chip(text: "Jetzt", tint: Theme.amber) }
+      if current { Chip(text: "Jetzt") }
       Button { move(plan, index, by: -1) } label: { Image(systemName: "chevron.up") }
         .buttonStyle(RoundIconButtonStyle(size: 20))
         .disabled(index == 0)
@@ -150,8 +147,6 @@ struct PlanSection: View {
     }
     .padding(.horizontal, 8)
     .padding(.vertical, 5)
-    .background(RoundedRectangle(cornerRadius: 10, style: .continuous)
-      .fill(current ? Theme.amber.opacity(0.12) : Color.clear))
     // Gezogene Zeile wird angehoben und blass; die Lücke zeigt, wo sie landet.
     .scaleEffect(dragId == b.id ? 1.02 : 1)
     .opacity((st == .past ? 0.45 : 1) * (dragId == b.id ? 0.6 : 1))
@@ -165,7 +160,7 @@ struct PlanSection: View {
                               drop: { payload in dropPayload(payload, onto: b.id) }))
       if reasonOpen == b.id, let reason = b.reason {
         Text(reason)
-          .font(.system(size: 11))
+          .font(.system(size: 12))
           .foregroundStyle(Theme.secondary)
           .padding(.leading, 126)
           .transition(Theme.rowTransition)
@@ -194,7 +189,7 @@ struct PlanSection: View {
   }
 
   private func dropMarker(_ visible: Bool) -> some View {
-    Capsule().fill(Theme.amber).frame(height: 3).padding(.horizontal, 8)
+    Rectangle().fill(Theme.accent).frame(height: 2).padding(.horizontal, 8)
       .opacity(visible ? 1 : 0)
       .allowsHitTesting(false)
   }
@@ -210,7 +205,7 @@ struct PlanSection: View {
 
   private var unplanned: some View {
     VStack(alignment: .leading, spacing: 6) {
-      SectionHeader(symbol: "wand.and.stars", title: "Plan", tint: Theme.amber)
+      SectionHeader(symbol: "wand.and.stars", title: "Plan")
         .padding(.horizontal, 4)
       HStack(spacing: 10) {
         Button { planAgain() } label: {
@@ -222,7 +217,7 @@ struct PlanSection: View {
         }
         .buttonStyle(PillButtonStyle(kind: .ghost, compact: true))
         if let hint = PlanLogic.unplannedHint(state.plan?.unplanned.count ?? 0) {
-          Text(hint).font(.system(size: 11)).foregroundStyle(Theme.tertiary)
+          Text(hint).font(.system(size: 12)).foregroundStyle(Theme.tertiary)
         }
         Spacer(minLength: 0)
       }
@@ -365,12 +360,12 @@ struct PriorityListCard: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: 6) {
-      SectionHeader(symbol: "star.fill", title: "Priorität", count: items.count, tint: Theme.amber)
+      SectionHeader(symbol: "star.fill", title: "Priorität", count: items.count)
         .padding(.horizontal, 4)
       ForEach(Array(items.enumerated()), id: \.element.id) { i, t in
         HStack(spacing: 10) {
           Text(t.title)
-            .font(.system(size: 13, weight: .medium))
+            .font(.system(size: 13, weight: .regular))
             .foregroundStyle(Theme.text)
             .lineLimit(1)
           Spacer(minLength: 4)
@@ -390,7 +385,7 @@ struct PriorityListCard: View {
         .padding(.vertical, 3)
       }
     }
-    .tabyCard(tint: Theme.amber, padding: 10)
+    .tabyCard(padding: 10)
     .disabled(busy)
   }
 
@@ -419,7 +414,7 @@ struct WeeklyGoalsCard: View {
   var body: some View {
     VStack(alignment: .leading, spacing: 6) {
       HStack(spacing: 8) {
-        SectionHeader(symbol: "target", title: "Wochenziele", tint: Theme.green)
+        SectionHeader(symbol: "target", title: "Wochenziele")
         Spacer(minLength: 4)
         Button {
           Task { await model.services.openWeeklyReview() }
@@ -442,7 +437,7 @@ struct WeeklyGoalsCard: View {
         .padding(.vertical, 3)
       }
     }
-    .tabyCard(tint: Theme.green, padding: 10)
+    .tabyCard(padding: 10)
   }
 
   private func toggle(_ g: WeeklyGoal) {

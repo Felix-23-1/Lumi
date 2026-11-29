@@ -19,28 +19,19 @@ struct BackupsCard: View {
     VStack(alignment: .leading, spacing: 8) {
       SectionHeader(symbol: "externaldrive", title: "Sicherungen", count: backups.isEmpty ? nil : backups.count,
                     info: "Ältere Sicherungen löscht Lumi; die neueste bleibt immer erhalten." + " " + "Für den Umzug auf einen anderen Mac: Export legt eine Datei mit allen Notizen, Aufgaben und Terminen ab. Schlüssel und Anmeldungen (OpenRouter, Notion, Spotify …) bleiben im Schlüsselbund und müssen dort neu verbunden werden.")
-      VStack(alignment: .leading, spacing: 4) {
-        Text("Automatisch löschen nach").font(.system(size: 13)).foregroundStyle(Theme.text)
-        HStack(spacing: 4) {
-          ForEach([(1, "1 Tag"), (7, "7 Tage"), (30, "30 Tage"), (90, "90 Tage"), (365, "365 Tage")], id: \.0) { days, label in
-            ChoiceChip(text: label, selected: retentionDays == days) { retentionDays = days }
-          }
-          Spacer(minLength: 0)
-        }
+      FieldRow(label: "Automatisch löschen nach") {
+        RuhigSeg(items: [(1, "1 Tag"), (7, "7 Tage"), (30, "30 Tage"), (90, "90 Tage"), (365, "365 Tage")].map { (id: $0.0, title: $0.1) },
+                 selected: retentionDays) { retentionDays = $0 }
       }
       if backups.isEmpty {
         Text("Noch keine Sicherung vorhanden. Lumi legt sie automatisch an.")
-          .font(.system(size: 11)).foregroundStyle(Theme.secondary)
+          .font(.system(size: 12)).foregroundStyle(Theme.tertiary)
       }
       ForEach(backups) { b in
-        HStack(spacing: 8) {
-          Image(systemName: "clock.arrow.circlepath")
-            .font(.system(size: 11))
-            .foregroundStyle(Theme.secondary)
+        RuhigRow {
           Text(ViewSupportLogic.backupTitle(b))
             .font(.system(size: 13)).foregroundStyle(Theme.text).lineLimit(1)
-          Text(ViewSupportLogic.backupSize(b.sizeBytes))
-            .font(.system(size: 11)).foregroundStyle(Theme.secondary)
+          RuhigMeta(text: ViewSupportLogic.backupSize(b.sizeBytes))
           Spacer(minLength: 4)
           Button("Zurückspielen") { confirming = b }
             .buttonStyle(PillButtonStyle(kind: .secondary, compact: true))
@@ -58,7 +49,7 @@ struct BackupsCard: View {
       }
       if let message {
         Banner(symbol: message.ok ? "checkmark.circle.fill" : "exclamationmark.circle.fill", text: message.text,
-               tint: message.ok ? Theme.green : Theme.red)
+               tint: message.ok ? Theme.accent : Theme.warn)
       }
     }
     .tabyCard()

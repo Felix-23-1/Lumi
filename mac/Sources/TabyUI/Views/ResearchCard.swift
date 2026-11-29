@@ -7,10 +7,9 @@ public struct ResearchCard: View {
   @ObservedObject var session: ResearchSession
   let onDone: () -> Void
   let onOpenNote: (String) -> Void
-  @FocusState private var focus: Field?
+  @State private var queryTick = 0
+  @State private var answerTick = 0
   @Environment(\.tabySnapshot) private var snapshot
-
-  private enum Field { case query, answer }
 
   public init(session: ResearchSession, onDone: @escaping () -> Void, onOpenNote: @escaping (String) -> Void) {
     self.session = session; self.onDone = onDone; self.onOpenNote = onOpenNote
@@ -28,11 +27,11 @@ public struct ResearchCard: View {
     }
     .padding(12)
     .frame(width: TabLayout.contentWidth, alignment: .leading)
-    .animation(Theme.spring, value: session.phase)
-    .animation(Theme.spring, value: session.steps.count)
-    .onAppear { focus = session.phase == .asking ? .answer : .query }
+    .calm(Theme.spring, value: session.phase)
+    .calm(Theme.spring, value: session.steps.count)
+    .onAppear { if session.phase == .asking { answerTick += 1 } else { queryTick += 1 } }
     .onChange(of: session.phase) { _, p in
-      if p == .asking { focus = .answer } else if p == .input { focus = .query }
+      if p == .asking { answerTick += 1 } else if p == .input { queryTick += 1 }
     }
     .onExitCommand { onDone() }
   }
@@ -43,35 +42,17 @@ public struct ResearchCard: View {
     VStack(alignment: .leading, spacing: 8) {
       HStack(spacing: 8) {
         AgentBot(kind: .research, state: .idle, size: 28)
-        queryField
-        Button { session.submitQuery() } label: {
-          Image(systemName: "arrow.up").font(.system(size: 12, weight: .bold))
-            .frame(width: 26, height: 26)
-            .background(Circle().fill(session.canSubmitQuery ? Color.white : Color.white.opacity(0.25)))
-            .foregroundStyle(.black)
+        RuhigField(placeholder: "Worum geht es? (z. B. „Können wir weclapp per Handy steuern?“)", text: $session.queryDraft,
+                   icon: "magnifyingglass", focusTick: queryTick, showsReturn: false,
+                   onSubmit: { session.submitQuery() }) {
+          Button { session.submitQuery() } label: { Image(systemName: "arrow.up") }
+            .buttonStyle(RoundIconButtonStyle(size: 28, filled: session.canSubmitQuery))
+            .disabled(!session.canSubmitQuery)
+            .accessibilityLabel("Recherche starten")
         }
-        .buttonStyle(.plain)
-        .disabled(!session.canSubmitQuery)
-        .accessibilityLabel("Recherche starten")
       }
-      .padding(.leading, 12).padding(.trailing, 4).padding(.vertical, 4)
-      .background(Capsule().fill(Theme.raised))
       Text("Frage oder Notiz von der Chefin eingeben · \(session.limitsLine)")
-        .font(.system(size: 11)).foregroundStyle(Theme.tertiary)
-    }
-  }
-
-  @ViewBuilder private var queryField: some View {
-    let placeholder = "Worum geht es? (z. B. „Können wir weclapp per Handy steuern?“)"
-    if snapshot {
-      Text(session.queryDraft.isEmpty ? placeholder : session.queryDraft)
-        .font(.system(size: 14)).foregroundStyle(session.queryDraft.isEmpty ? Theme.tertiary : Theme.text)
-        .lineLimit(2).frame(maxWidth: .infinity, alignment: .leading)
-    } else {
-      TextField(placeholder, text: $session.queryDraft)
-        .textFieldStyle(.plain).font(.system(size: 14)).foregroundStyle(Theme.text)
-        .focused($focus, equals: .query)
-        .onSubmit { session.submitQuery() }
+        .font(.system(size: 12)).foregroundStyle(Theme.tertiary)
     }
   }
 
@@ -79,16 +60,18 @@ public struct ResearchCard: View {
 
   private var warningView: some View {
     VStack(alignment: .leading, spacing: 8) {
-      Label("Mögliche personenbezogene Daten", systemImage: "exclamationmark.triangle.fill")
-        .font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.amber)
+      HStack(spacing: 6) {
+        RuhigDot(kind: .warn)
+        Text("Mögliche personenbezogene Daten").font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.text)
+      }
       Text(session.warning?.summary ?? "").font(.system(size: 12)).foregroundStyle(Theme.secondary)
       Text(session.warning?.redacted ?? "")
         .font(.system(size: 12)).foregroundStyle(Theme.text).lineLimit(4)
-        .padding(8).frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Theme.raised))
+        .padding(.leading, 10).frame(maxWidth: .infinity, alignment: .leading)
+        .overlay(alignment: .leading) { Rectangle().fill(Theme.hairline).frame(width: 1) }
       Text(session.warning?.source == .answer
            ? "Antworten gehen nur geschwärzt ans Modell." : "So würde der Text geschwärzt gesendet. Kundendaten gehören nicht in eine Recherche.")
-        .font(.system(size: 11)).foregroundStyle(Theme.tertiary)
+        .font(.system(size: 12)).foregroundStyle(Theme.tertiary)
       HStack(spacing: 8) {
         Button("Schwärzen und senden") { session.resolveWarning(.redact) }
           .buttonStyle(PillButtonStyle(kind: .primary, compact: true))
@@ -109,9 +92,9 @@ public struct ResearchCard: View {
       AgentBot(kind: .research, state: session.phase == .running ? .working : .waiting, size: 28)
       Text(session.phase == .asking ? "Rückfragen" : "Recherche läuft")
         .font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.text)
-      Text(session.roundLine).font(.system(size: 11)).foregroundStyle(Theme.tertiary)
+      Text(session.roundLine).font(.system(size: 12)).foregroundStyle(Theme.tertiary)
       Spacer(minLength: 0)
-      Text(session.costLine).font(.system(size: 11, design: .rounded)).foregroundStyle(Theme.secondary)
+      Text(session.costLine).font(.system(size: 12)).foregroundStyle(Theme.secondary)
         .help("Ausgegeben von Budget dieser Anfrage")
     }
   }
@@ -133,7 +116,7 @@ public struct ResearchCard: View {
       }
       HStack {
         Text("Du kannst die Karte schließen, die Recherche läuft weiter.")
-          .font(.system(size: 11)).foregroundStyle(Theme.tertiary)
+          .font(.system(size: 12)).foregroundStyle(Theme.tertiary)
         Spacer(minLength: 0)
         Button("Abbrechen") { session.cancel() }.buttonStyle(PillButtonStyle(kind: .ghost, compact: true))
       }
@@ -148,7 +131,7 @@ public struct ResearchCard: View {
       VStack(alignment: .leading, spacing: 4) {
         ForEach(Array(session.questions.enumerated()), id: \.offset) { _, q in
           HStack(alignment: .top, spacing: 6) {
-            Text("•").foregroundStyle(Theme.amber)
+            RuhigDot(kind: .accent).padding(.top, 5)
             Text(q).foregroundStyle(Theme.text).fixedSize(horizontal: false, vertical: true)
           }
           .font(.system(size: 13))
@@ -162,27 +145,13 @@ public struct ResearchCard: View {
           .keyboardShortcut(.return, modifiers: .command)
         Button("Abbrechen") { session.cancel() }.buttonStyle(PillButtonStyle(kind: .ghost, compact: true))
         Spacer(minLength: 0)
-        Text("Antworte in Stichpunkten · ⌘⏎ sendet").font(.system(size: 11)).foregroundStyle(Theme.tertiary)
+        Text("Antworte in Stichpunkten · ⌘⏎ sendet").font(.system(size: 12)).foregroundStyle(Theme.tertiary)
       }
     }
   }
 
   @ViewBuilder private var answerField: some View {
-    let placeholder = "Deine Stichpunkte …"
-    Group {
-      if snapshot {
-        Text(session.answerDraft.isEmpty ? placeholder : session.answerDraft)
-          .foregroundStyle(session.answerDraft.isEmpty ? Theme.tertiary : Theme.text)
-          .frame(maxWidth: .infinity, alignment: .leading)
-      } else {
-        TextField(placeholder, text: $session.answerDraft, axis: .vertical)
-          .textFieldStyle(.plain).lineLimit(2...6)
-          .focused($focus, equals: .answer)
-      }
-    }
-    .font(.system(size: 13))
-    .padding(.horizontal, 10).padding(.vertical, 8)
-    .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Theme.raised))
+    InputCapsule(placeholder: "Deine Stichpunkte …", text: $session.answerDraft, focusTick: answerTick, grows: true) { EmptyView() }
   }
 
   // MARK: Fertig
@@ -195,13 +164,13 @@ public struct ResearchCard: View {
         AgentBot(kind: .research, state: good ? .done : .error, size: 28)
         Text(good ? "Recherche fertig" : "Recherche beendet").font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.text)
         Spacer(minLength: 0)
-        Text(session.costLine).font(.system(size: 11, design: .rounded)).foregroundStyle(Theme.secondary)
+        Text(session.costLine).font(.system(size: 12)).foregroundStyle(Theme.secondary)
       }
       Text(out?.message ?? "").font(.system(size: 12)).foregroundStyle(Theme.secondary)
         .fixedSize(horizontal: false, vertical: true)
       if (out?.unknownCostResponses ?? 0) > 0 {
         Text("Der Anbieter hat nicht alle Kosten gemeldet; das Rundenlimit galt trotzdem.")
-          .font(.system(size: 11)).foregroundStyle(Theme.tertiary)
+          .font(.system(size: 12)).foregroundStyle(Theme.tertiary)
       }
       HStack(spacing: 8) {
         if let id = out?.noteId {

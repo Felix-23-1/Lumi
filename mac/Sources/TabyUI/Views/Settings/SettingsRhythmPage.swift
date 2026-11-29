@@ -7,9 +7,7 @@ extension SettingsView {
   // MARK: Planung (Paket 4)
 
   private func askInterval(_ label: String, _ hours: Binding<Int>) -> some View {
-    HStack {
-      Text(label).font(.system(size: 13)).foregroundStyle(Theme.text)
-      Spacer()
+    FieldRow(label: label, inline: true) {
       NumberStepper(value: hours, step: 1, range: 1...12, unit: " Std")
     }
     .transition(.move(edge: .top).combined(with: .opacity))
@@ -19,9 +17,7 @@ extension SettingsView {
     VStack(alignment: .leading, spacing: 10) {
       VStack(alignment: .leading, spacing: 8) {
         SectionHeader(symbol: "wand.and.stars", title: "Tagesplan")
-        HStack {
-          InfoLabel(title: "Block-Länge", info: "Aufgaben kommen in Blöcke dieser Länge in die freien Lücken bis Feierabend.")
-          Spacer()
+        FieldRow(label: "Block-Länge", info: "Aufgaben kommen in Blöcke dieser Länge in die freien Lücken bis Feierabend.", inline: true) {
           NumberStepper(value: $form.planBlockMinutes, step: 5, range: 5...240, unit: " Min")
         }
       }
@@ -31,15 +27,13 @@ extension SettingsView {
         SectionHeader(symbol: "person.2", title: "Meeting-Begleiter")
         PillToggle(title: "Vorbereitung vor Terminen, Stichpunkte danach", isOn: $form.meetingCompanion)
         if form.meetingCompanion {
-          HStack {
-            Text("Vorlauf").font(.system(size: 13)).foregroundStyle(Theme.text)
-            Spacer()
+          FieldRow(label: "Vorlauf", inline: true) {
             NumberStepper(value: $form.meetingLeadMinutes, step: 1, range: 1...60, unit: " Min")
           }
           .transition(.move(edge: .top).combined(with: .opacity))
         }
       }
-      .animation(Theme.spring, value: form.meetingCompanion)
+      .calm(Theme.spring, value: form.meetingCompanion)
       .tabyCard()
 
       VStack(alignment: .leading, spacing: 8) {
@@ -53,31 +47,23 @@ extension SettingsView {
           askInterval("Erinnerung alle", $form.mailReminderHours)
         }
       }
-      .animation(Theme.spring, value: form.overdueAsk)
-      .animation(Theme.spring, value: form.mailReminder)
+      .calm(Theme.spring, value: form.overdueAsk)
+      .calm(Theme.spring, value: form.mailReminder)
       .tabyCard()
 
       VStack(alignment: .leading, spacing: 8) {
         SectionHeader(symbol: "calendar.badge.clock", title: "Wochenplanung")
         PillToggle(title: "Rückblick und 3 Ziele für die Woche fragen", isOn: $form.weeklyReviewEnabled)
         if form.weeklyReviewEnabled {
-          FieldRow(label: "Wochentag") {
-            HStack(spacing: 4) {
-              ForEach(SettingsLogic.weekdays) { w in
-                ChoiceChip(text: w.label, selected: form.weeklyReviewDay == w.day) { form.weeklyReviewDay = w.day }
-              }
-              Spacer(minLength: 0)
+          FieldRow(label: "Wochentag", inline: true) {
+            RuhigSeg(items: SettingsLogic.weekdays.map { (id: $0.day, title: $0.label) }, selected: form.weeklyReviewDay) {
+              form.weeklyReviewDay = $0
             }
           }
-          FieldRow(label: "Uhrzeit") {
-            HStack(spacing: 4) {
-              TimeOfDayField(time: $form.weeklyReviewTime)
-              Spacer(minLength: 0)
-            }
-          }
+          FieldRow(label: "Uhrzeit", inline: true) { TimeOfDayField(time: $form.weeklyReviewTime) }
         }
       }
-      .animation(Theme.spring, value: form.weeklyReviewEnabled)
+      .calm(Theme.spring, value: form.weeklyReviewEnabled)
       .tabyCard()
     }
   }
@@ -98,7 +84,7 @@ extension SettingsView {
       shortcutRow("Kurzbefehl beim Ende", $form.focusShortcutOff)
       FieldRow(label: "Während Fokus ausblenden") {
         VStack(alignment: .leading, spacing: 6) {
-          InputCapsule(placeholder: "App suchen…", text: $appSearch)
+          RuhigField(placeholder: "App suchen…", text: $appSearch, icon: "magnifyingglass", showsReturn: false) { EmptyView() }
           CappedScroll(maxHeight: 130) {
             VStack(alignment: .leading, spacing: 2) {
               ForEach(filteredApps) { app in
@@ -114,18 +100,15 @@ extension SettingsView {
   }
 
   func shortcutRow(_ title: String, _ value: Binding<String>) -> some View {
-    let label = Text(value.wrappedValue.isEmpty ? "Keiner" : value.wrappedValue)
-      .font(.system(size: 12, weight: .medium))
-      .foregroundStyle(Theme.text)
-      .lineLimit(1)
-    return HStack {
-      Text(title).font(.system(size: 13)).foregroundStyle(Theme.text)
-      Spacer()
+    let empty = value.wrappedValue.isEmpty
+    let label = HStack(spacing: 6) {
+      Text(empty ? "Keiner" : value.wrappedValue).font(.system(size: 13))
+        .foregroundStyle(empty ? Theme.tertiary : Theme.secondary).lineLimit(1)
+      Image(systemName: "chevron.up.chevron.down").font(.system(size: 10)).foregroundStyle(Theme.tertiary)
+    }
+    return FieldRow(label: title, inline: true) {
       if snapshot {
-        label
-          .padding(.horizontal, 10).padding(.vertical, 5)
-          .background(Capsule().fill(Theme.capsule))
-          .frame(width: 210, alignment: .trailing)
+        label.frame(width: 210, alignment: .trailing)
       } else {
         Menu {
           Button("Keiner") { value.wrappedValue = ""; commit() }
@@ -136,6 +119,7 @@ extension SettingsView {
           label
         }
         .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
         .fixedSize()
         .frame(width: 210, alignment: .trailing)
       }
@@ -172,32 +156,21 @@ extension SettingsView {
       SectionHeader(symbol: "moon.stars", title: "Tagesabschluss & Fokus")
       PillToggle(title: "Am Abend nach Offenem fragen", isOn: $form.dayEndEnabled)
       if form.dayEndEnabled {
-        FieldRow(label: "Uhrzeit") {
-          HStack(spacing: 4) {
-            TimeOfDayField(time: $form.dayEndTime)
-            Spacer(minLength: 0)
-          }
-        }
+        FieldRow(label: "Uhrzeit", inline: true) { TimeOfDayField(time: $form.dayEndTime) }
         .transition(.move(edge: .top).combined(with: .opacity))
       }
-      FieldRow(label: "Fokus-Länge") {
-        HStack(spacing: 4) {
-          ForEach(SettingsLogic.focusChoices, id: \.self) { m in
-            ChoiceChip(text: "\(m) Min", selected: form.focusMinutes == m) { form.focusMinutes = m }
-          }
-          Spacer(minLength: 0)
+      FieldRow(label: "Fokus-Länge", inline: true) {
+        RuhigSeg(items: SettingsLogic.focusChoices.map { (id: $0, title: "\($0) Min") }, selected: form.focusMinutes) {
+          form.focusMinutes = $0
         }
       }
-      FieldRow(label: "Pause danach") {
-        HStack(spacing: 4) {
-          ForEach(SettingsLogic.breakChoices, id: \.self) { m in
-            ChoiceChip(text: "\(m) Min", selected: form.breakMinutes == m) { form.breakMinutes = m }
-          }
-          Spacer(minLength: 0)
+      FieldRow(label: "Pause danach", inline: true) {
+        RuhigSeg(items: SettingsLogic.breakChoices.map { (id: $0, title: "\($0) Min") }, selected: form.breakMinutes) {
+          form.breakMinutes = $0
         }
       }
     }
-    .animation(Theme.spring, value: form.dayEndEnabled)
+    .calm(Theme.spring, value: form.dayEndEnabled)
     .tabyCard()
   }
 

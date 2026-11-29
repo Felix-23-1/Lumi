@@ -90,10 +90,10 @@ struct PrivacyCard: View {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
               Text(flow.feature).font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.text)
               Spacer(minLength: 8)
-              Text(flow.destination).font(.system(size: 12, weight: .medium)).foregroundStyle(Theme.secondary)
+              Text(flow.destination).font(.system(size: 12, weight: .regular)).foregroundStyle(Theme.secondary)
                 .lineLimit(1).truncationMode(.middle)
             }
-            Text(flow.data).font(.system(size: 11)).foregroundStyle(Theme.tertiary)
+            Text(flow.data).font(.system(size: 12)).foregroundStyle(Theme.tertiary)
               .fixedSize(horizontal: false, vertical: true)
           }
           .padding(.vertical, 2)
@@ -107,7 +107,7 @@ struct PrivacyCard: View {
         Text("Lumi schickt dann keine Daten an Cloud-Modelle und ruft keine Internetseiten für Mods auf. "
           + "Die MCP-Brücke (Schnittstelle für andere KI-Programme) ist dann aus: Claude und andere Programme können keine Lumi-Daten lesen. "
           + "Ohne Apple Intelligence kann Lumi dann keine Antworten formulieren.")
-          .font(.system(size: 11)).foregroundStyle(Theme.tertiary)
+          .font(.system(size: 12)).foregroundStyle(Theme.tertiary)
           .fixedSize(horizontal: false, vertical: true)
       }
       .tabyCard()

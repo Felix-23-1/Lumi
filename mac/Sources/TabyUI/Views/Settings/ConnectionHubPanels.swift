@@ -336,6 +336,7 @@ struct ServiceSecretField: View {
 struct TelegramPanel: View {
   @Binding var enabled: Bool
   @Binding var allowedChats: [String]
+  @Binding var access: TelegramAccess
   @EnvironmentObject private var model: AppModel
   @State private var status: ConnectionsStatus?
   @State private var message: String?
@@ -356,6 +357,13 @@ struct TelegramPanel: View {
           Text(s.telegramError ?? (s.telegramPolling ? "Bot läuft" : "Bot gestoppt (Token fehlt?)"))
             .font(.system(size: 11)).foregroundStyle(s.telegramError == nil ? Theme.secondary : Theme.red)
         }
+        PanelLine()
+        Text("Was darf Telegram lesen?").font(.system(size: 13)).foregroundStyle(Theme.text)
+        RuhigSeg(items: [(id: TelegramAccess.captureOnly, title: "Nur notieren"),
+                         (id: .confirmOnMac, title: "Nach Bestätigung am Mac"), (id: .readAllowed, title: "Alles")],
+                 selected: access) { access = $0 }
+        Text("Wer dein Telegram-Konto übernimmt, könnte sonst Mail und Notizen abrufen. Bestätigt wird nur am Mac.")
+          .font(.system(size: 11)).foregroundStyle(Theme.tertiary).fixedSize(horizontal: false, vertical: true)
         ForEach(allowedChats, id: \.self) { id in
           HStack(spacing: 8) {
             Image(systemName: "person.crop.circle").font(.system(size: 12)).foregroundStyle(Theme.tertiary)

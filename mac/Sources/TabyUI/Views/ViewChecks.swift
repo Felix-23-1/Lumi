@@ -2069,6 +2069,10 @@ enum ViewSnapshots {
         let model = AppModel(services: FakeServices())
         return wrap(ConnectionsView(cards: ConnectionLogic.messengerCards([])).tabyPage(), model)
       },
+      SnapshotSpec("view-settings-telegram-access", size: CGSize(width: TabLayout.contentWidth, height: 420)) {
+        let model = AppModel(services: FakeServices())
+        return wrap(TelegramPanel(enabled: .constant(true), allowedChats: .constant(["424242"]), access: .constant(.confirmOnMac)).tabyPage(), model)
+      },
       tab("view-messages-list", .messages, sample: false) { fake, _ in
         fake.current.messengerAccounts = [MessengerAccount(id: "acc-im", service: .imessage, user: "Felix")]
         fake.current.messengerConversations = Self.messagePreview.conversations

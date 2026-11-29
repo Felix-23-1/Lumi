@@ -139,4 +139,3 @@ Der Owner hat kein Microsoft-Konto zum Testen. Anmeldung, Outlook-Kalender und T
 ## Sicherheit – bewusst offen (Review 2026-11-29)
 - L1: Die „Was ist neu“-Notizen eines Updates sind nicht signiert. Sie werden nur angezeigt; installiert wird nur, was die Ed25519-Signatur trägt.
 - L2: Die codesign-Anforderung im Update-Skript prüft nur den Bezeichner. Der echte Schutz ist die Ed25519-Prüfung des DMG-Hashes; der Team-Anker kommt mit Developer ID.
-- L6: Telegram bekommt alle lesenden Werkzeuge ohne Bestätigung. Ob Mail, Vault und private Liste dort ausgenommen werden, ist eine Produktentscheidung des Besitzers.

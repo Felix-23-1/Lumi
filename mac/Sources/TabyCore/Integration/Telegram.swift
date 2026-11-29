@@ -15,6 +15,18 @@ enum TelegramRules {
   static let longPoll = 25
   static let offsetKey = "telegramOffset"
   static let confirmHint = "Bitte am Mac bestätigen."
+  static let readOff = "Lesen ist für Telegram ausgeschaltet."
+  /// Anlegen ohne Lesezugriff: nur das ist bei „Nur notieren“ erlaubt.
+  static let captureTools: Set<String> = ["add_task", "remind_me", "add_note", "add_event"]
+  /// Werkzeuge, die schon schreiben oder ohnehin eine Bestätigung brauchen; alles andere gilt als Lesen.
+  @MainActor static func isAlreadyGated(_ name: String) -> Bool {
+    if ToolRegistry.mutatingTools.contains(name) || ToolRegistry.confirmationRequired.contains(name)
+      || MailTools.confirmationRequired.contains(name) || ConnectionTools.names.contains(name)
+      || ConnectorTools.confirmationRequired.contains(name) || ModRuntime.modId(fromTool: name) != nil
+      || name == ModRuntime.createModTool.name || name == SkillCreation.tool.name { return true }
+    if name.hasPrefix(MCPToolPolicy.prefix), let route = MCPManager.shared.route(named: name) { return route.isWrite }
+    return false
+  }
   static let note = "Die Nachricht kommt über Telegram. Antworte kurz. Alles, was eine Bestätigung braucht, bestätigt der Nutzer am Mac in der Insel, nie hier."
 }
 
@@ -141,7 +153,7 @@ extension CoreServices {
     var reply: String
     do {
       messenger.noteIslandUse()
-      let msgs = try await chatTurn(prompt, systemNote: TelegramRules.note)
+      let msgs = try await chatTurn(prompt, systemNote: TelegramRules.note, fromTelegram: true)
       reply = msgs.last(where: { $0.role == .assistant && !($0.content ?? "").isEmpty })?.content ?? "Erledigt."
     } catch let e as LlmError {
       if e.message == PrivacyGate.consentCode {
@@ -159,6 +171,22 @@ extension CoreServices {
       reply = [reply, TelegramRules.confirmHint].filter { !$0.isEmpty }.joined(separator: "\n\n")
     }
     if let err = await telegramSend(chat: chat, text: reply) { telegramError = err }
+  }
+
+  /// Lesen aus einem Telegram-Turn: erst nach Bestätigung am Mac (Insel) ausführen. Das Ergebnis erscheint im Chat am Mac.
+  func requestTelegramRead(name: String, argumentsJSON: String, run: @escaping AgentToolExecutor) async -> JSONValue {
+    let args = JSONValue.object(["tool": .string(name), "arguments": .string(argumentsJSON)])
+    let summary = "Telegram möchte lesen: \(name)"
+    if let existing = pending.first(where: { $0.name == "telegram_read" && $0.args == args }) {
+      return Self.needsConfirmation(existing.confirmation.summary)
+    }
+    let c = PendingConfirmation(id: UUID().uuidString, tool: name, summary: summary,
+                                createdAt: LocalTime.format(clock.now()), detail: String(argumentsJSON.prefix(300)))
+    pending.append((c, "telegram_read", args, nil))
+    telegramReadRuns[c.id] = run
+    emit(.confirmationRequested(c))
+    emit(.stateChanged)
+    return Self.needsConfirmation(summary)
   }
 
   // MARK: Start/Stopp

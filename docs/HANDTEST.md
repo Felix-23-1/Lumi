@@ -562,6 +562,7 @@ Ersetzt die Abfrage alle 10 s / 60 s (Zeilen „Leerlauf-Last“ und „Musik: A
 - [ ] Telegram: Bot bei @BotFather anlegen, Token eintragen, „Verbindung testen“ zeigt den Bot. Dem Bot schreiben → „Chat-ID herausfinden“ zeigt die ID; freigeben; Nachricht bekommt eine Antwort, Nachricht eines nicht freigegebenen Chats nicht (Protokolleintrag „ignoriert“).
 - [ ] Telegram: „lösch Aufgabe …“ → Antwort „Bitte am Mac bestätigen“, Karte in der Insel; „ja“ in Telegram bestätigt nichts; erst Klick am Mac löscht.
 - [ ] `send_telegram`: „schick … per Telegram“ → Karte mit Chat und Text; erst nach Bestätigung kommt die Nachricht an.
+- [ ] Telegram-Zugriff (Einstellungen → Verbindungen → Telegram → „Was darf Telegram lesen?“): „Nur notieren“ → „was steht heute an?“ liest nichts, „notier Milch“ legt eine Aufgabe an. „Nach Bestätigung am Mac“ (Standard) → dieselbe Frage zeigt in der Insel die Karte „Telegram möchte lesen: …“, in Telegram nur „Bitte am Mac bestätigen“; „ja“ in Telegram ändert nichts; erst der Klick am Mac liest, das Ergebnis erscheint nur am Mac. „Alles“ → Antwort direkt in Telegram.
 
 ## Dienste-Katalog: Zugangscodes im Schlüsselbund (Handtest)
 - [ ] GitHub aus dem Katalog hinzufügen: Code landet im Schlüsselbund (Schlüsselbundverwaltung: „mcp-…-GITHUB…“), nicht in den Einstellungen, `ps aux | grep github` zeigt keinen Token.

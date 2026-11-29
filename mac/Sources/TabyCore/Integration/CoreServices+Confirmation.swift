@@ -150,6 +150,14 @@ extension CoreServices {
       return .failure(code: "NOT_FOUND", error: "Diese Anfrage ist nicht mehr offen.")
     }
     let p = pending.remove(at: i)
+    if p.name == "telegram_read" {
+      // Gelesen wird erst jetzt, auf Bestätigung am Mac; das Ergebnis bleibt am Mac und geht nicht an Telegram.
+      let run = telegramReadRuns.removeValue(forKey: p.confirmation.id)
+      let out = (try? await run?(p.args["tool"]?.stringValue ?? "", p.args["arguments"]?.stringValue ?? "{}")) ?? nil
+      appendMessages([ChatMessage(role: .assistant, content: "\(p.confirmation.summary):\n" + String((out ?? "Nicht mehr möglich.").prefix(2000)))])
+      changed()
+      return out == nil ? .failure(code: "ERROR", error: "Nicht mehr möglich.") : .ok(Empty())
+    }
     if p.name == "find_secret" { return await confirmedSecretLookup(p.args) }
     let result: ToolResult<Empty>
     if ConnectorTools.confirmationRequired.contains(p.name) {
@@ -192,6 +200,7 @@ extension CoreServices {
   public func rejectAction(_ id: String) async {
     guard let i = pending.firstIndex(where: { $0.confirmation.id == id }) else { return }
     let p = pending.remove(at: i)
+    telegramReadRuns[p.confirmation.id] = nil
     appendMessages([ChatMessage(role: .assistant, content: "Abgelehnt: \(p.confirmation.summary).")])
     emit(.stateChanged)
   }

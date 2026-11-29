@@ -369,7 +369,8 @@ struct ChatView: View {
   /// Eingabe als Pille (Spec 7): 54 hoch, Kugel 32, Platzhalter, ⏎-Kapsel, Diktat, Gespräch und runder Senden-Knopf (28).
   private var inputRow: some View {
     HStack(spacing: 10) {
-      LumiOrb(size: 32)
+      // Live figure (gaze, breathing, "denkt" while answering) instead of the static orb, per spec section 7.
+      TabyMascot(mood: chat.thinking ? .thinking : .idle, size: 32, badge: false, still: snapshot)
       ZStack(alignment: .leading) {
         if chat.input.isEmpty {
           Text(display.isEmpty ? "Frag Lumi ..." : "Weiterschreiben ...")

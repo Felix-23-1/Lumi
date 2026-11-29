@@ -49,6 +49,11 @@ public struct ConnectionSettings: Codable, Equatable, Sendable {
   public var telegramReminderLead: Int
   /// Sicherheits-PIN ist gesetzt (Hash im Schlüsselbund `telegram-pin`): mit PIN darf Telegram auch senden/schreiben.
   public var telegramPinEnabled: Bool
+  /// Eigener Relay-Server (lumi-relay, z. B. Ubuntu-VM): übernimmt Telegram-Abruf und Erinnerungen, auch wenn der Mac schläft.
+  /// Gemeinsamer Schlüssel nur im Schlüsselbund (`relay-key`).
+  public var relayEnabled: Bool
+  /// Adresse des Relays, z. B. "http://192.168.1.20:8740" oder eine Tailscale-Adresse. Leer = aus.
+  public var relayURL: String
   /// Apple Notizen lesen/anlegen (AppleScript).
   public var appleNotesEnabled: Bool
   /// Lumi darf im Chat Apple-Kurzbefehle starten (jeder Start mit Bestätigung).
@@ -59,7 +64,9 @@ public struct ConnectionSettings: Codable, Equatable, Sendable {
   public init(webhooks: [WebhookConfig] = [], incomingWebhook: Bool = false, incomingWebhookPort: Int = 8737,
               telegramEnabled: Bool = false, telegramAllowedChats: [String] = [], appleNotesEnabled: Bool = false,
               shortcutsInChat: Bool = true, trialStartedOn: String = "", telegramAccess: TelegramAccess = .confirmOnMac,
-              telegramReminders: Bool = false, telegramReminderLead: Int = 15, telegramPinEnabled: Bool = false) {
+              telegramReminders: Bool = false, telegramReminderLead: Int = 15, telegramPinEnabled: Bool = false,
+              relayEnabled: Bool = false, relayURL: String = "") {
+    self.relayEnabled = relayEnabled; self.relayURL = relayURL
     self.telegramAccess = telegramAccess; self.telegramReminders = telegramReminders
     self.telegramReminderLead = min(max(telegramReminderLead, 5), 120); self.telegramPinEnabled = telegramPinEnabled
     self.webhooks = webhooks; self.incomingWebhook = incomingWebhook; self.incomingWebhookPort = incomingWebhookPort
@@ -80,5 +87,6 @@ public struct ConnectionSettings: Codable, Equatable, Sendable {
     telegramReminders = v(.telegramReminders, d.telegramReminders)
     telegramReminderLead = min(max(v(.telegramReminderLead, d.telegramReminderLead), 5), 120)
     telegramPinEnabled = v(.telegramPinEnabled, d.telegramPinEnabled)
+    relayEnabled = v(.relayEnabled, d.relayEnabled); relayURL = v(.relayURL, d.relayURL)
   }
 }

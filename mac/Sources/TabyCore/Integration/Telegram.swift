@@ -222,10 +222,12 @@ extension CoreServices {
       var failures = 0
       while !Task.isCancelled {
         guard let self, self.telegramReady else { break }
-        let r = await self.telegramPollOnce(timeout: TelegramRules.longPoll)
-        self.telegramError = r.error
-        failures = r.error == nil ? 0 : min(failures + 1, 6)
-        if failures > 0 { try? await Task.sleep(nanoseconds: UInt64(2 << failures) * 1_000_000_000) }
+        // Eigener Abruf oder (mit gesundem Relay) Long-Poll am Relay; siehe RelayClient.swift.
+        let ok = await self.telegramLoopStep()
+        failures = ok ? 0 : min(failures + 1, 6)
+        // Am Relay kurz warten, damit der Rückfall nach etwa 2 Minuten greift.
+        let pause = self.relayConfigured(self.settings) && !self.relay.fallback ? 5 : 2 << failures
+        if failures > 0 { try? await Task.sleep(nanoseconds: UInt64(pause) * 1_000_000_000) }
       }
     }
   }

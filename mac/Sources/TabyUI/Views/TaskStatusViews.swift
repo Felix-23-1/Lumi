@@ -157,32 +157,23 @@ enum TaskViewFilter: Hashable {
   }
 }
 
-/// Entfernbarer Chip für einen aktiven Filter („In Bearbeitung ✕“, „#kunde ✕“).
+/// Aktiver Filter als ruhiger Text mit ✕ („In Bearbeitung ✕“, „#kunde ✕“); kein Chip, keine Farbe außer Akzent.
 struct FilterChip: View {
   let filter: TaskViewFilter
   let onRemove: () -> Void
 
   var body: some View {
-    let tint = tintColor
-    HStack(spacing: 3) {
-      Text(filter.title).font(.system(size: 10, weight: .medium)).lineLimit(1)
-      Button(action: onRemove) { Image(systemName: "xmark").font(.system(size: 7, weight: .bold)) }
-        .buttonStyle(.plain)
-        .accessibilityLabel("\(filter.title) entfernen")
+    Button(action: onRemove) {
+      HStack(spacing: 4) {
+        Text(filter.title).font(.system(size: 12, weight: .semibold)).lineLimit(1)
+        Image(systemName: "xmark").font(.system(size: 8, weight: .bold))
+      }
+      .foregroundStyle(Theme.blue)
+      .padding(.horizontal, 6).padding(.vertical, 2)
+      .contentShape(Rectangle())
     }
-    .foregroundStyle(tint)
-    .padding(.horizontal, 6)
-    .padding(.vertical, 2)
-    .background(Capsule().fill(tint.opacity(0.14)))
-    .accessibilityElement(children: .contain)
-  }
-
-  private var tintColor: Color {
-    switch filter {
-    case .status(let s): TaskStatusLogic.tint(s)
-    case .due(.overdue): Theme.red
-    case .tag, .source, .due: Theme.blue
-    }
+    .buttonStyle(.plain)
+    .accessibilityLabel("\(filter.title) entfernen")
   }
 }
 
@@ -216,9 +207,9 @@ struct TaskStatusMenu: View {
   private var label: some View {
     Label(status.title, systemImage: status.symbol)
       .font(.system(size: 11, weight: .medium))
-      .foregroundStyle(status == .open ? Theme.secondary : TaskStatusLogic.tint(status))
-      .padding(.horizontal, 8)
-      .padding(.vertical, 3)
-      .background(Capsule().fill(Theme.capsule))
+      .foregroundStyle(status == .open ? Theme.secondary : Theme.blue)
+      .padding(.horizontal, 10)
+      .frame(height: 28)
+      .background(Capsule().fill(Theme.surface2))
   }
 }

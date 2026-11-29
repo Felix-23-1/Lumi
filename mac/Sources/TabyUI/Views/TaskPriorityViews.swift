@@ -57,9 +57,9 @@ struct TaskPriorityMenu: View {
   private var label: some View {
     Label(priority == .none ? "Priorität" : priority.title, systemImage: priority.symbol)
       .font(.system(size: 11, weight: .medium))
-      .foregroundStyle(TaskPriorityLogic.tint(priority))
-      .padding(.horizontal, 8)
-      .padding(.vertical, 3)
-      .background(Capsule().fill(Theme.capsule))
+      .foregroundStyle(priority == .none ? Theme.secondary : Theme.blue)
+      .padding(.horizontal, 10)
+      .frame(height: 28)
+      .background(Capsule().fill(Theme.surface2))
   }
 }

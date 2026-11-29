@@ -9,22 +9,22 @@ enum TodayLayoutLogic {
     case timer          // feste Minuten + „Eigene Dauer…“
     case readAloud      // Vorlesen oder Stopp
     case pause          // Pause mit Dauer
+    case meeting        // Meeting mitschreiben (auch ohne Termin)
+    case newTask        // Aufgabe anlegen
+    case weeklyReview   // Wochenrückblick
+    case settings       // Arbeitszeiten und Kalender
+    case music          // Abspielen/Pause, solange nichts Erkanntes läuft
     case focusStats     // „Heute fokussiert: …“ (nur Anzeige)
   }
 
-  static func menuEntries(focusMinutesToday: Int) -> [MenuEntry] {
-    var e: [MenuEntry] = [.timer, .readAloud, .pause]
+  static func menuEntries(focusMinutesToday: Int, musicIdle: Bool = false) -> [MenuEntry] {
+    var e: [MenuEntry] = [.timer, .readAloud, .pause, .meeting, .newTask, .weeklyReview, .settings]
+    if musicIdle { e.append(.music) }
     if FocusLogic.todayLine(focusMinutesToday) != nil { e.append(.focusStats) }
     return e
   }
 
   static func readAloudTitle(speaking: Bool) -> String { speaking ? "Vorlesen beenden" : "Vorlesen" }
-
-  /// Briefing: ungelesen 3 Zeilen, aufgeklappt alles, als gelesen markiert 1 Zeile.
-  static func briefingLineLimit(readToday: Bool, expanded: Bool) -> Int? {
-    if expanded { return nil }
-    return readToday ? 1 : 3
-  }
 
   /// Der Meeting-Abschnitt hat nur dann eine Überschrift, wenn es einen Termin oder eine offene Karte gibt.
   static func showsMeetingSection(hasTarget: Bool, hasOpenCard: Bool) -> Bool { hasTarget || hasOpenCard }

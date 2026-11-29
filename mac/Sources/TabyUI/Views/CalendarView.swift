@@ -72,7 +72,7 @@ struct CalendarView: View {
       if showForm && !isConflict { form.transition(.move(edge: .top).combined(with: .opacity)) }
       outcomeView
       if let msg = CalendarLogic.unreachableMessage(state.overview.unreachableCalendarSources) {
-        Banner(symbol: "wifi.exclamationmark", text: msg, tint: Theme.amber)
+        Banner(symbol: "wifi.exclamationmark", text: msg, tint: Theme.warn)
       }
       CappedScroll(maxHeight: showForm || outcome != nil ? 190 : 400) { agenda }
     }
@@ -216,7 +216,7 @@ struct CalendarView: View {
           .buttonStyle(RuhigButtonStyle(primary: true))
           .disabled(saving || title.trimmingCharacters(in: .whitespaces).isEmpty)
       }
-      if let formError { Banner(symbol: "exclamationmark.circle.fill", text: formError, tint: Theme.red) }
+      if let formError { Banner(symbol: "exclamationmark.circle.fill", text: formError, tint: Theme.warn) }
     }
   }
 
@@ -230,36 +230,41 @@ struct CalendarView: View {
 
   @ViewBuilder private var outcomeView: some View {
     switch outcome {
-    case .conflict(let message, _, let tight):
-      let tint = tight ? Theme.amber : Theme.red
-      VStack(alignment: .leading, spacing: 8) {
+    case .conflict(let message, let pending, let tight):
+      let slot = suggestedSlot(pending)
+      VStack(alignment: .leading, spacing: 10) {
         HStack(spacing: 6) {
-          Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(tint)
-          Text(tight ? "Knapp hintereinander" : "Konflikt – noch nicht gespeichert")
-            .font(.system(size: 13, weight: .semibold))
-            .foregroundStyle(tight ? Theme.amber : Theme.text)
+          RuhigDot(kind: .warn)
+          // Überschneidung und „zu knapp“ kommen aus der Konflikt-Prüfung im Code (`tight`).
+          Text(tight ? "Zu knapp, noch nicht gespeichert" : "Überschneidung, noch nicht gespeichert")
+            .font(.system(size: 13)).foregroundStyle(Theme.text)
         }
-        Text(message).font(.system(size: 12)).foregroundStyle(Theme.text.opacity(0.85))
+        Text(message).font(.system(size: 12)).foregroundStyle(Theme.secondary)
           .fixedSize(horizontal: false, vertical: true)
         HStack(spacing: 8) {
-          Button("Abbrechen") { outcome = nil }
-            .buttonStyle(RuhigButtonStyle(primary: true))
-          Button("Trotzdem speichern") { save(allowConflict: true) }
-            .buttonStyle(RuhigButtonStyle())
-            .disabled(saving)
+          if let slot {
+            Button("Auf \(GermanDate.time(slot.start) ?? slot.start) verschieben") { submit(slot, allowConflict: false) }
+              .buttonStyle(RuhigButtonStyle(primary: true)).disabled(saving)
+            Button("Trotzdem speichern") { save(allowConflict: true) }
+              .buttonStyle(RuhigButtonStyle()).disabled(saving)
+          } else {
+            Button("Trotzdem speichern") { save(allowConflict: true) }
+              .buttonStyle(RuhigButtonStyle(primary: true)).disabled(saving)
+          }
+          Button("Abbrechen") { outcome = nil }.buttonStyle(RuhigLinkStyle())
           Spacer()
         }
       }
       .transition(.opacity)
     case .saved(let info, let unreachable):
       VStack(alignment: .leading, spacing: 6) {
-        Banner(symbol: "checkmark.circle.fill", text: "Termin gespeichert.", tint: Theme.green)
-        if let info { Banner(symbol: "info.circle.fill", text: info, tint: Theme.blue) }
-        if let unreachable { Banner(symbol: "wifi.exclamationmark", text: unreachable, tint: Theme.amber) }
+        Banner(symbol: "checkmark.circle.fill", text: "Termin gespeichert.", tint: Theme.accent)
+        if let info { Banner(symbol: "info.circle.fill", text: info, tint: Theme.accent) }
+        if let unreachable { Banner(symbol: "wifi.exclamationmark", text: unreachable, tint: Theme.warn) }
       }
       .transition(.opacity)
     case .failed(let msg):
-      Banner(symbol: "exclamationmark.circle.fill", text: msg, tint: Theme.red)
+      Banner(symbol: "exclamationmark.circle.fill", text: msg, tint: Theme.warn)
     case nil:
       EmptyView()
     }
@@ -279,6 +284,23 @@ struct CalendarView: View {
         return
       }
     }
+    submit(event, allowConflict: allowConflict)
+  }
+
+  /// Nächster freier Beginn nach den Terminen, die den neuen stören (Puffer eingerechnet); nil, wenn auch der nicht frei ist.
+  private func suggestedSlot(_ pending: NewEvent) -> NewEvent? {
+    guard let start = LocalTime.parse(pending.start), !LocalTime.isDateOnly(pending.start) else { return nil }
+    let buffer = state.settings.bufferMinutes
+    let hits = findConflicts(pending, shownEvents, bufferMinutes: buffer)
+    guard let end = hits.compactMap({ $0.with.end.flatMap(LocalTime.parse) }).max() else { return nil }
+    let length = pending.end.flatMap(LocalTime.parse).map { $0.timeIntervalSince(start) } ?? 3600
+    let from = end.addingTimeInterval(TimeInterval(buffer) * 60)
+    func text(_ d: Date) -> String { "\(LocalTime.formatDate(d))T\(LocalTime.formatTime(d))" }
+    let moved = NewEvent(title: pending.title, start: text(from), end: text(from.addingTimeInterval(length)), notes: pending.notes)
+    return findConflicts(moved, shownEvents, bufferMinutes: buffer).isEmpty ? moved : nil
+  }
+
+  private func submit(_ event: NewEvent, allowConflict: Bool) {
     saving = true
     Task {
       let r = await ViewActions.addEvent(model, event, allowConflict: allowConflict, today: today)

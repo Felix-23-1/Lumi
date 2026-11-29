@@ -76,10 +76,13 @@ extension SettingsView {
       SectionHeader(symbol: "rectangle.3.group", title: "Reiter in der Notch", info: "Schalte Reiter ein/aus; ausgeschaltete liegen unter „Mehr“. Reihenfolge per Ziehen in der Notch.")
       WrapLayout(spacing: 6) {
         ForEach((OpenBoardTabs.left + OpenBoardTabs.right).filter { $0 != .settings }) { t in
-          ChoiceChip(text: t.title, selected: !form.hiddenTabs.contains(t.rawValue)) {
+          let on = !form.hiddenTabs.contains(t.rawValue)
+          // Haken zusätzlich zur Farbe: an/aus bleibt auch ohne Farbsicht lesbar.
+          ChoiceChip(text: t.title, symbol: on ? "checkmark" : nil, selected: on) {
             if let i = form.hiddenTabs.firstIndex(of: t.rawValue) { form.hiddenTabs.remove(at: i) }
             else { form.hiddenTabs.append(t.rawValue) }
           }
+          .accessibilityValue(on ? "an" : "aus")
         }
       }
       Button {

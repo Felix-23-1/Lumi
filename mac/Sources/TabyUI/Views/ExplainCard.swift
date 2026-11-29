@@ -116,19 +116,31 @@ struct ExplainCard: View {
     if case .answer(let text) = state.phase {
       // Im Entwurf-Modus bleiben nur Kopieren, Mail und Rückweg; die Nachfrage läuft über die Zeile darunter.
       if let draft {
-        pill(copied ? "Kopiert" : "Kopieren") { copy(draft) }
+        pill(copied ? "Kopiert" : "Kopieren", primary: true) { copy(draft) }
         pill("Als Mail-Entwurf") { openMail(draft) }
-        pill("Erklärung zeigen") { self.draft = nil }
+        moreMenu { Button("Erklärung zeigen") { self.draft = nil } }
       } else if draftFailure != nil {
-        pill("Erklärung zeigen") { draftFailure = nil }
+        pill("Erklärung zeigen", primary: true) { draftFailure = nil }
         pill("Im Chat weiterfragen", action: onAskInChat)
       } else if !drafting {
-        pill("Vorlesen") { readAloud(text) }
-        pill("Stopp") { Task { await model.services.stopSpeaking() } }
-        pill("Antwort entwerfen") { writeDraft() }
+        pill("Antwort entwerfen", primary: true) { writeDraft() }
         pill("Im Chat weiterfragen", action: onAskInChat)
+        moreMenu {
+          Button("Vorlesen") { readAloud(text) }
+          Button("Vorlesen stoppen") { Task { await model.services.stopSpeaking() } }
+        }
       }
     }
+  }
+
+  /// „···“: die selteneren Aktionen, damit die Zeile nicht abgeschnitten wird.
+  private func moreMenu<M: View>(@ViewBuilder _ items: () -> M) -> some View {
+    Menu { items() } label: {
+      Image(systemName: "ellipsis").font(.system(size: 12, weight: .semibold)).foregroundStyle(Theme.secondary)
+    }
+    .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+    .help("Weitere Aktionen")
+    .accessibilityLabel("Weitere Aktionen")
   }
 
   private var loadingRow: some View {
@@ -198,9 +210,9 @@ struct ExplainCard: View {
     NSWorkspace.shared.open(url)
   }
 
-  private func pill(_ title: String, action: @escaping () -> Void) -> some View {
+  private func pill(_ title: String, primary: Bool = false, action: @escaping () -> Void) -> some View {
     Button(title) { action() }
-      .buttonStyle(PillButtonStyle(kind: .secondary, compact: true))
+      .buttonStyle(PillButtonStyle(kind: primary ? .primary : .secondary, compact: true))
   }
 
   /// Vorlesen auf Wunsch; während einer Mitschrift bleibt es still (Hinweis statt Stimme).

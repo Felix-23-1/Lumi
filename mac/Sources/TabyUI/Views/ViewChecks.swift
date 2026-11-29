@@ -1747,7 +1747,7 @@ enum ViewSnapshots {
                                                 conflicts: [Conflict(with: standup, kind: .overlap)],
                                                 today: ViewChecks.today)
         let pending = NewEvent(title: "Review", start: "2026-10-11T09:30", end: "2026-10-11T10:30")
-        return wrap(CalendarView(state: fake.current, outcome: .conflict(message: msg, pending: pending, tight: true),
+        return wrap(CalendarView(state: fake.current, outcome: .conflict(message: msg, pending: pending, tight: false),
                                  title: "Review").tabyPage(), model)
       },
       tab("view-calendar-empty", .calendar, sample: false),
@@ -2180,11 +2180,13 @@ extension ViewChecks {
                                                        initialStep: .times, initialItems: pickerTimes,
                                                        onClose: {}).tabyPage(), model)
       },
-      SnapshotSpec("view-plan-picker-grouped", size: CGSize(width: TabLayout.contentWidth, height: 380)) {
+      SnapshotSpec("view-plan-picker-grouped", size: CGSize(width: TabLayout.contentWidth, height: 520)) {
         let model = AppModel(services: FakeServices())
+        // Höhere Grenze: im Snapshot scrollt nichts, sonst wäre die letzte Zeile abgeschnitten.
         return ViewSnapshots.wrapPicker(PlanPickerView(tasks: groupedTasks, plan: nil, events: pickerEvents,
                                                        notionSourceLinks: groupedLinks, notionSources: groupedSources,
-                                                       notionTaskGroups: groupedWeeks, onClose: {}).tabyPage(), model)
+                                                       notionTaskGroups: groupedWeeks, onClose: {}).tabyPage()
+          .environment(\.tabyContentCap, 1000), model)
       },
       SnapshotSpec("view-plan-section-pinned", size: CGSize(width: TabLayout.contentWidth, height: 230)) {
         let fake = FakeServices(sample: true)

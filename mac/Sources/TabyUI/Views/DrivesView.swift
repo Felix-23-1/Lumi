@@ -51,6 +51,7 @@ enum DrivesLogic {
 struct NetworkTabView: View {
   let state: AppState
   @State private var tools = false
+  @State private var reloadTick = 0
 
   var body: some View {
     VStack(alignment: .leading, spacing: 10) {
@@ -60,14 +61,22 @@ struct NetworkTabView: View {
         }
         ChoiceChip(text: "Werkzeuge", symbol: "network", selected: tools) { withAnimation(Theme.ease(0.32)) { tools = true } }
         Spacer(minLength: 0)
+        if !tools {
+          Button { reloadTick += 1 } label: { Image(systemName: "arrow.clockwise").font(.system(size: 11)) }
+            .buttonStyle(RoundIconButtonStyle(size: 24))
+            .help("Laufwerke neu einlesen")
+            .accessibilityLabel("Laufwerke neu einlesen")
+        }
       }
-      if tools { NetworkView(network: state.network) } else { DrivesView(state: state) }
+      if tools { NetworkView(network: state.network) } else { DrivesView(state: state, reloadTick: reloadTick) }
     }
   }
 }
 
 struct DrivesView: View {
   let state: AppState
+  /// Zählt hoch, wenn der Kopf „Neu einlesen“ drückt.
+  var reloadTick = 0
   @EnvironmentObject private var model: AppModel
   @AppStorage("lumi.drives.shortcuts") private var shortcutsJSON = "[]"
   @State private var drives: [NetworkDrive] = []
@@ -80,8 +89,9 @@ struct DrivesView: View {
   @State private var notes: [String: String] = [:]
 
   /// `preset` nur für Snapshots (dort läuft kein `.task`): Laufwerke, geöffneter Ordner und seine Einträge.
-  init(state: AppState, preset: (drives: [NetworkDrive], path: String, entries: [DriveEntry])? = nil) {
+  init(state: AppState, reloadTick: Int = 0, preset: (drives: [NetworkDrive], path: String, entries: [DriveEntry])? = nil) {
     self.state = state
+    self.reloadTick = reloadTick
     if let preset {
       _drives = State(initialValue: preset.drives)
       _loaded = State(initialValue: true)
@@ -99,12 +109,6 @@ struct DrivesView: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: 10) {
-      PageHeader(title: "Laufwerke", subtitle: drives.isEmpty ? nil : "\(drives.count) verbunden") {
-        Button { Task { await reload() } } label: { Image(systemName: "arrow.clockwise").font(.system(size: 11)) }
-          .buttonStyle(RoundIconButtonStyle(size: 24))
-          .help("Laufwerke neu einlesen")
-          .accessibilityLabel("Laufwerke neu einlesen")
-      }
       if loaded && drives.isEmpty {
         EmptyState(symbol: "externaldrive.badge.xmark", title: "Kein Netzlaufwerk verbunden",
                    subtitle: "Unter Einstellungen → Verbindungen → „+ Netzlaufwerk“ oder im Finder mit ⌘K verbinden – dann erscheint es hier.")
@@ -117,7 +121,7 @@ struct DrivesView: View {
         .font(.system(size: 10.5)).foregroundStyle(Theme.tertiary)
         .fixedSize(horizontal: false, vertical: true)
     }
-    .task { await reload() }
+    .task(id: reloadTick) { await reload() }
     .task(id: query) { await runSearch() }
   }
 

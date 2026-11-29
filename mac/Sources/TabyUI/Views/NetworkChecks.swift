@@ -174,7 +174,9 @@ enum NetworkChecks {
     [
       SnapshotSpec("view-network", size: ViewSnapshots.size) {
         let fake = networkFake()
-        return wrap(TabContentView(tab: .network, preview: fake.current), AppModel(services: fake))
+        // Oben ausgerichtet wie die übrigen Reiter-Snapshots (sonst mittig im 420-pt-Rahmen).
+        return AnyView(wrap(TabContentView(tab: .network, preview: fake.current), AppModel(services: fake))
+          .frame(maxHeight: .infinity, alignment: .top))
       },
       SnapshotSpec("view-network-off", size: ViewSnapshots.size) {
         let fake = networkFake(enabled: false, withNetwork: false)

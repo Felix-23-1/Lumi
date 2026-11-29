@@ -32,7 +32,6 @@ struct NetworkView: View {
   @State private var portResults: [PortResult]?
   @State private var dns: DnsResult?
   @State private var publicIP: String?
-  @State private var devicesCollapsed = true
   @State private var speed: SpeedResult?
   @State private var busy = false
   @State private var scanning = false
@@ -68,27 +67,25 @@ struct NetworkView: View {
   var body: some View {
     if let network {
       let info = network.info
-      VStack(alignment: .leading, spacing: 10) {
-        PageHeader(title: "Netzwerk") {
-          if let chip = NetworkLogic.onlineChip(info) {
-            Chip(text: chip.text, tint: chip.online ? Theme.green : Theme.red)
-          }
+      VStack(alignment: .leading, spacing: 14) {
+        HStack(spacing: 8) {
+          if let chip = NetworkLogic.onlineChip(info) { RuhigMeta(text: chip.text, dot: chip.online ? .accent : .warn) }
+          Spacer(minLength: 0)
           refreshButton
         }
         if let error { Banner(symbol: "exclamationmark.circle.fill", text: error, tint: Theme.red) }
         if let note { Banner(symbol: "checkmark.circle.fill", text: note, tint: Theme.green) }
         CappedScroll(maxHeight: Self.scrollHeight) {
-          VStack(alignment: .leading, spacing: 10) {
-            wlanCard(info)
-            devicesCard(network)
-            toolsCard(network)
+          VStack(alignment: .leading, spacing: 26) {
+            thisMac(info)
+            devicesSection(network)
+            toolsSection(network)
             NetworkProSection(network: network, preview: proPreview)
           }
         }
       }
     } else {
       VStack(alignment: .leading, spacing: 10) {
-        PageHeader(title: "Netzwerk")
         EmptyState(symbol: "network", title: NetworkLogic.offTitle, subtitle: "Zeigt dein WLAN, Geräte im Heimnetz, Geschwindigkeit und mehr.")
         Button("Netzwerk einschalten") { enable() }
           .buttonStyle(PillButtonStyle(kind: .primary, compact: true))
@@ -97,169 +94,123 @@ struct NetworkView: View {
     }
   }
 
-  // MARK: WLAN
+  // MARK: Dieser Mac
 
-  private func wlanCard(_ info: NetworkInfo?) -> some View {
-    VStack(alignment: .leading, spacing: 8) {
+  /// Zeile mit Status-Punkt, Name und Wert rechts (nur mit Wert).
+  @ViewBuilder
+  private func infoRow(_ label: String, _ value: String?, dot: RuhigDot.Kind? = nil) -> some View {
+    if let value {
+      RuhigRow {
+        if let dot { RuhigDot(kind: dot) } else { Color.clear.frame(width: 6, height: 6) }
+        Text(label).font(.system(size: 13)).foregroundStyle(Theme.text).lineLimit(1)
+        Spacer(minLength: 8)
+        Text(value).font(.system(size: 12)).foregroundStyle(Theme.tertiary).lineLimit(1).truncationMode(.middle)
+          .textSelection(.enabled)
+      }
+    }
+  }
+
+  private func thisMac(_ info: NetworkInfo?) -> some View {
+    VStack(alignment: .leading, spacing: 0) {
+      RuhigCap(text: "Dieser Mac").padding(.bottom, 6)
       if let info {
-        HStack(alignment: .center, spacing: 10) {
-          signalBars(info.rssi)
-          VStack(alignment: .leading, spacing: 2) {
-            Text(NetworkLogic.wlanTitle(info))
-              .font(.system(size: 14, weight: .semibold)).foregroundStyle(Theme.text).lineLimit(1)
-            if info.ssid == nil, let hint = info.ssidHint {
-              Text(hint).font(.system(size: 11)).foregroundStyle(Theme.tertiary)
-                .fixedSize(horizontal: false, vertical: true)
-            }
-            if let quality = NetworkLogic.signalQuality(info.rssi), let rssi = info.rssi {
-              Text("Signal: \(quality) (\(rssi) dBm)")
-                .font(.system(size: 11)).foregroundStyle(Theme.secondary)
-                .help("dBm misst die Signalstärke; je näher an 0, desto besser")
-            }
-          }
-          Spacer(minLength: 0)
+        infoRow("WLAN", [NetworkLogic.wlanTitle(info), info.txRate.map { "\(NetworkLogic.mbit($0)) Mbit/s" }]
+          .compactMap { $0 }.joined(separator: " · "), dot: info.online ? .accent : .warn)
+        if info.ssid == nil, let hint = info.ssidHint {
+          Text(hint).font(.system(size: 12)).foregroundStyle(Theme.tertiary)
+            .fixedSize(horizontal: false, vertical: true).padding(.vertical, 4)
         }
-        KeyValueRow(label: "Kanal", value: NetworkLogic.channelLine(info))
-        KeyValueRow(label: "Tempo", value: info.txRate.map { "\(NetworkLogic.mbit($0)) Mbit/s" })
-        KeyValueRow(label: "Gerät", value: info.localIP.map { "\(info.interfaceName) · \($0)" })
-        KeyValueRow(label: "Router", value: info.router)
-        KeyValueRow(label: "DNS", value: info.dns.isEmpty ? nil : info.dns.joined(separator: ", "))
+        if let quality = NetworkLogic.signalQuality(info.rssi), let rssi = info.rssi {
+          infoRow("Signal", "\(quality) (\(rssi) dBm)", dot: NetworkLogic.signalBars(info.rssi) >= 2 ? .accent : .warn)
+            .help("dBm misst die Signalstärke; je näher an 0, desto besser")
+        }
+        infoRow("Kanal", NetworkLogic.channelLine(info))
+        infoRow("Gerät", info.localIP.map { "\(info.interfaceName) · \($0)" })
+        infoRow("Router", info.router)
+        infoRow("DNS", info.dns.isEmpty ? nil : info.dns.joined(separator: ", "))
           .help("DNS übersetzt Webadressen in Zahlen (IP-Adressen)")
       } else {
         Text("Keine Angaben zum Netz.").font(.system(size: 12)).foregroundStyle(Theme.tertiary)
       }
     }
-    .tabyCard()
   }
 
-  /// Vier Balken, Höhe und Farbe nach Signalstärke.
-  private func signalBars(_ rssi: Int?) -> some View {
-    let bars = NetworkLogic.signalBars(rssi)
-    let tint: Color = bars >= 3 ? Theme.green : (bars == 2 ? Theme.amber : Theme.red)
-    return HStack(alignment: .bottom, spacing: 2) {
-      ForEach(0..<4, id: \.self) { i in
-        RoundedRectangle(cornerRadius: 1.5, style: .continuous)
-          .fill(i < bars ? tint : Theme.capsule)
-          .frame(width: 4, height: CGFloat(5 + i * 3))
-      }
-    }
-    .frame(width: 22, height: 17, alignment: .bottom)
-  }
+  // MARK: Geräte im Netz
 
-  // MARK: Geräte
-
-  private func devicesCard(_ state: NetworkState) -> some View {
+  private func devicesSection(_ state: NetworkState) -> some View {
     let busyScan = scanning || state.scanning
-    return VStack(alignment: .leading, spacing: 8) {
-      // Ganze Kopfzeile klickbar (bis zum Scannen-Knopf); Scannen bleibt eigener Knopf.
-      HStack(spacing: 6) {
-        Button { withAnimation(Theme.spring) { devicesCollapsed.toggle() } } label: {
-          HStack(spacing: 6) {
-            Image(systemName: devicesCollapsed ? "chevron.right" : "chevron.down")
-              .font(.system(size: 10, weight: .bold)).foregroundStyle(Theme.tertiary)
-              .frame(width: 12)
-            SectionHeader(symbol: "desktopcomputer", title: "Geräte",
-                          count: state.devices.isEmpty ? nil : state.devices.count)
-            Spacer(minLength: 0)
-          }
-          .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        Button(action: scan) {
-          HStack(spacing: 5) {
-            if busyScan { ProgressView().controlSize(.small).scaleEffect(0.7) }
-            Text("Scannen")
-          }
-        }
-        .buttonStyle(PillButtonStyle(kind: .secondary, compact: true))
-        .disabled(busyScan)
+    return VStack(alignment: .leading, spacing: 0) {
+      HStack(spacing: 8) {
+        RuhigCap(text: "Geräte im Netz", count: state.devices.isEmpty ? nil : state.devices.count)
+        if busyScan { ProgressView().controlSize(.small).scaleEffect(0.7) }
+        Button("Scannen", action: scan).buttonStyle(RuhigLinkStyle()).disabled(busyScan)
       }
-      if !devicesCollapsed {
-        if busyScan {
-          Text(NetworkLogic.scanRunning).font(.system(size: 11)).foregroundStyle(Theme.secondary)
-        }
-        if state.devices.isEmpty {
-          Text("Noch nichts gefunden. „Scannen“ sucht Geräte in deinem Netz.")
-            .font(.system(size: 12)).foregroundStyle(Theme.secondary)
-        }
-        ForEach(NetworkLogic.sorted(state.devices)) { d in
-          deviceRow(d)
-        }
+      .padding(.bottom, 6)
+      if busyScan {
+        Text(NetworkLogic.scanRunning).font(.system(size: 12)).foregroundStyle(Theme.tertiary).padding(.bottom, 4)
       }
+      if state.devices.isEmpty {
+        Text("Noch nichts gefunden. „Scannen“ sucht Geräte in deinem Netz.")
+          .font(.system(size: 12)).foregroundStyle(Theme.tertiary)
+      }
+      ForEach(NetworkLogic.sorted(state.devices)) { d in deviceRow(d) }
     }
-    .tabyCard()
   }
 
   private func deviceRow(_ d: NetworkDevice) -> some View {
     let open = expandedId == d.id
+    let badge = NetworkLogic.badge(d, today: today)
+    let meta = [d.isThisMac ? "dieser Mac" : nil, badge, NetworkLogic.deviceSubtitle(d)].compactMap { $0 }.joined(separator: " · ")
     return VStack(alignment: .leading, spacing: 8) {
       Button { toggleDevice(d) } label: {
-        HStack(spacing: 10) {
-          StatusDot(color: d.online ? Theme.green : Theme.tertiary, size: 7)
-          Image(systemName: NetworkLogic.deviceSymbol(d))
-            .font(.system(size: 13, weight: .medium)).foregroundStyle(Theme.secondary).frame(width: 20)
-          VStack(alignment: .leading, spacing: 1) {
-            Text(NetworkLogic.deviceTitle(d))
-              .font(.system(size: 13, weight: .medium)).foregroundStyle(Theme.text).lineLimit(1)
-            Text(NetworkLogic.deviceSubtitle(d))
-              .font(.system(size: 11)).foregroundStyle(Theme.tertiary).lineLimit(1)
-          }
-          Spacer(minLength: 0)
-          if d.isThisMac { Chip(text: "Dieser Mac", tint: Theme.blue) }
-          if let badge = NetworkLogic.badge(d, today: today) {
-            Chip(text: badge, tint: badge == "Neu" ? Theme.amber : Theme.secondary)
-          }
-          Image(systemName: open ? "chevron.up" : "chevron.down")
-            .font(.system(size: 9, weight: .bold)).foregroundStyle(Theme.tertiary)
+        RuhigRow {
+          RuhigDot(kind: d.online ? .accent : .off)
+          Text(NetworkLogic.deviceTitle(d)).font(.system(size: 13)).foregroundStyle(Theme.text).lineLimit(1)
+          Spacer(minLength: 8)
+          Text(meta).font(.system(size: 12)).foregroundStyle(Theme.tertiary).lineLimit(1)
         }
-        .contentShape(Rectangle())
       }
       .buttonStyle(.plain)
-      if open { deviceActions(d) }
+      .accessibilityLabel(NetworkLogic.deviceTitle(d))
+      .accessibilityHint(open ? "Aktionen schließen" : "Aktionen zeigen")
+      if open { deviceActions(d).transition(.opacity) }
     }
-    .padding(.horizontal, 10)
-    .padding(.vertical, 8)
-    .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Theme.raised))
   }
 
   private func deviceActions(_ d: NetworkDevice) -> some View {
     VStack(alignment: .leading, spacing: 8) {
-      HStack(spacing: 6) {
-        InputCapsule(placeholder: "Eigener Name", text: $nameDraft)
-        Button("Speichern") { rename(d) }
-          .buttonStyle(PillButtonStyle(kind: .secondary, compact: true))
+      RuhigField(placeholder: "Eigener Name", text: $nameDraft, icon: "pencil", onSubmit: { rename(d) }) {
+        Button("Speichern") { rename(d) }.buttonStyle(RuhigLinkStyle())
           .disabled(nameDraft.trimmingCharacters(in: .whitespaces).isEmpty)
       }
-      WrapLayout(spacing: 6) {
-        if !d.known {
-          Button { markKnown(d) } label: { Label("Als bekannt markieren", systemImage: "checkmark.seal") }
-            .buttonStyle(PillButtonStyle(kind: .secondary, compact: true))
-        }
+      HStack(spacing: 6) {
         Button { runPing(d.ip) } label: { Label("Ping", systemImage: "waveform.path") }
           .buttonStyle(PillButtonStyle(kind: .secondary, compact: true))
         Button { runPorts(d.ip) } label: { Label("Ports prüfen", systemImage: "point.3.connected.trianglepath.dotted") }
           .buttonStyle(PillButtonStyle(kind: .secondary, compact: true))
-        if offersSMB(d) {
-          Button { suggestShare(d) } label: { Label("Als Netzlaufwerk verbinden", systemImage: "externaldrive.connected.to.line") }
-            .buttonStyle(PillButtonStyle(kind: .secondary, compact: true))
+        Menu {
+          if !d.known { Button("Als bekannt markieren") { markKnown(d) } }
+          if offersSMB(d) { Button("Als Netzlaufwerk verbinden") { suggestShare(d) } }
+          if let mac = d.mac { Button("Aufwecken (WoL)") { wake(mac) } }
+        } label: {
+          Image(systemName: "ellipsis").font(.system(size: 12, weight: .semibold)).foregroundStyle(Theme.secondary)
         }
-        if let mac = d.mac {
-          Button { wake(mac) } label: { Label("Aufwecken (WoL)", systemImage: "power") }
-            .buttonStyle(PillButtonStyle(kind: .ghost, compact: true))
-        }
+        .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+        .help("Weitere Aktionen")
+        .accessibilityLabel("Weitere Aktionen")
       }
     }
   }
 
   // MARK: Werkzeuge
 
-  private func toolsCard(_ state: NetworkState) -> some View {
-    VStack(alignment: .leading, spacing: 8) {
-      SectionHeader(symbol: "wrench.and.screwdriver", title: "Werkzeuge")
+  private func toolsSection(_ state: NetworkState) -> some View {
+    VStack(alignment: .leading, spacing: 10) {
+      RuhigCap(text: "Werkzeuge")
       WrapLayout(spacing: 4) {
         ForEach(NetworkTool.allCases) { t in
           ChoiceChip(text: t.title, selected: tool == t) {
-            withAnimation(Theme.spring) { tool = t }
+            withAnimation(Theme.ease(0.32)) { tool = t }
           }
         }
       }
@@ -271,17 +222,16 @@ struct NetworkView: View {
       case .publicIP: publicIPTool
       }
     }
-    .tabyCard()
   }
 
   private var pingTool: some View {
     VStack(alignment: .leading, spacing: 6) {
       HStack(spacing: 6) {
-        InputCapsule(placeholder: "Host oder IP, z. B. 192.168.178.1", text: $pingHost, mono: true)
-          .onSubmit { runPing(pingHost) }
-        Button("Ping") { runPing(pingHost) }
-          .buttonStyle(PillButtonStyle(kind: .primary, compact: true))
-          .disabled(busy || NetworkLogic.host(pingHost) == nil)
+        RuhigField(placeholder: "Host oder IP, z. B. 192.168.178.1", text: $pingHost, icon: "waveform.path",
+                   onSubmit: { runPing(pingHost) }) {
+          Button("Ping") { runPing(pingHost) }.buttonStyle(RuhigLinkStyle())
+            .disabled(busy || NetworkLogic.host(pingHost) == nil)
+        }
       }
       if busy { TypingDots() }
       if let r = pingResult {
@@ -293,19 +243,19 @@ struct NetworkView: View {
   private var portsTool: some View {
     VStack(alignment: .leading, spacing: 6) {
       Text("Ports sind die Türen eines Geräts, über die Dienste laufen (z. B. 22 für SSH).")
-        .font(.system(size: 11)).foregroundStyle(Theme.secondary)
+        .font(.system(size: 12)).foregroundStyle(Theme.tertiary)
         .fixedSize(horizontal: false, vertical: true)
       HStack(spacing: 6) {
-        InputCapsule(placeholder: "Gerät im eigenen Netz, z. B. 192.168.178.40", text: $portHost, mono: true)
-          .onSubmit { runPorts(portHost) }
-        Button("Prüfen") { runPorts(portHost) }
-          .buttonStyle(PillButtonStyle(kind: .primary, compact: true))
-          .disabled(busy || NetworkLogic.host(portHost) == nil)
+        RuhigField(placeholder: "Gerät im eigenen Netz, z. B. 192.168.178.40", text: $portHost, icon: "network",
+                   onSubmit: { runPorts(portHost) }) {
+          Button("Prüfen") { runPorts(portHost) }.buttonStyle(RuhigLinkStyle())
+            .disabled(busy || NetworkLogic.host(portHost) == nil)
+        }
       }
       if busy { TypingDots() }
       ForEach(Array((portResults ?? []).enumerated()), id: \.offset) { _, p in
         HStack(spacing: 6) {
-          Circle().fill(p.open ? Theme.green : Theme.tertiary).frame(width: 6, height: 6)
+          RuhigDot(kind: p.open ? .accent : .off)
           Text(NetworkLogic.portLine(p)).font(.system(size: 12)).foregroundStyle(Theme.text.opacity(0.9))
           Spacer(minLength: 0)
         }
@@ -326,7 +276,7 @@ struct NetworkView: View {
           bigNumber(NetworkLogic.mbit(s.upMbps), unit: "Mbit/s ↑")
         }
         if let rpm = s.responsiveness {
-          Text("Reaktion \(rpm) RPM").font(.system(size: 11)).foregroundStyle(Theme.tertiary)
+          Text("Reaktion \(rpm) RPM").font(.system(size: 12)).foregroundStyle(Theme.tertiary)
         }
       }
     }
@@ -335,20 +285,20 @@ struct NetworkView: View {
   private var dnsTool: some View {
     VStack(alignment: .leading, spacing: 6) {
       Text("DNS übersetzt Webadressen in Zahlen (IP-Adressen).")
-        .font(.system(size: 11)).foregroundStyle(Theme.secondary)
+        .font(.system(size: 12)).foregroundStyle(Theme.tertiary)
         .fixedSize(horizontal: false, vertical: true)
       HStack(spacing: 6) {
-        InputCapsule(placeholder: "Name, z. B. apple.com", text: $dnsName, mono: true)
-          .onSubmit { runDNS(dnsName) }
-        Button("Auflösen") { runDNS(dnsName) }
-          .buttonStyle(PillButtonStyle(kind: .primary, compact: true))
-          .disabled(busy || NetworkLogic.host(dnsName) == nil)
+        RuhigField(placeholder: "Name, z. B. apple.com", text: $dnsName, icon: "globe",
+                   onSubmit: { runDNS(dnsName) }) {
+          Button("Auflösen") { runDNS(dnsName) }.buttonStyle(RuhigLinkStyle())
+            .disabled(busy || NetworkLogic.host(dnsName) == nil)
+        }
       }
       if busy { TypingDots() }
       if let r = dns {
         ForEach(Array(NetworkLogic.dnsRows(r).enumerated()), id: \.offset) { _, row in
           HStack(alignment: .firstTextBaseline, spacing: 8) {
-            Text(row.label).font(.system(size: 11, weight: .semibold)).foregroundStyle(Theme.secondary)
+            Text(row.label).font(.system(size: 12)).foregroundStyle(Theme.tertiary)
               .frame(width: 50, alignment: .leading)
             Text(row.values.joined(separator: ", ")).font(.system(size: 12, design: .monospaced))
               .foregroundStyle(Theme.text.opacity(0.9)).textSelection(.enabled)
@@ -365,7 +315,7 @@ struct NetworkView: View {
         .disabled(busy)
       if busy { TypingDots() }
       if let ip = publicIP {
-        Text(ip).font(.system(size: 20, weight: .bold, design: .monospaced)).foregroundStyle(Theme.text)
+        Text(ip).font(.system(size: 17, weight: .semibold, design: .monospaced)).foregroundStyle(Theme.text)
           .textSelection(.enabled)
       }
     }
@@ -377,23 +327,23 @@ struct NetworkView: View {
     Button(action: refresh) {
       Image(systemName: "arrow.clockwise")
     }
-    .buttonStyle(RoundIconButtonStyle(size: 26))
+    .buttonStyle(RoundIconButtonStyle(size: 28))
     .help("Netzwerk neu prüfen")
     .accessibilityLabel("Aktualisieren")
   }
 
   private func resultLine(_ text: String, detail: String) -> some View {
     VStack(alignment: .leading, spacing: 2) {
-      Text(text).font(.system(size: 15, weight: .semibold)).foregroundStyle(Theme.text)
-      Text(detail).font(.system(size: 11)).foregroundStyle(Theme.tertiary)
+      Text(text).font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.text)
+      Text(detail).font(.system(size: 12)).foregroundStyle(Theme.tertiary)
     }
   }
 
   private func bigNumber(_ value: String, unit: String) -> some View {
     VStack(alignment: .leading, spacing: 0) {
-      Text(value).font(.system(size: 30, weight: .bold, design: .rounded)).foregroundStyle(Theme.text)
+      Text(value).font(.system(size: 17, weight: .semibold)).foregroundStyle(Theme.text)
         .monospacedDigit()
-      Text(unit).font(.system(size: 11)).foregroundStyle(Theme.tertiary)
+      Text(unit).font(.system(size: 12)).foregroundStyle(Theme.tertiary)
     }
   }
 
@@ -415,7 +365,7 @@ struct NetworkView: View {
   }
 
   private func toggleDevice(_ d: NetworkDevice) {
-    withAnimation(Theme.spring) {
+    withAnimation(Theme.ease(0.32)) {
       if expandedId == d.id {
         expandedId = nil
       } else {
@@ -524,23 +474,6 @@ struct NetworkView: View {
       let r = await model.services.wakeOnLan(mac: mac)
       if r.isOk { note = "Aufwecken gesendet." }
       await finish(r.errorMessage)
-    }
-  }
-}
-
-/// Zeile „Beschriftung · Wert“ in der WLAN-Karte (ohne Wert: ausgeblendet).
-private struct KeyValueRow: View {
-  let label: String
-  let value: String?
-
-  var body: some View {
-    if let value {
-      HStack(alignment: .firstTextBaseline, spacing: 8) {
-        Text(label).font(.system(size: 11)).foregroundStyle(Theme.tertiary).frame(width: 64, alignment: .leading)
-        Text(value).font(.system(size: 12)).foregroundStyle(Theme.text.opacity(0.9)).lineLimit(1)
-          .textSelection(.enabled)
-        Spacer(minLength: 0)
-      }
     }
   }
 }

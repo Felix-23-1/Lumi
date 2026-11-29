@@ -70,27 +70,17 @@ struct MusicView: View {
   var body: some View {
     let np = model.state?.nowPlaying
     let key = MusicLogic.trackKey(np)
-    VStack(alignment: .leading, spacing: 10) {
-      HStack(alignment: .center, spacing: 8) {
-        PageHeader(title: "Musik")
-        Spacer(minLength: 0)
-        Button { SettingsEntry.show(.music) } label: {
-          Image(systemName: "gearshape").font(.system(size: 13)).foregroundStyle(Theme.secondary)
-        }
-        .buttonStyle(.plain)
-        .help("Musik-Einstellungen")
-        .accessibilityLabel("Musik-Einstellungen")
-      }
-      nowPlayingCard(np)
+    VStack(alignment: .leading, spacing: 22) {
+      nowPlayingBlock(np)
       if lyricsOn && lyricsOpen && key != nil { MusicLyricsView(state: lyricsState) }
       if let error { Banner(symbol: "exclamationmark.circle.fill", text: error, tint: Theme.red) }
       if let note { Banner(symbol: "checkmark.circle.fill", text: note, tint: Theme.green) }
-      serviceChips
+      serviceRow
       if let status {
         if status.connected {
           if status.canSearch { searchSection(status) }
           CappedScroll(maxHeight: Self.scrollHeight) {
-            VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: 18) {
               resultList(status)
               if status.canListPlaylists { playlistSection(status) }
             }
@@ -109,65 +99,69 @@ struct MusicView: View {
     }
   }
 
-  // MARK: Karte
+  // MARK: Läuft gerade
 
   /// Immer sichtbar: ohne erkanntes Lied steuern die Knöpfe, was im System gerade abspielt (z. B. YouTube im Browser).
-  private func nowPlayingCard(_ np: NowPlaying?) -> some View {
-    VStack(spacing: 10) {
-      VStack(spacing: 10) {
-        VStack(spacing: 2) {
-          Text(np?.title ?? "Nichts läuft")
-            .font(.system(size: 16, weight: .semibold)).foregroundStyle(np == nil ? Theme.secondary : Theme.text).lineLimit(1)
-          Text(np.map { $0.artist.isEmpty ? $0.app : $0.artist } ?? "Starte Musik in Spotify oder Apple Musik.")
-            .font(.system(size: 12)).foregroundStyle(Theme.secondary).lineLimit(1)
-        }
-        HStack(spacing: 14) {
+  private func nowPlayingBlock(_ np: NowPlaying?) -> some View {
+    HStack(alignment: .top, spacing: 20) {
+      ZStack {
+        RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Theme.surface2)
+        Image(systemName: "music.note").font(.system(size: 28)).foregroundStyle(Theme.tertiary)
+      }
+      .frame(width: 108, height: 108)
+      .accessibilityHidden(true)
+      VStack(alignment: .leading, spacing: 2) {
+        RuhigCap(text: "Läuft gerade")
+        Text(np?.title ?? "Nichts läuft")
+          .font(.system(size: 17, weight: .semibold)).foregroundStyle(np == nil ? Theme.secondary : Theme.text).lineLimit(1)
+        Text(np.map { $0.artist.isEmpty ? $0.app : $0.artist } ?? "Starte Musik in Spotify oder Apple Musik.")
+          .font(.system(size: 13)).foregroundStyle(Theme.secondary).lineLimit(2)
+        HStack(spacing: 10) {
           mediaButton("backward.fill", "Zurück", .previous)
-          mediaButton(np?.playing == true ? "pause.fill" : "play.fill", np?.playing == true ? "Pause" : "Abspielen/Pause", .playPause, size: 34)
+          mediaButton(np?.playing == true ? "pause.fill" : "play.fill", np?.playing == true ? "Pause" : "Abspielen/Pause", .playPause)
           mediaButton("forward.fill", "Weiter", .next)
+          if MusicLogic.showsLyricsButton(enabled: lyricsOn, np: np) {
+            Button(lyricsOpen ? "Liedtext ausblenden" : "Liedtext") {
+              withAnimation(Theme.snappy) { lyricsOpen.toggle() }
+            }
+            .buttonStyle(PillButtonStyle(kind: .ghost, compact: true))
+          }
         }
+        .padding(.top, 12)
         if effect != .off {
           MusicEffectView(effect: effect, playing: np?.playing == true, title: np?.title ?? "")
-            .frame(height: 36)
-        }
-        if MusicLogic.showsLyricsButton(enabled: lyricsOn, np: np) {
-          Button(lyricsOpen ? "Liedtext ausblenden" : "Liedtext") {
-            withAnimation(Theme.snappy) { lyricsOpen.toggle() }
-          }
-          .buttonStyle(PillButtonStyle(kind: .ghost, compact: true))
+            .frame(maxWidth: 360).frame(height: 24).padding(.top, 10)
         }
       }
-      .frame(maxWidth: .infinity)
+      Spacer(minLength: 0)
     }
-    .tabyCard(padding: 12)
-    .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
   }
 
-  private func mediaButton(_ symbol: String, _ label: String, _ command: MediaCommand, size: CGFloat = 26) -> some View {
+  private func mediaButton(_ symbol: String, _ label: String, _ command: MediaCommand) -> some View {
     Button {
       Task {
         let r = await model.services.mediaControl(command)
         error = r.errorMessage
         await model.refresh()
       }
-    } label: { Image(systemName: symbol).font(.system(size: size > 30 ? 13 : 10)) }
-      .buttonStyle(RoundIconButtonStyle(size: size))
+    } label: { Image(systemName: symbol).font(.system(size: 14)) }
+      .buttonStyle(RoundIconButtonStyle(size: 36))
       .help(label)
       .accessibilityLabel(label)
   }
 
-  private var serviceChips: some View {
-    WrapLayout(spacing: 4) {
-      ForEach(MusicService.allCases, id: \.self) { s in
-        Button { choose(s) } label: {
-          Text(s.title).font(.system(size: 11, weight: s == active ? .semibold : .medium))
-            .foregroundStyle(s == active ? Color.black : Theme.secondary)
-            .padding(.horizontal, 8).padding(.vertical, 3)
-            .background(Capsule().fill(s == active ? Color.white.opacity(0.92) : Theme.capsule))
+  private var serviceRow: some View {
+    HStack(spacing: 8) {
+      WrapLayout(spacing: 2) {
+        ForEach(MusicService.allCases, id: \.self) { sv in
+          RuhigTab(text: sv.title, selected: sv == active) { choose(sv) }
         }
-        .buttonStyle(.plain)
-        .accessibilityAddTraits(s == active ? .isSelected : [])
       }
+      Spacer(minLength: 0)
+      Button { SettingsEntry.show(.music) } label: { Image(systemName: "gearshape") }
+        .buttonStyle(RoundIconButtonStyle(size: 28))
+        .help("Musik-Einstellungen")
+        .accessibilityLabel("Musik-Einstellungen")
     }
   }
 
@@ -180,15 +174,13 @@ struct MusicView: View {
 
   /// Eine ruhige Zeile statt Einrichtungsschritten: verbunden wird in den Einstellungen.
   private func notConnectedRow(_ s: MusicServiceStatus) -> some View {
-    HStack(spacing: 8) {
-      Text("\(s.service.title) ist nicht verbunden")
-        .font(.system(size: 12)).foregroundStyle(Theme.secondary)
+    RuhigRow {
+      RuhigDot(kind: .off)
+      Text("\(s.service.title) ist nicht verbunden").font(.system(size: 13)).foregroundStyle(Theme.secondary)
       Spacer(minLength: 4)
       Button("In den Einstellungen verbinden") { SettingsEntry.show(.music) }
-        .buttonStyle(PillButtonStyle(kind: .secondary, compact: true))
+        .buttonStyle(RuhigLinkStyle())
     }
-    .padding(.horizontal, 10).padding(.vertical, 6)
-    .background(Capsule().fill(Theme.capsule))
   }
 
   // MARK: Liedtext
@@ -221,12 +213,11 @@ struct MusicView: View {
 
   private func searchSection(_ s: MusicServiceStatus) -> some View {
     VStack(alignment: .leading, spacing: 6) {
-      InputCapsule(placeholder: "Song, Album oder Playlist suchen", text: $query) {
-        Button("Suchen") { search(s.service) }
-          .buttonStyle(PillButtonStyle(kind: .secondary, compact: true))
+      RuhigField(placeholder: "Song, Album oder Playlist suchen", text: $query, icon: "magnifyingglass",
+                 onSubmit: { search(s.service) }) {
+        Button("Suchen") { search(s.service) }.buttonStyle(RuhigLinkStyle())
       }
-      .onSubmit { search(s.service) }
-      if searching { Text("Suche läuft …").font(.system(size: 11)).foregroundStyle(Theme.secondary) }
+      if searching { Text("Suche läuft …").font(.system(size: 12)).foregroundStyle(Theme.tertiary) }
     }
   }
 
@@ -236,9 +227,12 @@ struct MusicView: View {
       Banner(symbol: "exclamationmark.circle.fill", text: searchError, tint: Theme.red)
     } else if let results {
       if results.isEmpty {
-        Banner(symbol: "magnifyingglass", text: MusicLogic.emptyText(query), tint: Theme.blue)
+        Banner(symbol: "magnifyingglass", text: MusicLogic.emptyText(query), tint: Theme.accent)
       } else {
-        ForEach(results) { itemRow($0, canControl: s.canControl) }
+        VStack(alignment: .leading, spacing: 0) {
+          RuhigCap(text: "Ergebnisse", count: results.count).padding(.bottom, 6)
+          ForEach(results) { itemRow($0, canControl: s.canControl) }
+        }
       }
     }
   }
@@ -256,17 +250,15 @@ struct MusicView: View {
   // MARK: Zeilen
 
   private func itemRow(_ item: MusicItem, canControl: Bool) -> some View {
-    HStack(spacing: 10) {
+    RuhigRow(minHeight: 44) {
       cover(item)
-      VStack(alignment: .leading, spacing: 2) {
-        Text(item.title)
-          .font(.system(size: 13, weight: .medium)).foregroundStyle(Theme.text).lineLimit(1)
-        Text(MusicLogic.rowSubtitle(item))
-          .font(.system(size: 11)).foregroundStyle(Theme.secondary).lineLimit(1)
+      VStack(alignment: .leading, spacing: 1) {
+        Text(item.title).font(.system(size: 13)).foregroundStyle(Theme.text).lineLimit(1)
+        Text(MusicLogic.rowSubtitle(item)).font(.system(size: 12)).foregroundStyle(Theme.tertiary).lineLimit(1)
       }
       Spacer(minLength: 6)
       Button(MusicLogic.actionTitle(canControl: canControl)) { play(item, canControl: canControl) }
-        .buttonStyle(PillButtonStyle(kind: .secondary, compact: true))
+        .buttonStyle(RuhigLinkStyle())
     }
   }
 
@@ -283,14 +275,14 @@ struct MusicView: View {
         coverPlaceholder(item.kind)
       }
     }
-    .frame(width: 36, height: 36)
+    .frame(width: 28, height: 28)
     .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
   }
 
   private func coverPlaceholder(_ kind: MusicItem.Kind) -> some View {
     ZStack {
-      RoundedRectangle(cornerRadius: 7, style: .continuous).fill(Theme.capsule)
-      Image(systemName: MusicLogic.kindSymbol(kind)).font(.system(size: 13)).foregroundStyle(Theme.secondary)
+      RoundedRectangle(cornerRadius: 7, style: .continuous).fill(Theme.surface2)
+      Image(systemName: MusicLogic.kindSymbol(kind)).font(.system(size: 12)).foregroundStyle(Theme.tertiary)
     }
   }
 
@@ -304,19 +296,16 @@ struct MusicView: View {
   // MARK: Playlists
 
   private func playlistSection(_ s: MusicServiceStatus) -> some View {
-    CollapsibleSection(symbol: "music.note.list", title: "Deine Playlists",
-                       count: playlists.map { $0.count }, collapsed: Binding(
-                         get: { !playlistsOpen }, set: { playlistsOpen = !$0 })) {
-      VStack(alignment: .leading, spacing: 8) {
-        if let playlists {
-          if playlists.isEmpty {
-            Banner(symbol: "music.note.list", text: "Keine Playlists gefunden.", tint: Theme.blue)
-          } else {
-            ForEach(playlists) { itemRow($0, canControl: s.canControl) }
-          }
+    VStack(alignment: .leading, spacing: 0) {
+      RuhigCap(text: "Deine Playlists", count: playlists?.count).padding(.bottom, 6)
+      if let playlists {
+        if playlists.isEmpty {
+          Banner(symbol: "music.note.list", text: "Keine Playlists gefunden.", tint: Theme.accent)
         } else {
-          Text("Lade Playlists …").font(.system(size: 11)).foregroundStyle(Theme.secondary)
+          ForEach(playlists) { itemRow($0, canControl: s.canControl) }
         }
+      } else {
+        Text("Lade Playlists …").font(.system(size: 12)).foregroundStyle(Theme.tertiary)
       }
     }
   }

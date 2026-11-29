@@ -233,17 +233,29 @@ struct NotionPageView: View {
     return sameYear ? "\(parts[2]).\(parts[1])." : "\(parts[2]).\(parts[1]).\(parts[0].suffix(2))"
   }
 
-  /// Ein Chip je Quelle, beschriftet mit ihrem Namen; scrollt, wenn es viele sind.
+  /// Abschnitt "Quellen": je Quelle Status-Punkt, Name und Stand (offene Aufgaben, synchron oder veraltet).
   private var sourceRow: some View {
-    let chips = HStack(spacing: 4) {
+    let stale = state.notionTasksSync?.lastSyncAt.map { Self.syncStale($0, now: now) } ?? false
+    return VStack(alignment: .leading, spacing: 0) {
+      RuhigCap(text: "Quellen", count: orderedSources.count).padding(.bottom, 6)
       ForEach(orderedSources) { s in
-        ChoiceChip(text: chipLabel(s), selected: currentSource?.id == s.id) {
-          withAnimation(Theme.spring) { selectedSourceId = s.id }
+        let on = currentSource?.id == s.id
+        Button {
+          withAnimation(Theme.ease(0.18)) { selectedSourceId = s.id }
+        } label: {
+          RuhigRow {
+            RuhigDot(kind: stale ? .warn : .accent)
+            Text(Self.chipTitle(s)).font(.system(size: 13, weight: on ? .semibold : .regular))
+              .foregroundStyle(on ? Theme.accent : Theme.text).lineLimit(1)
+            Spacer(minLength: 8)
+            Text("\(openCount(s)) offen · \(stale ? "veraltet" : "synchron")")
+              .font(.system(size: 12)).foregroundStyle(Theme.tertiary).lineLimit(1)
+          }
         }
+        .buttonStyle(.plain)
+        .accessibilityLabel(chipLabel(s))
+        .accessibilityAddTraits(on ? .isSelected : [])
       }
-    }
-    return Group {
-      if snapshot { chips } else { ScrollView(.horizontal, showsIndicators: false) { chips } }
     }
   }
 
@@ -253,8 +265,9 @@ struct NotionPageView: View {
     let current = Self.weekSelection(groups.map(\.name), selected: selectedWeek)
     let chips = HStack(spacing: 5) {
       ForEach(Array(groups.enumerated()), id: \.element.name) { i, g in
-        WeekChip(text: labels[i], count: g.tasks.filter { !$0.done && !Self.hasContent($0) }.count, selected: g.name == current) {
-          withAnimation(Theme.spring) { selectedWeek = g.name }
+        let n = g.tasks.filter { !$0.done && !Self.hasContent($0) }.count
+        RuhigTab(text: n > 0 ? "\(labels[i]) \(n)" : labels[i], selected: g.name == current) {
+          withAnimation(Theme.ease(0.18)) { selectedWeek = g.name }
         }
       }
     }
@@ -273,20 +286,18 @@ struct NotionPageView: View {
   private func isDetailOpen(_ id: String, defaultOpen: Bool) -> Bool { detailOpen[id] ?? defaultOpen }
 
   private func toggleDetail(_ id: String, defaultOpen: Bool) {
-    withAnimation(Theme.spring) { detailOpen[id] = !(detailOpen[id] ?? defaultOpen) }
+    withAnimation(Theme.ease(0.32)) { detailOpen[id] = !(detailOpen[id] ?? defaultOpen) }
   }
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 10) {
-      PageHeader(title: "Notion", subtitle: headerOpen == 0 ? nil : "\(headerOpen) offen") {
-        HStack(spacing: 8) {
-          if let sync = state.notionTasksSync, let at = sync.lastSyncAt {
-            Text("Zuletzt geholt: \(String(at.suffix(5))) Uhr")
-              .font(.system(size: 11))
-              .foregroundStyle(Self.syncStale(at, now: now) ? Theme.amber : Theme.secondary)
-          }
-          syncButton
+    VStack(alignment: .leading, spacing: 18) {
+      HStack(spacing: 8) {
+        if let sync = state.notionTasksSync, let at = sync.lastSyncAt {
+          RuhigMeta(text: "Zuletzt geholt: \(String(at.suffix(5))) Uhr",
+                    dot: Self.syncStale(at, now: now) ? .warn : nil)
         }
+        Spacer(minLength: 0)
+        syncButton
       }
       if let error { Banner(symbol: "exclamationmark.circle.fill", text: error, tint: Theme.red) }
       if !state.notionTasksConnected {
@@ -313,14 +324,17 @@ struct NotionPageView: View {
           }
           .frame(maxWidth: .infinity).padding(.vertical, 20)
         } else {
-          if let groups = weekGroups { weekRow(groups) }
-          CappedScroll(maxHeight: 262) {
-            content
+          VStack(alignment: .leading, spacing: 8) {
+            RuhigCap(text: currentSource.map(Self.chipTitle) ?? "Aufgaben", count: headerOpen == 0 ? nil : headerOpen)
+            if let groups = weekGroups { weekRow(groups) }
+            CappedScroll(maxHeight: 262) {
+              content
+            }
           }
         }
       }
     }
-    .animation(Theme.spring, value: tasks)
+    .calm(Theme.ease(0.32), value: tasks)
     .onChange(of: currentSource?.id) { _, _ in selectedWeek = nil }
   }
 
@@ -425,7 +439,7 @@ struct NotionPageView: View {
     return VStack(alignment: .leading, spacing: 2) {
       HStack(spacing: 6) {
         Image(systemName: "calendar").font(.system(size: 11))
-        Text(m.task.title).font(.system(size: 12, weight: .medium)).lineLimit(2)
+        Text(m.task.title).font(.system(size: 13, weight: .semibold)).lineLimit(2)
       }
       .foregroundStyle(Theme.secondary)
       .padding(.horizontal, 8)
@@ -441,7 +455,7 @@ struct NotionPageView: View {
       Button { toggleDetail(id, defaultOpen: false) } label: {
         HStack(spacing: 6) {
           Image(systemName: "chevron.right")
-            .font(.system(size: 10, weight: .bold))
+            .font(.system(size: 10, weight: .semibold))
             .rotationEffect(.degrees(isOpen ? 90 : 0))
           Text("Ganze Seite").font(.system(size: 12, weight: .semibold))
           Spacer(minLength: 0)
@@ -501,7 +515,7 @@ struct NotionPageView: View {
       let separator = item.offset == 0 ? Text("") : Text(" · ").foregroundColor(Theme.tertiary)
       return acc + separator + Text(item.element.text).foregroundColor(item.element.stale ? Theme.amber : Theme.tertiary)
     }
-    .font(.system(size: 11))
+    .font(.system(size: 12))
   }
 
   /// Öffnet die Notion-Seite im Browser (ID ohne Bindestriche, wie Notion-Links sie haben).
@@ -543,39 +557,5 @@ struct NotionPageView: View {
       error = await ViewActions.setTaskDone(model, id: t.id, done: true)
       completing.remove(t.id)
     }
-  }
-}
-
-/// Wochen-Chip im Unterreiter: kompakt wie der Herkunfts-Chip im Aufgaben-Reiter, mit Zähler offener Aufgaben.
-private struct WeekChip: View {
-  let text: String
-  let count: Int
-  let selected: Bool
-  let action: () -> Void
-  @State private var hover = false
-
-  var body: some View {
-    Button(action: action) {
-      HStack(spacing: 5) {
-        Text(text)
-          .font(.system(size: 11, weight: selected ? .semibold : .medium))
-          .lineLimit(1)
-        if count > 0 {
-          Text("\(count)")
-            .font(.system(size: 9, weight: .bold, design: .rounded))
-            .padding(.horizontal, 5).padding(.vertical, 1)
-            .background(Capsule().fill(selected ? Color.black.opacity(0.12) : Theme.capsule))
-            .contentTransition(.numericText())
-        }
-      }
-      .foregroundStyle(selected ? Color.black : Theme.secondary)
-      .padding(.horizontal, 8)
-      .padding(.vertical, 3)
-      .background(Capsule().fill(selected ? Color.white.opacity(0.92) : (hover ? Theme.capsuleHover : Theme.capsule)))
-      .contentShape(Capsule())
-    }
-    .buttonStyle(PressScaleStyle())
-    .onHover { hover = $0 }
-    .animation(Theme.snappy, value: selected)
   }
 }

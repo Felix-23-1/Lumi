@@ -87,7 +87,7 @@ enum AgentChatLogic {
   }
 }
 
-/// Auswahl der Läufe als kleine Chips (die letzten vier).
+/// Auswahl der Läufe als Textknöpfe (die letzten vier).
 struct AgentRunChips: View {
   let runs: [AgentRun]
   let selectedId: String?
@@ -97,20 +97,23 @@ struct AgentRunChips: View {
     HStack(spacing: 6) {
       ForEach(runs.suffix(4), id: \.id) { run in
         let number = (runs.firstIndex(where: { $0.id == run.id }) ?? 0) + 1
-        let selected = run.id == selectedId
-        Button { onPick(run.id) } label: {
-          Text("Lauf \(number)")
-            .font(.system(size: 11, weight: .medium))
-            .foregroundStyle(selected ? Theme.text : Color.white.opacity(0.5))
-            .padding(.horizontal, 9)
-            .padding(.vertical, 4)
-            .background(Capsule().fill(selected ? Color.white.opacity(0.14) : Color.white.opacity(0.05)))
-        }
-        .buttonStyle(.plain)
-        .help(AgentRunLogic.title(run))
+        RuhigTab(text: "Lauf \(number)", selected: run.id == selectedId) { onPick(run.id) }
+          .help(AgentRunLogic.title(run))
       }
       Spacer(minLength: 0)
     }
+  }
+}
+
+/// Eingabe als Pille (§7): Kugel, Textfeld, ⏎-Kapsel und runder Knopf rechts (Senden bzw. Stopp).
+struct AgentPillBackground: ViewModifier {
+  @Environment(\.tabySnapshot) private var snapshot
+  func body(content: Content) -> some View {
+    content.background(
+      // Material (Blur) zeichnet ImageRenderer als gelbe Fläche; in Snapshots nur die Farbe.
+      Capsule().fill(snapshot ? AnyShapeStyle(Color.black) : AnyShapeStyle(.ultraThinMaterial))
+        .overlay(Capsule().fill(Theme.pillFill))
+    )
   }
 }
 
@@ -124,7 +127,7 @@ struct AgentTranscript: View {
 
   var body: some View {
     let lines = run.map(AgentChatLogic.lines) ?? []
-    let content = VStack(alignment: .leading, spacing: 10) {
+    let content = VStack(alignment: .leading, spacing: 6) {
       if lines.isEmpty {
         VStack(alignment: .leading, spacing: 8) {
           Text("Gib dem Agenten eine Aufgabe.")
@@ -165,63 +168,75 @@ struct AgentTranscript: View {
   }
 }
 
-/// Eine Zeile des Verlaufs: Auftrag als Blase, Antwort ohne Rahmen, Schritte und Freigaben leise.
+/// Eine Zeile des Verlaufs: Auftrag als s2-Blase rechts, Antwort mit Kugel ohne Blase, Schritte und Freigaben leise.
 struct AgentMessageRow: View {
   let message: AgentMessage
+  @Environment(\.tabyPageWidth) private var pageWidth
 
   var body: some View {
     switch message.kind {
     case .user:
       HStack(spacing: 0) {
-        Spacer(minLength: 56)
+        Spacer(minLength: 0)
         Text(message.text)
           .font(.system(size: 13))
           .foregroundStyle(Theme.text)
           .textSelection(.enabled)
-          .padding(.horizontal, 12)
+          .padding(.horizontal, 14)
           .padding(.vertical, 8)
-          .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Color.white.opacity(0.07)))
+          .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Theme.surface2))
+          .frame(maxWidth: pageWidth * 0.7, alignment: .trailing)
       }
     case .text:
-      Text(message.text)
-        .font(.system(size: 13))
-        .foregroundStyle(Color.white.opacity(0.9))
-        .textSelection(.enabled)
-        .fixedSize(horizontal: false, vertical: true)
-        .frame(maxWidth: .infinity, alignment: .leading)
+      HStack(alignment: .top, spacing: 10) {
+        LumiOrb(size: 22)
+        Text(message.text)
+          .font(.system(size: 13))
+          .foregroundStyle(Theme.text)
+          .textSelection(.enabled)
+          .fixedSize(horizontal: false, vertical: true)
+          .padding(.top, 2)
+        Spacer(minLength: 0)
+      }
+      .frame(maxWidth: 560 + 32, alignment: .leading)
+      .frame(maxWidth: .infinity, alignment: .leading)
     case .tool:
       HStack(spacing: 5) {
-        Text("✓").font(.system(size: 11.5)).foregroundStyle(Theme.green.opacity(0.7))
-        Text(message.text).font(.system(size: 11.5)).foregroundStyle(Color.white.opacity(0.5)).lineLimit(1)
+        Text("✓").font(.system(size: 12)).foregroundStyle(Theme.tertiary)
+        Text(message.text).font(.system(size: 12)).foregroundStyle(Theme.tertiary).lineLimit(1)
         if let detail = message.detail {
           Text(detail)
-            .font(.system(size: 11.5, design: .monospaced))
-            .foregroundStyle(Color.white.opacity(0.65))
+            .font(.system(size: 12, design: .monospaced))
+            .foregroundStyle(Theme.tertiary)
             .lineLimit(1)
             .truncationMode(.middle)
         }
         Spacer(minLength: 0)
       }
+      .padding(.leading, 32)
     case .approval:
       let denied = AgentChatLogic.isDenied(message)
       Text((denied ? "✕ " : "✓ ") + message.text)
-        .font(.system(size: 11.5))
-        .foregroundStyle(denied ? Theme.red.opacity(0.8) : Theme.green.opacity(0.7))
+        .font(.system(size: 12))
+        .foregroundStyle(denied ? Theme.warn : Theme.tertiary)
         .lineLimit(2)
+        .padding(.leading, 32)
     case .result:
       Text(message.text)
         .font(.system(size: 12))
-        .foregroundStyle(Color.white.opacity(0.7))
+        .foregroundStyle(Theme.secondary)
         .textSelection(.enabled)
         .fixedSize(horizontal: false, vertical: true)
         .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.leading, 32)
     case .error:
       Text(message.text)
         .font(.system(size: 12))
-        .foregroundStyle(Theme.red.opacity(0.8))
+        .foregroundStyle(Theme.warn)
         .textSelection(.enabled)
         .fixedSize(horizontal: false, vertical: true)
         .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.leading, 32)
     }
   }
 }
@@ -243,62 +258,53 @@ struct AgentInputBar: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: 6) {
-      HStack(spacing: 8) {
+      HStack(spacing: 10) {
+        LumiOrb(size: 24)
         if snapshot {
           // Bilder zeigen den Text statt des nativen Feldes (das der Renderer nicht zeichnet).
           Text(chat.draft.isEmpty ? placeholder : chat.draft)
-            .font(.system(size: 13))
+            .font(.system(size: 14))
             .foregroundStyle(chat.draft.isEmpty ? Theme.tertiary : Theme.text)
             .lineLimit(1)
             .frame(maxWidth: .infinity, alignment: .leading)
         } else {
-          TextField(placeholder, text: $chat.draft)
+          TextField("", text: $chat.draft, prompt: Text(placeholder).foregroundColor(Theme.tertiary))
             .textFieldStyle(.plain)
-            .font(.system(size: 13))
+            .font(.system(size: 14))
             .foregroundStyle(Theme.text)
             .lineLimit(1)
             .onSubmit { send() }
         }
+        RuhigKbd(key: "⏎").accessibilityHidden(true)
         if running {
-          Button { stop() } label: {
-            Image(systemName: "stop.fill")
-              .font(.system(size: 10, weight: .bold))
-              .foregroundStyle(Theme.red)
-              .frame(width: 26, height: 26)
-              .background(Circle().fill(Theme.red.opacity(0.14)))
-          }
-          .buttonStyle(.plain)
-          .help("Lauf stoppen")
-          .accessibilityLabel("Lauf stoppen")
+          Button { stop() } label: { Image(systemName: "stop.fill") }
+            .buttonStyle(RoundIconButtonStyle(size: 28))
+            .help("Lauf stoppen")
+            .accessibilityLabel("Lauf stoppen")
         } else {
-          Button { send() } label: {
-            Image(systemName: "arrow.up")
-              .font(.system(size: 12, weight: .bold))
-              .foregroundStyle(canSend ? Color.black : Color.white.opacity(0.4))
-              .frame(width: 26, height: 26)
-              .background(Circle().fill(canSend ? Color.white.opacity(0.9) : Color.white.opacity(0.12)))
-          }
-          .buttonStyle(.plain)
-          .disabled(!canSend)
-          .accessibilityLabel("Nachricht senden")
+          Button { send() } label: { Image(systemName: "arrow.up") }
+            .buttonStyle(RoundIconButtonStyle(size: 28, filled: true))
+            .disabled(!canSend)
+            .help("Senden")
+            .accessibilityLabel("Nachricht senden")
         }
       }
-      .padding(.horizontal, 14)
-      .frame(height: 40)
-      .background(RoundedRectangle(cornerRadius: 20, style: .continuous).fill(Color.white.opacity(0.07)))
+      .padding(.leading, 9).padding(.trailing, 10)
+      .frame(minHeight: 40)
+      .modifier(AgentPillBackground())
       if run != nil, !reply, !running, chat.error == nil, !folder.isEmpty {
         Text("Startet eine neue Aufgabe in \(AgentRunLogic.folderName(folder))")
-          .font(.system(size: 11))
+          .font(.system(size: 12))
           .foregroundStyle(Theme.tertiary)
           .lineLimit(1)
-          .padding(.horizontal, 6)
+          .padding(.horizontal, 14)
       }
       if let error = chat.error {
         Text(error)
-          .font(.system(size: 11))
-          .foregroundStyle(Theme.red.opacity(0.8))
+          .font(.system(size: 12))
+          .foregroundStyle(Theme.warn)
           .lineLimit(3)
-          .padding(.horizontal, 6)
+          .padding(.horizontal, 14)
       }
     }
   }
@@ -368,67 +374,51 @@ struct AgentControlPanel: View {
   var body: some View {
     let folder = run?.directory ?? directory
     let pending = !model.agentRequests.isEmpty
-    VStack(alignment: .leading, spacing: 12) {
-      field("ORDNER") {
+    VStack(alignment: .leading, spacing: 14) {
+      field("Ordner") {
         if folder.isEmpty {
           value("–")
         } else {
           Text(AgentRunLogic.folderName(folder))
             .font(.system(size: 12))
-            .foregroundStyle(Color.white.opacity(0.85))
+            .foregroundStyle(Theme.text)
             .lineLimit(1)
             .truncationMode(.middle)
             .help(folder)
         }
       }
-      field("LÄUFT SEIT") {
+      field("Läuft seit") {
         value(run.flatMap { $0.isRunning ? AgentChatLogic.elapsed(startedAt: $0.startedAt, now: NowResolver.now(nowEnv)) : nil } ?? "–")
       }
-      field("GEÄNDERT") {
+      field("Geändert") {
         let files = run?.changedFiles ?? []
         value(AgentChatLogic.changedLabel(files))
           .help(files.isEmpty ? "Keine Dateien geändert" : files.joined(separator: "\n"))
       }
-      field("FREIGABEN") {
+      field("Freigaben") {
         HStack(spacing: 6) {
-          if pending { Circle().fill(Theme.amber).frame(width: 6, height: 6) }
+          if pending { RuhigDot(kind: .warn) }
           value(pending ? "offen" : "keine")
         }
       }
       Spacer(minLength: 8)
       if let run, run.isRunning {
-        Button {
+        Button("Stopp") {
           Task { await model.services.stopAgentRun(run.id); await model.refresh() }
-        } label: {
-          Text("Stopp")
-            .font(.system(size: 12, weight: .medium))
-            .foregroundStyle(Theme.red.opacity(0.9))
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 7)
-            .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Theme.red.opacity(0.10)))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PillButtonStyle(kind: .danger))
+        .frame(maxWidth: .infinity, alignment: .leading)
       }
-      Button { chat.startNew() } label: {
-        Text("Neu")
-          .font(.system(size: 12, weight: .medium))
-          .foregroundStyle(Color.white.opacity(0.85))
-          .frame(maxWidth: .infinity)
-          .padding(.vertical, 7)
-          .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.white.opacity(0.07)))
-      }
-      .buttonStyle(.plain)
-      .help("Eine neue Aufgabe beginnen")
+      Button("Neu") { chat.startNew() }
+        .buttonStyle(PillButtonStyle(kind: .secondary))
+        .help("Eine neue Aufgabe beginnen")
     }
     .frame(maxHeight: .infinity, alignment: .topLeading)
   }
 
   private func field<Content: View>(_ label: String, @ViewBuilder _ content: () -> Content) -> some View {
     VStack(alignment: .leading, spacing: 4) {
-      Text(label)
-        .font(.system(size: 10, weight: .semibold))
-        .tracking(0.6)
-        .foregroundStyle(Color.white.opacity(0.35))
+      RuhigCap(text: label)
       content()
     }
   }
@@ -436,7 +426,7 @@ struct AgentControlPanel: View {
   private func value(_ text: String) -> some View {
     Text(text)
       .font(.system(size: 12))
-      .foregroundStyle(Color.white.opacity(0.85))
+      .foregroundStyle(Theme.text)
       .lineLimit(1)
   }
 }

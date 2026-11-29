@@ -29,29 +29,15 @@ public struct DayEndView: View {
 
   public var body: some View {
     VStack(alignment: .leading, spacing: 12) {
-      HStack(alignment: .top, spacing: 12) {
-        Image(systemName: "moon.stars.fill")
-          .font(.system(size: 19))
-          .foregroundStyle(MascotMoodColor.rest)
-          .symbolEffect(.bounce, value: appeared)
-          .frame(width: 38, height: 38)
-          .background(Circle().fill(MascotMoodColor.rest.opacity(0.15)))
-        VStack(alignment: .leading, spacing: 3) {
-          Text(tasks.isEmpty ? "Feierabend! Alles erledigt." : "Feierabend! Das ist heute noch offen:")
-            .font(.system(size: 14, weight: .semibold))
-            .foregroundStyle(Theme.text)
-          Text(tasks.isEmpty ? "Stark – für heute bleibt nichts liegen."
-               : "Schieb es auf morgen oder hak es ab.")
-            .font(.system(size: 12))
-            .foregroundStyle(Theme.secondary)
-        }
-        Spacer(minLength: 0)
-      }
+      Text(tasks.isEmpty ? "Alles erledigt." : "Feierabend.").font(.system(size: 26)).tracking(-0.2).foregroundStyle(Theme.text)
+      Text(tasks.isEmpty ? "Stark – für heute bleibt nichts liegen." : "Schieb es auf morgen oder hak es ab.")
+        .font(.system(size: 13)).foregroundStyle(Theme.secondary)
       if !tasks.isEmpty {
-        CappedScroll(maxHeight: 170) {
-          VStack(spacing: 4) {
-            ForEach(tasks) { t in
-              row(t).transition(Theme.rowTransition)
+        VStack(alignment: .leading, spacing: 2) {
+          RuhigCap(text: "Noch offen", count: tasks.count)
+          CappedScroll(maxHeight: 170) {
+            VStack(spacing: 0) {
+              ForEach(tasks) { t in row(t).transition(.ruhigFold) }
             }
           }
         }
@@ -61,12 +47,8 @@ public struct DayEndView: View {
           .buttonStyle(PillButtonStyle(kind: .ghost, compact: true))
         Spacer()
         if !tasks.isEmpty {
-          Button {
-            answer(.later)
-          } label: {
-            HStack(spacing: 4) { Text("Später"); Text("30 Min").font(.system(size: 11)).foregroundStyle(Theme.tertiary) }
-          }
-          .buttonStyle(PillButtonStyle(kind: .secondary))
+          Button("Später · 30 Min") { answer(.later) }
+            .buttonStyle(PillButtonStyle(kind: .secondary))
           Button("Alles auf morgen") { answer(.moveAllToTomorrow) }
             .buttonStyle(PillButtonStyle(kind: .primary))
             .keyboardShortcut(.return, modifiers: [])
@@ -78,31 +60,29 @@ public struct DayEndView: View {
       }
       .disabled(answering)
     }
-    .animation(Theme.spring, value: tasks.map(\.id))
-    .tabyCard(tint: MascotMoodColor.rest, padding: 14)
+    .calm(Theme.spring, value: tasks.map(\.id))
+    .tabyCard(padding: 14)
     .tabyPage()
     .onAppear { appeared = true }
   }
 
   private func row(_ t: TabyTask) -> some View {
-    HoverRow { _ in
-      HStack(spacing: 8) {
-        Text(t.title).font(.system(size: 13)).foregroundStyle(Theme.text).lineLimit(1)
-        if let chip = TaskLogic.dueChip(t.due, now: NowResolver.now(nowEnv)) { DueChipView(info: chip) }
-        Spacer(minLength: 4)
-        Button("Morgen") { act(t.id) { _ = await model.services.moveTasksToTomorrow([t.id]) } }
-          .buttonStyle(PillButtonStyle(kind: .secondary, compact: true))
-        Button {
-          act(t.id) {
-            _ = await model.services.completeTask(t.id)
-            model.react(.taskCompleted)
-          }
-        } label: { Image(systemName: "checkmark") }
-          .buttonStyle(RoundIconButtonStyle(size: 24, tint: Theme.green))
-          .help("Erledigt")
+    RuhigRow {
+      RuhigRing(checked: false) {
+        act(t.id) {
+          _ = await model.services.completeTask(t.id)
+          model.react(.taskCompleted)
+        }
       }
-      .disabled(busy.contains(t.id))
+      Text(t.title).font(.system(size: 13)).foregroundStyle(Theme.text).lineLimit(1)
+      Spacer(minLength: 4)
+      if let chip = TaskLogic.dueChip(t.due, now: NowResolver.now(nowEnv)) {
+        RuhigMeta(text: chip.label, dot: chip.kind == .overdue ? .warn : nil)
+      }
+      Button("Morgen") { act(t.id) { _ = await model.services.moveTasksToTomorrow([t.id]) } }
+        .buttonStyle(RuhigLinkStyle())
     }
+    .disabled(busy.contains(t.id))
   }
 
   private func act(_ id: String, _ work: @escaping () async -> Void) {
@@ -123,9 +103,4 @@ public struct DayEndView: View {
       answering = false
     }
   }
-}
-
-/// Farbe des Abends (ruhiges Violett, wie die Stimmung "schläfrig").
-enum MascotMoodColor {
-  static let rest = Color(red: 0.65, green: 0.55, blue: 0.98)
 }

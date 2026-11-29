@@ -71,7 +71,6 @@ struct MeetingCardView: View {
         prepPicker
       } else if !meeting.notes.isEmpty || !meeting.tasks.isEmpty {
         MeetingOutlineView(sections: linkedOutline)
-          .tabyCard(padding: 10)
       }
       HStack(spacing: 8) {
         if let link = meeting.link, URL(string: link) != nil {
@@ -84,9 +83,10 @@ struct MeetingCardView: View {
         }
         Spacer(minLength: 0)
         if let l = model.state?.listening, l.meetingId == meeting.id {
-          Label("Mitschrift läuft", systemImage: "record.circle")
-            .font(.system(size: 12, weight: .medium))
-            .foregroundStyle(Theme.red)
+          HStack(spacing: 6) {
+            ListeningPulseDot()
+            Text("Mitschrift läuft").font(.system(size: 12)).foregroundStyle(Theme.text)
+          }
         } else if model.state?.listening == nil, !listenOpen {
           Button("Mitschreiben") { listenOpen = true }
             .buttonStyle(PillButtonStyle(kind: .secondary, compact: true))
@@ -109,14 +109,7 @@ struct MeetingCardView: View {
     let rows = pickerRows
     return VStack(alignment: .leading, spacing: 6) {
       if more {
-        HStack(spacing: 6) {
-          Image(systemName: "magnifyingglass")
-            .font(.system(size: 11)).foregroundStyle(Theme.tertiary)
-          TextField("Notizen und Aufgaben durchsuchen", text: $query)
-            .textFieldStyle(.plain)
-            .font(.system(size: 12))
-        }
-        .tabyCard(padding: 8)
+        RuhigField(placeholder: "Notizen und Aufgaben durchsuchen", text: $query, icon: "magnifyingglass")
       }
       CappedScroll(maxHeight: 150) {
         VStack(alignment: .leading, spacing: 4) {
@@ -128,7 +121,6 @@ struct MeetingCardView: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
       }
-      .tabyCard(padding: 10)
       HStack(spacing: 8) {
         Button(more ? "Weniger" : "Weitere…") { more.toggle() }
           .buttonStyle(PillButtonStyle(kind: .ghost, compact: true))
@@ -139,7 +131,7 @@ struct MeetingCardView: View {
           .buttonStyle(PillButtonStyle(kind: .primary, compact: true))
       }
       if let prepError {
-        Banner(symbol: "exclamationmark.circle.fill", text: prepError, tint: Theme.red)
+        Banner(symbol: "exclamationmark.circle", text: prepError, tint: Theme.warn)
       }
     }
   }
@@ -149,7 +141,6 @@ struct MeetingCardView: View {
     Group {
       if let content = noteContent(meeting.prepNoteId) {
         MeetingOutlineView(sections: MeetingOutline.preparation(MeetingOutline.parse(content)))
-          .tabyCard(padding: 10)
       } else {
         Text("Agenda und Mitschrift stehen in der Termin-Notiz.")
           .font(.system(size: 12)).foregroundStyle(Theme.secondary)
@@ -194,7 +185,7 @@ struct MeetingCardView: View {
       HStack(spacing: 8) {
         Image(systemName: on ? "checkmark.square.fill" : "square")
           .font(.system(size: 12))
-          .foregroundStyle(on ? Theme.amber : Theme.tertiary)
+          .foregroundStyle(on ? Theme.accent : Theme.tertiary)
         Image(systemName: row.isTask ? "checklist" : "note.text")
           .font(.system(size: 11))
           .foregroundStyle(Theme.tertiary)
@@ -205,10 +196,8 @@ struct MeetingCardView: View {
           .lineLimit(1)
         ForEach(row.tags, id: \.self) { tag in
           Text("#\(tag)")
-            .font(.system(size: 10))
-            .foregroundStyle(Theme.secondary)
-            .padding(.horizontal, 6).padding(.vertical, 1)
-            .background(Capsule().fill(Theme.amber.opacity(0.12)))
+            .font(.system(size: 11))
+            .foregroundStyle(Theme.tertiary)
         }
         Spacer(minLength: 0)
       }
@@ -250,9 +239,10 @@ struct MeetingCardView: View {
       }
       HStack(spacing: 8) {
         if let l = model.state?.listening, l.meetingId == meeting.id {
-          Label("Mitschrift läuft", systemImage: "record.circle")
-            .font(.system(size: 12, weight: .medium))
-            .foregroundStyle(Theme.red)
+          HStack(spacing: 6) {
+            ListeningPulseDot()
+            Text("Mitschrift läuft").font(.system(size: 12)).foregroundStyle(Theme.text)
+          }
         } else if model.state?.listening == nil, !listenOpen {
           Button("Mitschreiben") { listenOpen = true }
             .buttonStyle(PillButtonStyle(kind: .secondary, compact: true))
@@ -307,15 +297,15 @@ struct MeetingCardView: View {
   private func preparedEnd(_ noteId: String) -> some View {
     VStack(alignment: .leading, spacing: 10) {
       if let saved {
-        Label(saved, systemImage: "checkmark.circle.fill")
-          .font(.system(size: 12, weight: .medium))
-          .foregroundStyle(Theme.green)
+        Label(saved, systemImage: "checkmark.circle")
+          .font(.system(size: 12))
+          .foregroundStyle(Theme.accent)
         if let content = noteContent(noteId), let summary = MeetingOutline.summary(in: content) {
-          MeetingOutlineView(sections: [summary]).tabyCard(padding: 10)
+          MeetingOutlineView(sections: [summary])
         }
       }
       if let error {
-        Banner(symbol: "exclamationmark.circle.fill", text: error, tint: Theme.red)
+        Banner(symbol: "exclamationmark.circle", text: error, tint: Theme.warn)
       }
       HStack(spacing: 8) {
         if saved == nil {
@@ -336,9 +326,9 @@ struct MeetingCardView: View {
   private var notesEnd: some View {
     VStack(alignment: .leading, spacing: 10) {
       if let saved {
-        Label(saved, systemImage: "checkmark.circle.fill")
-          .font(.system(size: 12, weight: .medium))
-          .foregroundStyle(Theme.green)
+        Label(saved, systemImage: "checkmark.circle")
+          .font(.system(size: 12))
+          .foregroundStyle(Theme.accent)
         HStack(spacing: 8) {
           if ObsidianLogic.isConnected(model.state) {
             Button("Auch in Obsidian") {
@@ -357,7 +347,7 @@ struct MeetingCardView: View {
         Text("Zeilen mit „-“ werden Aufgaben")
           .font(.system(size: 11)).foregroundStyle(Theme.tertiary)
         if let error {
-          Banner(symbol: "exclamationmark.circle.fill", text: error, tint: Theme.red)
+          Banner(symbol: "exclamationmark.circle", text: error, tint: Theme.warn)
         }
         HStack(spacing: 8) {
           Button("Überspringen") { dismiss() }
@@ -381,11 +371,11 @@ struct MeetingCardView: View {
       }
       if let mailNote {
         Label(mailNote, systemImage: "envelope")
-          .font(.system(size: 12, weight: .medium))
-          .foregroundStyle(Theme.green)
+          .font(.system(size: 12))
+          .foregroundStyle(Theme.accent)
       }
       if let mailError {
-        Banner(symbol: "exclamationmark.circle.fill", text: mailError, tint: Theme.red)
+        Banner(symbol: "exclamationmark.circle", text: mailError, tint: Theme.warn)
       }
     }
   }
@@ -393,24 +383,18 @@ struct MeetingCardView: View {
   // MARK: Bausteine
 
   private func header(symbol: String, title: String, subtitle: String) -> some View {
-    HStack(alignment: .top, spacing: 12) {
-      Image(systemName: symbol)
-        .font(.system(size: 17))
-        .foregroundStyle(Theme.amber)
-        .frame(width: 36, height: 36)
-        .background(Circle().fill(Theme.amber.opacity(0.15)))
-      VStack(alignment: .leading, spacing: 3) {
-        Text(title)
-          .font(.system(size: 14, weight: .semibold))
-          .foregroundStyle(Theme.text)
-          .lineLimit(2)
-        Text(subtitle)
-          .font(.system(size: 12))
-          .foregroundStyle(Theme.secondary)
-          .lineLimit(1)
-      }
-      Spacer(minLength: 0)
+    VStack(alignment: .leading, spacing: 3) {
+      Text(title)
+        .font(.system(size: 17, weight: .semibold))
+        .foregroundStyle(Theme.text)
+        .lineLimit(2)
+      Text(subtitle)
+        .font(.system(size: 12))
+        .foregroundStyle(Theme.tertiary)
+        .lineLimit(1)
     }
+    .frame(maxWidth: .infinity, alignment: .leading)
+    .accessibilityElement(children: .combine)
   }
 
   // MARK: Aktionen

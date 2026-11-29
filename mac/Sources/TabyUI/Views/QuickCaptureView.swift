@@ -9,7 +9,14 @@ import TabyCore
 final class QuickCaptureModel: ObservableObject {
   enum Phase: Equatable { case editing, sending, done(String), failed(String) }
 
+  /// Art des Gedankens: automatisch (das Modell sortiert) oder vorgegeben.
+  enum Kind: String, CaseIterable { case auto, task, note, event
+    var title: String { switch self { case .auto: "Automatisch"; case .task: "Aufgabe"; case .note: "Notiz"; case .event: "Termin" } }
+    var hint: String? { switch self { case .auto: nil; case .task: "Als Aufgabe: "; case .note: "Als Notiz: "; case .event: "Als Termin: " } }
+  }
+
   @Published var text = ""
+  @Published var kind: Kind = .auto
   @Published private(set) var phase: Phase = .editing
   private let services: TabyServices
 
@@ -24,7 +31,7 @@ final class QuickCaptureModel: ObservableObject {
     guard !t.isEmpty, phase != .sending else { return false }
     phase = .sending
     do {
-      let messages = try await services.quickCapture(t)
+      let messages = try await services.quickCapture((kind.hint ?? "") + t)
       let reply = messages.last(where: { $0.role == .assistant && ($0.content?.isEmpty == false) })?.content
       phase = .done(reply ?? "Erfasst.")
       text = ""
@@ -52,7 +59,7 @@ private struct QuickCaptureContent: View {
   let onDone: () -> Void
   @EnvironmentObject private var model: AppModel
   @StateObject private var capture: QuickCaptureModel
-  @FocusState private var focused: Bool
+  @State private var focusTick = 0
   @Environment(\.tabySnapshot) private var snapshot
 
   init(services: TabyServices, onDone: @escaping () -> Void) {
@@ -67,38 +74,36 @@ private struct QuickCaptureContent: View {
   }
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 8) {
-      HStack(spacing: 8) {
-        Image(systemName: "bolt.fill").font(.system(size: 12)).foregroundStyle(Theme.amber)
-        field
+    VStack(alignment: .leading, spacing: 10) {
+      RuhigField(placeholder: "Was geht dir durch den Kopf?", text: fieldText, icon: "bolt", focusTick: focusTick,
+                 showsReturn: false, onSubmit: send) {
         micButton
         Button { send() } label: {
-          Image(systemName: "arrow.up").font(.system(size: 12, weight: .bold))
+          Image(systemName: "arrow.up").font(.system(size: 12, weight: .semibold))
             .frame(width: 26, height: 26)
-            .background(Circle().fill(capture.canSend ? Color.white : Color.white.opacity(0.25)))
-            .foregroundStyle(.black)
+            .background(Circle().fill(capture.canSend ? Theme.accent : Theme.surface3))
+            .foregroundStyle(capture.canSend ? Theme.onAccent : Theme.tertiary)
         }
         .buttonStyle(.plain)
         .disabled(!capture.canSend)
         .accessibilityLabel("Senden")
       }
-      .padding(.leading, 12).padding(.trailing, 4).padding(.vertical, 4)
-      .background(Capsule().fill(Theme.raised))
-      if capture.canSend {
-        HStack {
-          Spacer()
+      HStack(spacing: 8) {
+        RuhigSeg(items: QuickCaptureModel.Kind.allCases.map { ($0, $0.title) }, selected: capture.kind) { capture.kind = $0 }
+        Spacer(minLength: 0)
+        if capture.canSend {
           Button("Im Chat fragen") { askInChat() }
-            .buttonStyle(PillButtonStyle(kind: .ghost, compact: true))
+            .buttonStyle(RuhigLinkStyle())
         }
       }
       statusLine
     }
     .padding(12)
     .frame(width: TabLayout.contentWidth, alignment: .leading)
-    .animation(Theme.spring, value: capture.phase)
+    .calm(Theme.spring, value: capture.phase)
     .onAppear {
       consumeDraft()
-      focused = true
+      focusTick += 1
     }
     .onChange(of: model.captureDraft) { _, _ in consumeDraft() }
     .onExitCommand { onDone() }
@@ -109,7 +114,7 @@ private struct QuickCaptureContent: View {
     Button { toggleMic() } label: {
       Image(systemName: model.listening ? "waveform" : "mic.fill")
         .font(.system(size: 12, weight: .semibold))
-        .foregroundStyle(model.listening ? Theme.red : Theme.secondary)
+        .foregroundStyle(model.listening ? Theme.accent : Theme.secondary)
         .symbolEffect(.variableColor.iterative, isActive: model.listening)
         .frame(width: 26, height: 26)
         .contentShape(Circle())
@@ -117,22 +122,6 @@ private struct QuickCaptureContent: View {
     .buttonStyle(.plain)
     .help(model.listening ? "Diktat beenden" : "Diktieren")
     .accessibilityLabel(model.listening ? "Diktat beenden" : "Diktieren")
-  }
-
-  @ViewBuilder private var field: some View {
-    if snapshot {
-      Text(fieldText.wrappedValue.isEmpty ? "Was geht dir durch den Kopf?" : fieldText.wrappedValue)
-        .font(.system(size: 15)).foregroundStyle(fieldText.wrappedValue.isEmpty ? Theme.tertiary : Theme.text)
-        .frame(maxWidth: .infinity, alignment: .leading)
-    } else {
-      TextField("Was geht dir durch den Kopf?", text: fieldText)
-        .textFieldStyle(.plain)
-        .font(.system(size: 15))
-        .foregroundStyle(Theme.text)
-        .focused($focused)
-        .onSubmit { send() }
-        .disabled(capture.phase == .sending)
-    }
   }
 
   /// Den Text als Entwurf in den Chat holen; abgeschickt wird dort vom Nutzer.
@@ -152,7 +141,7 @@ private struct QuickCaptureContent: View {
     Task {
       if model.listening {
         await model.stopListening(submit: false)
-        focused = true
+        focusTick += 1
       } else {
         await model.startListening()
       }
@@ -170,12 +159,12 @@ private struct QuickCaptureContent: View {
         Text("Sortiere ein…").font(.system(size: 11)).foregroundStyle(Theme.secondary)
       }
     case .done(let reply):
-      Label(reply, systemImage: "checkmark.circle.fill")
-        .font(.system(size: 12, weight: .medium)).foregroundStyle(Theme.green).lineLimit(2)
-        .transition(.scale(scale: 0.9).combined(with: .opacity))
+      Label(reply, systemImage: "checkmark.circle")
+        .font(.system(size: 12)).foregroundStyle(Theme.accent).lineLimit(2)
+        .transition(.opacity)
     case .failed(let error):
-      Label(error, systemImage: "exclamationmark.circle.fill")
-        .font(.system(size: 12)).foregroundStyle(Theme.red).lineLimit(3)
+      Label(error, systemImage: "exclamationmark.circle")
+        .font(.system(size: 12)).foregroundStyle(Theme.warn).lineLimit(3)
     }
   }
 
@@ -191,7 +180,7 @@ private struct QuickCaptureContent: View {
         try? await Task.sleep(nanoseconds: 1_500_000_000)
         onDone()
       } else {
-        focused = true
+        focusTick += 1
       }
     }
   }

@@ -37,12 +37,12 @@ public struct DetachedAgentsView: View {
         sidebar
           .frame(width: 170)
           .frame(maxHeight: .infinity, alignment: .top)
-          .background(Color.white.opacity(0.02))
-        Rectangle().fill(Color.white.opacity(0.06)).frame(width: 1)
+          .background(Theme.surface1)
+        Rectangle().fill(Theme.hairline).frame(width: 1)
         column(wide: wide)
           .frame(maxWidth: .infinity, maxHeight: .infinity)
         if wide || showPanel {
-          Rectangle().fill(Color.white.opacity(0.06)).frame(width: 1)
+          Rectangle().fill(Theme.hairline).frame(width: 1)
           AgentControlPanel(chat: chat, run: selected)
             .frame(width: 180)
             .padding(14)
@@ -61,10 +61,10 @@ public struct DetachedAgentsView: View {
     VStack(alignment: .leading, spacing: 8) {
       Button { chat.startNew() } label: {
         Label("Neue Aufgabe", systemImage: "plus")
-          .font(.system(size: 12, weight: .medium))
           .frame(maxWidth: .infinity)
       }
       .buttonStyle(PillButtonStyle(kind: .secondary, compact: true))
+      RuhigCap(text: "Läufe", count: runs.count).padding(.top, 6)
       runList
     }
     .padding(12)
@@ -87,11 +87,11 @@ public struct DetachedAgentsView: View {
   private func row(_ run: AgentRun) -> some View {
     let isSelected = !chat.newMode && run.id == selected?.id
     return Button { chat.select(run.id) } label: {
-      HStack(spacing: 7) {
-        Circle().fill(Self.statusColor(run.status)).frame(width: 7, height: 7)
+      HStack(spacing: 8) {
+        RuhigDot(kind: Self.statusKind(run.status))
         Text(AgentRunLogic.title(run))
-          .font(.system(size: 12))
-          .foregroundStyle(isSelected ? Theme.text : Color.white.opacity(0.6))
+          .font(.system(size: 12, weight: isSelected ? .semibold : .regular))
+          .foregroundStyle(isSelected ? Theme.text : Theme.secondary)
           .lineLimit(2)
           .multilineTextAlignment(.leading)
         Spacer(minLength: 0)
@@ -99,19 +99,20 @@ public struct DetachedAgentsView: View {
       .padding(.horizontal, 8)
       .padding(.vertical, 6)
       .frame(maxWidth: .infinity, alignment: .leading)
-      .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(isSelected ? Color.white.opacity(0.10) : Color.clear))
+      .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(isSelected ? Theme.surface2 : Color.clear))
       .contentShape(Rectangle())
     }
     .buttonStyle(.plain)
     .help(AgentRunLogic.title(run))
+    .accessibilityAddTraits(isSelected ? .isSelected : [])
   }
 
-  private static func statusColor(_ status: AgentRun.Status) -> Color {
+  private static func statusKind(_ status: AgentRun.Status) -> RuhigDot.Kind {
     switch status {
-    case .running: Theme.amber
-    case .done: Theme.green
-    case .failed: Theme.red
-    case .stopped: Theme.tertiary
+    case .running: .accent
+    case .done: .off
+    case .failed: .warn
+    case .stopped: .off
     }
   }
 
@@ -133,11 +134,11 @@ public struct DetachedAgentsView: View {
     HStack(alignment: .top, spacing: 8) {
       VStack(alignment: .leading, spacing: 3) {
         Text(selected.map(AgentRunLogic.title) ?? "Neue Aufgabe")
-          .font(.system(size: 15, weight: .bold))
+          .font(.system(size: 17, weight: .semibold))
           .foregroundStyle(Theme.text)
           .lineLimit(1)
         Text(meta)
-          .font(.system(size: 11.5))
+          .font(.system(size: 12))
           .foregroundStyle(Theme.tertiary)
           .lineLimit(1)
           .truncationMode(.middle)
@@ -167,17 +168,17 @@ public struct DetachedAgentsView: View {
     let running = selected?.isRunning ?? false
     let folder = AgentChatLogic.newTaskFolder(selected, global: directory)
     return VStack(alignment: .leading, spacing: 6) {
-      HStack(alignment: .bottom, spacing: 8) {
+      HStack(spacing: 10) {
+        LumiOrb(size: 32)
         if snapshot {
           Text(chat.draft.isEmpty ? (reply ? "Antwort an Claude …" : "Neue Aufgabe …") : chat.draft)
-            .font(.system(size: 13))
+            .font(.system(size: 14))
             .foregroundStyle(chat.draft.isEmpty ? Theme.tertiary : Theme.text)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.vertical, 8)
         } else {
-          TextField(reply ? "Antwort an Claude …" : "Neue Aufgabe …", text: $chat.draft, axis: .vertical)
+          TextField("", text: $chat.draft, prompt: Text(reply ? "Antwort an Claude …" : "Neue Aufgabe …").foregroundColor(Theme.tertiary), axis: .vertical)
             .textFieldStyle(.plain)
-            .font(.system(size: 13))
+            .font(.system(size: 14))
             .foregroundStyle(Theme.text)
             .lineLimit(1...6)
             .padding(.vertical, 8)
@@ -189,49 +190,37 @@ public struct DetachedAgentsView: View {
               return .handled
             }
         }
+        RuhigKbd(key: "⏎").accessibilityHidden(true)
         if running {
-          Button { AgentSend.stop(selected, model: model) } label: {
-            Image(systemName: "stop.fill")
-              .font(.system(size: 10, weight: .bold))
-              .foregroundStyle(Theme.red)
-              .frame(width: 26, height: 26)
-              .background(Circle().fill(Theme.red.opacity(0.14)))
-          }
-          .buttonStyle(.plain)
-          .padding(.bottom, 3)
-          .help("Lauf stoppen")
+          Button { AgentSend.stop(selected, model: model) } label: { Image(systemName: "stop.fill") }
+            .buttonStyle(RoundIconButtonStyle(size: 28))
+            .help("Lauf stoppen")
+            .accessibilityLabel("Lauf stoppen")
         } else {
           let canSend = AgentSend.canSend(selected, chat: chat)
-          Button { AgentSend.send(selected, folder: folder, chat: chat, model: model) } label: {
-            Image(systemName: "arrow.up")
-              .font(.system(size: 12, weight: .bold))
-              .foregroundStyle(canSend ? Color.black : Color.white.opacity(0.4))
-              .frame(width: 26, height: 26)
-              .background(Circle().fill(canSend ? Color.white.opacity(0.9) : Color.white.opacity(0.12)))
-          }
-          .buttonStyle(.plain)
-          .disabled(!canSend)
-          .padding(.bottom, 3)
-          .help("Senden")
-          .accessibilityLabel("Senden")
+          Button { AgentSend.send(selected, folder: folder, chat: chat, model: model) } label: { Image(systemName: "arrow.up") }
+            .buttonStyle(RoundIconButtonStyle(size: 28, filled: true))
+            .disabled(!canSend)
+            .help("Senden")
+            .accessibilityLabel("Senden")
         }
       }
-      .padding(.horizontal, 14)
-      .padding(.vertical, 4)
-      .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Color.white.opacity(0.07)))
+      .padding(.leading, 11).padding(.trailing, 13)
+      .frame(minHeight: 54)
+      .modifier(AgentPillBackground())
       if selected != nil, !reply, !running, chat.error == nil, !folder.isEmpty {
         Text("Startet eine neue Aufgabe in \(AgentRunLogic.folderName(folder))")
-          .font(.system(size: 11))
+          .font(.system(size: 12))
           .foregroundStyle(Theme.tertiary)
           .lineLimit(1)
-          .padding(.horizontal, 6)
+          .padding(.horizontal, 14)
       }
       if let error = chat.error {
         Text(error)
-          .font(.system(size: 11))
-          .foregroundStyle(Theme.red.opacity(0.8))
+          .font(.system(size: 12))
+          .foregroundStyle(Theme.warn)
           .lineLimit(3)
-          .padding(.horizontal, 6)
+          .padding(.horizontal, 14)
       }
     }
   }

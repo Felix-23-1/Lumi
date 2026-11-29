@@ -15,15 +15,16 @@ struct UndoBanner: View {
   /// Ältere Schritte (neueste zuerst ohne den ersten); „Rückgängig“ nimmt immer den obersten.
   private var older: [String] { Array((model.state?.undoLabels ?? []).dropFirst()) }
 
+  @State private var shown = false
+  @Environment(\.accessibilityReduceMotion) private var reduce
+
+  /// Toast (§5): s3, Radius 12, Schatten, mittig; 320 ms Einblenden mit 6 pt Hochgleiten.
   var body: some View {
-    VStack(alignment: .leading, spacing: 6) {
-      HStack(spacing: 8) {
-        Image(systemName: "arrow.uturn.backward")
-          .font(.system(size: 11, weight: .semibold))
-          .foregroundStyle(Theme.secondary)
+    VStack(spacing: 6) {
+      HStack(spacing: 10) {
         Text(label)
-          .font(.system(size: 12))
-          .foregroundStyle(Theme.secondary)
+          .font(.system(size: 13))
+          .foregroundStyle(Theme.text)
           .lineLimit(1)
         if !older.isEmpty {
           Menu {
@@ -31,24 +32,29 @@ struct UndoBanner: View {
             ForEach(Array(older.enumerated()), id: \.offset) { _, item in Text(item) }
           } label: {
             Text("+\(older.count)")
-              .font(.system(size: 11, weight: .medium))
-              .foregroundStyle(Theme.secondary)
+              .font(.system(size: 12))
+              .foregroundStyle(Theme.tertiary)
           }
           .menuStyle(.borderlessButton)
+          .menuIndicator(.hidden)
           .fixedSize()
           .accessibilityLabel("\(older.count) ältere Schritte")
         }
-        Spacer(minLength: 4)
         Button("Rückgängig", action: undo)
-          .buttonStyle(PillButtonStyle(kind: .secondary, compact: true))
+          .buttonStyle(RuhigLinkStyle())
           .disabled(busy)
           .accessibilityLabel("\(label) rückgängig machen")
       }
-      if let error { Banner(symbol: "exclamationmark.circle.fill", text: error, tint: Theme.red) }
+      .padding(.horizontal, 14)
+      .frame(minHeight: 40)
+      .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Theme.surface3))
+      .shadow(color: .black.opacity(0.35), radius: 12, y: 6)
+      if let error { Banner(symbol: "exclamationmark.circle", text: error, tint: Theme.warn) }
     }
-    .padding(.horizontal, 10)
-    .padding(.vertical, 6)
-    .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Theme.raised))
+    .frame(maxWidth: .infinity)
+    .opacity(shown ? 1 : 0)
+    .offset(y: shown || reduce ? 0 : 6)
+    .onAppear { withAnimation(Theme.ease(0.32)) { shown = true } }
   }
 
   private func undo() {
@@ -92,15 +98,15 @@ struct RecurrenceMenu: View {
   @ViewBuilder private var label: some View {
     if showsTitle {
       Label("Wiederholen: \(ViewSupportLogic.recurrenceTitle(recurrence))", systemImage: "arrow.triangle.2.circlepath")
-        .font(.system(size: 11, weight: .medium))
-        .foregroundStyle(recurrence == nil ? Theme.secondary : Theme.blue)
+        .font(.system(size: 11, weight: .regular))
+        .foregroundStyle(recurrence == nil ? Theme.secondary : Theme.accent)
         .padding(.horizontal, 8)
         .padding(.vertical, 3)
         .background(Capsule().fill(Theme.capsule))
     } else {
       Image(systemName: "arrow.triangle.2.circlepath")
         .font(.system(size: 10, weight: .semibold))
-        .foregroundStyle(recurrence == nil ? Theme.secondary : Theme.blue)
+        .foregroundStyle(recurrence == nil ? Theme.secondary : Theme.accent)
         .frame(width: 22, height: 22)
         .background(Circle().fill(Theme.capsule))
     }
@@ -113,152 +119,6 @@ struct RecurrenceMenu: View {
       } else {
         Text(ViewSupportLogic.recurrenceTitle(r))
       }
-    }
-  }
-}
-
-/// Suchfeld mit Treffern, gruppiert nach Art. Die Suche selbst (Verzögerung, Abfrage) macht die Ansicht, die sie zeigt.
-struct SearchPanel: View {
-  @Binding var query: String
-  let hits: [SearchHit]
-  /// Dateien (Spotlight, lokal). Zusammenfassen gibt es nur mit Apple Intelligence.
-  let files: [FileHit]
-  let appleOn: Bool
-  /// Zusammenfassung oder Hinweis je Dateipfad, zeigt die Zeile darunter.
-  let fileNotes: [String: String]
-  let onSummarize: (FileHit) -> Void
-  /// Treffer antippen: öffnet den Reiter des Treffers (Aufgabe, Notiz, Termin).
-  let onOpen: (SearchHit) -> Void
-  let onClose: () -> Void
-
-  var body: some View {
-    VStack(alignment: .leading, spacing: 8) {
-      InputCapsule(placeholder: "Aufgaben, Notizen, Termine suchen…", text: $query) {
-        Button(action: onClose) { Image(systemName: "xmark") }
-          .buttonStyle(RoundIconButtonStyle(size: 22))
-          .help("Suche schließen")
-          .accessibilityLabel("Suche schließen")
-      }
-      CappedScroll(maxHeight: 260) {
-        VStack(alignment: .leading, spacing: 6) {
-          let groups = ViewSupportLogic.searchGroups(hits)
-          if !query.trimmingCharacters(in: .whitespaces).isEmpty && groups.isEmpty && files.isEmpty {
-            EmptyState(symbol: "magnifyingglass", title: "Keine Treffer")
-          }
-          ForEach(groups) { group in
-            SectionHeader(symbol: symbol(group.kind), title: group.title, count: group.hits.count)
-              .padding(.horizontal, 4)
-              .padding(.top, 4)
-            ForEach(group.hits) { hit in hitRow(hit) }
-          }
-          if !files.isEmpty {
-            SectionHeader(symbol: "doc", title: "Dateien", count: files.count)
-              .padding(.horizontal, 4)
-              .padding(.top, 4)
-            ForEach(files) { file in fileRow(file) }
-          }
-        }
-      }
-    }
-  }
-
-  private func fileRow(_ file: FileHit) -> some View {
-    VStack(alignment: .leading, spacing: 3) {
-      Button { NSWorkspace.shared.open(URL(fileURLWithPath: file.path)) } label: {
-        HStack(alignment: .top, spacing: 8) {
-          Image(systemName: "doc")
-            .font(.system(size: 11))
-            .foregroundStyle(Theme.secondary)
-            .frame(width: 16)
-          Text(file.name)
-            .font(.system(size: 13))
-            .foregroundStyle(Theme.text)
-            .lineLimit(1)
-          Spacer(minLength: 4)
-          if let date = ViewSupportLogic.searchDate(file.modifiedAt) {
-            Text(date)
-              .font(.system(size: 11))
-              .foregroundStyle(Theme.tertiary)
-              .lineLimit(1)
-          }
-        }
-        .contentShape(Rectangle())
-      }
-      .buttonStyle(.plain)
-      .help("Öffnen")
-      .accessibilityLabel("\(file.name) öffnen")
-      HStack(spacing: 12) {
-        Button("Im Finder zeigen") {
-          NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: file.path)])
-        }
-        if appleOn {
-          Button("Zusammenfassen") { onSummarize(file) }
-        }
-      }
-      .buttonStyle(.plain)
-      .font(.system(size: 11))
-      .foregroundStyle(Theme.secondary)
-      .padding(.leading, 24)
-      if let note = fileNotes[file.path] {
-        Text(note)
-          .font(.system(size: 11))
-          .foregroundStyle(Theme.text)
-          .padding(.leading, 24)
-          .fixedSize(horizontal: false, vertical: true)
-      }
-    }
-    .padding(.horizontal, 8)
-    .padding(.vertical, 5)
-  }
-
-  @ViewBuilder
-  private func hitRow(_ hit: SearchHit) -> some View {
-    if ViewSupportLogic.tab(for: hit.kind) != nil {
-      Button { onOpen(hit) } label: { hitContent(hit) }
-        .buttonStyle(.plain)
-        .help("Öffnen")
-    } else {
-      hitContent(hit)
-    }
-  }
-
-  private func hitContent(_ hit: SearchHit) -> some View {
-    HStack(alignment: .top, spacing: 8) {
-      Image(systemName: symbol(hit.kind))
-        .font(.system(size: 11))
-        .foregroundStyle(Theme.secondary)
-        .frame(width: 16)
-      VStack(alignment: .leading, spacing: 1) {
-        Text(hit.title)
-          .font(.system(size: 13))
-          .foregroundStyle(Theme.text)
-          .lineLimit(1)
-        if let snippet = hit.snippet, !snippet.isEmpty {
-          Text(snippet)
-            .font(.system(size: 11))
-            .foregroundStyle(Theme.tertiary)
-            .lineLimit(1)
-        }
-      }
-      Spacer(minLength: 4)
-      if let date = ViewSupportLogic.searchDate(hit.date) {
-        Text(date)
-          .font(.system(size: 11))
-          .foregroundStyle(Theme.tertiary)
-          .lineLimit(1)
-      }
-    }
-    .padding(.horizontal, 8)
-    .padding(.vertical, 5)
-    .accessibilityElement(children: .combine)
-  }
-
-  private func symbol(_ kind: SearchHit.Kind) -> String {
-    switch kind {
-    case .task: "checkmark.circle"
-    case .note: "note.text"
-    case .event: "calendar"
-    case .memory: "brain"
     }
   }
 }
@@ -330,18 +190,18 @@ struct RunningTimersList: View {
           HStack(spacing: 8) {
             Image(systemName: "timer")
               .font(.system(size: 11))
-              .foregroundStyle(Theme.amber)
+              .foregroundStyle(Theme.accent)
             Text(t.label)
               .font(.system(size: 13))
               .foregroundStyle(Theme.text)
               .lineLimit(1)
             Spacer(minLength: 4)
             Text(ViewSupportLogic.remainingText(endsAt: t.endsAt, now: current))
-              .font(.system(size: 12, weight: .medium, design: .rounded))
+              .font(.system(size: 12, weight: .regular))
               .foregroundStyle(Theme.secondary)
               .monospacedDigit()
             Button { onCancel(t.id) } label: { Image(systemName: "xmark") }
-              .buttonStyle(RoundIconButtonStyle(size: 22, tint: Theme.red.opacity(0.8)))
+              .buttonStyle(RoundIconButtonStyle(size: 22, tint: Theme.warn))
               .help("Timer abbrechen")
               .accessibilityLabel("Timer \(t.label) abbrechen")
           }
@@ -384,8 +244,8 @@ struct DurationMenu: View {
   @ViewBuilder private var label: some View {
     if showsTitle || minutes != nil {
       Label(minutes.map { Self.title($0) } ?? "Dauer", systemImage: "hourglass")
-        .font(.system(size: 11, weight: .medium))
-        .foregroundStyle(minutes == nil ? Theme.secondary : Theme.blue)
+        .font(.system(size: 11, weight: .regular))
+        .foregroundStyle(minutes == nil ? Theme.secondary : Theme.accent)
         .padding(.horizontal, 8)
         .padding(.vertical, 3)
     } else {

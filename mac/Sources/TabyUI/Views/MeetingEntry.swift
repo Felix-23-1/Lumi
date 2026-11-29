@@ -39,7 +39,7 @@ struct MeetingEntrySection: View {
         open = MeetingEntryLogic.adhocBrief(now: now)
       } label: {
         Label("Meeting mitschreiben (Aufnahme als Text)", systemImage: "record.circle")
-          .font(.system(size: 12, weight: .medium)).foregroundStyle(Theme.secondary)
+          .font(.system(size: 12)).foregroundStyle(Theme.secondary)
           .padding(.horizontal, 4)
       }
       .buttonStyle(.plain)
@@ -51,41 +51,29 @@ struct MeetingEntrySection: View {
 
   private func card(_ target: CalendarEvent?) -> some View {
     VStack(alignment: .leading, spacing: 6) {
-      SectionHeader(symbol: "person.2.wave.2", title: "Meeting").padding(.horizontal, 4)
+      RuhigCap(text: "Meeting")
       if let open {
         MeetingCardView(meeting: open, saved: nil, onSaved: { _ in }, onDone: { self.open = nil },
                         listenOpen: listenFirst)
           .id(open.id)
-          .tabyCard(padding: 12)
       } else {
-        HStack(spacing: 4) {
-          if let e = target {
-            Button {
-              listenFirst = false
-              open = MeetingEntryLogic.brief(for: e)
-            } label: {
-              HStack(spacing: 8) {
-                Image(systemName: "calendar.badge.clock").foregroundStyle(Theme.amber)
-                VStack(alignment: .leading, spacing: 1) {
-                  Text(e.title).font(.system(size: 13, weight: .medium)).foregroundStyle(Theme.text).lineLimit(1)
-                  Text("\(CalendarLogic.timeRange(e)) · vorbereiten")
-                    .font(.system(size: 11)).foregroundStyle(Theme.tertiary).lineLimit(1)
-                }
-                Spacer(minLength: 0)
-              }
-              .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
+        if let e = target {
+          RuhigRow(minHeight: 44) {
+            Text(e.title).font(.system(size: 13)).foregroundStyle(Theme.text).lineLimit(1)
+            Spacer(minLength: 8)
+            RuhigMeta(text: "\(CalendarLogic.timeRange(e)) · vorbereiten")
           }
-          Button {
-            listenFirst = true
-            open = MeetingEntryLogic.adhocBrief(now: now)
-          } label: { Image(systemName: "record.circle") }
-            .buttonStyle(RoundIconButtonStyle(size: 28, tint: Theme.secondary))
-            .help("Meeting mitschreiben (Aufnahme als Text, lokal, nach Zustimmung aller)")
-            .accessibilityLabel("Meeting mitschreiben")
+          .onTapGesture { listenFirst = false; open = MeetingEntryLogic.brief(for: e) }
+          .accessibilityElement(children: .combine)
+          .accessibilityAddTraits(.isButton)
         }
-        .tabyCard(padding: 10)
+        Button {
+          listenFirst = true
+          open = MeetingEntryLogic.adhocBrief(now: now)
+        } label: { Label("Meeting mitschreiben", systemImage: "record.circle") }
+          .buttonStyle(RuhigLinkStyle())
+          .help("Meeting mitschreiben (Aufnahme als Text, lokal, nach Zustimmung aller)")
+          .accessibilityLabel("Meeting mitschreiben")
       }
     }
   }

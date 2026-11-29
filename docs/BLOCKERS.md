@@ -141,3 +141,8 @@ Der Owner hat kein Microsoft-Konto zum Testen. Anmeldung, Outlook-Kalender und T
 ## Sicherheit – bewusst offen (Review 2026-11-29)
 - L1: Die „Was ist neu“-Notizen eines Updates sind nicht signiert. Sie werden nur angezeigt; installiert wird nur, was die Ed25519-Signatur trägt.
 - L2: Die codesign-Anforderung im Update-Skript prüft nur den Bezeichner. Der echte Schutz ist die Ed25519-Prüfung des DMG-Hashes; der Team-Anker kommt mit Developer ID.
+
+## Netz-MCP über Tailscale (2026-11-30)
+- Hermes' Format für HTTP-MCP-Server (`url`, `headers`, `timeout`, `tools.include`) ist nach der öffentlichen Hermes-Doku (hermes-agent.nousresearch.com, „MCP“) gebaut, aber nicht gegen einen echten Hermes getestet. Die Doku nennt zum Neuladen `/reload mcp`, die lokale Hermes-Karte sagt seit früher `/reload-mcp`; welche Form die eingesetzte Version kennt, ist offen (HANDTEST).
+- Ungetestet ohne echtes Tailscale: Erkennung der 100.x-Adresse am utun-Interface, Neubinden bei IP-Wechsel, Bindung nur an diese Adresse. Prüfungen laufen mit einer gefälschten Interface-Liste auf 127.0.0.1.
+- Nur JSON-Antworten (kein SSE, GET /mcp = 405). Clients, die zwingend SSE wollen, funktionieren nicht.

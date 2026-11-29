@@ -624,3 +624,22 @@ Nur mit einer Ubuntu-VM mit Docker, einem echten Bot und einem freigegebenen Cha
 - Tailscale: Tailscale auf VM und Mac, Tailscale-Adresse (`http://100.x.y.z:8740` oder `*.ts.net`) eintragen, Mac ins Mobilfunknetz: „Verbindung testen“ grün. `RELAY_BIND=<Tailscale-IP>` in `.env`, neu starten: aus dem LAN nicht mehr erreichbar.
 - Neustart der VM: Container startet von selbst, gesendete Erinnerungen kommen nicht nochmal, wartende Nachrichten bleiben.
 - Abgelehnte Einladung (Apple oder Outlook) in 10 Min: keine Erinnerung, steht nicht im Heute-Ablauf. Termin um 00:10 mit Vorlauf 15 Min: Erinnerung um 23:55. WLAN kurz aus, während eine Erinnerung fällig wird: sie kommt nach dem Wiederverbinden (bis zu 3 Versuche, nur vor Beginn).
+
+## Hermes auf einer VM über Tailscale (Netz-MCP, echtes Tailscale)
+
+Nur mit Tailscale auf Mac und Ubuntu-VM und einem echten Hermes prüfbar. Anleitung: `docs/TAILSCALE.md`.
+- Tailscale am Mac aus: Hermes-Karte, Schalter „anderer Rechner“ an → „Tailscale ist nicht verbunden.“, `lsof -iTCP:8741 -sTCP:LISTEN` leer. Tailscale an → spätestens nach 60 s „Lauscht auf 100.x.y.z:8741“; `lsof` zeigt nur die 100.x-Adresse, nicht `*` und nicht die LAN-Adresse.
+- Aus dem LAN (`curl http://<LAN-IP>:8741/mcp`): keine Verbindung. Von der VM ohne Header: `curl -i -X POST http://100.x.y.z:8741/mcp` → 401 ohne Text. 10× falscher Schlüssel → danach 429, auch mit richtigem Schlüssel, 15 Min lang; Protokoll zeigt die Sperre.
+- „Kopieren“, auf der VM einfügen, in Hermes `/reload mcp` (prüfen, ob die eigene Hermes-Version `/reload mcp` oder `/reload-mcp` kennt): Hermes sieht nur die 7 lesenden Werkzeuge. „Nur lesen“ aus, neu laden: Hermes legt eine Aufgabe an; „merk dir …“ erzeugt nur eine Karte in der Insel.
+- Zwischenablage nach 60 s leer (wenn nichts anderes kopiert wurde).
+- „Verbindung testen“ → „Verbunden, 7 Werkzeuge …“. „Schlüssel erneuern“ → Hermes bekommt sofort 401, bis der neue Block eingetragen ist.
+- Schalter aus → Hermes bekommt sofort keine Verbindung mehr. Nur-lokal an → aus, Hinweis in der Karte.
+- WLAN wechseln / Tailscale neu verbinden mit anderer IP: Lumi bindet neu (≤ 60 s), Block zeigt die neue IP.
+- Alter lokaler Eintrag: wenn `~/.hermes/config.yaml` auf dem Mac noch `lumi:` hat, zeigt die Karte die Zeilen; „Alten Eintrag entfernen …“ entfernt nur diesen Block (Sicherung `config.yaml.lumi-bak`).
+- Protokoll: Einträge „Netz-MCP“ mit Werkzeugname, ohne Aufgabentitel oder Texte.
+
+## n8n auf einer VM über Tailscale (beide Richtungen, echtes n8n)
+
+- Lumi → n8n: Webhook `http://100.x.y.z:5678/webhook/test` eintragen → keine Fehlermeldung, „Testen“ kommt in n8n an. `http://n8n.example.com/…` → Hinweis „nur https …“.
+- n8n → Lumi: „Eingehender Webhook“ und „Auch über Tailscale“ an; angezeigte Adresse in n8n (HTTP Request, POST, Header `Authorization: Bearer <Token>`, Body `{"type":"task","title":"Aus n8n"}`) → Aufgabe erscheint. Falsches Token → 401. Mehr als 30 Anfragen pro Minute → 429.
+- Aus dem LAN auf `http://<LAN-IP>:8737/lumi/hook`: keine Verbindung. Schalter „Auch über Tailscale“ aus → von der VM keine Verbindung mehr, lokal (127.0.0.1) geht weiter.

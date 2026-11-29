@@ -19,22 +19,15 @@ struct LicenseSection: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: 8) {
-      Text("LIZENZ")
-        .font(.system(size: 10, weight: .semibold)).tracking(0.6)
-        .foregroundStyle(Color.white.opacity(0.35))
-        .padding(.top, 22).padding(.bottom, 4)
+      RuhigCap(text: "Lizenz").padding(.top, 22).padding(.bottom, 4)
       Text(LicenseRules.statusText(state))
         .font(.system(size: 13)).foregroundStyle(Theme.text)
       if case .licensed(_, let email) = state {
-        Text(email).font(.system(size: 11.5)).foregroundStyle(Theme.tertiary)
+        Text(email).font(.system(size: 12)).foregroundStyle(Theme.tertiary)
       } else {
         HStack(spacing: 8) {
-          SecureField("Lizenzschlüssel eintragen", text: $draft)
-            .textFieldStyle(.plain).font(.system(size: 13)).foregroundStyle(Theme.text)
+          InputCapsule(placeholder: "Lizenzschlüssel eintragen", text: $draft, secure: true)
             .onSubmit(save)
-            .padding(.horizontal, 12)
-            .frame(minHeight: 32)
-            .background(Capsule().fill(Theme.capsule))
           Button("Lumi kaufen") {
             if let url = URL(string: LicenseConfig.buyURL) { NSWorkspace.shared.open(url) }
           }
@@ -42,7 +35,7 @@ struct LicenseSection: View {
         }
       }
       if let message {
-        Text(message).font(.system(size: 11.5)).foregroundStyle(Theme.red)
+        Banner(symbol: "exclamationmark.triangle.fill", text: message)
       }
     }
     .onAppear {

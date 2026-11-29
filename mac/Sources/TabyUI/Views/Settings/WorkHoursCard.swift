@@ -41,18 +41,8 @@ private struct WorkDayRow: View {
         Text(name)
           .font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.text)
           .frame(width: 26, alignment: .leading)
-        Button { setWorking(!working) } label: {
-          HStack(spacing: 6) {
-            ZStack(alignment: working ? .trailing : .leading) {
-              Capsule().fill(working ? Theme.green : Theme.capsuleHover).frame(width: 28, height: 16)
-              Circle().fill(.white).frame(width: 12, height: 12).padding(2)
-            }
-            Text("arbeite ich").font(.system(size: 12)).foregroundStyle(Theme.text)
-          }
-          .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .animation(Theme.snappy, value: working)
+        MiniSwitch(isOn: working) { setWorking(!working) }
+        Text("arbeite ich").font(.system(size: 12)).foregroundStyle(Theme.secondary)
         if working {
           timeField($start)
           Text("–").foregroundStyle(Theme.tertiary)
@@ -61,9 +51,7 @@ private struct WorkDayRow: View {
         Spacer(minLength: 0)
       }
       if invalid {
-        Text("Bitte Uhrzeiten als HH:mm angeben, das Ende nach dem Beginn.")
-          .font(.system(size: 11)).foregroundStyle(Theme.red)
-          .fixedSize(horizontal: false, vertical: true)
+        Banner(symbol: "exclamationmark.triangle.fill", text: "Bitte Uhrzeiten als HH:mm angeben, das Ende nach dem Beginn.")
       }
     }
   }
@@ -85,7 +73,7 @@ private struct WorkDayRow: View {
     .multilineTextAlignment(.center)
     .frame(width: 58)
     .padding(.vertical, 5)
-    .background(Capsule().fill(Theme.capsule))
+    .overlay(alignment: .bottom) { Rectangle().fill(Theme.hairline).frame(height: 1) }
     .onChange(of: text.wrappedValue) { _, _ in validate() }
   }
 

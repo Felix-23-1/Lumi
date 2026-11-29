@@ -62,7 +62,7 @@ struct TaskFromMessageCard: View {
       InputCapsule(placeholder: "Titel", text: $name)
       if !noteLine.isEmpty {
         Text(noteLine)
-          .font(.system(size: 11))
+          .font(.system(size: 12))
           .foregroundStyle(Theme.tertiary)
           .lineLimit(1)
           .truncationMode(.tail)
@@ -86,11 +86,11 @@ struct TaskFromMessageCard: View {
       DueChips(mode: $mode, withTime: $withTime, pickedDate: $pickedDate, pickedTime: $pickedTime)
       if mode == .none {
         Text("Ohne Datum bleibt die Aufgabe ohne Termin.")
-          .font(.system(size: 11))
+          .font(.system(size: 12))
           .foregroundStyle(Theme.tertiary)
       }
       if let error {
-        Banner(symbol: "exclamationmark.triangle.fill", text: error, tint: Theme.red)
+        Banner(symbol: "exclamationmark.triangle.fill", text: error, tint: Theme.warn)
       }
       HStack(spacing: 6) {
         Spacer(minLength: 0)
@@ -101,14 +101,12 @@ struct TaskFromMessageCard: View {
           .disabled(saving || TaskLogic.validateTitle(name) != nil)
       }
     }
-    .padding(10)
-    .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Theme.raised))
+    .padding(.vertical, 10)
+    .overlay(alignment: .top) { Rectangle().fill(Theme.hairline).frame(height: 1) }
   }
 
   private func caption(_ text: String) -> some View {
-    Text(text)
-      .font(.system(size: 10, weight: .semibold)).textCase(.uppercase).kerning(0.4)
-      .foregroundStyle(Theme.tertiary)
+    RuhigCap(text: text)
   }
 
   private func create() {

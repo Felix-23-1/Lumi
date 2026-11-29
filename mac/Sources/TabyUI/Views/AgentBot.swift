@@ -127,12 +127,6 @@ struct AgentBotPainter {
     let box = body.boundingRect
     MascotSkin.fillSurface(&c, body, rgb: kind.rgb, light: CGPoint(x: box.minX + box.width * 0.35, y: box.minY + box.height * 0.3),
                            radius: max(box.width, box.height) * 0.85)
-    if size >= MascotSkin.compactBelow {
-      // Randlicht: der Umriss, nur oben links sichtbar.
-      let a = CGPoint(x: box.minX, y: box.minY), z = CGPoint(x: box.midX, y: box.midY)
-      c.stroke(body, with: .linearGradient(Gradient(colors: [.white.opacity(0.5), .white.opacity(0)]), startPoint: a, endPoint: z),
-               style: StrokeStyle(lineWidth: 100 / size))
-    }
     let r = max(2.5, 90 / size)
     c.fill(Path(ellipseIn: CGRect(x: box.minX + box.width * 0.3 - r, y: box.minY + box.height * 0.22 - r, width: 2 * r, height: 2 * r)),
            with: .color(.white.opacity(0.9)))

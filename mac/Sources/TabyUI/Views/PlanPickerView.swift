@@ -61,7 +61,7 @@ struct PlanPickerView: View {
       case .select: selectStep
       case .times: timesStep
       }
-      if let error { Banner(symbol: "exclamationmark.circle.fill", text: error, tint: Theme.red) }
+      if let error { Banner(symbol: "exclamationmark.circle.fill", text: error, tint: Theme.warn) }
     }
     .disabled(busy)
   }
@@ -81,7 +81,7 @@ struct PlanPickerView: View {
               ForEach(section.groups, id: \.title) { group in
                 if !group.title.isEmpty {
                   Text(group.title)
-                    .font(.system(size: 11, weight: .medium))
+                    .font(.system(size: 11, weight: .regular))
                     .foregroundStyle(Theme.tertiary)
                     .padding(.horizontal, 8)
                     .padding(.top, 2)
@@ -94,7 +94,7 @@ struct PlanPickerView: View {
       }
       HStack(spacing: 8) {
         Text(PlanPickerLogic.selectedText(selected.count))
-          .font(.system(size: 11)).foregroundStyle(Theme.tertiary)
+          .font(.system(size: 12)).foregroundStyle(Theme.tertiary)
         Spacer(minLength: 4)
         Button("Abbrechen", action: onClose)
           .buttonStyle(PillButtonStyle(kind: .ghost, compact: true))
@@ -116,7 +116,7 @@ struct PlanPickerView: View {
     } label: {
       HStack(spacing: 6) {
         Image(systemName: "chevron.right")
-          .font(.system(size: 10, weight: .bold))
+          .font(.system(size: 10, weight: .semibold))
           .rotationEffect(.degrees(open ? 90 : 0))
         SectionHeader(symbol: "square.stack", title: section.title, count: section.count)
       }
@@ -162,7 +162,7 @@ struct PlanPickerView: View {
   private var timesStep: some View {
     VStack(alignment: .leading, spacing: 8) {
       Text("Dauer in Minuten. Automatisch sucht eine freie Lücke, eine feste Uhrzeit bleibt beim Neu-Planen stehen.")
-        .font(.system(size: 11)).foregroundStyle(Theme.tertiary)
+        .font(.system(size: 12)).foregroundStyle(Theme.tertiary)
         .fixedSize(horizontal: false, vertical: true)
       CappedScroll(maxHeight: 230) {
         VStack(alignment: .leading, spacing: 6) {
@@ -184,7 +184,7 @@ struct PlanPickerView: View {
     let warning = PlanPickerLogic.conflictText(item.wrappedValue, events: events, today: today)
     return VStack(alignment: .leading, spacing: 5) {
       Text(item.wrappedValue.title)
-        .font(.system(size: 13, weight: .medium))
+        .font(.system(size: 13, weight: .regular))
         .foregroundStyle(Theme.text)
         .lineLimit(1)
       HStack(spacing: 8) {
@@ -198,39 +198,17 @@ struct PlanPickerView: View {
         }
       }
       if let warning {
-        HStack(spacing: 5) {
-          Image(systemName: "exclamationmark.triangle.fill").font(.system(size: 10))
-          Text(warning).font(.system(size: 11))
-        }
-        .foregroundStyle(Theme.amber)
+        Banner(symbol: "exclamationmark.triangle.fill", text: warning)
       }
     }
-    .padding(.horizontal, 8)
     .padding(.vertical, 6)
-    .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Theme.raised))
+    .overlay(alignment: .top) { Rectangle().fill(Theme.hairline).frame(height: 1) }
   }
 
   private func modeControl(_ item: Binding<PlanPickItem>) -> some View {
-    HStack(spacing: 2) {
-      segment("Automatisch", selected: !item.wrappedValue.pinned) { item.wrappedValue.pinned = false }
-      segment("Uhrzeit", selected: item.wrappedValue.pinned) { item.wrappedValue.pinned = true }
+    RuhigSeg(items: [(id: false, title: "Automatisch"), (id: true, title: "Uhrzeit")], selected: item.wrappedValue.pinned) {
+      item.wrappedValue.pinned = $0
     }
-    .padding(2)
-    .background(Capsule().fill(Theme.capsule))
-  }
-
-  private func segment(_ text: String, selected: Bool, action: @escaping () -> Void) -> some View {
-    Button(action: action) {
-      Text(text)
-        .font(.system(size: 11, weight: selected ? .semibold : .medium))
-        .foregroundStyle(selected ? Color.black : Theme.text)
-        .padding(.horizontal, 8)
-        .padding(.vertical, 3)
-        .background(Capsule().fill(selected ? Color.white.opacity(0.92) : Color.clear))
-        .contentShape(Capsule())
-    }
-    .buttonStyle(PressScaleStyle())
-    .animation(Theme.snappy, value: selected)
   }
 
   /// Verbindet den "HH:mm"-Eintrag mit dem Datumswähler (Datum des heutigen Tages).

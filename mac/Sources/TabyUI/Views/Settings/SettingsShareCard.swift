@@ -154,12 +154,12 @@ struct ShareCard: View {
     let working = busy.contains(share.id)
     return VStack(alignment: .leading, spacing: 6) {
       HStack(spacing: 8) {
-        StatusDot(color: status.connected ? Theme.green : (status.failed ? Theme.red : Theme.tertiary), size: 7)
+        RuhigDot(kind: status.connected ? .accent : (status.failed ? .warn : .off))
         VStack(alignment: .leading, spacing: 1) {
           Text(share.name)
-            .font(.system(size: 13, weight: .medium)).foregroundStyle(Theme.text).lineLimit(1)
+            .font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.text).lineLimit(1)
           Text(working ? "verbindet …" : status.text)
-            .font(.system(size: 11)).foregroundStyle(status.failed ? Theme.red : Theme.tertiary)
+            .font(.system(size: 12)).foregroundStyle(status.failed ? Theme.secondary : Theme.tertiary)
             .lineLimit(2).fixedSize(horizontal: false, vertical: true)
         }
         Spacer(minLength: 4)
@@ -184,8 +184,8 @@ struct ShareCard: View {
           .buttonStyle(PillButtonStyle(kind: .danger, compact: true))
       }
     }
-    .padding(10)
-    .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Theme.raised))
+    .padding(.vertical, 8)
+    .overlay(alignment: .top) { Rectangle().fill(Theme.hairline).frame(height: 1) }
   }
 }
 
@@ -200,11 +200,11 @@ struct ShareFormView: View {
     let problem = ShareFormLogic.problem(form)
     VStack(alignment: .leading, spacing: 8) {
       Text(form.id == nil ? "Neues Netzlaufwerk" : "Netzlaufwerk bearbeiten")
-        .font(.system(size: 12, weight: .semibold)).foregroundStyle(Theme.secondary)
+        .font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.text)
       InputCapsule(placeholder: "Name, z. B. Dokumente", text: $form.name) { EmptyView() }
       InputCapsule(placeholder: "smb://nas.local/Dokumente", text: $form.address, mono: true) { EmptyView() }
       if !form.address.isEmpty, let message = ShareURL.problem(form.address) {
-        Banner(symbol: "exclamationmark.triangle.fill", text: message, tint: Theme.red)
+        Banner(symbol: "exclamationmark.triangle.fill", text: message, tint: Theme.warn)
       }
       InputCapsule(placeholder: "Benutzer", text: $form.user) { EmptyView() }
       InputCapsule(placeholder: form.id == nil ? "Passwort (nur im Schlüsselbund)" : "Passwort – leer lassen = unverändert",
@@ -213,7 +213,7 @@ struct ShareFormView: View {
         HStack(spacing: 6) {
           if form.clearPassword {
             Text("Gespeichertes Passwort wird beim Speichern entfernt.")
-              .font(.system(size: 11)).foregroundStyle(Theme.secondary)
+              .font(.system(size: 12)).foregroundStyle(Theme.secondary)
           }
           Spacer(minLength: 0)
           Button(form.clearPassword ? "Doch behalten" : "Gespeichertes Passwort entfernen") {
@@ -228,7 +228,7 @@ struct ShareFormView: View {
       VStack(alignment: .leading, spacing: 4) {
         HStack(spacing: 2) {
           Text("Durchsuchbare Ordner")
-            .font(.system(size: 11, weight: .medium)).foregroundStyle(Theme.secondary)
+            .font(.system(size: 13)).foregroundStyle(Theme.text)
           InfoTip(text: ShareFormLogic.explanation)
         }
         ForEach(form.folders, id: \.self) { folder in
@@ -246,7 +246,7 @@ struct ShareFormView: View {
             .disabled(ShareFormLogic.cleanFolder(form.folderDraft).isEmpty)
         }
         if let folderError {
-          Banner(symbol: "exclamationmark.triangle.fill", text: folderError, tint: Theme.red)
+          Banner(symbol: "exclamationmark.triangle.fill", text: folderError, tint: Theme.warn)
         }
       }
       HStack(spacing: 8) {
@@ -258,8 +258,8 @@ struct ShareFormView: View {
           .disabled(problem != nil)
       }
     }
-    .padding(10)
-    .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Theme.raised))
+    .padding(.vertical, 8)
+    .overlay(alignment: .top) { Rectangle().fill(Theme.hairline).frame(height: 1) }
   }
 
   private func addFolder() {

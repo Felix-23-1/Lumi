@@ -26,16 +26,11 @@ struct FreeDaysCard: View {
       sectionTitle("Zusätzlich frei")
       PillToggle(title: "Gesetzliche Feiertage", isOn: $freeDays.holidays)
       if freeDays.holidays {
-        HStack(spacing: 12) {
-          Text("Bundesland").font(.system(size: 13)).foregroundStyle(Theme.text)
-          Spacer(minLength: 0)
-          regionPicker
-        }
-        .padding(.top, 6)
+        FieldRow(label: "Bundesland", inline: true) { regionPicker }
         let next = FreeDayLogic.nextHolidays(region: freeDays.region, today: today)
         if !next.isEmpty {
           Text("Als Nächstes: " + next.joined(separator: " · "))
-            .font(.system(size: 11.5)).foregroundStyle(Color.white.opacity(0.45))
+            .font(.system(size: 12)).foregroundStyle(Theme.tertiary)
             .padding(.top, 4)
         }
       }
@@ -57,7 +52,7 @@ struct FreeDaysCard: View {
       quietToggle("Notfall durchlassen", "Markierte Mails kommen trotzdem", $freeDays.letUrgentThrough)
 
       sectionTitle("Was ist Arbeit")
-      Text("Aufgaben-Kategorien").font(.system(size: 11, weight: .medium)).foregroundStyle(Theme.tertiary)
+      Text("Aufgaben-Kategorien").font(.system(size: 11, weight: .regular)).foregroundStyle(Theme.tertiary)
         .padding(.bottom, 4)
       WrapLayout(spacing: 6) {
         ForEach(categories) { c in
@@ -66,7 +61,7 @@ struct FreeDaysCard: View {
           }
         }
       }
-      Text("Mail-Konten").font(.system(size: 11, weight: .medium)).foregroundStyle(Theme.tertiary)
+      Text("Mail-Konten").font(.system(size: 11, weight: .regular)).foregroundStyle(Theme.tertiary)
         .padding(.top, 10).padding(.bottom, 4)
       if mailAccounts.isEmpty {
         Text("Noch keine Mail-Konten gefunden.").font(.system(size: 12)).foregroundStyle(Theme.tertiary)
@@ -80,26 +75,20 @@ struct FreeDaysCard: View {
         }
       }
     }
-    .animation(Theme.spring, value: freeDays.holidays)
+    .calm(Theme.spring, value: freeDays.holidays)
   }
 
   // MARK: Bausteine
 
   private func sectionTitle(_ text: String) -> some View {
-    Text(text.uppercased())
-      .font(.system(size: 10, weight: .semibold))
-      .tracking(0.6)
-      .foregroundStyle(Color.white.opacity(0.35))
-      .frame(maxWidth: .infinity, alignment: .leading)
-      .padding(.top, 22)
-      .padding(.bottom, 4)
+    RuhigCap(text: text).padding(.top, 22).padding(.bottom, 4)
   }
 
   private func quietToggle(_ title: String, _ hint: String, _ isOn: Binding<Bool>) -> some View {
     VStack(alignment: .leading, spacing: 2) {
       PillToggle(title: title, isOn: isOn)
       Text(hint)
-        .font(.system(size: 11.5)).foregroundStyle(Color.white.opacity(0.45))
+        .font(.system(size: 12)).foregroundStyle(Theme.tertiary)
         .fixedSize(horizontal: false, vertical: true)
         .padding(.leading, 4)
     }
@@ -108,12 +97,12 @@ struct FreeDaysCard: View {
 
   @ViewBuilder private var regionPicker: some View {
     let name = FreeDays.regions.first { $0.code == freeDays.region }?.name ?? freeDays.region
-    let label = Text(name)
-      .font(.system(size: 12, weight: .medium)).foregroundStyle(Theme.text).lineLimit(1)
+    let label = HStack(spacing: 6) {
+      Text(name).font(.system(size: 13)).foregroundStyle(Theme.secondary).lineLimit(1)
+      Image(systemName: "chevron.up.chevron.down").font(.system(size: 10)).foregroundStyle(Theme.tertiary)
+    }
     if snapshot {
       label
-        .padding(.horizontal, 10).padding(.vertical, 5)
-        .background(Capsule().fill(Theme.capsule))
     } else {
       Menu {
         ForEach(FreeDays.regions.indices, id: \.self) { i in
@@ -124,6 +113,7 @@ struct FreeDaysCard: View {
         label
       }
       .menuStyle(.borderlessButton)
+      .menuIndicator(.hidden)
       .fixedSize()
     }
   }
@@ -143,13 +133,13 @@ struct FreeDaysCard: View {
         .accessibilityLabel("Urlaub entfernen")
       }
       .padding(.vertical, 6)
-      Rectangle().fill(Color.white.opacity(0.05)).frame(height: 0.5)
+      Rectangle().fill(Theme.hairline).frame(height: 1)
     }
   }
 
   private var addVacationForm: some View {
     VStack(alignment: .leading, spacing: 8) {
-      Text("Zeitraum hinzufügen").font(.system(size: 11, weight: .medium)).foregroundStyle(Theme.tertiary)
+      Text("Zeitraum hinzufügen").font(.system(size: 11, weight: .regular)).foregroundStyle(Theme.tertiary)
       HStack(spacing: 8) {
         Text("von").font(.system(size: 12)).foregroundStyle(Theme.secondary)
         DatePicker("Von", selection: Binding(get: { vacationFrom ?? defaultDate }, set: { vacationFrom = $0 }),
@@ -164,7 +154,7 @@ struct FreeDaysCard: View {
         Spacer(minLength: 0)
       }
       if let vacationError {
-        Text(vacationError).font(.system(size: 11)).foregroundStyle(Theme.red)
+        Banner(symbol: "exclamationmark.triangle.fill", text: vacationError)
       }
     }
     .padding(.vertical, 8)

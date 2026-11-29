@@ -6,7 +6,7 @@ import TabyCore
 extension SettingsView {
   var generalSection: some View {
     VStack(alignment: .leading, spacing: 8) {
-      SectionHeader(symbol: "slider.horizontal.3", title: "Allgemein")
+      SectionHeader(symbol: "slider.horizontal.3", title: "Start & Verlauf")
       Button { model.onOpenOnboarding?() } label: {
         Label("Einrichtung öffnen", systemImage: "wand.and.stars")
       }
@@ -15,13 +15,9 @@ extension SettingsView {
       .withInfo("Führt noch einmal durch Zugang, Kalender, Mitteilungen und Kurzbefehle.")
       PillToggle(title: "Start bei Anmeldung", isOn: $form.startOnLogin)
       PillToggle(title: "Auch nach Entsperren fragen", isOn: $form.askAfterUnlock)
-      VStack(alignment: .leading, spacing: 4) {
-        InfoLabel(title: "Chatverlauf behalten", info: "Ältere Nachrichten löscht Lumi automatisch, einmal am Tag.")
-        WrapLayout(spacing: 4) {
-          ForEach([(7, "7 Tage"), (30, "30 Tage"), (90, "90 Tage"), (0, "immer")], id: \.0) { days, label in
-            ChoiceChip(text: label, selected: form.chatHistoryDays == days) { form.chatHistoryDays = days }
-          }
-        }
+      FieldRow(label: "Chatverlauf behalten", info: "Ältere Nachrichten löscht Lumi automatisch, einmal am Tag.") {
+        RuhigSeg(items: [(7, "7 Tage"), (30, "30 Tage"), (90, "90 Tage"), (0, "immer")].map { (id: $0.0, title: $0.1) },
+                 selected: form.chatHistoryDays) { form.chatHistoryDays = $0 }
       }
       VStack(alignment: .leading, spacing: 4) {
         Button {
@@ -44,9 +40,7 @@ extension SettingsView {
   var reminderLeadSection: some View {
     VStack(alignment: .leading, spacing: 8) {
       SectionHeader(symbol: "bell", title: "Hinweise")
-      HStack {
-        InfoLabel(title: "Hinweis vorher", info: "Wie viele Minuten vor einem Termin oder einer Aufgabe Lumi dich erinnert.")
-        Spacer()
+      FieldRow(label: "Hinweis vorher", info: "Wie viele Minuten vor einem Termin oder einer Aufgabe Lumi dich erinnert.", inline: true) {
         NumberStepper(value: $form.reminderLeadMinutes, step: 5, range: 0...240, unit: " Min")
       }
     }

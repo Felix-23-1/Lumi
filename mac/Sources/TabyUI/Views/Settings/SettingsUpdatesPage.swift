@@ -62,9 +62,9 @@ struct UpdatesPanel: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: 10) {
-      SectionHeader(symbol: "arrow.down.circle", title: "Updates")
+      SectionHeader(symbol: "arrow.down.circle", title: "Version")
       Text(UpdatesPageLogic.currentLine(build: currentBuild))
-        .font(.system(size: 15, weight: .semibold)).foregroundStyle(Theme.text)
+        .font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.text)
       if let u = update {
         availableBlock(u)
       } else {
@@ -79,8 +79,8 @@ struct UpdatesPanel: View {
         .disabled(checking || installing || dirty)
       }
       if let m = message {
-        Text(m.text).font(.system(size: 12)).foregroundStyle(m.ok ? Theme.green : Theme.red)
-          .fixedSize(horizontal: false, vertical: true)
+        Banner(symbol: m.ok ? "checkmark.circle.fill" : "exclamationmark.triangle.fill", text: m.text,
+               tint: m.ok ? Theme.accent : Theme.warn)
       }
       advanced
       .onChange(of: checking) { wasChecking, isChecking in
@@ -88,7 +88,7 @@ struct UpdatesPanel: View {
         if wasChecking && !isChecking && message == nil && update == nil { checked = true }
       }
       if dirty {
-        Text("Wird gleich gespeichert, dann suchen.").font(.system(size: 11)).foregroundStyle(Theme.secondary)
+        Text("Wird gleich gespeichert, dann suchen.").font(.system(size: 12)).foregroundStyle(Theme.tertiary)
       }
     }
     .tabyCard()
@@ -112,31 +112,39 @@ struct UpdatesPanel: View {
       if installing {
         VStack(alignment: .leading, spacing: 4) {
           ProgressView(value: Double(percent), total: 100)
-          Text("Lädt herunter … \(percent) %").font(.system(size: 11)).foregroundStyle(Theme.secondary)
+          Text("Lädt herunter … \(percent) %").font(.system(size: 12)).foregroundStyle(Theme.tertiary)
         }
       }
     }
-    .padding(10)
+    .padding(.vertical, 8)
     .frame(maxWidth: .infinity, alignment: .leading)
-    .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Theme.blue.opacity(0.14)))
-    .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Theme.blue.opacity(0.5), lineWidth: 1))
+    .overlay(alignment: .top) { Rectangle().fill(Theme.hairline).frame(height: 1) }
   }
 
   private var advanced: some View {
-    DisclosureGroup(isExpanded: $advancedOpen) {
-      VStack(alignment: .leading, spacing: 6) {
+    VStack(alignment: .leading, spacing: 6) {
+      Button { advancedOpen.toggle() } label: {
+        HStack(alignment: .top, spacing: 6) {
+          Image(systemName: advancedOpen ? "chevron.down" : "chevron.right")
+            .font(.system(size: 10)).foregroundStyle(Theme.tertiary).frame(width: 12).padding(.top, 3)
+          VStack(alignment: .leading, spacing: 2) {
+            Text("Erweitert: andere Quelle").font(.system(size: 12)).foregroundStyle(Theme.secondary)
+            Text("Quelle: \(UpdatesPageLogic.effectiveSource(source))")
+              .font(.system(size: 12, design: .monospaced)).foregroundStyle(Theme.tertiary)
+              .lineLimit(1).truncationMode(.middle)
+          }
+          Spacer(minLength: 0)
+        }
+        .contentShape(Rectangle())
+      }
+      .buttonStyle(.plain)
+      .accessibilityValue(advancedOpen ? "ausgeklappt" : "eingeklappt")
+      if advancedOpen {
         InputCapsule(placeholder: AppUpdate.defaultSource, text: $source, mono: true)
           .withInfo("GitHub-Adresse von Lumi (oder Ordner mit version.json und Lumi.dmg). Leer = Standard.")
       }
-      .padding(.top, 4)
-    } label: {
-      VStack(alignment: .leading, spacing: 2) {
-        Text("Erweitert: andere Quelle").font(.system(size: 12)).foregroundStyle(Theme.secondary)
-        Text("Quelle: \(UpdatesPageLogic.effectiveSource(source))")
-          .font(.system(size: 11, design: .monospaced)).foregroundStyle(Theme.tertiary)
-          .lineLimit(1).truncationMode(.middle)
-      }
     }
+    .calm(Theme.snappy, value: advancedOpen)
   }
 }
 

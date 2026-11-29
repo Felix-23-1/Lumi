@@ -36,10 +36,8 @@ struct TaskCategoriesCard: View {
         }
         // Zugang mit fehlender Kategorie: seine Aufgaben zählen als „ohne Kategorie“.
         ForEach(TaskCategoryLogic.accountsWithoutCategory(notionAccounts, defs: categories), id: \.id) { account in
-          Label("Notion-Zugang „\(account.name)“: Kategorie fehlt, seine Aufgaben zählen als ohne Kategorie.",
-                systemImage: "exclamationmark.triangle")
-            .font(.system(size: 11)).foregroundStyle(Theme.secondary)
-            .fixedSize(horizontal: false, vertical: true)
+          Banner(symbol: "exclamationmark.triangle",
+                 text: "Notion-Zugang „\(account.name)“: Kategorie fehlt, seine Aufgaben zählen als ohne Kategorie.")
         }
       }
       if adding {
@@ -50,9 +48,7 @@ struct TaskCategoriesCard: View {
           .disabled(categories.count >= TaskCategoryRules.maxCount)
       }
       if let error {
-        Label(error, systemImage: "exclamationmark.triangle.fill")
-          .font(.system(size: 11, weight: .medium)).foregroundStyle(Theme.red)
-          .fixedSize(horizontal: false, vertical: true)
+        Banner(symbol: "exclamationmark.triangle.fill", text: error)
       }
     }
     .tabyCard()
@@ -63,11 +59,7 @@ struct TaskCategoriesCard: View {
     HStack(spacing: 8) {
       Image(systemName: def.symbol).font(.system(size: 12)).foregroundStyle(Theme.secondary).frame(width: 18)
       if renaming == def.id {
-        TextField("Name", text: $renameDraft)
-          .textFieldStyle(.plain).font(.system(size: 12))
-          .padding(.horizontal, 8).padding(.vertical, 4)
-          .background(Capsule().fill(Theme.capsule))
-          .onSubmit { rename(def) }
+        RuhigField(placeholder: "Name", text: $renameDraft, icon: "pencil", showsReturn: false, onSubmit: { rename(def) }) { EmptyView() }
           .onExitCommand { renaming = nil }
           .accessibilityLabel("Kategorie umbenennen")
         Button("Speichern") { rename(def) }
@@ -82,7 +74,7 @@ struct TaskCategoriesCard: View {
           HStack(spacing: 6) {
             Text(notionText(def.id)).font(.system(size: 10)).foregroundStyle(Theme.tertiary).lineLimit(1)
             Button { SettingsEntry.show(.accounts) } label: {
-              Text("Zugang einrichten").font(.system(size: 10, weight: .medium)).foregroundStyle(Theme.blue)
+              Text("Zugang einrichten").font(.system(size: 11)).foregroundStyle(Theme.accent)
             }
             .buttonStyle(.plain)
           }
@@ -106,7 +98,7 @@ struct TaskCategoriesCard: View {
           .accessibilityLabel("Umbenennen")
         if custom {
           Button { delete(def.id) } label: { Image(systemName: "trash") }
-            .buttonStyle(RoundIconButtonStyle(size: 22, tint: Theme.red.opacity(0.8)))
+            .buttonStyle(RoundIconButtonStyle(size: 22, tint: Theme.warn.opacity(0.8)))
             .help("Löschen")
             .accessibilityLabel("Löschen")
         }
@@ -118,11 +110,7 @@ struct TaskCategoriesCard: View {
   private var addForm: some View {
     VStack(alignment: .leading, spacing: 6) {
       HStack(spacing: 6) {
-        TextField("Name, z. B. Sport", text: $newName)
-          .textFieldStyle(.plain).font(.system(size: 12))
-          .padding(.horizontal, 10).padding(.vertical, 5)
-          .background(Capsule().fill(Theme.capsule))
-          .onSubmit(add)
+        RuhigField(placeholder: "Name, z. B. Sport", text: $newName, icon: "tag", showsReturn: false, onSubmit: add) { EmptyView() }
           .onExitCommand { adding = false; newName = ""; error = nil }
           .accessibilityLabel("Name der neuen Kategorie")
         Button("Anlegen", action: add)

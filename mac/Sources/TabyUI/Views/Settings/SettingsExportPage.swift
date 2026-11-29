@@ -8,13 +8,11 @@ extension SettingsView {
 
   var exportSection: some View {
     VStack(alignment: .leading, spacing: 8) {
-      SectionHeader(symbol: "square.and.arrow.up", title: "Export (Markdown, z. B. Obsidian)")
-      HStack(spacing: 6) {
-        Image(systemName: "folder").foregroundStyle(Theme.tertiary)
+      SectionHeader(symbol: "square.and.arrow.up", title: "Markdown-Export (z. B. Obsidian)")
+      FieldRow(label: "Ordner", inline: true) {
         Text(form.exportFolder.isEmpty ? "Kein Ordner gewählt" : form.exportFolder)
-          .font(.system(size: 12, design: .monospaced)).foregroundStyle(Theme.secondary).lineLimit(1)
+          .font(.system(size: 12, design: .monospaced)).foregroundStyle(Theme.tertiary).lineLimit(1)
           .truncationMode(.middle)
-        Spacer(minLength: 4)
         Button("Ordner wählen…", action: chooseFolder)
           .buttonStyle(PillButtonStyle(kind: .secondary, compact: true))
       }
@@ -43,8 +41,7 @@ extension SettingsView {
         .buttonStyle(PillButtonStyle(kind: .secondary, compact: true))
         .disabled(exporting || form.exportFolder.isEmpty)
         if let m = exportMessage {
-          Text(m.text).font(.system(size: 12)).foregroundStyle(m.ok ? Theme.green : Theme.red).lineLimit(2)
-            .transition(.opacity)
+          RuhigMeta(text: m.text, dot: m.ok ? .accent : .warn).transition(.opacity)
         }
         Spacer(minLength: 0)
       }
@@ -84,21 +81,18 @@ extension SettingsView {
     let server = $form.mcpServers[index]
     let id = server.wrappedValue.id
     return VStack(alignment: .leading, spacing: 6) {
+      RuhigField(placeholder: "Name", text: server.name, icon: "server.rack", showsReturn: false) { EmptyView() }
+      PillToggle(title: "Aktiv", isOn: server.enabled)
+      PillToggle(title: "Schreiben erlauben", isOn: server.allowWrite)
       HStack(spacing: 8) {
-        TextField("Name", text: server.name).textFieldStyle(.plain).font(.system(size: 12, weight: .medium))
-        PillToggle(title: "Aktiv", isOn: server.enabled)
-        PillToggle(title: "Schreiben erlauben", isOn: server.allowWrite)
-      }
-      HStack(spacing: 8) {
-        TextField("Befehl, absoluter Pfad", text: server.command)
-          .textFieldStyle(.plain).font(.system(size: 11, design: .monospaced))
+        RuhigField(placeholder: "Befehl, absoluter Pfad", text: server.command, icon: "terminal", showsReturn: false) { EmptyView() }
         Button("Wählen…") { chooseMCPCommand(index) }
           .buttonStyle(PillButtonStyle(kind: .secondary, compact: true))
       }
-      TextField("Argumente, durch Leerzeichen getrennt", text: Binding(
+      RuhigField(placeholder: "Argumente, durch Leerzeichen getrennt", text: Binding(
         get: { server.wrappedValue.args.joined(separator: " ") },
-        set: { server.wrappedValue.args = $0.split(separator: " ").map(String.init) }))
-        .textFieldStyle(.plain).font(.system(size: 11, design: .monospaced))
+        set: { server.wrappedValue.args = $0.split(separator: " ").map(String.init) }),
+        icon: "chevron.right", showsReturn: false) { EmptyView() }
       if MCPToolPolicy.redactArgs(server.wrappedValue.args) != server.wrappedValue.args {
         // Nur Anzeige: das Feld oben bleibt roh, damit eine maskierte Fassung nie zurückgeschrieben wird.
         Text("Start: " + MCPToolPolicy.redactArgs(server.wrappedValue.args).joined(separator: " "))
@@ -167,21 +161,21 @@ extension SettingsView {
           snippet(title: "Claude Code (Terminal)", text: SettingsLogic.claudeSnippet(path))
           snippet(title: "Andere KI-Programme (YAML)", text: SettingsLogic.yamlSnippet(path))
           if !settings.mcpEnabled {
-            Text("Wird gleich gespeichert – dann ist die Schnittstelle aktiv.").font(.system(size: 11)).foregroundStyle(Theme.amber)
+            Text("Wird gleich gespeichert – dann ist die Schnittstelle aktiv.").font(.system(size: 12)).foregroundStyle(Theme.tertiary)
           }
         } else {
           Text("Nur in der installierten App verfügbar (Lumi.app).").font(.system(size: 12)).foregroundStyle(Theme.secondary)
         }
       }
     }
-    .animation(Theme.spring, value: form.mcpEnabled)
+    .calm(Theme.spring, value: form.mcpEnabled)
     .task { mcpPath = await model.services.mcpCommandPath() }
     .tabyCard()
   }
 
   func snippet(title: String, text: String) -> some View {
     VStack(alignment: .leading, spacing: 4) {
-      Text(title).font(.system(size: 11, weight: .medium)).foregroundStyle(Theme.secondary)
+      Text(title).font(.system(size: 12)).foregroundStyle(Theme.secondary)
       HStack(alignment: .top, spacing: 6) {
         Text(text).font(.system(size: 11, design: .monospaced)).foregroundStyle(Theme.text)
           .textSelection(.enabled)
@@ -193,8 +187,8 @@ extension SettingsView {
         }
         .buttonStyle(PillButtonStyle(kind: .secondary, compact: true))
       }
-      .padding(8)
-      .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Theme.raised))
+      .padding(.vertical, 8)
+      .overlay(alignment: .top) { Rectangle().fill(Theme.hairline).frame(height: 1) }
     }
   }
 

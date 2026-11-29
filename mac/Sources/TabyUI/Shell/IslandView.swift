@@ -604,6 +604,42 @@ private struct OpenBoard: View {
   @FocusState private var focusedTab: TabyTab?
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @Environment(\.tabySnapshot) private var snapshot
+  /// Pillen-Kugel des Chats (nil = Chat nicht sichtbar) und Flugfortschritt der einzigen Lumi (0 Seite, 1 Pille).
+  @State private var pillFrame: CGRect?
+  @State private var hop: CGFloat = 0
+
+  private var docked: Bool {
+    LumiSpot.of(chatShown: store.tab == .chat || store.splitTab == .chat, open: true, pillLaidOut: pillFrame != nil) == .pill
+  }
+
+  private func figure(still: Bool, low: Bool) -> some View {
+    TabyMascot(mood: store.mood, size: 32, glow: !low, lowPower: low, badge: !low, play: store.mascotPlay,
+               still: still, gazeFrame: store.islandScreenRect)
+      .frame(width: 38, height: 38)
+      .contentShape(Rectangle())
+      .onTapGesture { store.mascotTapped() }
+      .mascotInteractions(store, drag: true)
+      .padding(.leading, 13).padding(.top, 17)
+  }
+
+  /// Die einzige Lumi: Trefferfläche 38 × 38 bei x 13 / y 17, gezeichnet 32 pt (Spec 3.2); über der Spalte, nie abgeschnitten.
+  /// Im Chat fliegt sie in die Pille (Spec 1/9); der Platz oben links bleibt leer.
+  @ViewBuilder private var lumi: some View {
+    let t: CGFloat = snapshot ? (docked ? 1 : 0) : hop
+    let c = pillFrame.map { CGPoint(x: $0.midX - 32, y: $0.midY - 36) } ?? .zero
+    let dockedStill = ChatView.mascotStill(snapshot: snapshot, idleStill: store.mascotStill, thinking: model.isThinking, listening: model.listening)
+    if reduceMotion {
+      // Überblenden statt fliegen: oben links aus, in der Pille ein.
+      figure(still: store.mascotStill, low: false).opacity(1 - t).allowsHitTesting(t < 0.5)
+        .matchedGeometryEffect(id: "mascot", in: ns)
+      figure(still: dockedStill, low: true).opacity(t).allowsHitTesting(t >= 0.5)
+        .offset(x: c.x, y: c.y)
+    } else {
+      figure(still: t > 0.5 ? dockedStill : store.mascotStill, low: t > 0.5)
+        .matchedGeometryEffect(id: "mascot", in: ns)
+        .modifier(LumiHop(t: t, dx: c.x, dy: c.y))
+    }
+  }
 
   /// Breite der ersten Fläche: 680 allein, 470 neben einer zweiten Fläche.
   private var paneW: CGFloat { store.splitActive ? TabLayout.contentWidth : IslandMetrics.paneWidth }
@@ -625,19 +661,17 @@ private struct OpenBoard: View {
           .padding(.leading, IslandMetrics.sidebarWidth + IslandMetrics.cardInset)
           .padding(.trailing, IslandMetrics.cardInset)
           .padding(.top, IslandMetrics.cardTopGap)
+          .environment(\.lumiHandoff, true)
         Spacer(minLength: 0)
       }
       .padding(.bottom, IslandMetrics.bottomInset)
       sidebar(primary: primary, more: more)
-      // Lumi: Trefferfläche 38 × 38 bei x 13 / y 17, gezeichnet 32 pt (Spec 3.2); über der Spalte, nie abgeschnitten.
-      TabyMascot(mood: store.mood, size: 32, glow: true, play: store.mascotPlay, still: store.mascotStill,
-                 gazeFrame: store.islandScreenRect)
-        .frame(width: 38, height: 38)
-        .contentShape(Rectangle())
-        .onTapGesture { store.mascotTapped() }
-        .matchedGeometryEffect(id: "mascot", in: ns)
-        .mascotInteractions(store, drag: true)
-        .padding(.leading, 13).padding(.top, 17)
+      lumi
+    }
+    .coordinateSpace(name: "lumiIsland")
+    .onPreferenceChange(LumiPillFrameKey.self) { if pillFrame != $0 { pillFrame = $0 } }
+    .onChange(of: docked) { _, d in
+      withAnimation(Theme.ease(LumiSpot.duration(reduceMotion: reduceMotion))) { hop = d ? 1 : 0 }
     }
     .onAppear {
       guard !appeared else { return }

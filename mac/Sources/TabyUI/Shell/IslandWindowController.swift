@@ -67,6 +67,10 @@ public final class IslandWindowController {
   private var lowered = false
   static let topLevel = NSWindow.Level(rawValue: NSWindow.Level.mainMenu.rawValue + 3)
   private var screenObserver: NSObjectProtocol?
+  private var sleepObservers: [NSObjectProtocol] = []
+  /// Display schläft oder Sitzung gesperrt: kein Takt, bis beides wieder aktiv ist.
+  private var screenAsleep = false
+  private var sessionInactive = false
   private var shown = false
 
   public init(model: AppModel, startWithGreeting: Bool = true) {
@@ -311,6 +315,25 @@ public final class IslandWindowController {
     ) { [weak self] _ in
       MainActor.assumeIsolated { self?.relocate() }
     }
+    // Während Display-Ruhe oder Sperre laufen Maus-Abfrage (5 Hz) und Zustandstakt (1 Hz) nicht weiter.
+    let nc = NSWorkspace.shared.notificationCenter
+    func watch(_ name: Notification.Name, _ apply: @escaping @MainActor (IslandWindowController) -> Void) {
+      sleepObservers.append(nc.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+        MainActor.assumeIsolated { if let self { apply(self); self.updatePollSuspension() } }
+      })
+    }
+    watch(NSWorkspace.screensDidSleepNotification) { $0.screenAsleep = true }
+    watch(NSWorkspace.screensDidWakeNotification) { $0.screenAsleep = false }
+    watch(NSWorkspace.sessionDidResignActiveNotification) { $0.sessionInactive = true }
+    watch(NSWorkspace.sessionDidBecomeActiveNotification) { $0.sessionInactive = false }
+  }
+
+  private func updatePollSuspension() {
+    if screenAsleep || sessionInactive {
+      pollTimer?.invalidate(); pollTimer = nil
+    } else {
+      paceTimer()
+    }
   }
 
   /// Bildschirm angesteckt/abgezogen, Deckel zu, Auflösung geändert → Insel umziehen.
@@ -366,6 +389,7 @@ public final class IslandWindowController {
   }
 
   private func schedulePoll(_ interval: Double) {
+    guard !screenAsleep, !sessionInactive else { return }
     guard interval != pollInterval || pollTimer == nil else { return }
     pollTimer?.invalidate()
     pollInterval = interval

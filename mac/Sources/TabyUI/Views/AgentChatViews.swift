@@ -75,14 +75,16 @@ enum AgentChatLogic {
 
   static func isDenied(_ approval: AgentMessage) -> Bool { approval.text.hasPrefix("Abgelehnt") }
 
+  private static let parseFormatters: [DateFormatter] = ["yyyy-MM-dd'T'HH:mm:ss", "yyyy-MM-dd'T'HH:mm"].map { format in
+    let f = DateFormatter()
+    f.locale = Locale(identifier: "en_US_POSIX")
+    f.timeZone = .current
+    f.dateFormat = format
+    return f
+  }
+
   private static func parse(_ text: String) -> Date? {
-    let formatter = DateFormatter()
-    formatter.locale = Locale(identifier: "en_US_POSIX")
-    formatter.timeZone = .current
-    for format in ["yyyy-MM-dd'T'HH:mm:ss", "yyyy-MM-dd'T'HH:mm"] {
-      formatter.dateFormat = format
-      if let date = formatter.date(from: text) { return date }
-    }
+    for f in parseFormatters { if let date = f.date(from: text) { return date } }
     return nil
   }
 }

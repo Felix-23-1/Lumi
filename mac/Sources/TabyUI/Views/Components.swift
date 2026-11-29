@@ -112,7 +112,17 @@ private struct TabySnapshotKey: EnvironmentKey {
   static let defaultValue = false
 }
 
+private struct IslandIdleStillKey: EnvironmentKey {
+  static let defaultValue = false
+}
+
 extension EnvironmentValues {
+  /// true, wenn die offene Insel seit 10 s unbedient ist (`IslandStore.mascotStill`); Figuren im Inhalt ruhen dann.
+  var islandIdleStill: Bool {
+    get { self[IslandIdleStillKey.self] }
+    set { self[IslandIdleStillKey.self] = newValue }
+  }
+
   /// true beim Rendern per ImageRenderer: AppKit-gestützte Bausteine
   /// (ScrollView, TextField, TextEditor, DatePicker) werden dort nicht
   /// gezeichnet und deshalb durch einfache Text-/Stapel-Ansichten ersetzt.
@@ -740,10 +750,14 @@ struct CheckCircle: View {
 
 /// Drei hüpfende Punkte ("denkt…").
 struct TypingDots: View {
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
   var body: some View {
-    // 30 Bilder/s reichen für drei Punkte; ohne Grenze zeichnet ProMotion 120-mal pro Sekunde.
-    TimelineView(.animation(minimumInterval: 1.0 / 30)) { tl in
-      let t = tl.date.timeIntervalSinceReferenceDate
+    // 15 Bilder/s reichen für drei Punkte; ohne Grenze zeichnet ProMotion 120-mal pro Sekunde.
+    // Ohne Bewegung (Bedienungshilfe, Stromsparmodus) stehen die Punkte still.
+    let still = reduceMotion || ProcessInfo.processInfo.isLowPowerModeEnabled
+    TimelineView(.animation(minimumInterval: 1.0 / 15, paused: still)) { tl in
+      let t = still ? 0 : tl.date.timeIntervalSinceReferenceDate
       HStack(spacing: 4) {
         ForEach(0..<3, id: \.self) { i in
           let phase = sin(t * 6 - Double(i) * 0.8)

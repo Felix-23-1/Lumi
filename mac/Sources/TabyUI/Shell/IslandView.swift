@@ -20,6 +20,7 @@ struct IslandRootView: View {
     .environmentObject(store.model)
     .environment(\.colorScheme, .dark)
     .environment(\.mascotClock, store.now)
+    .environment(\.islandIdleStill, store.mascotStill)
     .environment(\.mascotContextProvider, store.mascotContext)
   }
 }

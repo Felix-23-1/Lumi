@@ -62,6 +62,12 @@ enum ShellChecks {
         try expectEqual(a?.host, "meet.google.com")
         try expectEqual(StatusRules.meetingLink(in: "https://example.com/x"), nil, "fremder Host")
       },
+      CheckCase("Chat-Figur ruht bei Ruhe der Insel, nicht beim Antworten") {
+        try expect(ChatView.mascotStill(snapshot: false, idleStill: true, thinking: false), "ruhig und still")
+        try expect(!ChatView.mascotStill(snapshot: false, idleStill: true, thinking: true), "antwortet: lebendig")
+        try expect(!ChatView.mascotStill(snapshot: false, idleStill: false, thinking: false), "wach")
+        try expect(ChatView.mascotStill(snapshot: true, idleStill: false, thinking: true), "Snapshot")
+      },
       CheckCase("Maskottchen ruht: offene Insel ohne Bedienung 10 s; Mausbewegung oder Klick weckt es") {
         try await MainActor.run {
           let (store, _, _, clock) = makeStore()

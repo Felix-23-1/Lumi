@@ -129,6 +129,34 @@ public final class AppModel: ObservableObject {
   private var refreshTask: Task<Void, Never>?
   private var refreshDirty = false
 
+  /// Mindestabstand zwischen Neuladen durch `.stateChanged`: offen 1 s, geschlossene Insel 5 s
+  /// (die Notch braucht nur ihre Ticker-Daten). Beim Öffnen holt `refreshNowIfPending()` sofort nach.
+  public var eventRefreshInterval: Double = 1
+  private var lastEventRefresh: ContinuousClock.Instant?
+  private var pendingEventRefresh: Task<Void, Never>?
+
+  /// Erstes Ereignis lädt sofort; weitere innerhalb des Abstands werden zu einem Nachladen zusammengefasst.
+  private func refreshThrottled() {
+    guard pendingEventRefresh == nil else { return }
+    let wait = lastEventRefresh.map { eventRefreshInterval - $0.duration(to: .now).seconds } ?? 0
+    pendingEventRefresh = Task { @MainActor [weak self] in
+      if wait > 0 { try? await Task.sleep(for: .seconds(wait)) }
+      guard let self, !Task.isCancelled else { return }
+      self.pendingEventRefresh = nil
+      self.lastEventRefresh = .now
+      await self.refresh()
+    }
+  }
+
+  /// Insel öffnet sich: ein wartendes Nachladen sofort ausführen, damit die Daten frisch sind.
+  public func refreshNowIfPending() {
+    guard let pending = pendingEventRefresh else { return }
+    pending.cancel()
+    pendingEventRefresh = nil
+    lastEventRefresh = .now
+    Task { await refresh() }
+  }
+
   /// Recherche fertig oder beendet: kurzer Hinweis (bleibt weg, solange die Karte offen ist) und Notizen neu laden.
   func researchFinished(_ outcome: ResearchOutcome) {
     let good = outcome.status == .done
@@ -250,7 +278,9 @@ public final class AppModel: ObservableObject {
 
   private func handle(_ event: AppEvent) {
     switch event {
-    case .stateChanged, .dayStartPrompt:
+    case .stateChanged:
+      refreshThrottled()
+    case .dayStartPrompt:
       Task { await refresh() }
     case .briefingReady(let b):
       briefing = b
@@ -286,4 +316,8 @@ public final class AppModel: ObservableObject {
     }
     onEvent?(event)
   }
+}
+
+private extension Duration {
+  var seconds: Double { Double(components.seconds) + Double(components.attoseconds) / 1e18 }
 }

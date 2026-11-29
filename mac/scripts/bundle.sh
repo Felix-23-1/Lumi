@@ -70,6 +70,24 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <string>Lumi wandelt deine Sprache in Text um (wenn möglich direkt auf dem Mac). Die Meeting-Mitschrift läuft nur auf dem Mac.</string>
   <key>NSAppleEventsUsageDescription</key>
   <string>Lumi liest auf deinen Wunsch Betreff und Absender deiner Mails in Apple Mail, sortiert sie und sendet Antworten erst nach deiner Bestätigung.</string>
+  <key>NSLocalNetworkUsageDescription</key>
+  <string>Lumi verbindet sich mit deinem eigenen Server (lumi-relay) und Geräten in deinem Heimnetz oder über Tailscale.</string>
+  <!-- http only for the own relay at home or via Tailscale (Lumi itself rejects http to public hosts, see RelayRules). -->
+  <key>NSAppTransportSecurity</key>
+  <dict>
+    <key>NSAllowsLocalNetworking</key>
+    <true/>
+    <key>NSExceptionDomains</key>
+    <dict>
+      <key>ts.net</key>
+      <dict>
+        <key>NSIncludesSubdomains</key>
+        <true/>
+        <key>NSExceptionAllowsInsecureHTTPLoads</key>
+        <true/>
+      </dict>
+    </dict>
+  </dict>
   <key>UTExportedTypeDeclarations</key>
   <array>
     <dict>

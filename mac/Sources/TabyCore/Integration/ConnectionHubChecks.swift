@@ -60,7 +60,7 @@ enum ConnectionHubChecks {
       try expect(HermesConnector.isConnected("mcp_servers:\n  \"lumi\":\n    command: x\n"), "in Anführungszeichen")
     },
     CheckCase("Hermes: Sicherung bleibt das Original, Rechte werden übernommen, Symlink wird durchgeschrieben") {
-      let dir = NSTemporaryDirectory() + "lumi-hermes-" + UUID().uuidString
+      let dir = CheckTemp.root.path + "/lumi-hermes-" + UUID().uuidString
       try FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
       defer { try? FileManager.default.removeItem(atPath: dir) }
       let real = dir + "/real.yaml", link = dir + "/config.yaml"
@@ -92,7 +92,7 @@ enum ConnectionHubChecks {
       try expect(!HermesConnector.readOnlyTools.contains("add_task"))
     },
     CheckCase("Hermes: Datei mit Sicherung, atomar; erkennt HERMES_HOME und PATH") {
-      let dir = NSTemporaryDirectory() + "lumi-hermes-" + UUID().uuidString
+      let dir = CheckTemp.root.path + "/lumi-hermes-" + UUID().uuidString
       try FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
       defer { try? FileManager.default.removeItem(atPath: dir) }
       let path = dir + "/config.yaml"
@@ -110,7 +110,7 @@ enum ConnectionHubChecks {
       try expectEqual(bin.configPath, "/h/.hermes/config.yaml")
     },
     CheckCase("Hermes: Test mit Zeitlimit zeigt Ausgabe und Exit-Code") {
-      let dir = NSTemporaryDirectory() + "lumi-hermes-" + UUID().uuidString
+      let dir = CheckTemp.root.path + "/lumi-hermes-" + UUID().uuidString
       try FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
       defer { try? FileManager.default.removeItem(atPath: dir) }
       let ok = dir + "/hermes"

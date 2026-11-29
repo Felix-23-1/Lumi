@@ -143,7 +143,7 @@ enum VaultWriteChecks {
         try expectEqual(CoreServices.vaultTargetFolder(configured: "Lumi", typed: "Andere"), nil, "außerhalb Lumi")
       },
       CheckCase("Vault schreiben: fehlender Vault-Ordner wird nicht angelegt, Anhängen über 5 MB wird abgewiesen") {
-        let missing = NSTemporaryDirectory() + "lumi-fehlt-\(UUID().uuidString)"
+        let missing = CheckTemp.root.path + "/lumi-fehlt-\(UUID().uuidString)"
         var caught: MarkdownVault.WriteError?
         do { _ = try save(missing, "A", "x") } catch let e as MarkdownVault.WriteError { caught = e }
         try expectEqual(caught, .rootMissing, "Ordner fehlt")

@@ -323,7 +323,7 @@ public final class CoreServices: TabyServices {
     auto.onHint = { id, hint in hub.setStatusHint(id, hint) }
     autoStatus = auto
     mods = ModLibrary(root: options.modsRoot
-      ?? FileManager.default.temporaryDirectory.appendingPathComponent("taby-mods-\(UUID().uuidString)"))
+      ?? CheckTemp.root.appendingPathComponent("taby-mods-\(UUID().uuidString)"))
     // Einmalig (Flag in app_settings): ohne Flag wird der Schlüsselbund nur berührt, wenn noch ein Token in der DB steht.
     if !Self.tokensMovedToKeychain(store: store) {
       Self.moveTokensToKeychain(store: store, secrets: options.calendarSecrets)

@@ -5,7 +5,7 @@ import Foundation
 extension CoreServices {
   static let findFilesToolDef = ToolDef(
     name: "find_files",
-    description: "Sucht Dateien auf diesem Mac nach Name und Inhalt (höchstens 20, neueste zuerst). Läuft lokal.",
+    description: "Sucht Dateien auf diesem Mac nach Name und Inhalt und auf verbundenen Netzlaufwerken nach Name (höchstens 20, neueste zuerst). Läuft lokal.",
     parameters: ToolSchema.object(["query": ToolSchema.string("Suchbegriff")], required: ["query"]))
 
   /// Dateiwerkzeug für den Chat: nur, wenn Apple Intelligence das aktive Modell ist.
@@ -29,7 +29,11 @@ extension CoreServices {
   public func findFiles(_ query: String) async -> [FileHit] {
     let home = options.fileSearchHome ?? NSHomeDirectory()
     let run = options.fileSearchRunner ?? FileSearch.defaultRunner
-    return await Task.detached { FileSearch.find(query, home: home, run: run) }.value
+    let roots = Self.secretRoots(shares: settings.networkShares, volumes: options.shares.mountedVolumes())
+    let clock = self.clock
+    async let local = Task.detached { FileSearch.find(query, home: home, run: run) }.value
+    async let shared = Task.detached { ShareFileSearch.search(query, roots: roots, clock: clock) }.value
+    return ShareFileSearch.merge(await local, await shared)
   }
 
   public func summarizeFile(_ path: String) async -> ToolResult<String> {

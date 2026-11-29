@@ -22,9 +22,11 @@ public struct FileHit: Codable, Equatable, Identifiable, Sendable {
   public var modifiedAt: String?
   /// Art in Worten, z. B. "PDF-Dokument".
   public var kind: String?
+  /// Name des Netzlaufwerks, wenn der Treffer von dort kommt (sonst nil; fehlt in alten Daten).
+  public var share: String?
   public var id: String { path }
-  public init(path: String, name: String, modifiedAt: String? = nil, kind: String? = nil) {
-    self.path = path; self.name = name; self.modifiedAt = modifiedAt; self.kind = kind
+  public init(path: String, name: String, modifiedAt: String? = nil, kind: String? = nil, share: String? = nil) {
+    self.path = path; self.name = name; self.modifiedAt = modifiedAt; self.kind = kind; self.share = share
   }
 }
 

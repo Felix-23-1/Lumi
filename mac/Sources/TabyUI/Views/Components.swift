@@ -13,6 +13,9 @@ enum Theme {
   static let cardStroke = Color.white.opacity(0.08)
   static let raised = Color.white.opacity(0.06)
   static let raisedHover = Color.white.opacity(0.10)
+  /// Flächen des Mockups: s2 (#17181C) und s3 (#202228), z. B. die ausgefahrene Seitenspalte.
+  static let surface2 = Color(red: 0.090, green: 0.094, blue: 0.110)
+  static let surface3 = Color(red: 0.125, green: 0.133, blue: 0.157)
   static let capsule = Color.white.opacity(0.09)
   static let capsuleHover = Color.white.opacity(0.15)
 

@@ -481,7 +481,7 @@ private struct FlashCard: View {
 
 // MARK: - Offen (Board)
 
-/// Reiter links und rechts der Notch (jeder Reiter genau einmal, siehe Prüfung).
+/// Reiter der Seitenspalte (jeder Reiter genau einmal, siehe Prüfung).
 enum OpenBoardTabs {
   /// Standardreihenfolge nach Gruppen: Täglich, Planen, Kommunikation, Extras; Einstellungen immer rechts.
   static let left: [TabyTab] = [.today, .chat, .tasks, .calendar, .notes, .mail, .messages]
@@ -500,10 +500,12 @@ enum OpenBoardTabs {
     return out
   }
 
-  /// Sichtbare Reiter teilen: die erste Hälfte (aufgerundet) links der Notch, der Rest rechts.
-  static func split(_ tabs: [TabyTab]) -> (left: [TabyTab], right: [TabyTab]) {
-    let k = (tabs.count + 1) / 2
-    return (Array(tabs.prefix(k)), Array(tabs.dropFirst(k)))
+  /// Alt+↑/↓: Nachbar von `current` in der Spalte, rundherum. Ist `current` nicht darin (unter „Mehr“),
+  /// beginnt es vorn (abwärts) bzw. hinten (aufwärts). Leer: nil.
+  static func adjacent(to current: TabyTab, in tabs: [TabyTab], step: Int) -> TabyTab? {
+    guard !tabs.isEmpty else { return nil }
+    let i = tabs.firstIndex(of: current) ?? (step > 0 ? -1 : 0)
+    return tabs[((i + step) % tabs.count + tabs.count) % tabs.count]
   }
 
   /// Leiste: alle sichtbaren Reiter außer den ausgeblendeten; die liegen unter „Mehr“.
@@ -513,7 +515,12 @@ enum OpenBoardTabs {
     return (visible.filter { !h.contains($0.rawValue) }, visible.filter { h.contains($0.rawValue) })
   }
 
-  /// Gruppe eines Reiters für die feine Trennlinie in der Leiste: Tag, Kommunikation, Arbeit, Mehr, Einstellungen.
+  /// Titel der Gruppen (Index wie `group(_:)`) in der ausgefahrenen Seitenspalte.
+  static func groupTitle(_ group: Int) -> String {
+    ["Tag", "Kommunikation", "Arbeit", "Mehr", "System"][min(max(group, 0), 4)]
+  }
+
+  /// Gruppe eines Reiters für die Gruppierung in der Seitenspalte: Tag, Kommunikation, Arbeit, Mehr, Einstellungen.
   static func group(_ t: TabyTab) -> Int {
     switch t {
     case .today, .chat: 0
@@ -566,6 +573,15 @@ private struct OpenBoard: View {
   @State private var dropTarget: TabyTab?
   /// Verschiebung des Griffs beim Ziehen (folgt dem Zeiger mit Widerstand, federt zurück).
   @State private var handleDrag: CGFloat = 0
+  /// Zeiger über der Seitenspalte bzw. Reiter unter dem Zeiger.
+  @State private var hoverSidebar = false
+  @State private var hoverTab: TabyTab?
+  @FocusState private var focusedTab: TabyTab?
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
+  @Environment(\.tabySnapshot) private var snapshot
+
+  /// Flow-Kurve des Mockups (cubic-bezier .22,.7,.2,1).
+  private func flow(_ seconds: Double) -> Animation { .timingCurve(0.22, 0.7, 0.2, 1, duration: seconds) }
 
   var body: some View {
     let g = store.geometry
@@ -573,125 +589,186 @@ private struct OpenBoard: View {
     let settings = store.appState?.settings
     let visible = IslandExpansionRules.visible(OpenBoardTabs.ordered(settings?.tabOrder ?? []), settings: settings)
     let (primary, more) = OpenBoardTabs.bar(visible, hidden: settings?.hiddenTabs ?? [])
-    let (left, right) = OpenBoardTabs.split(primary)
-    let count = primary.count + (more.isEmpty ? 0 : 1)
-    let w = IslandMetrics.tabButtonWidth(count: count, notchWidth: g.notchWidth)
-    // Name neben dem aktiven Reiter nur, wenn die Leiste Platz hat (sonst Hilfetext wie bisher).
-    let nameFits = IslandMetrics.activeLabelFits(store.tab.title, count: count, notchWidth: g.notchWidth)
-    VStack(spacing: 0) {
-      // Reiter oben: links und rechts der Notch, je Seite eine Schiene.
-      HStack(spacing: 0) {
-        rail(left, more: [], primary: primary, width: w, named: nameFits, first: 0)
-          .frame(maxWidth: .infinity, alignment: .trailing)
-        Spacer(minLength: g.notchWidth + 28)
-        rail(right, more: more, primary: primary, width: w, named: nameFits, first: left.count)
-          .frame(maxWidth: .infinity, alignment: .leading)
+    ZStack(alignment: .topLeading) {
+      VStack(spacing: 0) {
+        // Streifen neben der Notch bleibt leer.
+        Color.clear.frame(height: IslandMetrics.bandHeight(g))
+        card
+          .padding(.leading, IslandMetrics.sidebarWidth + IslandMetrics.cardInset)
+          .padding(.trailing, IslandMetrics.cardInset)
+          .padding(.top, IslandMetrics.cardTopGap)
+        Spacer(minLength: 0)
       }
-      .padding(.horizontal, 8)
-      .frame(height: IslandMetrics.bandHeight(g))
-      card
-        .padding(.horizontal, IslandMetrics.cardInset)
-        .padding(.top, IslandMetrics.cardTopGap)
-      Spacer(minLength: 0)
+      .padding(.bottom, IslandMetrics.bottomInset)
+      sidebar(primary: primary, more: more)
+        .padding(.top, IslandMetrics.bandHeight(g))
     }
-    .padding(.bottom, IslandMetrics.bottomInset)
     .onAppear {
       guard !appeared else { return }
       appeared = true
     }
   }
 
-  /// Eine Seite der Notch als Schiene: Reiter (rechts zusätzlich „Mehr“) auf einer Kapsel.
-  private func rail(_ tabs: [TabyTab], more: [TabyTab], primary: [TabyTab], width w: CGFloat, named: Bool, first: Int) -> some View {
-    HStack(spacing: 4) {
-      ForEach(Array(tabs.enumerated()), id: \.element) { i, t in
-        tabButton(t, width: w, named: named, number: primary.firstIndex(of: t).map { $0 + 1 }).stagger(appeared, first + i)
-          .overlay(alignment: .leading) {
-            // Feine Trennlinie zwischen Gruppen; als Overlay, damit sich Breiten und Ziehen nicht verschieben.
-            if i > 0, OpenBoardTabs.group(tabs[i - 1]) != OpenBoardTabs.group(t) {
-              Capsule().fill(Color.white.opacity(0.18)).frame(width: 1, height: 12).offset(x: -3)
-            }
+  // MARK: Seitenspalte
+
+  /// Seitenspalte links: 64 pt mit Symbolen; bei Hover oder Tastaturfokus 208 pt mit Namen, über dem Inhalt.
+  private func sidebar(primary: [TabyTab], more: [TabyTab]) -> some View {
+    let expanded = hoverSidebar || focusedTab != nil || store.previewSidebarExpanded
+    let list = primary.filter { $0 != .settings }
+    let bodyAnim: Animation = reduceMotion ? .easeInOut(duration: 0.18) : flow(0.32)
+    return VStack(spacing: 0) {
+      TabyMascot(mood: store.mood, size: 32, glow: true, play: store.mascotPlay, still: store.mascotStill,
+                 gazeFrame: store.islandScreenRect)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.leading, 4)
+        .frame(height: 40)
+        .contentShape(Rectangle())
+        .onTapGesture { store.mascotTapped() }
+        .matchedGeometryEffect(id: "mascot", in: ns)
+        .mascotInteractions(store, drag: true)
+      let rows = VStack(spacing: 0) {
+        ForEach(Array(list.enumerated()), id: \.element) { i, t in
+          if i == 0 || OpenBoardTabs.group(list[i - 1]) != OpenBoardTabs.group(t) {
+            groupHeader(OpenBoardTabs.group(t), expanded: expanded)
           }
+          navItem(t, number: primary.firstIndex(of: t).map { $0 + 1 }, expanded: expanded)
+            .id(t)
+            .stagger(appeared, i)
+        }
       }
-      if !more.isEmpty { moreButton(more, width: w).stagger(appeared, primary.count) }
+      .padding(.top, 4)
+      if snapshot {
+        // ImageRenderer kann keine ScrollView zeichnen.
+        rows.frame(maxHeight: .infinity, alignment: .top)
+      } else {
+        ScrollViewReader { proxy in
+          ScrollView(.vertical, showsIndicators: false) { rows }
+            .onChange(of: store.tab) { _, t in
+              withAnimation(bodyAnim) { proxy.scrollTo(t) }
+            }
+        }
+      }
+      // Unten: ausgeblendete Reiter („Mehr“) und Einstellungen.
+      VStack(spacing: 0) {
+        if !more.isEmpty { moreItem(more, expanded: expanded) }
+        if primary.contains(.settings) {
+          groupHeader(OpenBoardTabs.group(.settings), expanded: expanded)
+          navItem(.settings, number: primary.firstIndex(of: .settings).map { $0 + 1 }, expanded: expanded)
+        }
+      }
+      .padding(.bottom, 20)
     }
-    .padding(.horizontal, 2)
-    .frame(height: 28)
-    .background(Capsule().fill(Color.white.opacity(0.07)))
-    .animation(.spring(response: 0.34, dampingFraction: 0.78), value: store.tab)
-    .simultaneousGesture(scrub(tabs, width: w))
+    .padding(.horizontal, 12)
+    .frame(width: expanded ? IslandMetrics.sidebarExpandedWidth : IslandMetrics.sidebarWidth, alignment: .leading)
+    .frame(maxHeight: .infinity)
+    .background(alignment: .leading) {
+      // Fläche s1 (laut Spec) mit weichem Rand; die untere linke Ecke folgt der Insel.
+      UnevenRoundedRectangle(bottomLeadingRadius: IslandMetrics.bottomRadius(.open), bottomTrailingRadius: 18,
+                             topTrailingRadius: 18)
+        .fill(Theme.card)
+        .overlay(UnevenRoundedRectangle(bottomLeadingRadius: IslandMetrics.bottomRadius(.open), bottomTrailingRadius: 18,
+                                        topTrailingRadius: 18).strokeBorder(Theme.cardStroke, lineWidth: 1))
+        .shadow(color: .black.opacity(0.35), radius: 14, x: 6)
+        .opacity(expanded ? 1 : 0)
+        .animation(reduceMotion ? .easeInOut(duration: 0.18) : flow(0.32), value: expanded)
+    }
+    .contentShape(Rectangle())
+    .onHover { hoverSidebar = $0 }
+    .animation(reduceMotion ? nil : flow(0.32), value: expanded)
+    .animation(reduceMotion ? .easeInOut(duration: 0.18) : flow(0.24), value: store.tab)
+    .accessibilityElement(children: .contain)
+    .accessibilityLabel("Seiten")
   }
 
-  /// Ziehen über die Schiene wählt den Reiter unter dem Zeiger (4 pt Abstand, 2 pt Rand).
-  private func scrub(_ tabs: [TabyTab], width w: CGFloat) -> some Gesture {
-    DragGesture(minimumDistance: 6)
-      .onChanged { value in
-        let i = Int(floor((value.location.x - 2) / (w + 4)))
-        guard tabs.indices.contains(i), tabs[i] != store.tab else { return }
-        store.selectTab(tabs[i])
+  /// Gruppentitel (ausgefahren) bzw. feine Linie (eingefahren) über den Reitern einer Gruppe.
+  private func groupHeader(_ group: Int, expanded: Bool) -> some View {
+    let title = OpenBoardTabs.groupTitle(group)
+    return Text(title.uppercased())
+      .font(.system(size: 10, weight: .semibold))
+      .tracking(0.4)
+      .foregroundStyle(Theme.tertiary)
+      .lineLimit(1)
+      .opacity(expanded ? 1 : 0)
+      .padding(.horizontal, 12)
+      .frame(maxWidth: .infinity, alignment: .leading)
+      .frame(height: 24)
+      .overlay(alignment: .leading) {
+        Rectangle().fill(Theme.cardStroke).frame(width: 14, height: 1).offset(x: 13)
+          .opacity(expanded ? 0 : 1)
       }
+      .accessibilityLabel(title)
+      .accessibilityAddTraits(.isHeader)
   }
 
-  private func tabButton(_ t: TabyTab, width: CGFloat, named: Bool, number: Int? = nil) -> some View {
+  /// Gleitende Markierung des aktiven Reiters: Fläche mit 2-pt-Akzentbalken links.
+  @ViewBuilder private func indicator(expanded: Bool) -> some View {
+    let mark = ZStack(alignment: .leading) {
+      RoundedRectangle(cornerRadius: 8, style: .continuous).fill(expanded ? Theme.surface3 : Theme.surface2)
+      Capsule().fill(Theme.blue).frame(width: 2).padding(.vertical, 8)
+    }
+    if reduceMotion { mark.transition(.opacity) } else { mark.matchedGeometryEffect(id: "activeTab", in: tabNS) }
+  }
+
+  @ViewBuilder private func navItem(_ t: TabyTab, number: Int?, expanded: Bool) -> some View {
     let active = store.tab == t && store.appState?.dayStartPrompt != true
-    let showName = active && named
-    let attention = t == .agents && !model.agentRequests.isEmpty
-      || (t != .agents && OpenBoardTabs.needsAttention(t, state: store.appState))
-    return Button {
+    let agentsWaiting = t == .agents && !model.agentRequests.isEmpty
+    let attention = agentsWaiting || (t != .agents && OpenBoardTabs.needsAttention(t, state: store.appState))
+    let lit = active || hoverTab == t
+    let item = Button {
       store.selectTab(t)
     } label: {
-      ZStack(alignment: .topTrailing) {
-        HStack(spacing: 4) {
-          Image(systemName: TabSymbol.name(t))
-            .font(.system(size: 13, weight: .semibold))
-            .foregroundStyle(active ? Color.white : Theme.secondary)
-            .frame(width: width, height: 24)
-          if showName {
-            Text(t.title)
-              .font(.system(size: 11, weight: .semibold))
-              .foregroundStyle(Color.white.opacity(0.92))
-              .lineLimit(1).fixedSize()
-              .padding(.trailing, 6)
-          }
-        }
-        .background {
-          if active {
-            Capsule().fill(Color.white.opacity(0.18))
-              .matchedGeometryEffect(id: "activeTab", in: tabNS)
-          }
-        }
-        .overlay {
-          if dropTarget == t { Capsule().stroke(Color.white.opacity(0.55), lineWidth: 1) }
-        }
-        if t == .agents && !model.agentRequests.isEmpty {
-          Circle().fill(MascotMood.alert.color).frame(width: 7, height: 7)
-            .shadow(color: MascotMood.alert.color, radius: 3)
-            .offset(x: -3, y: 1)
-        } else if OpenBoardTabs.needsAttention(t, state: store.appState) {
-          Circle().fill(MascotMood.idle.color).frame(width: 6, height: 6)
-            .shadow(color: MascotMood.idle.color, radius: 3)
-            .offset(x: -3, y: 1)
+      HStack(spacing: 12) {
+        Image(systemName: TabSymbol.name(t))
+          .font(.system(size: 14))
+          .foregroundStyle(lit ? Theme.text : Theme.tertiary)
+          .frame(width: 16)
+        Text(t.title)
+          .font(.system(size: 13, weight: active ? .semibold : .regular))
+          .foregroundStyle(lit ? Theme.text : Theme.secondary)
+          .lineLimit(1)
+          .opacity(expanded ? 1 : 0)
+          .animation(reduceMotion ? .easeInOut(duration: 0.18) : flow(0.18), value: expanded)
+        Spacer(minLength: 0)
+      }
+      .padding(.horizontal, 12)
+      .frame(height: IslandMetrics.sidebarItemHeight)
+      .background { if active { indicator(expanded: expanded) } }
+      .overlay {
+        if dropTarget == t { RoundedRectangle(cornerRadius: 8, style: .continuous).stroke(Theme.tertiary, lineWidth: 1) }
+      }
+      .overlay(alignment: .topLeading) {
+        if attention {
+          let c = agentsWaiting ? MascotMood.alert.color : MascotMood.idle.color
+          Circle().fill(c).frame(width: 6, height: 6).shadow(color: c, radius: 3).offset(x: 25, y: 7)
         }
       }
       .contentShape(Rectangle())
     }
-    .buttonStyle(TabButtonStyle())
+    .buttonStyle(.plain)
+    .focused($focusedTab, equals: t)
+    .onHover { inside in if inside { hoverTab = t } else if hoverTab == t { hoverTab = nil } }
     .help((t == .settings && store.appState?.update != nil ? "Update verfügbar" : t.title) + (number.map { "  ⌘\($0)" } ?? ""))
     .accessibilityLabel(attention ? "Hier ist etwas zu tun: \(t.title)" : t.title)
     .accessibilityAddTraits(active ? .isSelected : [])
-    .draggable(t.rawValue)
-    .dropDestination(for: String.self) { items, _ in
-      moveTab(items, onto: t)
-    } isTargeted: { targeted in
-      if targeted { dropTarget = t } else if dropTarget == t { dropTarget = nil }
+    if snapshot {
+      item
+    } else {
+      item
+        .draggable(t.rawValue)
+        .dropDestination(for: String.self) { items, _ in
+          moveTab(items, onto: t)
+        } isTargeted: { targeted in
+          if targeted { dropTarget = t } else if dropTarget == t { dropTarget = nil }
+        }
     }
   }
 
   /// „Mehr“: Menü mit den in den Einstellungen ausgeblendeten Reitern.
-  private func moreButton(_ more: [TabyTab], width: CGFloat) -> some View {
+  @ViewBuilder private func moreItem(_ more: [TabyTab], expanded: Bool) -> some View {
     let active = OpenBoardTabs.moreActive(current: store.tab, hidden: store.appState?.settings.hiddenTabs ?? [],
                                           dayStartPrompt: store.appState?.dayStartPrompt == true)
-    return Menu {
+    let label = moreLabel(active: active, expanded: expanded)
+    if snapshot { label } else { Menu {
       ForEach(more) { t in
         Button { store.selectTab(t) } label: { Label(t.title, systemImage: TabSymbol.name(t)) }
       }
@@ -700,24 +777,31 @@ private struct OpenBoard: View {
         SettingsEntry.show(.notch)
         store.selectTab(.settings)
       } label: { Label("Reiter anordnen …", systemImage: "slider.horizontal.3") }
-    } label: {
-      Image(systemName: "ellipsis.circle")
-        .font(.system(size: 13, weight: .semibold))
-        .foregroundStyle(active ? Color.white : Color.white.opacity(0.5))
-        .frame(width: width, height: 24)
-        .background {
-          if active {
-            Capsule().fill(Color.white.opacity(0.18))
-              .matchedGeometryEffect(id: "activeTab", in: tabNS)
-          }
-        }
-        .contentShape(Rectangle())
-    }
+    } label: { label }
     .menuStyle(.borderlessButton)
     .menuIndicator(.hidden)
-    .fixedSize()
     .help("Mehr")
     .accessibilityLabel("Mehr")
+    }
+  }
+
+  private func moreLabel(active: Bool, expanded: Bool) -> some View {
+      HStack(spacing: 12) {
+        Image(systemName: "ellipsis")
+          .font(.system(size: 14))
+          .foregroundStyle(active ? Theme.text : Theme.tertiary)
+          .frame(width: 16)
+        Text("Mehr")
+          .font(.system(size: 13, weight: active ? .semibold : .regular))
+          .foregroundStyle(active ? Theme.text : Theme.secondary)
+          .opacity(expanded ? 1 : 0)
+          .animation(reduceMotion ? .easeInOut(duration: 0.18) : flow(0.18), value: expanded)
+        Spacer(minLength: 0)
+      }
+      .padding(.horizontal, 12)
+      .frame(height: IslandMetrics.sidebarItemHeight)
+      .background { if active { indicator(expanded: expanded) } }
+      .contentShape(Rectangle())
   }
 
   /// Zieht einen Reiter auf die Position des Ziel-Reiters und speichert die Reihenfolge.
@@ -737,7 +821,6 @@ private struct OpenBoard: View {
   }
 
   private var card: some View {
-    let mood = store.mood
     let state = store.appState
     let kind = IslandCardRules.kind(dayStart: state?.dayStartPrompt == true,
                                     dayEnd: state?.dayEndPrompt == true,
@@ -763,12 +846,13 @@ private struct OpenBoard: View {
     if let focus = state?.focus, kind == .tab {
       lines = [FocusClock.statusLine(focus, now: Date())] + lines.prefix(1)
     }
+    let subtitle = kind == .tab && store.tab == .today ? Self.dateLine(store.wallClock()) : (lines.first ?? "")
     let h = IslandMetrics.cardContentHeight(store.contentHeight, cap: store.contentCap)
     let top = IslandMetrics.headerHeight
     return HStack(alignment: .top, spacing: IslandMetrics.splitGap) {
       // Kopfzeile über dem Inhalt (gleiche linke Kante); Seiten- und zweite Fläche beginnen unter ihr.
       VStack(alignment: .leading, spacing: 0) {
-        header(kind: kind, title: title, mood: mood)
+        header(kind: kind, title: title, subtitle: subtitle)
         content(kind)
           .environment(\.agentControlsInSidePane, store.sidePaneTab == .agents)
           .softTile(boxed: store.splitActive)
@@ -795,23 +879,30 @@ private struct OpenBoard: View {
     .padding(IslandMetrics.cardPadding)
   }
 
-  /// Kopfzeile über dem Inhalt (40 pt): Lumi (34) und Titel links; rechts die Agenten, die gerade
+  private static func dateLine(_ d: Date) -> String {
+    let f = DateFormatter()
+    f.locale = Locale(identifier: "de_DE")
+    f.dateFormat = "EEEE, d. MMMM"
+    return f.string(from: d)
+  }
+
+  /// Kopfzeile rechts der Seitenspalte (40 pt): Titel mit Zeile darunter; rechts die Agenten, die gerade
   /// etwas wollen oder arbeiten, und die Knöpfe (nur bei Reitern).
-  private func header(kind: IslandCardKind, title: String, mood: MascotMood) -> some View {
+  private func header(kind: IslandCardKind, title: String, subtitle: String) -> some View {
     HStack(spacing: 10) {
-      TabyMascot(mood: mood, size: 34, glow: true, play: store.mascotPlay, still: store.mascotStill,
-                 gazeFrame: store.islandScreenRect)
-        .contentShape(Rectangle())
-        .onTapGesture { store.mascotTapped() }
-        .matchedGeometryEffect(id: "mascot", in: ns)
-        .mascotInteractions(store, drag: true)
-      Text(title)
-        .font(.system(size: 15, weight: .semibold, design: .rounded))
-        .foregroundStyle(.white)
-        .lineLimit(1)
-        .minimumScaleFactor(0.7)
-        .contentTransition(.opacity)
-        .stagger(appeared, 2)
+      VStack(alignment: .leading, spacing: 0) {
+        Text(title)
+          .font(.system(size: 17, weight: .semibold))
+          .foregroundStyle(Theme.text)
+          .lineLimit(1)
+          .minimumScaleFactor(0.7)
+          .contentTransition(.opacity)
+        Text(subtitle)
+          .font(.system(size: 12))
+          .foregroundStyle(Theme.tertiary)
+          .lineLimit(1)
+      }
+      .stagger(appeared, 2)
       Spacer(minLength: 0)
       HStack(spacing: 6) {
         if !model.agentRequests.isEmpty {
@@ -831,6 +922,7 @@ private struct OpenBoard: View {
         HStack(spacing: 4) {
           searchButton; pinButton; windowButton; expandButton
           if store.splitAllowed { splitButton }
+          closeButton
         }
         .stagger(appeared, 4)
       }
@@ -891,13 +983,27 @@ private struct OpenBoard: View {
   /// Aktuellen Reiter in einem eigenen Fenster öffnen (mehr Platz, frei größenverstellbar).
   private var searchButton: some View {
     Button { withAnimation(.islandResize) { store.searchOpen.toggle() } } label: {
-      Image(systemName: "magnifyingglass")
+      HStack(spacing: 8) {
+        Text("Suchen").font(.system(size: 12)).fixedSize()
+        Text("⌘K").font(.system(size: 10, weight: .semibold)).foregroundStyle(Theme.tertiary)
+          .padding(.horizontal, 5)
+          .overlay(RoundedRectangle(cornerRadius: 4).stroke(Theme.cardStroke, lineWidth: 1))
+      }
+      .foregroundStyle(Theme.secondary)
+      .padding(.horizontal, 12).frame(height: 28).fixedSize()
+      .background(Capsule().fill(store.searchOpen ? Theme.surface3 : Theme.surface2))
     }
-    .buttonStyle(RoundIconButtonStyle(size: 24, filled: store.searchOpen))
-    .padding(.top, 2)
+    .buttonStyle(.plain)
     .keyboardShortcut("k", modifiers: .command)
     .help("Suchen in Aufgaben, Notizen, Terminen und Dateien  ⌘K")
     .accessibilityLabel("Suchen")
+  }
+
+  private var closeButton: some View {
+    Button { store.close() } label: { Image(systemName: "chevron.up") }
+      .buttonStyle(RoundIconButtonStyle(size: 24))
+      .help("Schließen  Esc")
+      .accessibilityLabel("Schließen")
   }
 
   /// Menü zum Wählen des zweiten Reiters (oder Aufheben der Teilung); `label` ist der sichtbare Knopf.
@@ -1054,14 +1160,6 @@ extension View {
           .padding(.horizontal, -8).padding(.vertical, -6)
       )
       .overlay(shape.strokeBorder(Color.white.opacity(0.035), lineWidth: 1).padding(.horizontal, -8).padding(.vertical, -6)))
-  }
-}
-
-private struct TabButtonStyle: ButtonStyle {
-  func makeBody(configuration: Configuration) -> some View {
-    configuration.label
-      .scaleEffect(configuration.isPressed ? 0.88 : 1)
-      .animation(.spring(response: 0.25, dampingFraction: 0.6), value: configuration.isPressed)
   }
 }
 

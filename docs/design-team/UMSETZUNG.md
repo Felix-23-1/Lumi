@@ -1,5 +1,7 @@
 # Umsetzung "Ruhig" – Übergabe an den Build-Chat
 
+> **Das vollständige Soll (genau wie das Mockup) steht in `MOCKUP-SPEC.md`.** Diese Datei hier beschreibt nur die ersten, schon geschriebenen Schritte.
+
 Stand: ungebaut. Auf dem Mac, auf dem das geschrieben wurde, bricht der Build ab (Plugin `SwiftUIMacros` fehlt in den Command Line Tools), deshalb ist **nichts kompiliert und nichts als Snapshot gesehen**. Vorlage: `docs/design-team/mockups/5-ruhig-flow.html`.
 
 ## Bitte prüfen

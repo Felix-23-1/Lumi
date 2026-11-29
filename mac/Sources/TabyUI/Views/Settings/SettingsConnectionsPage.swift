@@ -10,7 +10,7 @@ extension SettingsView {
     let state = privacyState ?? model.state ?? AppState()
     let groups = ConnectionHubLogic.filtered(ConnectionHubLogic.hub(state, hermes: hermesInfo), query: hubQuery)
     return VStack(alignment: .leading, spacing: 0) {
-      InputCapsule(placeholder: "Dienst suchen …", text: $hubQuery) { EmptyView() }
+      RuhigField(placeholder: "Dienst suchen …", text: $hubQuery, icon: "magnifyingglass", showsReturn: false) { EmptyView() }
         .padding(.bottom, 4)
       if groups.isEmpty {
         Text("Kein Dienst gefunden.").font(.system(size: 12)).foregroundStyle(Theme.tertiary).padding(.top, 16)
@@ -24,11 +24,11 @@ extension SettingsView {
           if hubOpen == card.id {
             hubPanel(card.id, state: state).padding(.bottom, 8).transition(.opacity)
           }
-          Rectangle().fill(Color.white.opacity(0.05)).frame(height: 0.5)
+          Rectangle().fill(Theme.hairline).frame(height: 1)
         }
       }
     }
-    .animation(Theme.spring, value: hubOpen)
+    .calm(Theme.spring, value: hubOpen)
     .task {
       guard hubPreview == nil else { hermesInfo = HermesInfo(found: hubPreview!.found, connected: hubPreview!.connected); return }
       let d = HermesConnector.detect()
@@ -37,10 +37,7 @@ extension SettingsView {
   }
 
   private func hubTitle(_ text: String) -> some View {
-    Text(text.uppercased())
-      .font(.system(size: 10, weight: .semibold)).tracking(0.6)
-      .foregroundStyle(Color.white.opacity(0.35))
-      .frame(maxWidth: .infinity, alignment: .leading)
+    RuhigCap(text: text)
       .padding(.top, 22).padding(.bottom, 4)
   }
 
@@ -137,24 +134,24 @@ struct ObsidianCard: View {
       HStack(spacing: 6) {
         Image(systemName: "folder").foregroundStyle(Theme.secondary)
         Text((form.markdownVaultPath as NSString).lastPathComponent)
-          .font(.system(size: 13, weight: .medium)).foregroundStyle(Theme.text).lineLimit(1)
+          .font(.system(size: 13)).foregroundStyle(Theme.text).lineLimit(1)
         Spacer(minLength: 4)
         Text(ObsidianLogic.noteCountText(noteCount))
-          .font(.system(size: 11)).foregroundStyle(Theme.secondary)
+          .font(.system(size: 12)).foregroundStyle(Theme.tertiary)
       }
       Text(form.markdownVaultPath)
         .font(.system(size: 11, design: .monospaced)).foregroundStyle(Theme.tertiary)
         .lineLimit(1).truncationMode(.middle)
       VStack(alignment: .leading, spacing: 4) {
         Text("Lumi schreibt in Unterordner")
-          .font(.system(size: 11, weight: .medium)).foregroundStyle(Theme.secondary)
+          .font(.system(size: 12)).foregroundStyle(Theme.tertiary)
         InputCapsule(placeholder: "Lumi", text: $folderDraft) {
           Button("Übernehmen", action: applyFolder)
             .buttonStyle(PillButtonStyle(kind: .secondary, compact: true))
             .disabled(folderDraft.trimmingCharacters(in: .whitespaces) == form.vaultWriteFolder)
         }
         if let folderError {
-          Banner(symbol: "exclamationmark.triangle.fill", text: folderError, tint: Theme.red)
+          Banner(symbol: "exclamationmark.triangle.fill", text: folderError, tint: Theme.warn)
         }
       }
       HStack(spacing: 8) {

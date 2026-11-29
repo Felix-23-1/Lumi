@@ -100,14 +100,14 @@ struct ExplainCard: View {
     if drafting {
       loadingRow
     } else if let draftFailure {
-      Banner(symbol: "exclamationmark.bubble.fill", text: draftFailure, tint: Theme.red)
+      Banner(symbol: "exclamationmark.bubble.fill", text: draftFailure, tint: Theme.warn)
     } else if let draft {
       answerText(draft)
     } else {
       switch state.phase {
       case .loading: loadingRow
       case .answer(let text): answerText(text)
-      case .failure(let message): Banner(symbol: "exclamationmark.bubble.fill", text: message, tint: Theme.red)
+      case .failure(let message): Banner(symbol: "exclamationmark.bubble.fill", text: message, tint: Theme.warn)
       }
     }
   }
@@ -151,18 +151,12 @@ struct ExplainCard: View {
 
   /// Nachfrage direkt in der Karte: Return schickt sie mit dem markierten Text in den Chat und sendet sie.
   private var followUpLine: some View {
-    HStack(spacing: 6) {
-      TextField("Nachfragen …", text: $followUp)
-        .textFieldStyle(.plain)
-        .font(.system(size: 12)).foregroundStyle(Theme.text)
-        .onSubmit(askFollowUp)
+    RuhigField(placeholder: "Nachfragen …", text: $followUp, icon: "bubble.left", showsReturn: false, onSubmit: askFollowUp) {
       Button(action: askFollowUp) { Image(systemName: "arrow.up") }
-        .buttonStyle(RoundIconButtonStyle(size: 20, filled: !followUp.trimmingCharacters(in: .whitespaces).isEmpty))
+        .buttonStyle(RoundIconButtonStyle(size: 28, filled: !followUp.trimmingCharacters(in: .whitespaces).isEmpty))
         .disabled(followUp.trimmingCharacters(in: .whitespaces).isEmpty)
         .accessibilityLabel("Nachfrage senden")
     }
-    .padding(.horizontal, 10).padding(.vertical, 5)
-    .background(Capsule().fill(Theme.capsule))
   }
 
   private func askFollowUp() {
@@ -205,12 +199,8 @@ struct ExplainCard: View {
   }
 
   private func pill(_ title: String, action: @escaping () -> Void) -> some View {
-    Button { action() } label: {
-      Text(title).font(.system(size: 12, weight: .medium)).foregroundStyle(Theme.text)
-        .padding(.horizontal, 10).padding(.vertical, 5)
-        .background(Capsule().fill(Theme.raised))
-    }
-    .buttonStyle(.plain)
+    Button(title) { action() }
+      .buttonStyle(PillButtonStyle(kind: .secondary, compact: true))
   }
 
   /// Vorlesen auf Wunsch; während einer Mitschrift bleibt es still (Hinweis statt Stimme).
@@ -238,9 +228,7 @@ struct DraftSignatureField: View {
 
   var body: some View {
     FieldRow(label: "Grußformel für Antwortentwürfe") {
-      TextField("Freundliche Grüße", text: $signature)
-        .textFieldStyle(.plain)
-        .font(.system(size: 12, weight: .medium)).foregroundStyle(Theme.text)
+      RuhigField(placeholder: "Freundliche Grüße", text: $signature, icon: "signature", showsReturn: false) { EmptyView() }
     }
   }
 }

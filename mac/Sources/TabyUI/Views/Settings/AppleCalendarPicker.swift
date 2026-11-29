@@ -23,7 +23,7 @@ struct AppleCalendarPicker: View {
     VStack(alignment: .leading, spacing: 4) {
       Text(chosen.isEmpty ? "Kalender: alle werden gelesen. Tippe auf einen, um nur bestimmte zu nehmen."
                           : "Kalender: nur die markierten werden gelesen.")
-        .font(.system(size: 11)).foregroundStyle(Theme.secondary)
+        .font(.system(size: 12)).foregroundStyle(Theme.tertiary)
       WrapLayout(spacing: 4) {
         ForEach(calendars) { c in
           ChoiceChip(text: c.account.isEmpty ? c.title : "\(c.title) · \(c.account)",

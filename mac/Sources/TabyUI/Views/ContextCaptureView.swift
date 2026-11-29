@@ -12,9 +12,9 @@ struct ContextCaptureView: View {
   var body: some View {
     VStack(alignment: .leading, spacing: 10) {
       Text(context.app)
-        .font(.system(size: 11, weight: .medium)).foregroundStyle(Theme.secondary)
+        .font(.system(size: 11)).foregroundStyle(Theme.secondary)
       Text(context.title)
-        .font(.system(size: 15, weight: .medium)).foregroundStyle(Theme.text).lineLimit(2)
+        .font(.system(size: 15, weight: .semibold)).foregroundStyle(Theme.text).lineLimit(2)
       if let detail = detailLine {
         Text(detail)
           .font(.system(size: 11)).foregroundStyle(Theme.tertiary).lineLimit(1).truncationMode(.middle)
@@ -23,11 +23,8 @@ struct ContextCaptureView: View {
         target("Notiz", .note)
         target("Aufgabe", .task)
         target("Später lesen", .readLater)
-        Button { onDone() } label: {
-          Text("Abbrechen").font(.system(size: 12)).foregroundStyle(Theme.secondary)
-            .padding(.horizontal, 10).padding(.vertical, 5)
-        }
-        .buttonStyle(.plain)
+        Button("Abbrechen") { onDone() }
+          .buttonStyle(PillButtonStyle(kind: .ghost, compact: true))
       }
       .disabled(busy)
     }
@@ -40,12 +37,8 @@ struct ContextCaptureView: View {
   }
 
   private func target(_ title: String, _ kind: CaptureTarget) -> some View {
-    Button { save(kind) } label: {
-      Text(title).font(.system(size: 12, weight: .medium)).foregroundStyle(Theme.text)
-        .padding(.horizontal, 10).padding(.vertical, 5)
-        .background(Capsule().fill(Theme.raised))
-    }
-    .buttonStyle(.plain)
+    Button(title) { save(kind) }
+      .buttonStyle(PillButtonStyle(kind: .secondary, compact: true))
   }
 
   private func save(_ kind: CaptureTarget) {

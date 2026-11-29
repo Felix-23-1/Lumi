@@ -73,7 +73,7 @@ struct AuditCard: View {
   private func row(_ e: AuditEntry) -> some View {
     VStack(alignment: .leading, spacing: 1) {
       HStack(alignment: .firstTextBaseline, spacing: 8) {
-        Text(e.summary).font(.system(size: 13, weight: .medium)).foregroundStyle(Theme.text).lineLimit(1)
+        Text(e.summary).font(.system(size: 13)).foregroundStyle(Theme.text).lineLimit(1)
         Spacer(minLength: 4)
         Text(AuditLogic.time(e.at)).font(.system(size: 11)).foregroundStyle(Theme.tertiary)
       }

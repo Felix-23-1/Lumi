@@ -9,12 +9,9 @@ extension SettingsView {
   var assistantSection: some View {
     VStack(alignment: .leading, spacing: 8) {
       SectionHeader(symbol: "person.wave.2", title: "Assistent", info: "Kontakte: Cloud-Modelle sehen nur Namen und Firmen; Adressen setzt Lumi beim Senden lokal ein.")
-      FieldRow(label: "Persönlichkeit") {
-        HStack(spacing: 4) {
-          ForEach(SettingsLogic.personalities, id: \.0) { p, label in
-            ChoiceChip(text: label, selected: form.personality == p) { form.personality = p }
-          }
-          Spacer(minLength: 0)
+      FieldRow(label: "Persönlichkeit", inline: true) {
+        RuhigSeg(items: SettingsLogic.personalities.map { (id: $0.0, title: $0.1) }, selected: form.personality) {
+          form.personality = $0
         }
       }
       FieldRow(label: "Vorgabe fürs Briefing",
@@ -46,7 +43,7 @@ extension SettingsView {
       FieldRow(label: BirthdayLogic.hint) {
         InputCapsule(placeholder: BirthdayLogic.placeholder, text: birthdayBinding)
         if let message = birthdayMessage {
-          Text(message).font(.system(size: 11)).foregroundStyle(Theme.red)
+          Banner(symbol: "exclamationmark.circle.fill", text: message)
         }
       }
     }
@@ -101,7 +98,7 @@ extension SettingsView {
             }
             if form.voiceName == "system" {
               Text("Siri-Stimmen (z. B. „Stimme 2“) gibt macOS nur als Systemstimme frei: Systemeinstellungen → Bedienungshilfen → Gesprochene Inhalte → Systemstimme → Siri-Stimme wählen. Lumi spricht dann damit.")
-                .font(.system(size: 10)).foregroundStyle(.white.opacity(0.55)).fixedSize(horizontal: false, vertical: true)
+                .font(.system(size: 12)).foregroundStyle(Theme.tertiary).fixedSize(horizontal: false, vertical: true)
             }
           }
         }
@@ -138,7 +135,7 @@ extension SettingsView {
         }
       }
     }
-    .animation(Theme.spring, value: form.voiceEnabled)
+    .calm(Theme.spring, value: form.voiceEnabled)
     .task { voices = await model.services.availableVoices() }
     .tabyCard()
   }
@@ -154,11 +151,9 @@ extension SettingsView {
                  info: "Lumi legt nach Gesprächen kurze Zusammenfassungen im Lumi-Ordner deines Vaults ab und schaut dort nach, wenn du dich auf Früheres beziehst.")
       if form.vaultMemory && !ObsidianLogic.isConnected(path: form.markdownVaultPath) {
         HStack(spacing: 6) {
-          Text("Dafür ist noch kein Obsidian-Ordner verbunden.").font(.system(size: 11)).foregroundStyle(Theme.tertiary)
-          Button { SettingsEntry.show(.connections) } label: {
-            Text("Ordner verbinden").font(.system(size: 11, weight: .medium)).foregroundStyle(Theme.blue)
-          }
-          .buttonStyle(.plain)
+          Text("Dafür ist noch kein Obsidian-Ordner verbunden.").font(.system(size: 12)).foregroundStyle(Theme.tertiary)
+          Button("Ordner verbinden") { SettingsEntry.show(.connections) }
+            .buttonStyle(PillButtonStyle(kind: .link, compact: true))
         }
       }
     }
@@ -174,7 +169,7 @@ extension SettingsView {
       ForEach(memories) { m in
         HoverRow { hover in
           HStack(spacing: 8) {
-            Image(systemName: "pin.fill").font(.system(size: 10)).foregroundStyle(Theme.tertiary)
+            Image(systemName: "pin.fill").font(.system(size: 12)).foregroundStyle(Theme.tertiary)
             Text(m.text).font(.system(size: 13)).foregroundStyle(Theme.text).lineLimit(2)
             Spacer(minLength: 4)
             if hover {
@@ -184,7 +179,7 @@ extension SettingsView {
                   await done(r.errorMessage, success: "Vergessen")
                 }
               } label: { Image(systemName: "trash") }
-                .buttonStyle(RoundIconButtonStyle(size: 22, tint: Theme.red.opacity(0.8)))
+                .buttonStyle(RoundIconButtonStyle(size: 22, tint: Theme.secondary))
                 .help("Vergessen")
                 .transition(.scale(scale: 0.6).combined(with: .opacity))
             }
@@ -192,14 +187,13 @@ extension SettingsView {
         }
         .transition(Theme.rowTransition)
       }
-      InputCapsule(placeholder: "Etwas merken …", text: $newMemory)
-        .onSubmit(addMemory)
+      RuhigField(placeholder: "Etwas merken …", text: $newMemory, icon: "plus", onSubmit: addMemory) { EmptyView() }
         .withInfo("Im Chat geht auch: „Merk dir, dass…“. Gemerktes fließt in jede Antwort ein.")
       if let label = model.undoBannerLabel, ViewSupportLogic.undoVisible(label) {
         UndoBanner(label: label).transition(.opacity)
       }
     }
-    .animation(Theme.spring, value: memories)
+    .calm(Theme.spring, value: memories)
     .tabyCard()
   }
 

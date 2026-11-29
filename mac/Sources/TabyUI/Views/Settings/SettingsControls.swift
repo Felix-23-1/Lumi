@@ -3,20 +3,34 @@ import AppKit
 import SwiftUI
 import TabyCore
 
-/// Beschriftung über einem Feld.
+/// Einstellungszeile: Beschriftung (13 pt) mit Hilfe-ⓘ. Standard: Bedienelement darunter (breite Felder);
+/// mit `inline` steht es rechts neben der Beschriftung (Segment, Menü, Zähler).
 struct FieldRow<Content: View>: View {
   let label: String
   /// Erklärung hinter dem ⓘ neben der Beschriftung (statt einer losen Hinweiszeile unter dem Feld).
   var info: String? = nil
+  var inline = false
   @ViewBuilder var content: () -> Content
   var body: some View {
-    VStack(alignment: .leading, spacing: 4) {
-      HStack(spacing: 2) {
-        Text(label).font(.system(size: 11, weight: .medium)).foregroundStyle(Theme.tertiary)
-        if let info { InfoTip(text: info) }
+    if inline {
+      HStack(spacing: 12) {
+        labelView
+        Spacer(minLength: 8)
+        content()
       }
-      .padding(.leading, 4)
-      content()
+      .frame(minHeight: 38)
+    } else {
+      VStack(alignment: .leading, spacing: 6) {
+        labelView
+        content()
+      }
+    }
+  }
+
+  private var labelView: some View {
+    HStack(spacing: 2) {
+      Text(label).font(.system(size: 13)).foregroundStyle(Theme.text)
+      if let info { InfoTip(text: info) }
     }
   }
 }
@@ -35,14 +49,13 @@ struct SourceRow: View {
       VStack(alignment: .leading, spacing: 4) {
         HStack(spacing: 8) {
           Image(systemName: source.kind.symbol)
-            .font(.system(size: 11, weight: .semibold))
-            .foregroundStyle(source.kind.color)
+            .font(.system(size: 12))
+            .foregroundStyle(Theme.secondary)
             .frame(width: 24, height: 24)
-            .background(Circle().fill(source.kind.color.opacity(0.15)))
           VStack(alignment: .leading, spacing: 1) {
-            HStack(spacing: 5) {
-              Text(source.kind.germanName).font(.system(size: 13, weight: .medium)).foregroundStyle(Theme.text)
-              if isDefault { Chip(text: "Standard", symbol: "pencil", tint: Theme.blue) }
+            HStack(spacing: 6) {
+              Text(source.kind.germanName).font(.system(size: 13)).foregroundStyle(Theme.text)
+              if isDefault { RuhigMeta(text: "Standard", dot: .accent) }
             }
             Text(SettingsLogic.sourceDetail(source)).font(.system(size: 11)).foregroundStyle(Theme.secondary)
               .lineLimit(1).truncationMode(.middle)
@@ -60,10 +73,10 @@ struct SourceRow: View {
             .help(source.enabled ? "An" : "Aus")
         }
         if let h = health {
-          HStack(spacing: 5) {
-            StatusDot(color: h.ok ? Theme.green : Theme.red, size: 6)
-            Text(h.message ?? (h.ok ? "Erreichbar" : "Fehler")).font(.system(size: 11))
-              .foregroundStyle(h.ok ? Theme.green : Theme.red)
+          HStack(spacing: 6) {
+            RuhigDot(kind: h.ok ? .accent : .warn)
+            Text(h.message ?? (h.ok ? "Erreichbar" : "Fehler")).font(.system(size: 12))
+              .foregroundStyle(Theme.secondary)
           }
           .padding(.leading, 32)
           .transition(.opacity)
@@ -73,16 +86,17 @@ struct SourceRow: View {
   }
 }
 
+/// Schalter "sw": 34 × 20, Akzent wenn an.
 struct MiniSwitch: View {
   let isOn: Bool
   let action: () -> Void
   var body: some View {
     Button(action: action) {
       ZStack(alignment: isOn ? .trailing : .leading) {
-        Capsule().fill(isOn ? Theme.green : Theme.capsuleHover).frame(width: 30, height: 18)
-        Circle().fill(.white).frame(width: 14, height: 14).padding(2)
+        Capsule().fill(isOn ? Theme.accent : Theme.surface3).frame(width: 34, height: 20)
+        Circle().fill(.white).frame(width: 16, height: 16).padding(2)
       }
-      .animation(Theme.snappy, value: isOn)
+      .calm(value: isOn)
     }
     .buttonStyle(.plain)
     .accessibilityLabel(isOn ? "An" : "Aus")
@@ -98,7 +112,7 @@ struct ModelMenu: View {
   @Environment(\.tabySnapshot) private var snapshot
 
   var body: some View {
-    let icon = Image(systemName: "chevron.down.circle.fill").font(.system(size: 16)).foregroundStyle(Theme.secondary)
+    let icon = Image(systemName: "chevron.up.chevron.down").font(.system(size: 10)).foregroundStyle(Theme.tertiary)
     Group {
       if snapshot {
         icon
@@ -118,6 +132,39 @@ struct ModelMenu: View {
   }
 }
 
+/// Ruhige Modellzeile: aktueller Wert in t2 und Pfeil; Klick öffnet die Modellliste (im Snapshot nur der Wert).
+struct ModelValueMenu: View {
+  let value: String
+  let placeholder: String
+  let models: [String]
+  var onOpen: () -> Void = {}
+  let pick: (String) -> Void
+  @Environment(\.tabySnapshot) private var snapshot
+
+  var body: some View {
+    let label = HStack(spacing: 6) {
+      Text(value.isEmpty ? placeholder : value).font(.system(size: 13))
+        .foregroundStyle(value.isEmpty ? Theme.tertiary : Theme.secondary).lineLimit(1).truncationMode(.middle)
+      Image(systemName: "chevron.up.chevron.down").font(.system(size: 10)).foregroundStyle(Theme.tertiary)
+    }
+    Group {
+      if snapshot {
+        label
+      } else {
+        Menu {
+          if models.isEmpty { Text("Keine Vorschläge. „Modelle laden“ holt die Liste.") }
+          ForEach(models, id: \.self) { m in Button(m) { pick(m) } }
+        } label: { label }
+          .menuStyle(.borderlessButton)
+          .menuIndicator(.hidden)
+          .fixedSize()
+          .simultaneousGesture(TapGesture().onEnded { onOpen() })
+      }
+    }
+    .help("Modell auswählen")
+    .accessibilityLabel("Modell im Chat: \(value.isEmpty ? placeholder : value)")
+  }
+}
 
 /// Eine Notion-Quelle in der Einstellungsliste: Name, Kategorie, Link (sofort gespeichert).
 struct NotionSourceRow: View {
@@ -140,37 +187,23 @@ struct NotionSourceRow: View {
   var body: some View {
     VStack(alignment: .leading, spacing: 6) {
       HStack(spacing: 6) {
-        field($name, placeholder: "Name", size: 12, mono: false)
+        RuhigField(placeholder: "Name", text: $name, icon: "pencil", showsReturn: false) { EmptyView() }
           .onChange(of: name) { _, v in onUpdate(v, nil, nil) }
         Button("✕", action: onRemove)
           .buttonStyle(PillButtonStyle(kind: .ghost, compact: true))
       }
       HStack(spacing: 4) {
-        Text("Art:").font(.system(size: 11)).foregroundStyle(Theme.tertiary)
+        Text("Art:").font(.system(size: 12)).foregroundStyle(Theme.tertiary)
         ForEach(NotionSourceCategory.allCases, id: \.self) { c in
           ChoiceChip(text: c.title, selected: source.category == c) { onUpdate(nil, c, nil) }
         }
       }
       Text("Der Name oben ist der Chip im Notion-Reiter – eigener Name oder, nach dem Einfügen des Links, der Titel aus Notion. Die Art bestimmt nur, wie die Quelle gelesen wird.")
-        .font(.system(size: 10.5)).foregroundStyle(Theme.tertiary)
-      field($link, placeholder: "Notion-Link oder ID", size: 12, mono: true)
+        .font(.system(size: 12)).foregroundStyle(Theme.tertiary)
+      RuhigField(placeholder: "Notion-Link oder ID", text: $link, icon: "link", showsReturn: false) { EmptyView() }
         .onChange(of: link) { _, v in onUpdate(nil, nil, v) }
     }
     .padding(.vertical, 4)
-  }
-
-  /// Snapshots zeigen Text statt des nativen Feldes (wie InputCapsule).
-  @ViewBuilder
-  private func field(_ text: Binding<String>, placeholder: String, size: CGFloat, mono: Bool) -> some View {
-    let font = Font.system(size: size, weight: mono ? .regular : .medium, design: mono ? .monospaced : .default)
-    if snapshot {
-      Text(text.wrappedValue.isEmpty ? placeholder : text.wrappedValue)
-        .font(font).foregroundStyle(text.wrappedValue.isEmpty ? Theme.tertiary : Theme.text)
-        .lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
-    } else {
-      TextField(placeholder, text: text)
-        .textFieldStyle(.plain).font(font).frame(maxWidth: .infinity, alignment: .leading)
-    }
   }
 }
 
@@ -185,7 +218,7 @@ struct SidebarRow: View {
     Button(action: action) {
       HStack(spacing: 8) {
         Image(systemName: symbol)
-          .font(.system(size: 12, weight: .medium))
+          .font(.system(size: 12))
           .foregroundStyle(selected ? Theme.text : Theme.secondary)
           .frame(width: 18)
         Text(title)
@@ -195,7 +228,7 @@ struct SidebarRow: View {
         Spacer(minLength: 0)
       }
       .padding(.horizontal, 10).frame(height: 30)
-      .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(selected ? Color.white.opacity(0.08) : Color.clear))
+      .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(selected ? Theme.surface2 : Color.clear))
       .contentShape(Rectangle())
     }
     .buttonStyle(.plain)
@@ -271,9 +304,9 @@ struct NotionAccountBlock: View {
         }
       }
       HStack(spacing: 6) {
-        StatusDot(color: connected ? Theme.green : Theme.red, size: 6)
+        RuhigDot(kind: connected ? .accent : .warn)
         Text(connected ? "Verbunden" : "Zugangscode fehlt")
-          .font(.system(size: 12)).foregroundStyle(connected ? Theme.secondary : Theme.red)
+          .font(.system(size: 12)).foregroundStyle(Theme.secondary)
       }
       if let legacyControls {
         legacyControls
@@ -289,13 +322,12 @@ struct NotionAccountBlock: View {
         }
       }
       if let message {
-        Label(message.text, systemImage: message.ok ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
-          .font(.system(size: 11, weight: .medium)).foregroundStyle(message.ok ? Theme.green : Theme.red)
-          .fixedSize(horizontal: false, vertical: true)
+        Banner(symbol: message.ok ? "checkmark.circle.fill" : "exclamationmark.triangle.fill", text: message.text,
+               tint: message.ok ? Theme.accent : Theme.warn)
       }
     }
-    .padding(10)
-    .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Theme.capsule))
+    .padding(.vertical, 8)
+    .overlay(alignment: .top) { Rectangle().fill(Theme.hairline).frame(height: 1) }
     .confirmationDialog("Aufgaben behalten oder löschen?", isPresented: $removing, titleVisibility: .visible) {
       Button("Behalten") { remove(deleteTasks: false) }
       Button("Aufgaben löschen", role: .destructive) { remove(deleteTasks: true) }
@@ -310,11 +342,7 @@ struct NotionAccountBlock: View {
   @ViewBuilder private var header: some View {
     HStack(spacing: 6) {
       if renaming {
-        TextField("Name", text: $nameDraft)
-          .textFieldStyle(.plain).font(.system(size: 13, weight: .semibold))
-          .padding(.horizontal, 8).padding(.vertical, 4)
-          .background(Capsule().fill(Theme.capsuleHover))
-          .onSubmit { rename() }
+        RuhigField(placeholder: "Name", text: $nameDraft, icon: "pencil", showsReturn: false, onSubmit: { rename() }) { EmptyView() }
           .onExitCommand { renaming = false }
           .accessibilityLabel("Name des Notion-Zugangs")
         Button("Speichern") { rename() }
@@ -433,9 +461,7 @@ struct NotionAccountAdder: View {
           .font(.system(size: 11)).foregroundStyle(Theme.secondary)
       }
       if let message {
-        Label(message, systemImage: "exclamationmark.triangle.fill")
-          .font(.system(size: 11, weight: .medium)).foregroundStyle(Theme.red)
-          .fixedSize(horizontal: false, vertical: true)
+        Banner(symbol: "exclamationmark.triangle.fill", text: message)
       }
     }
   }
@@ -466,8 +492,8 @@ struct NotionAccountAdder: View {
           .buttonStyle(PillButtonStyle(kind: .ghost, compact: true))
       }
     }
-    .padding(10)
-    .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Theme.capsule))
+    .padding(.vertical, 8)
+    .overlay(alignment: .top) { Rectangle().fill(Theme.hairline).frame(height: 1) }
   }
 
   private func add() {

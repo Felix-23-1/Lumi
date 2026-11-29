@@ -64,8 +64,9 @@ extension SettingsView {
           Button("Verbindung testen") { testCalDAV() }
             .buttonStyle(PillButtonStyle(kind: .ghost, compact: true))
           if let t = caldavTest {
+            RuhigDot(kind: t.ok ? .accent : .warn)
             Text(t.ok ? "Verbindung klappt" : (t.message ?? "Verbindung fehlgeschlagen"))
-              .font(.system(size: 12)).foregroundStyle(t.ok ? Theme.green : Theme.red)
+              .font(.system(size: 12)).foregroundStyle(Theme.secondary)
           }
         }
       case .notion:
@@ -83,8 +84,8 @@ extension SettingsView {
           .buttonStyle(PillButtonStyle(kind: .primary, compact: true))
       }
     }
-    .padding(10)
-    .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Theme.raised))
+    .padding(.vertical, 10)
+    .overlay(alignment: .top) { Rectangle().fill(Theme.hairline).frame(height: 1) }
   }
 
   func upsert(_ draft: CalendarSourceDraft) {

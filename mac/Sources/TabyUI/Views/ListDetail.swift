@@ -104,14 +104,14 @@ struct ListRow: View {
       VStack(alignment: .leading, spacing: 1) {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
           HStack(spacing: 7) {
-            if unread { Circle().fill(Theme.blue).frame(width: 6, height: 6) }
+            if unread { Circle().fill(Theme.accent).frame(width: 6, height: 6) }
             Text(title)
               .font(.system(size: 13, weight: unread ? .semibold : .regular))
               .foregroundStyle(Theme.text)
               .lineLimit(1)
           }
           Spacer(minLength: 4)
-          if flagged { Image(systemName: "flag.fill").font(.system(size: 9)).foregroundStyle(Theme.amber) }
+          if flagged { Image(systemName: "flag.fill").font(.system(size: 9)).foregroundStyle(Theme.accent) }
           Text(time).font(.system(size: 11)).foregroundStyle(Theme.tertiary).lineLimit(1)
         }
         Text(preview.isEmpty ? " " : preview)
@@ -125,7 +125,7 @@ struct ListRow: View {
       .contentShape(Rectangle())
     }
     .buttonStyle(.plain)
-    .onHover { h in withAnimation(.easeOut(duration: 0.18)) { hover = h } }
+    .onHover { h in withAnimation(Theme.snappy) { hover = h } }
     .accessibilityValue(accessibilityValue ?? (unread ? "ungelesen" : "gelesen"))
     .accessibilityAddTraits(selected ? .isSelected : [])
   }
@@ -181,172 +181,5 @@ struct DetailParagraphs: View {
       }
     }
     .frame(maxWidth: 440, alignment: .leading)
-  }
-}
-
-enum DetailButtonKind { case primary, secondary, link, danger }
-
-/// Knöpfe des Details: 28 hoch, Pille, 600 12. Primär Akzent, sekundär s2, Link ohne Fläche.
-struct DetailButtonStyle: ButtonStyle {
-  var kind: DetailButtonKind = .secondary
-  @Environment(\.isEnabled) private var enabled
-
-  func makeBody(configuration: Configuration) -> some View {
-    StyleBody(configuration: configuration, kind: kind, enabled: enabled)
-  }
-
-  private struct StyleBody: View {
-    let configuration: ButtonStyleConfiguration
-    let kind: DetailButtonKind
-    let enabled: Bool
-    @State private var hover = false
-
-    var body: some View {
-      configuration.label
-        .font(.system(size: 12, weight: .semibold))
-        .foregroundStyle(foreground)
-        .padding(.horizontal, kind == .link || kind == .danger ? 10 : 14)
-        .frame(height: 28)
-        .background(Capsule().fill(fill))
-        .scaleEffect(configuration.isPressed ? 0.97 : 1)
-        .opacity(enabled ? 1 : 0.45)
-        .contentShape(Capsule())
-        .onHover { h in withAnimation(.easeOut(duration: 0.18)) { hover = h } }
-        .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
-    }
-
-    private var foreground: Color {
-      switch kind {
-      case .primary: Color(red: 0.05, green: 0.06, blue: 0.09)
-      case .secondary: Theme.text
-      case .link: Theme.blue
-      case .danger: Theme.red
-      }
-    }
-
-    private var fill: Color {
-      switch kind {
-      case .primary: hover ? Theme.blue.opacity(0.88) : Theme.blue
-      case .secondary: hover ? Theme.surface3 : Theme.surface2
-      case .link, .danger: hover ? Theme.surface2 : .clear
-      }
-    }
-  }
-}
-
-/// Ruhiger Umschalter: Pille s2, Segmente 24 hoch, aktiv s3 und 600.
-struct QuietSegment<ID: Hashable>: View {
-  let items: [(id: ID, title: String)]
-  @Binding var selection: ID
-
-  var body: some View {
-    HStack(spacing: 2) {
-      ForEach(items, id: \.id) { item in
-        let on = item.id == selection
-        Button { withAnimation(.easeOut(duration: 0.18)) { selection = item.id } } label: {
-          Text(item.title)
-            .font(.system(size: 12, weight: on ? .semibold : .regular))
-            .foregroundStyle(on ? Theme.text : Theme.secondary)
-            .padding(.horizontal, 10)
-            .frame(height: 24)
-            .background(Capsule().fill(on ? Theme.surface3 : .clear))
-            .contentShape(Capsule())
-        }
-        .buttonStyle(.plain)
-        .accessibilityAddTraits(on ? .isSelected : [])
-      }
-    }
-    .padding(2)
-    .background(Capsule().fill(Theme.surface2))
-    .fixedSize()
-  }
-}
-
-/// Textknopf `link` für den Kennzeichen-Filter: aktiv Akzent und 600, sonst t3; kein Chip, kein Rahmen.
-struct QuietPill: View {
-  let text: String
-  let selected: Bool
-  let action: () -> Void
-  @State private var hover = false
-
-  var body: some View {
-    Button(action: action) {
-      Text(text)
-        .font(.system(size: 12, weight: selected ? .semibold : .regular))
-        .foregroundStyle(selected ? Theme.blue : Theme.tertiary)
-        .padding(.horizontal, 6).padding(.vertical, 2)
-        .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(hover ? Theme.surface2 : .clear))
-        .contentShape(Rectangle())
-    }
-    .buttonStyle(.plain)
-    .fixedSize()
-    .onHover { h in withAnimation(.easeOut(duration: 0.18)) { hover = h } }
-    .accessibilityAddTraits(selected ? .isSelected : [])
-  }
-}
-
-/// Eingabefeld `field`: 40 hoch, Radius 12, s2, Symbol, Text, Fokus mit 2 pt Akzentring.
-struct QuietField<Trailing: View>: View {
-  let symbol: String
-  let placeholder: String
-  @Binding var text: String
-  var onSubmit: () -> Void = {}
-  @ViewBuilder var trailing: () -> Trailing
-  @FocusState private var focused: Bool
-  @Environment(\.tabySnapshot) private var snapshot
-
-  var body: some View {
-    HStack(spacing: 8) {
-      Image(systemName: symbol).font(.system(size: 14)).foregroundStyle(Theme.tertiary).frame(width: 16)
-      ZStack(alignment: .leading) {
-        if text.isEmpty { Text(placeholder).foregroundStyle(Theme.tertiary).lineLimit(1).allowsHitTesting(false) }
-        if snapshot {
-          Text(text).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
-        } else {
-          TextField("", text: $text).textFieldStyle(.plain).focused($focused).onSubmit(onSubmit)
-        }
-      }
-      .font(.system(size: 13))
-      .foregroundStyle(Theme.text)
-      trailing()
-      Text("⏎").font(.system(size: 11, weight: .medium)).foregroundStyle(Theme.tertiary)
-        .padding(.horizontal, 7).frame(height: 22)
-        .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(Theme.surface3))
-        .accessibilityHidden(true)
-    }
-    .padding(.leading, 14).padding(.trailing, 8)
-    .frame(height: 40)
-    .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Theme.surface2))
-    .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous)
-      .strokeBorder(Theme.blue.opacity(focused ? 0.9 : 0), lineWidth: 2))
-    .animation(.easeOut(duration: 0.18), value: focused)
-  }
-}
-
-extension QuietField where Trailing == EmptyView {
-  init(symbol: String, placeholder: String, text: Binding<String>, onSubmit: @escaping () -> Void = {}) {
-    self.init(symbol: symbol, placeholder: placeholder, text: text, onSubmit: onSubmit) { EmptyView() }
-  }
-}
-
-/// Kleiner runder Symbolknopf ohne Fläche (Hover s2) für Aktionen im Detail und im Feld.
-struct QuietIconButton: View {
-  let symbol: String
-  let label: String
-  var size: CGFloat = 28
-  let action: () -> Void
-  @State private var hover = false
-
-  var body: some View {
-    Button(action: action) {
-      Image(systemName: symbol).font(.system(size: 12, weight: .medium)).foregroundStyle(Theme.secondary)
-        .frame(width: size, height: size)
-        .background(Circle().fill(hover ? Theme.surface3 : .clear))
-        .contentShape(Circle())
-    }
-    .buttonStyle(.plain)
-    .onHover { h in withAnimation(.easeOut(duration: 0.18)) { hover = h } }
-    .help(label)
-    .accessibilityLabel(label)
   }
 }

@@ -273,7 +273,7 @@ struct MailView: View {
     VStack(alignment: .leading, spacing: 10) {
       DetailHeading(title: "Antwort", meta: "an \(MailLogic.senderLabel(target))")
       if c.hasDraft {
-        Text("Entwurf von Lumi – bitte prüfen").font(.system(size: 12, weight: .semibold)).foregroundStyle(Theme.amber)
+        Text("Entwurf von Lumi – bitte prüfen").font(.system(size: 12, weight: .semibold)).foregroundStyle(Theme.secondary)
         QuietField(symbol: "person", placeholder: "An", text: composerBinding(\.to))
         QuietField(symbol: "text.alignleft", placeholder: "Betreff", text: composerBinding(\.subject))
         TextArea(placeholder: "Text der Antwort", text: composerBinding(\.body), minHeight: 90)

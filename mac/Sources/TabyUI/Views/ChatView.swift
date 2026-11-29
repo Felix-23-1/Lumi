@@ -18,6 +18,7 @@ struct ChatView: View {
   @Environment(\.tabySnapshot) private var snapshot
   /// Eigenes Fenster: der Verlauf füllt die Höhe statt der Insel-Deckelung.
   @Environment(\.tabyFillHeight) private var fillHeight
+  @Environment(\.tabyContentCap) private var contentCap
 
   init(state: AppState, controller: ChatController? = nil) {
     self.state = state
@@ -68,8 +69,11 @@ struct ChatView: View {
       if !skillSuggestions.isEmpty { skillList }
       if model.droppedFiles.contains(where: ImageEncoder.isImage) { imageStrip }
       if !model.droppedFiles.isEmpty { fileCard }
+      // Die Eingabepille sitzt unten auf der Seite; die Nachrichten scrollen darüber.
+      if !fillHeight { Spacer(minLength: 0) }
       inputRow
     }
+    .frame(minHeight: fillHeight ? nil : max(240, contentCap - 2 * Theme.pad), alignment: .top)
     .frame(maxHeight: fillHeight ? .infinity : nil, alignment: .top)
     .animation(Theme.spring, value: display.count)
     .animation(Theme.spring, value: chat.thinking)
@@ -206,42 +210,27 @@ struct ChatView: View {
   }
 
   private var header: some View {
-    HStack(spacing: 8) {
+    let badge = ChatLogic.connectionBadge(model: state.settings.llmModel, baseUrl: state.settings.llmBaseUrl,
+                                          localOnly: state.settings.localOnly)
+    return HStack(spacing: 8) {
+      // Ruhige Meta-Zeile: Modell · Verbindung in t3, nur bei Fehler mit Warnpunkt.
       HStack(spacing: 6) {
-        StatusDot(color: chat.error != nil ? Theme.red : (state.settings.hasApiKey ? Theme.green : Theme.amber), size: 6)
-        Text(ChatLogic.modelLabel(state.settings.llmModel))
-          .font(.system(size: 12, weight: .medium))
-          .foregroundStyle(Theme.text)
-          .lineLimit(1)
+        if chat.error != nil || !state.settings.hasApiKey { StatusDot(color: Theme.warn) }
+        Text("\(ChatLogic.modelLabel(state.settings.llmModel)) · \(badge.text)")
+          .font(.system(size: 12)).foregroundStyle(Theme.tertiary).lineLimit(1)
       }
-      .padding(.horizontal, 10)
-      .padding(.vertical, 4)
-      .background(Capsule().fill(Theme.capsule))
       .help(state.settings.llmModel)
-      let badge = ChatLogic.connectionBadge(model: state.settings.llmModel, baseUrl: state.settings.llmBaseUrl,
-                                            localOnly: state.settings.localOnly)
-      Text(badge.text)
-        .font(.system(size: 11, weight: .medium))
-        .foregroundStyle(badge.isLocal ? Theme.green : Theme.tertiary)
-        .lineLimit(1)
-        .padding(.horizontal, 8)
-        .padding(.vertical, 3)
-        .background(Capsule().strokeBorder(badge.isLocal ? Theme.green.opacity(0.5) : Theme.tertiary.opacity(0.4), lineWidth: 1))
-        .accessibilityLabel("Modell: \(badge.text)")
+      .accessibilityLabel("Modell: \(ChatLogic.modelLabel(state.settings.llmModel)), \(badge.text)")
       Spacer()
       if chat.thinking {
         Button("Abbrechen") { chat.cancel(model) }
           .buttonStyle(PillButtonStyle(kind: .secondary, compact: true))
           .keyboardShortcut(.escape, modifiers: [])
-          .transition(.scale.combined(with: .opacity))
+          .transition(.opacity)
       }
-      Button {
-        Task { await chat.clear(model) }
-      } label: {
-        Label("Verlauf leeren", systemImage: "trash")
-      }
-      .buttonStyle(PillButtonStyle(kind: .ghost, compact: true))
-      .disabled(display.isEmpty || chat.thinking)
+      Button("Verlauf leeren") { Task { await chat.clear(model) } }
+        .buttonStyle(PillButtonStyle(kind: .link, compact: true))
+        .disabled(display.isEmpty || chat.thinking)
     }
   }
 

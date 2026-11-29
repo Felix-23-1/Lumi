@@ -72,21 +72,13 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <string>Lumi liest auf deinen Wunsch Betreff und Absender deiner Mails in Apple Mail, sortiert sie und sendet Antworten erst nach deiner Bestätigung.</string>
   <key>NSLocalNetworkUsageDescription</key>
   <string>Lumi verbindet sich mit deinem eigenen Server (lumi-relay) und Geräten in deinem Heimnetz oder über Tailscale.</string>
-  <!-- http only for the own relay at home or via Tailscale (Lumi itself rejects http to public hosts, see RelayRules). -->
+  <!-- ATS: one app-wide allowance. Fine-grained keys (NSAllowsLocalNetworking, exception domains) make macOS ignore
+       NSAllowsArbitraryLoads and do not cover Tailscale IPs (100.64/10). Lumi gates http itself: API keys only via https
+       or localhost (keyMayBeSent), relay/webhooks http only for LAN/Tailscale (RelayRules, Webhooks), CalDAV http only local. -->
   <key>NSAppTransportSecurity</key>
   <dict>
-    <key>NSAllowsLocalNetworking</key>
+    <key>NSAllowsArbitraryLoads</key>
     <true/>
-    <key>NSExceptionDomains</key>
-    <dict>
-      <key>ts.net</key>
-      <dict>
-        <key>NSIncludesSubdomains</key>
-        <true/>
-        <key>NSExceptionAllowsInsecureHTTPLoads</key>
-        <true/>
-      </dict>
-    </dict>
   </dict>
   <key>UTExportedTypeDeclarations</key>
   <array>

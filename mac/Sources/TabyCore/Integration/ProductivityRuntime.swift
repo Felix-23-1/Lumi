@@ -380,6 +380,10 @@ extension CoreServices {
   public func stopListening() async -> String {
     await p4.speech.stop()
   }
+
+  public func setListenLevelHandler(_ handler: (@MainActor (Float) -> Void)?) async {
+    await MainActor.run { p4.speech.levelHandler = handler }
+  }
 }
 
 /// "12.10." – kurze Datumsangabe für Notiztitel.

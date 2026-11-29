@@ -30,6 +30,10 @@ public final class SpeechRecognizer {
 
   public init() {}
 
+  /// Eingangspegel 0…1, höchstens ~15-mal pro Sekunde, nur während der Aufnahme.
+  /// Vor `start` setzen; kommt auf dem MainActor an.
+  public var levelHandler: (@MainActor (Float) -> Void)?
+
   public var isRunning: Bool { running }
 
   /// Fragt Spracherkennung und Mikrofon an; true nur, wenn beides erteilt ist.
@@ -75,7 +79,8 @@ public final class SpeechRecognizer {
     guard format.sampleRate > 0, format.channelCount > 0 else {
       return .failure(code: "AUDIO", error: "Das Mikrofon liefert kein Signal.")
     }
-    let level = AudioLevel()
+    let handler = levelHandler
+    let level = AudioLevel(onLevel: handler.map { h in { v in Task { @MainActor in h(v) } } })
     input.installTap(onBus: 0, bufferSize: 1024, format: format, block: Self.tapBlock(req, level: level))
     engine.prepare()
     do {
@@ -213,6 +218,11 @@ final class AudioLevel: @unchecked Sendable {
   private let lock = NSLock()
   private var max: Float = 0
   private var duration: Double = 0
+  private let onLevel: (@Sendable (Float) -> Void)?
+  private var windowSeconds: Double = 0
+  private var windowRMS: Float = 0
+
+  init(onLevel: (@Sendable (Float) -> Void)? = nil) { self.onLevel = onLevel }
 
   var peak: Float { lock.lock(); defer { lock.unlock() }; return max }
   var seconds: Double { lock.lock(); defer { lock.unlock() }; return duration }
@@ -220,8 +230,40 @@ final class AudioLevel: @unchecked Sendable {
   func record(_ buffer: AVAudioPCMBuffer) {
     guard let data = buffer.floatChannelData, buffer.frameLength > 0 else { return }
     var local: Float = 0
-    for i in 0..<Int(buffer.frameLength) { local = Swift.max(local, abs(data[0][i])) }
+    var sum: Float = 0
+    for i in 0..<Int(buffer.frameLength) { let v = data[0][i]; local = Swift.max(local, abs(v)); sum += v * v }
     let length = Double(buffer.frameLength) / Swift.max(buffer.format.sampleRate, 1)
-    lock.lock(); if local > max { max = local }; duration += length; lock.unlock()
+    var emit: Float?
+    lock.lock()
+    if local > max { max = local }
+    duration += length
+    if onLevel != nil {
+      windowRMS = Swift.max(windowRMS, (sum / Float(buffer.frameLength)).squareRoot())
+      windowSeconds += length
+      if windowSeconds >= ListenLevel.interval { emit = ListenLevel.normalize(rms: windowRMS); windowSeconds = 0; windowRMS = 0 }
+    }
+    lock.unlock()
+    if let emit { onLevel?(emit) }
+  }
+}
+
+/// Reine Regeln für den Eingangspegel der Aufnahme (geprüft in ListenRingChecks).
+public enum ListenLevel {
+  /// Abstand der Pegel-Meldungen in Sekunden (~15 pro Sekunde).
+  public static let interval = 1.0 / 15
+  /// Zeitkonstante der Glättung in Sekunden.
+  public static let tau = 0.12
+
+  /// RMS (0…1) als Pegel 0…1: -50 dB und leiser = 0, -20 dB und lauter = 1.
+  public static func normalize(rms: Float) -> Float {
+    guard rms > 0 else { return 0 }
+    let db = 20 * log10(rms)
+    return min(1, max(0, (db + 50) / 30))
+  }
+
+  /// Exponentielle Glättung über `dt` Sekunden.
+  public static func smooth(previous: Float, new: Float, dt: Double = interval) -> Float {
+    let a = Float(1 - exp(-dt / tau))
+    return previous + (new - previous) * a
   }
 }

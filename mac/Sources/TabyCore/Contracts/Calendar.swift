@@ -12,11 +12,15 @@ public struct CalendarEvent: Codable, Equatable, Identifiable, Sendable {
   public var allDay: Bool
   public var notes: String?
   public var readOnly: Bool
+  /// Du hast die Einladung abgelehnt (nil = unbekannt / Quelle liefert es nicht). Abgelehnte Termine werden nicht erinnert.
+  public var declined: Bool?
+  /// Ort aus der Quelle (Raum, Adresse), falls vorhanden.
+  public var location: String?
 
   public init(id: String, sourceId: String, title: String, start: String, end: String? = nil, allDay: Bool = false,
-              notes: String? = nil, readOnly: Bool = false) {
+              notes: String? = nil, readOnly: Bool = false, declined: Bool? = nil, location: String? = nil) {
     self.id = id; self.sourceId = sourceId; self.title = title; self.start = start; self.end = end
-    self.allDay = allDay; self.notes = notes; self.readOnly = readOnly
+    self.allDay = allDay; self.notes = notes; self.readOnly = readOnly; self.declined = declined; self.location = location
   }
 }
 

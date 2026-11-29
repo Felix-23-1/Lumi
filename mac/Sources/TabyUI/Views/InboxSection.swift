@@ -13,11 +13,11 @@ struct InboxSection: View {
   @State private var failure: String?
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 6) {
-      Text("Eingang")
-        .font(.system(size: 12, weight: .bold))
-        .foregroundStyle(Theme.secondary)
-        .padding(.horizontal, 2)
+    VStack(alignment: .leading, spacing: 2) {
+      Text("EINGANG")
+        .font(.system(size: 11, weight: .semibold)).tracking(0.5)
+        .foregroundStyle(Theme.tertiary)
+        .padding(.horizontal, 12).padding(.bottom, 4)
       if let failure { Banner(symbol: "exclamationmark.triangle.fill", text: failure, tint: Theme.red) }
       ForEach(items) { row($0) }
     }
@@ -25,32 +25,25 @@ struct InboxSection: View {
 
   private func row(_ item: InboxItem) -> some View {
     let needs = item.kind == .needsReply
-    return HStack(alignment: .center, spacing: 10) {
-      Image(systemName: needs ? "arrowshape.turn.up.left.fill" : "clock")
-        .font(.system(size: 11, weight: .semibold))
-        .foregroundStyle(needs ? Theme.blue : Theme.tertiary)
-        .frame(width: 16)
-      VStack(alignment: .leading, spacing: 2) {
-        Text(item.title)
-          .font(.system(size: 13, weight: .medium))
-          .foregroundStyle(Theme.text)
-          .lineLimit(1)
-        Text("\(needs ? "Antwort nötig" : "wartet") · \(item.from) · \(item.channel) · \(MessagesLogic.timeLabel(item.at, today: today))")
-          .font(.system(size: 11))
-          .foregroundStyle(Theme.tertiary)
-          .lineLimit(1)
+    return VStack(alignment: .leading, spacing: 1) {
+      HStack(alignment: .firstTextBaseline, spacing: 7) {
+        if needs { Circle().fill(Theme.blue).frame(width: 6, height: 6) }
+        Text(item.title).font(.system(size: 13, weight: needs ? .semibold : .regular))
+          .foregroundStyle(Theme.text).lineLimit(1)
       }
-      Spacer(minLength: 4)
-      Button("Antworten") { reply(item) }
-        .buttonStyle(.plain)
-        .font(.system(size: 11, weight: .semibold))
-        .foregroundStyle(Theme.blue)
-      Button("Erledigt") { done(item) }
-        .buttonStyle(.plain)
-        .font(.system(size: 11, weight: .medium))
-        .foregroundStyle(Theme.secondary)
+      Text("\(needs ? "Antwort nötig" : "wartet") · \(item.from) · \(item.channel) · \(MessagesLogic.timeLabel(item.at, today: today))")
+        .font(.system(size: 12)).foregroundStyle(Theme.tertiary).lineLimit(1)
+      HStack(spacing: 2) {
+        Button("Antwort entwerfen") { reply(item) }
+          .buttonStyle(DetailButtonStyle(kind: .link))
+        Button("Erledigt") { done(item) }
+          .buttonStyle(DetailButtonStyle(kind: .link))
+          .foregroundStyle(Theme.tertiary)
+      }
+      .padding(.leading, -10)
     }
-    .tabyCard()
+    .padding(.horizontal, 12).padding(.vertical, 6)
+    .frame(maxWidth: .infinity, alignment: .leading)
   }
 
   private func reply(_ item: InboxItem) {

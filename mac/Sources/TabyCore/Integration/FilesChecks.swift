@@ -199,6 +199,81 @@ enum FilesChecks {
         try expectEqual(hits.map(\.name), ["Angebot.pdf"])
         try expectEqual(hits.first?.path, path)
       },
+      CheckCase("Freigabe: findet Datei im Suchordner, mit Freigabename, ignoriert Dateien außerhalb") {
+        let share = try makeHome()
+        defer { try? FileManager.default.removeItem(at: share) }
+        _ = try put("Unterlagen/Steuer/Rechnung Müller.pdf", in: share, modified: "2026-10-14T16:20")
+        _ = try put("Privat/Rechnung geheim.pdf", in: share, modified: "2026-10-14T16:20")
+        _ = try put("Unterlagen/.versteckt/Rechnung.pdf", in: share, modified: "2026-10-14T16:20")
+        _ = try put("Unterlagen/Prog.app/Rechnung.txt", in: share, modified: "2026-10-14T16:20")
+        let hits = ShareFileSearch.search("rechnung muller", roots: [SecretRoot(shareName: "NAS", mountPath: share.path, folder: "Unterlagen")],
+                                          clock: ControllableClock("2026-10-12T08:00"))
+        try expectEqual(hits.map(\.name), ["Rechnung Müller.pdf"])
+        try expectEqual(hits.first?.share, "NAS")
+      },
+      CheckCase("Freigabe: folgt keinem Symlink aus der Freigabe heraus") {
+        let share = try makeHome()
+        let outside = try makeHome()
+        defer { try? FileManager.default.removeItem(at: share); try? FileManager.default.removeItem(at: outside) }
+        _ = try put("Draussen/Plan.txt", in: outside, modified: "2026-10-14T16:20")
+        _ = try put("Docs/Plan innen.txt", in: share, modified: "2026-10-14T16:20")
+        try FileManager.default.createSymbolicLink(atPath: share.path + "/Docs/Link", withDestinationPath: outside.path + "/Draussen")
+        try FileManager.default.createSymbolicLink(atPath: share.path + "/Aus", withDestinationPath: outside.path + "/Draussen")
+        let clock = ControllableClock("2026-10-12T08:00")
+        let docs = ShareFileSearch.search("plan", roots: [SecretRoot(shareName: "NAS", mountPath: share.path, folder: "Docs")], clock: clock)
+        try expectEqual(docs.map(\.name), ["Plan innen.txt"])
+        let aus = ShareFileSearch.search("plan", roots: [SecretRoot(shareName: "NAS", mountPath: share.path, folder: "Aus")], clock: clock)
+        try expect(aus.isEmpty, "Suchordner als Symlink nach außen")
+        let up = ShareFileSearch.search("plan", roots: [SecretRoot(shareName: "NAS", mountPath: share.path, folder: "../x")], clock: clock)
+        try expect(up.isEmpty, "kein ..")
+      },
+      CheckCase("Freigabe: Tiefe, Trefferzahl und Zeit sind begrenzt") {
+        let share = try makeHome()
+        defer { try? FileManager.default.removeItem(at: share) }
+        _ = try put("A/b/c/Tief.txt", in: share, modified: "2026-10-14T16:20")
+        for i in 0..<30 { _ = try put("A/Treffer\(i).txt", in: share, modified: "2026-10-14T16:20") }
+        let roots = [SecretRoot(shareName: "NAS", mountPath: share.path, folder: "A")]
+        let clock = ControllableClock("2026-10-12T08:00")
+        try expect(ShareFileSearch.search("tief", roots: roots, clock: clock, maxDepth: 1).isEmpty, "zu tief")
+        try expectEqual(ShareFileSearch.search("tief", roots: roots, clock: clock, maxDepth: 2).count, 1)
+        try expectEqual(ShareFileSearch.search("treffer", roots: roots, clock: clock).count, FileSearch.maxHits)
+        try expectEqual(ShareFileSearch.search("treffer", roots: roots, clock: clock, maxHits: 3).count, 3)
+        try expectEqual(ShareFileSearch.search("treffer", roots: roots, clock: clock, maxVisited: 5).count < 6, true, "Eintragsgrenze")
+        let ticking = TickingClock(Date(timeIntervalSince1970: 1_800_000_000))
+        try expect(ShareFileSearch.search("treffer", roots: roots, clock: ticking, seconds: 2).count < 5, "Zeitgrenze")
+      },
+      CheckCase("Freigabe: nicht eingehängte Freigabe wird still übersprungen, nichts wird eingehängt") {
+        let share = try makeHome()
+        defer { try? FileManager.default.removeItem(at: share) }
+        _ = try put("Docs/Angebot.pdf", in: share, modified: "2026-10-14T16:20")
+        let home = try makeHome()
+        defer { try? FileManager.default.removeItem(at: home) }
+        let fake = FakeShares()
+        var opts = CoreServices.Options(databasePath: nil, socketPath: nil, clock: ControllableClock("2026-10-12T08:00"),
+                                        keyStore: InMemoryApiKeyStore(), systemNotifier: SinkNotifier(), plannerInterval: nil)
+        opts.fileSearchHome = home.path
+        opts.fileSearchRunner = { _, _ in ProcessOutput(status: 0, stdout: "") }
+        opts.shares = fake.system
+        let svc = try CoreServices(options: opts)
+        _ = await svc.updateSettings(SettingsPatch(networkShares: [NetworkShare(id: "n", name: "NAS", url: "smb://nas.local/Dokumente", searchFolders: ["Docs"])]), apiKey: nil)
+        let off = await svc.findFiles("Angebot")
+        try expect(off.isEmpty, "nicht eingehängt: nichts")
+        try expect(fake.mounts.isEmpty, "Suche hängt nie ein")
+        fake.volumes = [MountedVolume(path: share.path, fsType: "smbfs", source: "//u@nas.local/Dokumente")]
+        let on = await svc.findFiles("Angebot")
+        try expectEqual(on.map(\.name), ["Angebot.pdf"])
+        try expectEqual(on.first?.share, "NAS")
+      },
+      CheckCase("Freigabe: Zusammenführen ohne doppelte Pfade, neueste zuerst") {
+        let a = FileHit(path: "/Volumes/X/a.pdf", name: "a.pdf", modifiedAt: "2026-10-10T10:00")
+        let aShare = FileHit(path: "/Volumes/X/a.pdf", name: "a.pdf", modifiedAt: "2026-10-10T10:00", share: "NAS")
+        let b = FileHit(path: "/Users/i/b.pdf", name: "b.pdf", modifiedAt: "2026-10-12T10:00")
+        let merged = ShareFileSearch.merge([b, a], [aShare])
+        try expectEqual(merged.map(\.path), ["/Users/i/b.pdf", "/Volumes/X/a.pdf"])
+        try expectEqual(merged.last?.share, "NAS")
+        let old = try JSONDecoder().decode(FileHit.self, from: Data(#"{"path":"/p","name":"p"}"#.utf8))
+        try expect(old.share == nil, "alte Daten ohne share")
+      },
       CheckCase("Datenschutz: find_files nur bei Apple Intelligence, nie bei einem Cloud-Modell") {
         let cloud = try await rig(apple: true, model: "openai/gpt-5")
         try expect(cloud.filesToolDefs().isEmpty, "Cloud-Modell bekommt kein find_files")

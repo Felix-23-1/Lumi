@@ -586,3 +586,15 @@ Nur am echten Mac prüfbar (Mikrofon, Spracherkennung):
 - Sprachgespräch: Ring und Live-Wörter nur beim Zuhören, nicht beim Vorlesen oder Antworten.
 - Systemeinstellungen → Bedienungshilfen → Anzeige → Bewegung reduzieren: Ring steht fest bei 60 %, keine Ausdehnung, kein Atmen.
 - Ohne Pegel (z. B. Mikrofon liefert nichts): Ring atmet langsam (2,8 s).
+
+## Dateisuche auf Netzlaufwerken (echtes NAS)
+
+Nur mit einem echten SMB-Laufwerk prüfbar:
+- Einstellungen → Netzlaufwerke: Laufwerk eintragen, unter „Durchsuchbare Ordner“ einen Unterordner hinzufügen (darunter steht die Zeile „Lumi durchsucht diese Ordner nach Dateinamen …“). Laufwerk verbinden.
+- ⌘K, einen Teil eines Dateinamens aus diesem Ordner tippen: Treffer unter „Dateien“, Zeile zeigt „Laufwerk · Ordner“ statt Datum. Treffer kommen nach Spotlight-Treffern ohne Verzögerung, die Palette hängt nicht (Suche je Freigabe höchstens ca. 2 s).
+- Datei mit gleichem Namen in einem Ordner, der nicht freigegeben ist: kein Treffer.
+- Return auf einem Dokument öffnet es; Return auf einem Programm oder Skript zeigt es nur im Finder.
+- Laufwerk trennen, erneut suchen: keine Fehlermeldung, kein automatisches Verbinden, nur lokale Treffer.
+- Symlink im Suchordner, der auf einen Ordner außerhalb der Freigabe zeigt: Dateien dahinter erscheinen nicht.
+- Sehr großer Baum (> 20 000 Einträge oder tiefer als 6 Ebenen): Suche endet ohne Absturz, ggf. unvollständig.
+- Mit Apple Intelligence im Chat „Suche Datei X“: Treffer vom NAS erscheinen; mit Cloud-Modell gibt es kein `find_files`.

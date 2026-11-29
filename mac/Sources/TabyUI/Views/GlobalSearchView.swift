@@ -182,7 +182,8 @@ enum PaletteLogic {
     }
     for f in files {
       var i = Item(id: "file-\(f.path)", group: "Dateien", symbol: "doc", title: f.name,
-                   meta: ViewSupportLogic.searchDate(f.modifiedAt), action: .file(f))
+                   meta: f.share.map { "\($0) · \(URL(fileURLWithPath: f.path).deletingLastPathComponent().lastPathComponent)" }
+                     ?? ViewSupportLogic.searchDate(f.modifiedAt), action: .file(f))
       i.score = score(title: f.name, query: q) ?? 1
       all.append(i)
     }

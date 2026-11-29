@@ -78,62 +78,67 @@ struct ModsView: View {
   @State private var catalog: [CatalogMod] = []
   @State private var showLibrary = false
 
-  private var split: Bool { ModsLogic.splitView(state.mods.count) }
+  private var activeCount: Int { state.mods.filter { ModsLogic.status($0) == .active }.count }
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 10) {
-      PageHeader(title: "Mods", subtitle: "\(state.mods.filter { ModsLogic.status($0) == .active }.count) aktiv", agent: .generic) {
-        Button { importMod() } label: { Label("Importieren", systemImage: "square.and.arrow.down") }
-          .buttonStyle(PillButtonStyle(kind: .secondary, compact: true))
-          .help("Mod importieren (.tabymod)")
-        Button { withAnimation(Theme.spring) { addingSkill.toggle() } } label: {
-          Label("Skill", systemImage: "plus")
+    VStack(alignment: .leading, spacing: 18) {
+      HStack(alignment: .firstTextBaseline, spacing: 8) {
+        Text("Mods erweitern Lumi um Kurzbefehle und Werkzeuge. Skills sind Anleitungen für das Modell.")
+          .font(.system(size: 12)).foregroundStyle(Theme.tertiary)
+          .fixedSize(horizontal: false, vertical: true)
+        Spacer(minLength: 0)
+        Menu {
+          Button("Mod importieren …") { importMod() }
+          Button("Skill ohne Code anlegen") { withAnimation(Theme.ease(0.32)) { addingSkill.toggle() } }
+        } label: {
+          Image(systemName: "ellipsis").font(.system(size: 12, weight: .semibold)).foregroundStyle(Theme.secondary)
         }
-        .buttonStyle(PillButtonStyle(kind: .secondary, compact: true))
-        .help("Skill ohne Code anlegen")
-        Button { withAnimation(Theme.spring) { adding.toggle() } } label: {
+        .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+        .help("Importieren (.tabymod) und Skill anlegen")
+        .accessibilityLabel("Weitere Optionen")
+        Button { withAnimation(Theme.ease(0.32)) { adding.toggle() } } label: {
           Label("Mod", systemImage: "plus")
         }
         .buttonStyle(PillButtonStyle(kind: .primary, compact: true))
-      }
-      Text("Mods erweitern Lumi um Kurzbefehle und Werkzeuge. Skills sind Anleitungen für das Modell.")
-        .font(.system(size: 12)).foregroundStyle(Theme.secondary)
-        .fixedSize(horizontal: false, vertical: true)
-      if split {
-        WrapLayout(spacing: 6) {
-          ChoiceChip(text: "Meine Mods", selected: !showLibrary) { showLibrary = false }
-          ChoiceChip(text: "Bibliothek", selected: showLibrary) { showLibrary = true }
-        }
+        .accessibilityLabel("Mod aus Kurzbefehl hinzufügen")
       }
       if let m = message {
         Banner(symbol: m.ok ? "checkmark.circle.fill" : "exclamationmark.circle.fill", text: m.text,
                tint: m.ok ? Theme.green : Theme.red)
       }
       CappedScroll(maxHeight: 300) {
-        VStack(alignment: .leading, spacing: 8) {
-          if adding { AddShortcutModForm { done in withAnimation(Theme.spring) { adding = !done } } }
-          if addingSkill { AddSkillForm { done in withAnimation(Theme.spring) { addingSkill = !done } } }
-          if state.mods.isEmpty { librarySection }
-          if state.mods.isEmpty && !adding {
+        VStack(alignment: .leading, spacing: 22) {
+          if adding { AddShortcutModForm { done in withAnimation(Theme.ease(0.32)) { adding = !done } } }
+          if addingSkill { AddSkillForm { done in withAnimation(Theme.ease(0.32)) { addingSkill = !done } } }
+          if state.mods.isEmpty && !adding && !addingSkill {
             EmptyState(symbol: "puzzlepiece.extension", title: "Noch keine Mods",
                        subtitle: "Füge einen Mod aus einem Kurzbefehl hinzu oder sag im Chat: „Bau mir einen Mod, der…“")
           }
-          if !(split && showLibrary) {
-            ForEach(ModsLogic.sorted(state.mods)) { m in
-              ModCard(mod: m, reviewing: reviewing == m.id,
-                      onReview: { withAnimation(Theme.spring) { reviewing = reviewing == m.id ? nil : m.id } },
-                      onMessage: showMessage)
-                .transition(Theme.rowTransition)
+          if !state.mods.isEmpty {
+            VStack(alignment: .leading, spacing: 0) {
+              RuhigCap(text: "Installiert", count: state.mods.count).padding(.bottom, 6)
+              ForEach(ModsLogic.sorted(state.mods)) { m in
+                ModCard(mod: m, reviewing: reviewing == m.id,
+                        onReview: { withAnimation(Theme.ease(0.32)) { reviewing = reviewing == m.id ? nil : m.id } },
+                        onMessage: showMessage)
+                  .transition(Theme.rowTransition)
+              }
             }
           }
-          if !state.mods.isEmpty && (!split || showLibrary) { librarySection }
+          if !catalog.isEmpty {
+            if showLibrary || state.mods.isEmpty { librarySection }
+            else {
+              Button("Bibliothek durchsuchen") { withAnimation(Theme.ease(0.32)) { showLibrary = true } }
+                .buttonStyle(PillButtonStyle(kind: .secondary))
+            }
+          }
           Text("Tipp: Im Chat „Bau mir einen Mod, der…“ – Lumi schreibt ihn, du prüfst Rechte und Code und schaltest ihn ein.")
-            .font(.system(size: 11)).foregroundStyle(Theme.tertiary)
+            .font(.system(size: 12)).foregroundStyle(Theme.tertiary)
             .fixedSize(horizontal: false, vertical: true)
         }
       }
     }
-    .animation(Theme.spring, value: state.mods)
+    .calm(Theme.ease(0.32), value: state.mods)
     .task { catalog = await model.services.modCatalog() }
     .safeAreaInset(edge: .bottom) {
       if let label = model.undoBannerLabel, ViewSupportLogic.undoVisible(label) {
@@ -145,8 +150,8 @@ struct ModsView: View {
   /// Fertige Mods zum Hinzufügen; erscheinen installiert in der Liste darüber (ausgeschaltet).
   @ViewBuilder private var librarySection: some View {
     if !catalog.isEmpty {
-      VStack(alignment: .leading, spacing: 8) {
-        SectionHeader(symbol: "books.vertical", title: "Bibliothek", count: catalog.count)
+      VStack(alignment: .leading, spacing: 0) {
+        RuhigCap(text: "Bibliothek", count: catalog.count).padding(.bottom, 6)
         ForEach(catalog) { entry in
           CatalogRow(entry: entry, installed: state.mods.contains { $0.id == entry.id }, onMessage: showMessage)
         }
@@ -155,7 +160,7 @@ struct ModsView: View {
   }
 
   private func showMessage(_ ok: Bool, _ text: String) {
-    withAnimation(Theme.spring) { message = (ok, text) }
+    withAnimation(Theme.ease(0.32)) { message = (ok, text) }
   }
 
   private func importMod() {
@@ -187,40 +192,26 @@ struct CatalogRow: View {
   private var m: ModManifest { entry.manifest }
 
   var body: some View {
-    HStack(alignment: .top, spacing: 10) {
-      Image(systemName: m.kind == .shortcut ? "bolt.fill" : "puzzlepiece.fill")
-        .font(.system(size: 13, weight: .semibold))
-        .foregroundStyle(m.kind == .shortcut ? Theme.amber : Color(red: 0.55, green: 0.7, blue: 1))
-        .frame(width: 30, height: 30)
-        .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(Theme.raised))
-      VStack(alignment: .leading, spacing: 4) {
+    RuhigRow(minHeight: 44) {
+      VStack(alignment: .leading, spacing: 2) {
         Text(m.name).font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.text)
-        Text(m.description).font(.system(size: 12)).foregroundStyle(Theme.secondary)
+        Text(m.description).font(.system(size: 12)).foregroundStyle(Theme.tertiary)
           .fixedSize(horizontal: false, vertical: true)
-        VStack(alignment: .leading, spacing: 3) {
-          Text("Darf:").font(.system(size: 11, weight: .semibold)).foregroundStyle(Theme.secondary)
-          WrapLayout(spacing: 4) {
-            ForEach(ModsLogic.grants(m), id: \.self) { Chip(text: $0, symbol: "checkmark.shield") }
-          }
-          if !m.triggers.isEmpty {
-            Text("Läuft: " + m.triggers.map(ModsLogic.triggerText).joined(separator: ", "))
-              .font(.system(size: 11, weight: .semibold)).foregroundStyle(Theme.secondary)
-              .padding(.top, 3)
-          }
-        }
+        Text("Darf: " + ModsLogic.grants(m).joined(separator: " · ")
+             + (m.triggers.isEmpty ? "" : "  ·  Läuft: " + m.triggers.map(ModsLogic.triggerText).joined(separator: ", ")))
+          .font(.system(size: 12)).foregroundStyle(Theme.tertiary)
+          .fixedSize(horizontal: false, vertical: true)
       }
+      .padding(.vertical, 6)
       Spacer(minLength: 4)
       if installed {
-        Button("Installiert") {}
-          .buttonStyle(PillButtonStyle(kind: .secondary, compact: true))
-          .disabled(true)
+        RuhigMeta(text: "Installiert", dot: .accent)
       } else {
         Button("Hinzufügen") { add() }
-          .buttonStyle(PillButtonStyle(kind: .secondary, compact: true))
+          .buttonStyle(RuhigLinkStyle())
           .disabled(busy)
       }
     }
-    .tabyCard()
   }
 
   private func add() {
@@ -252,38 +243,43 @@ private struct ModCard: View {
   private var status: ModsLogic.Status { ModsLogic.status(mod) }
   private var m: ModManifest { mod.manifest }
 
+  /// Zweite Zeile: Beschreibung; dritte: Werkzeug, Auslöser und Hinweis auf neue Mods in t3.
+  private var tags: String {
+    var t: [String] = []
+    if ModsLogic.isNew(mod) { t.append("Hinzugefügt – zum Benutzen einschalten") }
+    if m.tool != nil { t.append("Werkzeug fürs Modell") }
+    t += m.triggers.map(ModsLogic.triggerText)
+    return t.joined(separator: " · ")
+  }
+
   var body: some View {
     VStack(alignment: .leading, spacing: 8) {
-      HStack(alignment: .top, spacing: 10) {
-        Image(systemName: m.kind == .shortcut ? "bolt.fill" : "puzzlepiece.fill")
-          .font(.system(size: 13, weight: .semibold))
-          .foregroundStyle(m.kind == .shortcut ? Theme.amber : Color(red: 0.55, green: 0.7, blue: 1))
-          .frame(width: 30, height: 30)
-          .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(Theme.raised))
-        VStack(alignment: .leading, spacing: 3) {
-          HStack(spacing: 6) {
-            Text(m.name).font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.text)
-            if status != .off {
-              Chip(text: ModsLogic.statusText(status),
-                   tint: status == .active ? Theme.green : Theme.amber)
-            }
-            if ModsLogic.isNew(mod) {
-              Chip(text: "Hinzugefügt – zum Benutzen einschalten", symbol: "sparkles", tint: Theme.blue)
-            }
-          }
-          Text(m.description).font(.system(size: 12)).foregroundStyle(Theme.secondary).lineLimit(2)
-          HStack(spacing: 4) {
-            if m.tool != nil { Chip(text: "Werkzeug fürs Modell", symbol: "wand.and.stars") }
-            ForEach(m.triggers, id: \.self) { t in Chip(text: ModsLogic.triggerText(t), symbol: "clock") }
-          }
-          if let e = mod.lastError {
-            Text("Letzter Fehler: \(e)").font(.system(size: 11)).foregroundStyle(Theme.red).lineLimit(2)
-          }
+      RuhigRow(minHeight: 44) {
+        VStack(alignment: .leading, spacing: 1) {
+          Text(m.name).font(.system(size: 13)).foregroundStyle(Theme.text).lineLimit(1)
+          Text(m.description).font(.system(size: 12)).foregroundStyle(Theme.tertiary).lineLimit(2)
+          if !tags.isEmpty { Text(tags).font(.system(size: 12)).foregroundStyle(Theme.tertiary).lineLimit(1) }
         }
+        .padding(.vertical, 6)
         Spacer(minLength: 4)
+        if status == .needsApproval { RuhigMeta(text: ModsLogic.statusText(status), dot: .warn) }
+        Menu {
+          Button("Testen") { test() }.disabled(busy || status != .active)
+          Button("Teilen …") { share() }
+          Button("Löschen", role: .destructive) { confirmRemove = true }
+        } label: {
+          Image(systemName: "ellipsis").font(.system(size: 12, weight: .semibold)).foregroundStyle(Theme.secondary)
+        }
+        .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+        .disabled(busy)
+        .help("Testen, teilen, löschen")
+        .accessibilityLabel("Weitere Optionen")
         MiniToggle(isOn: status == .active) { on in
           if on && status != .active { onReview() } else { setEnabled(false) }
         }
+      }
+      if let e = mod.lastError {
+        Text("Letzter Fehler: \(e)").font(.system(size: 12)).foregroundStyle(Theme.warn).lineLimit(2)
       }
       if !(m.settings ?? []).isEmpty { ModSettingsFields(mod: mod, onMessage: onMessage) }
       if reviewing { approval.transition(.move(edge: .top).combined(with: .opacity)) }
@@ -292,24 +288,8 @@ private struct ModCard: View {
           .lineLimit(4).textSelection(.enabled)
           .padding(8)
           .frame(maxWidth: .infinity, alignment: .leading)
-          .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Theme.raised))
+          .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Theme.surface2))
       }
-      HStack(spacing: 6) {
-        Spacer()
-        Button("Testen") { test() }.buttonStyle(PillButtonStyle(kind: .ghost, compact: true))
-          .disabled(busy || status != .active)
-          .help(status == .active ? "Mod einmal ausführen und die Ausgabe zeigen" : "erst einschalten")
-        Button("Teilen") { share() }.buttonStyle(PillButtonStyle(kind: .ghost, compact: true))
-        Menu {
-          Button("Löschen", role: .destructive) { confirmRemove = true }
-        } label: {
-          Image(systemName: "ellipsis").font(.system(size: 12, weight: .semibold)).foregroundStyle(Theme.secondary)
-        }
-        .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
-        .help("Weitere Optionen")
-        .accessibilityLabel("Weitere Optionen")
-      }
-      .disabled(busy)
     }
     .confirmationDialog("Mod löschen?", isPresented: $confirmRemove, titleVisibility: .visible) {
       Button("Löschen", role: .destructive) { remove() }
@@ -317,13 +297,12 @@ private struct ModCard: View {
     } message: {
       Text("„\(mod.manifest.name)“ wird entfernt. Rückgängig geht nicht.")
     }
-    .tabyCard(tint: status == .needsApproval ? Theme.amber : nil)
   }
 
   /// Freigabe-Karte: was der Mod darf, bei Skripten auch der Code.
   private var approval: some View {
     VStack(alignment: .leading, spacing: 6) {
-      Text("Beim Einschalten erlaubst du:").font(.system(size: 12, weight: .semibold)).foregroundStyle(Theme.text)
+      Text("Beim Einschalten erlaubst du:").font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.text)
       ForEach(ModsLogic.grants(m), id: \.self) { g in
         Label(g, systemImage: "checkmark.shield").font(.system(size: 12)).foregroundStyle(Theme.secondary)
       }
@@ -332,7 +311,7 @@ private struct ModCard: View {
           .lineLimit(12).textSelection(.enabled)
           .padding(8)
           .frame(maxWidth: .infinity, alignment: .leading)
-          .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.black.opacity(0.35)))
+          .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Theme.surface2))
       }
       HStack {
         Spacer()
@@ -340,8 +319,7 @@ private struct ModCard: View {
         Button("Freigeben & einschalten") { setEnabled(true) }.buttonStyle(PillButtonStyle(kind: .primary, compact: true))
       }
     }
-    .padding(10)
-    .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Theme.amber.opacity(0.08)))
+    .padding(.vertical, 4)
   }
 
   private func setEnabled(_ on: Bool) {
@@ -359,7 +337,7 @@ private struct ModCard: View {
     Task {
       let r = await model.services.runMod(mod.id, input: nil)
       busy = false
-      withAnimation(Theme.spring) {
+      withAnimation(Theme.ease(0.32)) {
         switch r {
         case .ok(let out): testOutput = out.isEmpty ? "(keine Ausgabe)" : out
         case .failure(_, let e): testOutput = "Fehler: \(e)"
@@ -411,7 +389,7 @@ private struct ModSettingsFields: View {
     VStack(alignment: .leading, spacing: 6) {
       ForEach(mod.manifest.settings ?? [], id: \.key) { setting in
         HStack(spacing: 8) {
-          Text(setting.label).font(.system(size: 12)).foregroundStyle(Theme.secondary)
+          Text(setting.label).font(.system(size: 12)).foregroundStyle(Theme.tertiary)
           Spacer(minLength: 4)
           if setting.kind == .toggle {
             Toggle("", isOn: Binding(get: { values[setting.key] == "true" },
@@ -419,15 +397,15 @@ private struct ModSettingsFields: View {
               .labelsHidden()
           } else {
             TextField("", text: Binding(get: { values[setting.key] ?? "" }, set: { values[setting.key] = $0 }))
-              .textFieldStyle(.roundedBorder)
-              .frame(width: 150)
+              .textFieldStyle(.plain).font(.system(size: 12)).foregroundStyle(Theme.text)
+              .padding(.horizontal, 10).frame(width: 150, height: 28)
+              .background(Capsule().fill(Theme.surface2))
               .onSubmit { save(setting.key, values[setting.key] ?? "") }
           }
         }
       }
     }
-    .padding(10)
-    .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Theme.raised))
+    .padding(.vertical, 4)
     .onAppear {
       for setting in mod.manifest.settings ?? [] {
         values[setting.key] = mod.settingValues[setting.key] ?? setting.defaultValue ?? ""
@@ -450,12 +428,12 @@ private struct MiniToggle: View {
   let onChange: (Bool) -> Void
   var body: some View {
     Button { onChange(!isOn) } label: {
-      Capsule().fill(isOn ? Theme.green : Theme.raised)
+      Capsule().fill(isOn ? Theme.accent : Theme.surface3)
         .frame(width: 34, height: 20)
         .overlay(alignment: isOn ? .trailing : .leading) {
           Circle().fill(.white).frame(width: 16, height: 16).padding(2)
         }
-        .animation(Theme.spring, value: isOn)
+        .calm(Theme.ease(0.32), value: isOn)
     }
     .buttonStyle(.plain)
     .help(isOn ? "Ausschalten" : "Prüfen & einschalten")
@@ -483,12 +461,12 @@ private struct AddSkillForm: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: 8) {
-      SectionHeader(symbol: "text.badge.star", title: "Skill ohne Code")
-      InputCapsule(placeholder: "Name (z. B. „Wochenplanung“)", text: $name)
-      InputCapsule(placeholder: "Befehl im Chat ohne „/“ (z. B. „wochenplan“)", text: $command)
+      RuhigCap(text: "Skill ohne Code")
+      RuhigField(placeholder: "Name (z. B. „Wochenplanung“)", text: $name, icon: "pencil", showsReturn: false) { EmptyView() }
+      RuhigField(placeholder: "Befehl im Chat ohne „/“ (z. B. „wochenplan“)", text: $command, icon: "pencil", showsReturn: false) { EmptyView() }
       NoteTextEditor(text: $prompt)
       Text("Werkzeuge, die der Skill nutzen darf (ohne Auswahl: nur lesende)")
-        .font(.system(size: 12)).foregroundStyle(Theme.secondary)
+        .font(.system(size: 12)).foregroundStyle(Theme.tertiary)
       CappedScroll(maxHeight: 96) {
         WrapLayout(spacing: 4) {
           ForEach(Self.toolNames, id: \.self) { t in
@@ -498,7 +476,7 @@ private struct AddSkillForm: View {
           }
         }
       }
-      if let error { Text(error).font(.system(size: 12)).foregroundStyle(Theme.red) }
+      if let error { Text(error).font(.system(size: 12)).foregroundStyle(Theme.warn) }
       HStack {
         Spacer()
         Button("Abbrechen") { onDone(true) }.buttonStyle(PillButtonStyle(kind: .secondary, compact: true))
@@ -507,7 +485,6 @@ private struct AddSkillForm: View {
           .disabled(!canAdd)
       }
     }
-    .tabyCard()
   }
 
   private func add() {
@@ -533,7 +510,7 @@ private struct AddShortcutModForm: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: 8) {
-      SectionHeader(symbol: "bolt", title: "Kurzbefehl als Mod")
+      RuhigCap(text: "Kurzbefehl als Mod")
       if shortcuts.isEmpty {
         Text(error ?? "Lade Kurzbefehle…").font(.system(size: 12)).foregroundStyle(error == nil ? Theme.tertiary : Theme.red)
       } else {
@@ -548,7 +525,7 @@ private struct AddShortcutModForm: View {
           }
         }
       }
-      InputCapsule(placeholder: "Was macht er? (z. B. „Schaltet Nicht stören ein“)", text: $description)
+      RuhigField(placeholder: "Was macht er? (z. B. „Schaltet Nicht stören ein“)", text: $description, icon: "pencil", showsReturn: false) { EmptyView() }
       PillToggle(title: "Lumi darf ihn im Chat benutzen", isOn: $asTool)
       HStack(spacing: 4) {
         Text("Automatisch:").font(.system(size: 12)).foregroundStyle(Theme.tertiary)
@@ -566,7 +543,6 @@ private struct AddShortcutModForm: View {
           .disabled(selected.isEmpty)
       }
     }
-    .tabyCard()
     .task {
       switch await model.services.listShortcuts() {
       case .ok(let list): shortcuts = list; if list.isEmpty { error = "Keine Kurzbefehle gefunden. Leg einen in der App „Kurzbefehle“ an." }

@@ -33,7 +33,7 @@ struct MusicSettingsView: View {
   private var wished: MusicService { preferred ?? MusicLogic.defaultService(statuses) }
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 10) {
+    VStack(alignment: .leading, spacing: 26) {
       if let error { Banner(symbol: "exclamationmark.circle.fill", text: error, tint: Theme.red) }
       if let note { Banner(symbol: "checkmark.circle.fill", text: note, tint: Theme.green) }
       if let spotify { spotifyCard(spotify) }
@@ -54,12 +54,12 @@ struct MusicSettingsView: View {
       HStack {
         SectionHeader(symbol: "link", title: "Spotify")
         Spacer(minLength: 4)
-        Chip(text: MusicLogic.statusBadge(s), tint: s.connected ? Theme.green : Theme.amber)
+        RuhigMeta(text: MusicLogic.statusBadge(s), dot: s.connected ? .accent : .warn)
       }
       if s.connected {
         HStack(spacing: 8) {
           Text("Suche, Playlists und Wiedergabe sind freigeschaltet.")
-            .font(.system(size: 11)).foregroundStyle(Theme.secondary)
+            .font(.system(size: 12)).foregroundStyle(Theme.tertiary)
           Spacer(minLength: 4)
           Button("Trennen") { disconnect(s.service) }
             .buttonStyle(PillButtonStyle(kind: .danger, compact: true))
@@ -67,21 +67,18 @@ struct MusicSettingsView: View {
       } else {
         connectForm(s)
       }
-      if !s.note.isEmpty { Text(s.note).font(.system(size: 11)).foregroundStyle(Theme.secondary) }
+      if !s.note.isEmpty { Text(s.note).font(.system(size: 12)).foregroundStyle(Theme.tertiary) }
     }
-    .tabyCard()
   }
 
   private func connectForm(_ s: MusicServiceStatus) -> some View {
     VStack(alignment: .leading, spacing: 8) {
-      InputCapsule(placeholder: "Client-ID", text: $clientIdDraft, mono: true) {
-        Button("Speichern") { saveClientId(s.service) }
-          .buttonStyle(PillButtonStyle(kind: .secondary, compact: true))
+      RuhigField(placeholder: "Client-ID", text: $clientIdDraft, icon: "key", onSubmit: { saveClientId(s.service) }) {
+        Button("Speichern") { saveClientId(s.service) }.buttonStyle(RuhigLinkStyle())
       }
-      .onSubmit { saveClientId(s.service) }
       HStack(spacing: 8) {
         Text("Dashboard öffnen, dort die App anlegen und die Client-ID kopieren.")
-          .font(.system(size: 11)).foregroundStyle(Theme.secondary)
+          .font(.system(size: 12)).foregroundStyle(Theme.tertiary)
           .fixedSize(horizontal: false, vertical: true)
         Spacer(minLength: 4)
         Button("Dashboard öffnen") { NSWorkspace.shared.open(MusicLogic.spotifyDashboardURL) }
@@ -89,7 +86,7 @@ struct MusicSettingsView: View {
       }
       HStack(alignment: .firstTextBaseline, spacing: 8) {
         Text(MusicLogic.redirectLine())
-          .font(.system(size: 11)).foregroundStyle(Theme.secondary)
+          .font(.system(size: 12)).foregroundStyle(Theme.tertiary)
           .fixedSize(horizontal: false, vertical: true)
         Spacer(minLength: 4)
         Button("Kopieren") { copyRedirect() }
@@ -97,12 +94,12 @@ struct MusicSettingsView: View {
       }
       VStack(alignment: .leading, spacing: 3) {
         ForEach(Array(MusicLogic.setupSteps.enumerated()), id: \.offset) { i, step in
-          Text("\(i + 1). \(step)").font(.system(size: 11)).foregroundStyle(Theme.secondary)
+          Text("\(i + 1). \(step)").font(.system(size: 12)).foregroundStyle(Theme.tertiary)
         }
       }
       HStack(spacing: 8) {
         if connecting {
-          Text("Warte auf Spotify im Browser …").font(.system(size: 11)).foregroundStyle(Theme.secondary)
+          Text("Warte auf Spotify im Browser …").font(.system(size: 12)).foregroundStyle(Theme.tertiary)
         }
         Spacer(minLength: 4)
         Button("Verbinden") { connect(s.service) }
@@ -110,7 +107,7 @@ struct MusicSettingsView: View {
           .disabled(connecting || !MusicLogic.canConnect(clientId: s.clientId))
       }
       if let hint = MusicLogic.clientIdHint(s.clientId), error != nil {
-        Text(hint).font(.system(size: 11)).foregroundStyle(Theme.secondary)
+        Text(hint).font(.system(size: 12)).foregroundStyle(Theme.tertiary)
           .fixedSize(horizontal: false, vertical: true)
       }
     }
@@ -126,13 +123,12 @@ struct MusicSettingsView: View {
           HStack {
             Text(s.service.title).font(.system(size: 13)).foregroundStyle(Theme.text)
             Spacer(minLength: 4)
-            Chip(text: MusicLogic.statusBadge(s), tint: s.connected ? Theme.green : Theme.amber)
+            RuhigMeta(text: MusicLogic.statusBadge(s), dot: s.connected ? .accent : .warn)
           }
-          if !s.note.isEmpty { Text(s.note).font(.system(size: 11)).foregroundStyle(Theme.secondary) }
+          if !s.note.isEmpty { Text(s.note).font(.system(size: 12)).foregroundStyle(Theme.tertiary) }
         }
       }
     }
-    .tabyCard()
   }
 
   // MARK: Anzeige
@@ -174,7 +170,6 @@ struct MusicSettingsView: View {
         }
       }
     }
-    .tabyCard()
   }
 
   // MARK: Aktionen

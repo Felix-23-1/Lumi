@@ -15,14 +15,23 @@ struct HermesPreview: Equatable {
   var testExit: Int32?
 }
 
-/// An/Aus als Chip (der System-Schalter erscheint in Snapshots nicht).
+/// An/Aus als Schalter "sw" (34 x 20, Akzent), auch in Snapshots sichtbar.
 struct OnOffChip: View {
   @Binding var isOn: Bool
-  var body: some View { ChoiceChip(text: isOn ? "An" : "Aus", selected: isOn) { isOn.toggle() } }
+  var body: some View {
+    Button { withAnimation(Theme.ease(0.32)) { isOn.toggle() } } label: {
+      Capsule().fill(isOn ? Theme.accent : Theme.surface3)
+        .frame(width: 34, height: 20)
+        .overlay(alignment: isOn ? .trailing : .leading) { Circle().fill(.white).frame(width: 16, height: 16).padding(2) }
+    }
+    .buttonStyle(.plain)
+    .accessibilityLabel(isOn ? "An" : "Aus")
+    .accessibilityAddTraits(.isToggle)
+  }
 }
 
 private struct PanelLine: View {
-  var body: some View { Rectangle().fill(Color.white.opacity(0.05)).frame(height: 0.5) }
+  var body: some View { Rectangle().fill(Theme.hairline).frame(height: 1) }
 }
 
 /// Eine Einstellungszeile im Bereich: Titel links, Steuerelement rechts.
@@ -35,7 +44,7 @@ private struct PanelRow<Control: View>: View {
       VStack(alignment: .leading, spacing: 2) {
         Text(title).font(.system(size: 13)).foregroundStyle(Theme.text)
         if let hint {
-          Text(hint).font(.system(size: 11)).foregroundStyle(Theme.tertiary).fixedSize(horizontal: false, vertical: true)
+          Text(hint).font(.system(size: 12)).foregroundStyle(Theme.tertiary).fixedSize(horizontal: false, vertical: true)
         }
       }
       Spacer(minLength: 8)
@@ -86,7 +95,7 @@ struct HermesPanel: View {
   var body: some View {
     PanelFrame {
       Text("Hermes startet Lumi als MCP-Server (lumi-mcp). Lumi trägt dazu den Eintrag „lumi“ in die config.yaml von Hermes ein; vorher entsteht eine Sicherung config.yaml.lumi-bak.")
-        .font(.system(size: 11.5)).foregroundStyle(Theme.tertiary).fixedSize(horizontal: false, vertical: true)
+        .font(.system(size: 12)).foregroundStyle(Theme.tertiary).fixedSize(horizontal: false, vertical: true)
       if !detection.found {
         Banner(symbol: "questionmark.circle.fill", text: "Hermes wurde nicht gefunden. Installiere Hermes und starte es einmal, dann taucht es hier auf.", tint: Theme.amber)
       } else {
@@ -114,24 +123,24 @@ struct HermesPanel: View {
         .padding(.vertical, 4)
         if connected {
           Text("In Hermes /reload-mcp eingeben oder Hermes neu starten.")
-            .font(.system(size: 11.5, weight: .medium)).foregroundStyle(Theme.secondary)
+            .font(.system(size: 12, weight: .semibold)).foregroundStyle(Theme.secondary)
         }
         if detection.binaryPath == nil {
           Text("Das Programm „hermes“ liegt weder in ~/.local/bin noch im PATH; der Test ist deshalb aus.")
-            .font(.system(size: 11)).foregroundStyle(Theme.tertiary)
+            .font(.system(size: 12)).foregroundStyle(Theme.tertiary)
         }
       }
       if let error { Banner(symbol: "exclamationmark.triangle.fill", text: error, tint: Theme.red) }
       if let output {
         VStack(alignment: .leading, spacing: 4) {
           Text(exitCode.map { "Ausgabe, Exit-Code \($0)" } ?? "Ausgabe, abgebrochen nach 20 Sekunden")
-            .font(.system(size: 10.5, weight: .semibold)).foregroundStyle(exitCode == 0 ? Theme.green : Theme.amber)
+            .font(.system(size: 11, weight: .semibold)).foregroundStyle(exitCode == 0 ? Theme.accent : Theme.warn)
           Text(output.isEmpty ? "(keine Ausgabe)" : output)
             .font(.system(size: 11, design: .monospaced)).foregroundStyle(Theme.secondary)
             .textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
         }
         .padding(10).frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 10).fill(Color.white.opacity(0.04)))
+        .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Theme.surface2))
       }
     }
     .task { await load() }
@@ -204,11 +213,11 @@ struct WebhooksPanel: View {
   var body: some View {
     PanelFrame {
       Text("Lumi ruft einen Webhook nur nach deiner Bestätigung auf. Passt zu n8n, Zapier und Make: dort „Webhook“ als Auslöser anlegen und die Adresse hier eintragen. Nur https, http nur für localhost.")
-        .font(.system(size: 11.5)).foregroundStyle(Theme.tertiary).fixedSize(horizontal: false, vertical: true)
+        .font(.system(size: 12)).foregroundStyle(Theme.tertiary).fixedSize(horizontal: false, vertical: true)
       ForEach($webhooks) { $hook in
         VStack(alignment: .leading, spacing: 6) {
           HStack(spacing: 8) {
-            InputCapsule(placeholder: "Name, z. B. n8n: Rechnung anlegen", text: $hook.name) { EmptyView() }
+            RuhigField(placeholder: "Name, z. B. n8n: Rechnung anlegen", text: $hook.name, icon: "pencil", showsReturn: false) { EmptyView() }
             OnOffChip(isOn: $hook.enabled)
             Button {
               let id = hook.id
@@ -218,11 +227,11 @@ struct WebhooksPanel: View {
               .buttonStyle(PillButtonStyle(kind: .ghost, compact: true))
               .help("Webhook entfernen")
           }
-          InputCapsule(placeholder: "https://…", text: $hook.url, mono: true) { EmptyView() }
+          RuhigField(placeholder: "https://…", text: $hook.url, icon: "link", showsReturn: false) { EmptyView() }
           if !hook.url.isEmpty, let problem = ConnectionHubLogic.webhookURLError(hook.url) {
-            Text(problem).font(.system(size: 11)).foregroundStyle(Theme.red)
+            Text(problem).font(.system(size: 11)).foregroundStyle(Theme.warn)
           }
-          InputCapsule(placeholder: "Wofür ist der Webhook? (sieht das Modell)", text: $hook.purpose) { EmptyView() }
+          RuhigField(placeholder: "Wofür ist der Webhook? (sieht das Modell)", text: $hook.purpose, icon: "text.alignleft", showsReturn: false) { EmptyView() }
           ServiceSecretField(placeholder: "Geheimnis (optional, als Bearer-Header)",
                              has: { await model.services.hasWebhookSecret(hook.id) },
                              set: { await model.services.setWebhookSecret(hook.id, secret: $0) })
@@ -231,7 +240,7 @@ struct WebhooksPanel: View {
               .buttonStyle(PillButtonStyle(kind: .secondary, compact: true))
               .disabled(testing != nil || ConnectionHubLogic.webhookURLError(hook.url) != nil)
             if let r = results[hook.id] {
-              Text(r).font(.system(size: 11)).foregroundStyle(Theme.secondary).lineLimit(3)
+              Text(r).font(.system(size: 12)).foregroundStyle(Theme.tertiary).lineLimit(3)
             }
           }
         }
@@ -243,8 +252,7 @@ struct WebhooksPanel: View {
       } label: { Label("Webhook hinzufügen", systemImage: "plus") }
         .buttonStyle(PillButtonStyle(kind: .secondary, compact: true))
         .padding(.vertical, 4)
-      Text("EINGEHEND").font(.system(size: 10, weight: .semibold)).tracking(0.6)
-        .foregroundStyle(Color.white.opacity(0.35)).padding(.top, 14)
+      RuhigCap(text: "Eingehend").padding(.top, 18)
       PanelRow(title: "Eingehender Webhook", hint: "n8n, Zapier oder Make können Lumi anstoßen. Lauscht nur auf diesem Mac (127.0.0.1).") {
         OnOffChip(isOn: $incoming)
       }
@@ -298,17 +306,17 @@ struct ServiceSecretField: View {
       if snapshot {
         Text(placeholder).font(.system(size: 12)).foregroundStyle(Theme.tertiary)
           .padding(.horizontal, 12).frame(maxWidth: .infinity, minHeight: 30, alignment: .leading)
-          .background(Capsule().fill(Theme.capsule))
+          .background(Capsule().fill(Theme.surface2))
       } else {
         SecureField(stored ? "•••• hinterlegt, neu eintippen zum Ersetzen" : placeholder, text: $draft)
           .textFieldStyle(.plain).font(.system(size: 12)).onSubmit { save(draft) }
           .padding(.horizontal, 12).frame(minHeight: 30)
-          .background(Capsule().fill(Theme.capsule))
+          .background(Capsule().fill(Theme.surface2))
         if stored {
           Button("Entfernen") { save("") }.buttonStyle(PillButtonStyle(kind: .ghost, compact: true))
         }
       }
-      if failed { Text("Nicht gespeichert.").font(.system(size: 11)).foregroundStyle(Theme.red) }
+      if failed { Text("Nicht gespeichert.").font(.system(size: 11)).foregroundStyle(Theme.warn) }
     }
     .task { if !snapshot { stored = await has() } }
   }
@@ -337,7 +345,7 @@ struct TelegramPanel: View {
   var body: some View {
     PanelFrame {
       Text("Lumi antwortet nur auf Chats, die du unten freigibst. Was eine Bestätigung braucht, bestätigst du immer am Mac in der Insel, nie in Telegram. Den Bot legst du bei @BotFather an.")
-        .font(.system(size: 11.5)).foregroundStyle(Theme.tertiary).fixedSize(horizontal: false, vertical: true)
+        .font(.system(size: 12)).foregroundStyle(Theme.tertiary).fixedSize(horizontal: false, vertical: true)
       PanelRow(title: "Telegram-Bot") { OnOffChip(isOn: $enabled) }
       if enabled {
         PanelLine()
@@ -350,7 +358,7 @@ struct TelegramPanel: View {
         }
         ForEach(allowedChats, id: \.self) { id in
           HStack(spacing: 8) {
-            Image(systemName: "person.crop.circle").font(.system(size: 11)).foregroundStyle(Theme.tertiary)
+            Image(systemName: "person.crop.circle").font(.system(size: 12)).foregroundStyle(Theme.tertiary)
             Text(id).font(.system(size: 12, design: .monospaced)).foregroundStyle(Theme.secondary)
             Spacer(minLength: 6)
             Button { allowedChats.removeAll { $0 == id } } label: { Image(systemName: "xmark") }
@@ -359,7 +367,7 @@ struct TelegramPanel: View {
         }
         if allowedChats.isEmpty {
           Text("Noch kein Chat freigegeben. Schreibe dem Bot in Telegram und tippe dann auf „Chat suchen“.")
-            .font(.system(size: 11)).foregroundStyle(Theme.tertiary)
+            .font(.system(size: 12)).foregroundStyle(Theme.tertiary)
         }
         if let c = candidate {
           HStack(spacing: 8) {
@@ -383,7 +391,7 @@ struct TelegramPanel: View {
         }
         .disabled(busy)
         if let message {
-          Text(message).font(.system(size: 11)).foregroundStyle(Theme.secondary).fixedSize(horizontal: false, vertical: true)
+          Text(message).font(.system(size: 12)).foregroundStyle(Theme.tertiary).fixedSize(horizontal: false, vertical: true)
         }
       }
     }
@@ -413,9 +421,9 @@ struct CatalogPanel: View {
 
   var body: some View {
     PanelFrame {
-      Text(entry.summary).font(.system(size: 11.5)).foregroundStyle(Theme.tertiary).fixedSize(horizontal: false, vertical: true)
+      Text(entry.summary).font(.system(size: 12)).foregroundStyle(Theme.tertiary).fixedSize(horizontal: false, vertical: true)
       if !entry.note.isEmpty {
-        Text(entry.note).font(.system(size: 11)).foregroundStyle(Theme.tertiary)
+        Text(entry.note).font(.system(size: 12)).foregroundStyle(Theme.tertiary)
       }
       if !installed {
         Banner(symbol: "arrow.down.circle.fill", text: entry.installHint, tint: Theme.amber)
@@ -430,7 +438,7 @@ struct CatalogPanel: View {
         }
         if !entry.env.isEmpty {
           Text("Der Zugangscode liegt im Schlüsselbund und wird nur beim Start an den Server übergeben.")
-            .font(.system(size: 10.5)).foregroundStyle(Theme.tertiary).fixedSize(horizontal: false, vertical: true)
+            .font(.system(size: 12)).foregroundStyle(Theme.tertiary).fixedSize(horizontal: false, vertical: true)
         }
         HStack {
           Button("Hinzufügen") {
@@ -466,7 +474,7 @@ struct HubTogglePanel: View {
         OnOffChip(isOn: $isOn)
       }
       if let note {
-        Text(note).font(.system(size: 11)).foregroundStyle(Theme.tertiary).fixedSize(horizontal: false, vertical: true)
+        Text(note).font(.system(size: 12)).foregroundStyle(Theme.tertiary).fixedSize(horizontal: false, vertical: true)
       }
     }
   }

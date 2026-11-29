@@ -11,10 +11,10 @@ struct ConnectionsView: View {
   var onObsidian: () -> Void = {}
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 8) {
+    VStack(alignment: .leading, spacing: 0) {
       Text("Dienste, mit denen Lumi verbunden ist.")
         .font(.system(size: 12))
-        .foregroundStyle(Theme.secondary)
+        .foregroundStyle(Theme.tertiary).padding(.bottom, 10)
       ForEach(cards) { card in
         ConnectionRow(card: card, onOpen: onOpen, onObsidian: onObsidian)
       }
@@ -44,9 +44,17 @@ struct ConnectionRow: View {
 
   private var tint: Color {
     switch card.status {
-    case .connected: Theme.green
+    case .connected: Theme.accent
     case .off, .soon: Theme.tertiary
-    case .problem: Theme.red
+    case .problem: Theme.warn
+    }
+  }
+
+  private var dotKind: RuhigDot.Kind {
+    switch card.status {
+    case .connected: .accent
+    case .off, .soon: .off
+    case .problem: .warn
     }
   }
 
@@ -186,36 +194,20 @@ struct ConnectionRow: View {
   }
 
   var body: some View {
-    let content = VStack(alignment: .leading, spacing: 8) {
-      HStack(spacing: 10) {
-        Image(systemName: card.symbol)
-          .font(.system(size: 11, weight: .semibold))
-          .foregroundStyle(tint)
-          .frame(width: 24, height: 24)
-          .background(Circle().fill(tint.opacity(0.15)))
+    VStack(alignment: .leading, spacing: 8) {
+      RuhigRow(minHeight: 44) {
+        RuhigDot(kind: dotKind)
         VStack(alignment: .leading, spacing: 1) {
-          Text(card.title)
-            .font(.system(size: 13, weight: .medium))
-            .foregroundStyle(Theme.text)
-          Text(card.detail)
-            .font(.system(size: 11))
-            .foregroundStyle(Theme.tertiary)
-            .lineLimit(2)
-            .fixedSize(horizontal: false, vertical: true)
+          Text(card.title).font(.system(size: 13)).foregroundStyle(Theme.text).lineLimit(1)
+          Text(card.detail).font(.system(size: 12)).foregroundStyle(Theme.tertiary)
+            .lineLimit(2).fixedSize(horizontal: false, vertical: true)
         }
+        .padding(.vertical, 4)
         Spacer(minLength: 4)
-        HStack(spacing: 5) {
-          StatusDot(color: tint, size: 6)
-          Text(word)
-            .font(.system(size: 11, weight: .medium))
-            .foregroundStyle(tint)
-        }
-        .fixedSize()
-        Button(buttonTitle, action: run)
-          .buttonStyle(PillButtonStyle(kind: buttonKind, compact: true))
-          .disabled(busy || card.action == .unavailable)
+        Text(word).font(.system(size: 12)).foregroundStyle(card.status == .problem ? Theme.warn : Theme.tertiary)
+          .fixedSize()
+        actionButton
       }
-      .contentShape(Rectangle())
       .onTapGesture { if flat, rowTappable, !busy { run() } }
       if card.action == .matrixForm && formOpen {
         matrixLoginForm
@@ -227,15 +219,25 @@ struct ConnectionRow: View {
         matrixUnlockForm(id)
       }
       if card.id == MessengerService.matrix.rawValue, verification?.phase == .done {
-        Label("Bestätigt", systemImage: "checkmark.circle.fill")
-          .font(.system(size: 12, weight: .medium))
-          .foregroundStyle(Theme.green)
+        RuhigMeta(text: "Bestätigt", dot: .accent)
       }
       if let failure {
         Banner(symbol: "exclamationmark.triangle.fill", text: failure, tint: Theme.red)
       }
     }
-    if flat { content.padding(.vertical, 8) } else { content.tabyCard() }
+  }
+
+  /// "Verbinden" und "Einrichten" als Textknopf (link), "Verbinden" ohne Dienst als primärer btn.
+  @ViewBuilder private var actionButton: some View {
+    if buttonKind == .primary {
+      Button(buttonTitle, action: run)
+        .buttonStyle(PillButtonStyle(kind: .secondary, compact: true))
+        .disabled(busy || card.action == .unavailable)
+    } else {
+      Button(buttonTitle, action: run)
+        .buttonStyle(RuhigLinkStyle(muted: true))
+        .disabled(busy || card.action == .unavailable)
+    }
   }
 
   // MARK: - Slack
@@ -243,7 +245,7 @@ struct ConnectionRow: View {
   private var slackLoginForm: some View {
     VStack(alignment: .leading, spacing: 6) {
       Text("Lumi nutzt eine eigene Slack-App in deinem Workspace. Der Zugangscode bleibt im Schlüsselbund des Mac.")
-        .font(.system(size: 11))
+        .font(.system(size: 12))
         .foregroundStyle(Theme.tertiary)
         .fixedSize(horizontal: false, vertical: true)
       DisclosureGroup("Anleitung") {
@@ -253,12 +255,12 @@ struct ConnectionRow: View {
           Text("3. „Install to Workspace“ (je nach Workspace muss ein Admin zustimmen).")
           Text("4. „User OAuth Token“ (xoxp-…) kopieren und hier einfügen.")
         }
-        .font(.system(size: 11))
+        .font(.system(size: 12))
         .foregroundStyle(Theme.tertiary)
         .fixedSize(horizontal: false, vertical: true)
         .padding(.top, 4)
       }
-      .font(.system(size: 11, weight: .medium))
+      .font(.system(size: 12, weight: .semibold))
       .foregroundStyle(Theme.secondary)
       InputCapsule(placeholder: "Slack-Zugangscode (xoxp-…)", text: $slackToken, secure: true) { EmptyView() }
       HStack {
@@ -275,14 +277,14 @@ struct ConnectionRow: View {
   private var matrixLoginForm: some View {
     VStack(alignment: .leading, spacing: 6) {
       Text("Homeserver: steht in Element unter Einstellungen → Hilfe & Info → Erweitert (meist matrix.org). Den Sicherheitsschlüssel fragt Lumi danach ab.")
-        .font(.system(size: 11))
+        .font(.system(size: 12))
         .foregroundStyle(Theme.tertiary)
         .fixedSize(horizontal: false, vertical: true)
       Text("Lumi erscheint als neues Gerät „Lumi (Mac)“ in Elements Sitzungsliste.")
-        .font(.system(size: 11))
+        .font(.system(size: 12))
         .foregroundStyle(Theme.tertiary)
-      InputCapsule(placeholder: "matrix.org oder https://matrix.firma.de", text: $server) { EmptyView() }
-      InputCapsule(placeholder: "Benutzername oder @name:server", text: $userName) { EmptyView() }
+      RuhigField(placeholder: "matrix.org oder https://matrix.firma.de", text: $server, icon: "server.rack", showsReturn: false) { EmptyView() }
+      RuhigField(placeholder: "Benutzername oder @name:server", text: $userName, icon: "person", showsReturn: false) { EmptyView() }
       InputCapsule(placeholder: "Passwort", text: $password, secure: true) { EmptyView() }
       HStack {
         Spacer()
@@ -297,10 +299,10 @@ struct ConnectionRow: View {
     VStack(alignment: .leading, spacing: 8) {
       verificationSection(accountId)
       Text("oder Sicherheitsschlüssel eingeben")
-        .font(.system(size: 11, weight: .medium))
+        .font(.system(size: 12, weight: .semibold))
         .foregroundStyle(Theme.secondary)
       Text("Der Sicherheitsschlüssel (auch Wiederherstellungsschlüssel, beginnt meist mit „Es“) entsperrt die verschlüsselten Chats. Element zeigt ihn nicht erneut an: es ist der beim Einrichten der Sicherung gespeicherte Schlüssel. Verloren? In Element unter Einstellungen → Verschlüsselung → Wiederherstellung (ältere Versionen: Sicherheit & Datenschutz → Sicheres Backup) einen neuen erzeugen.")
-        .font(.system(size: 11))
+        .font(.system(size: 12))
         .foregroundStyle(Theme.tertiary)
         .fixedSize(horizontal: false, vertical: true)
       InputCapsule(placeholder: "Sicherheitsschlüssel", text: $recoveryKey, secure: true) { EmptyView() }
@@ -380,7 +382,7 @@ struct ConnectionRow: View {
 
   private func verificationText(_ text: String) -> some View {
     Text(text)
-      .font(.system(size: 11))
+      .font(.system(size: 12))
       .foregroundStyle(Theme.tertiary)
       .fixedSize(horizontal: false, vertical: true)
   }

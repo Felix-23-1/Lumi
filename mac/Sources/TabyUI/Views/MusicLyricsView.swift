@@ -23,12 +23,11 @@ struct MusicLyricsView: View {
           .padding(.vertical, 2)
         }
       } else if let message = MusicLogic.lyricsMessage(state) {
-        Text(message).font(.system(size: 12)).foregroundStyle(Theme.secondary)
+        Text(message).font(.system(size: 12)).foregroundStyle(Theme.tertiary)
           .fixedSize(horizontal: false, vertical: true)
       }
     }
     .frame(maxWidth: .infinity, alignment: .leading)
-    .tabyCard(padding: 10)
     .accessibilityLabel("Liedtext")
   }
 }

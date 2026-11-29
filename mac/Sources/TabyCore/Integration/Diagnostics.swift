@@ -9,7 +9,7 @@ public enum DiagnosticsExport {
   public static let fileNames = ["log.txt", "version.txt", "settings.json", "stats.txt"]
   // Auch persönliche Freitexte (eigene Vorgaben, Notch-Text, Wohnort) und Geburtstage/Kontaktdaten gehören nicht in eine Diagnose.
   private static let secretMarkers = ["token", "key", "secret", "password", "passwd", "instructions", "prompt",
-                                      "notchtext", "homecity", "birthday", "contact"]
+                                      "notchtext", "homecity", "birthday", "contact", "signature", "user", "folder", "path", "email", "address"]
 
   public static let processRunner: ProcessRunner = { path, args in
     let result = try? await Blocking.run { () throws -> ModProcessResult in try ModProcess.run(path, args, timeout: 120) }
@@ -48,7 +48,9 @@ public enum DiagnosticsExport {
     return lower == "args" || secretMarkers.contains { lower.contains($0) }
   }
 
-  static func sanitizeString(_ text: String) -> String {
+  static func sanitizeString(_ text: String, home: String = NSHomeDirectory()) -> String {
+    // Der Heimordner enthält den Benutzernamen: überall durch ~ ersetzen.
+    let text = home.count > 1 ? text.replacingOccurrences(of: home, with: "~") : text
     // Jede URL mit Schema (auch smb://, ftp://, afp://): Zugangsdaten, Query und Fragment entfernen.
     guard text.range(of: "^[A-Za-z][A-Za-z0-9+.-]*://", options: .regularExpression) != nil else { return text }
     guard var parts = URLComponents(string: text) else { return "" }

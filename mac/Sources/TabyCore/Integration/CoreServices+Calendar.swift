@@ -97,4 +97,28 @@ extension CoreServices {
       return .failure(code: "CALENDAR", error: calendarErrorMessage(error))
     }
   }
+
+  /// Verschiebt einen Apple-Kalender-Termin an Ort und Stelle (Teilnehmer, Ort, Serie bleiben), mit Rückgängig.
+  /// Andere Module: abgelehnt, denn dort würde `move_event` neu anlegen und löschen.
+  public func moveEventInPlace(id: String, sourceId: String, start: String, end: String?) async -> ToolResult<Empty> {
+    guard calendarAccess.activeProviders().first(where: { $0.id == sourceId }) is AppleCalendarProvider else {
+      return .failure(code: "UNSUPPORTED", error: "Dieser Termin lässt sich hier nicht sicher verschieben.")
+    }
+    p4.eventsCache.clear()
+    var args: [String: JSONValue] = ["id": .string(id), "source_id": .string(sourceId), "start": .string(start)]
+    if let end { args["end"] = .string(end) }
+    let r = await tool("move_event", args)
+    guard r["ok"]?.boolValue == true else {
+      return .failure(code: "CALENDAR", error: r["error"]?.stringValue ?? "Verschieben ging nicht.")
+    }
+    changed()
+    return .ok(Empty())
+  }
+}
+
+public extension TabyServices {
+  func moveEventInPlace(id: String, sourceId: String, start: String, end: String?) async -> ToolResult<Empty> {
+    guard let core = self as? CoreServices else { return .failure(code: "UNAVAILABLE", error: "Hier nicht verfügbar.") }
+    return await core.moveEventInPlace(id: id, sourceId: sourceId, start: start, end: end)
+  }
 }

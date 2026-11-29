@@ -135,3 +135,8 @@ Der Owner hat kein Microsoft-Konto zum Testen. Anmeldung, Outlook-Kalender und T
 ## Notarisierung (release, 2026-11-28)
 - `NOTARIZE=1` in `mac/scripts/release.sh` ist vorbereitet, aber nicht ausgeführt und nicht gegen Apple geprüft. Es braucht das Apple-Developer-Konto des Nutzers (99 USD/Jahr), ein Zertifikat „Developer ID Application“ im Schlüsselbund und ein Notarisierungsprofil (`xcrun notarytool store-credentials`). Anleitung: `docs/NOTARIZE.md`.
 - Offen: Ob die Entitlements in `mac/Lumi.entitlements` (Apple Events, Mikrofon) unter Hardened Runtime genügen, zeigt erst die Notarisierung und ein Test auf einem fremden Mac (Gatekeeper, TCC-Freigaben).
+
+## Sicherheit – bewusst offen (Review 2026-11-29)
+- L1: Die „Was ist neu“-Notizen eines Updates sind nicht signiert. Sie werden nur angezeigt; installiert wird nur, was die Ed25519-Signatur trägt.
+- L2: Die codesign-Anforderung im Update-Skript prüft nur den Bezeichner. Der echte Schutz ist die Ed25519-Prüfung des DMG-Hashes; der Team-Anker kommt mit Developer ID.
+- L6: Telegram bekommt alle lesenden Werkzeuge ohne Bestätigung. Ob Mail, Vault und private Liste dort ausgenommen werden, ist eine Produktentscheidung des Besitzers.

@@ -631,6 +631,22 @@ enum IntegrationChecks {
         try expectEqual(titles, ["Von Hermes"])
       },
 
+      CheckCase("Sicherheit: MCP-Host im Modus „Nur lesen“ lehnt Schreibwerkzeuge ab") {
+        let r = try IntegrationRig()
+        let host = TabyMCPHost(store: r.svc.store, clock: r.clock,
+                               calendar: { ProviderCalendarAccess.localOnly(r.svc.store) }, onMutation: {}, readOnlyMode: { true })
+        let names = Set(host.tools().map(\.name))
+        try expect(names.contains("list_tasks") && !names.contains("add_task") && !names.contains("add_event"), "\(names)")
+        for tool in ["add_task", "complete_task", "postpone_tasks", "add_note", "add_event"] {
+          let denied = await host.call(name: tool, arguments: ["title": "x", "id": "x"])
+          try expect(denied.isError, "\(tool) muss abgelehnt werden")
+        }
+        let titles = await r.svc.state().tasks.map(\.title)
+        try expectEqual(titles, [], "nichts darf angelegt worden sein")
+        let read = await host.call(name: "list_tasks", arguments: [:])
+        try expect(!read.isError, read.text)
+      },
+
       CheckCase("P2: Markdown-Export schreibt Notizen und Aufgaben") {
         let r = try IntegrationRig()
         _ = await r.svc.addNote(title: "Ideen", content: "Fokus-Timer")

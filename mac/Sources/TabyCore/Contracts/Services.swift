@@ -670,6 +670,8 @@ public protocol TabyServices: AnyObject {
   func startListening(_ onText: @escaping @MainActor (String, Bool) -> Void) async -> ToolResult<Empty>
   /// Stoppt und liefert den erkannten Text (leer, wenn nichts erkannt).
   func stopListening() async -> String
+  /// Pegel des Mikrofons (0…1, ~15-mal pro Sekunde) während der Aufnahme; nil entfernt den Empfänger.
+  func setListenLevelHandler(_ handler: (@MainActor (Float) -> Void)?) async
 
   // Paket 5: Mail (Apple Mail). Aktionen hier sind Klicks des Nutzers und
   // brauchen keine weitere Bestätigung; das Modell geht über Werkzeuge mit Bestätigung.
@@ -970,4 +972,8 @@ public struct AuditEntry: Codable, Equatable, Identifiable, Sendable {
     self.id = id; self.at = at; self.actor = actor; self.tool = tool; self.summary = summary
     self.confirmed = confirmed; self.ok = ok
   }
+}
+
+public extension TabyServices {
+  func setListenLevelHandler(_ handler: (@MainActor (Float) -> Void)?) async {}
 }

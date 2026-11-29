@@ -17,17 +17,26 @@ struct ChatView: View {
   @Environment(\.tabyNow) private var nowEnv
   @Environment(\.tabySnapshot) private var snapshot
   @Environment(\.islandIdleStill) private var idleStill
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
+  /// Nur für Snapshots: Fokusring zeigen (FocusState lässt sich dort nicht setzen).
+  var previewFocus = false
+
+  /// Lumi hört gerade zu (Diktat oder Gespräch, nicht beim Vorlesen/Antworten).
+  private var listeningNow: Bool {
+    model.listening && !(voice.active && (voice.speaking || chat.thinking))
+  }
 
   /// Figur ruht im Snapshot oder nach Ruhe der Insel; beim Antworten bleibt sie lebendig.
-  static func mascotStill(snapshot: Bool, idleStill: Bool, thinking: Bool) -> Bool {
-    snapshot || (idleStill && !thinking)
+  static func mascotStill(snapshot: Bool, idleStill: Bool, thinking: Bool, listening: Bool = false) -> Bool {
+    snapshot || (idleStill && !thinking && !listening)
   }
   /// Eigenes Fenster: der Verlauf füllt die Höhe statt der Insel-Deckelung.
   @Environment(\.tabyFillHeight) private var fillHeight
   @Environment(\.tabyContentCap) private var contentCap
 
-  init(state: AppState, controller: ChatController? = nil) {
+  init(state: AppState, controller: ChatController? = nil, previewFocus: Bool = false) {
     self.state = state
+    self.previewFocus = previewFocus
     _chat = StateObject(wrappedValue: controller ?? ChatController.shared)
   }
 
@@ -378,13 +387,18 @@ struct ChatView: View {
       // Live figure (gaze, breathing, "denkt" while answering) instead of the static orb, per spec section 7.
       TabyMascot(mood: chat.thinking ? .thinking : .idle, size: 32,
                  lowPower: true, badge: false,
-                 still: ChatView.mascotStill(snapshot: snapshot, idleStill: idleStill, thinking: chat.thinking))
+                 still: ChatView.mascotStill(snapshot: snapshot, idleStill: idleStill, thinking: chat.thinking, listening: listeningNow))
       ZStack(alignment: .leading) {
-        if chat.input.isEmpty {
+        if chat.input.isEmpty && !(listeningNow && !model.transcript.isEmpty) {
           Text(display.isEmpty ? "Frag Lumi ..." : "Weiterschreiben ...")
             .foregroundStyle(Theme.tertiary).lineLimit(1).allowsHitTesting(false)
         }
-        if snapshot {
+        if listeningNow && !model.transcript.isEmpty {
+          // Live-Diktat: getippter Text, danach die gehörten Wörter (Zwischenstand t2, endgültig weiß).
+          let p = LiveText.parts(typed: chat.input, heard: model.transcript)
+          (Text(p.head) + Text(p.live).foregroundStyle(model.transcriptFinal ? Theme.text : Theme.secondary))
+            .lineLimit(6).frame(maxWidth: .infinity, alignment: .leading)
+        } else if snapshot {
           Text(chat.input).lineLimit(6).frame(maxWidth: .infinity, alignment: .leading)
         } else {
           TextField("", text: $chat.input, axis: .vertical).lineLimit(1...6).textFieldStyle(.plain).focused($inputFocused)
@@ -439,6 +453,10 @@ struct ChatView: View {
       Capsule().fill(snapshot ? AnyShapeStyle(Color.black) : AnyShapeStyle(.ultraThinMaterial))
         .overlay(Capsule().fill(Color(red: 58 / 255, green: 58 / 255, blue: 60 / 255).opacity(0.85)))
     )
+    .overlay {
+      PillRing(listening: listeningNow, focused: inputFocused || previewFocus,
+               level: model.listenLevel, reduceMotion: reduceMotion, snapshot: snapshot)
+    }
     .onChange(of: focusTick) { _, _ in inputFocused = true }
     .onSubmit { chat.send(model) }
     .onChange(of: chat.input) { _, new in if new.isEmpty { chat.dictated = false } }

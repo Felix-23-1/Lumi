@@ -31,6 +31,8 @@ enum Theme {
   /// Akzent #7EA6E8 und Text darauf #0B0C0E.
   static let accent = Color(red: 0.494, green: 0.651, blue: 0.910)
   static let onAccent = Color(red: 0.043, green: 0.047, blue: 0.055)
+  /// „Hört zu“-Ring der Eingabepille #8FD3FF.
+  static let listen = Color(red: 0x8F / 255, green: 0xD3 / 255, blue: 1)
   /// Warnpunkt #D9958B.
   static let warn = Color(red: 0.851, green: 0.584, blue: 0.545)
 

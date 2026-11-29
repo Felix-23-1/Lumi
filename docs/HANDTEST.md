@@ -575,3 +575,14 @@ Ersetzt die Abfrage alle 10 s / 60 s (Zeilen „Leerlauf-Last“ und „Musik: A
 - [ ] Lizenz: `swift scripts/license-keygen.swift`, Public Key eintragen, `license-issue.swift` erzeugt Schlüssel, Eintragen zeigt „Lizenziert für …“.
 - [ ] Energiesparmodus an: Maskottchen ruhig.
 - [ ] Diagnose-Export enthält „Absturzberichte/“, wenn welche da sind.
+
+## Live-Diktat und Fokusring (Chat-Eingabepille)
+
+Nur am echten Mac prüfbar (Mikrofon, Spracherkennung):
+- Ins Eingabefeld klicken: blauer Ring (2 pt, Akzent) blendet in 180 ms ein, beim Verlassen aus.
+- Mikrofonknopf drücken und sprechen: Ring wechselt zum hellblauen „hört zu“-Ring, seine Deckkraft folgt der Lautstärke (leise ca. 25 %, laut ca. 85 %), leichte Ausdehnung nach außen. Die Figur in der Pille bleibt in Bewegung.
+- Die Wörter erscheinen live im Feld, grau (Zwischenstand). Schon getippter Text bleibt stehen, die gehörten Wörter folgen mit Leerzeichen.
+- Mikrofonknopf erneut: Text bleibt im Feld, es wird nichts automatisch gesendet.
+- Sprachgespräch: Ring und Live-Wörter nur beim Zuhören, nicht beim Vorlesen oder Antworten.
+- Systemeinstellungen → Bedienungshilfen → Anzeige → Bewegung reduzieren: Ring steht fest bei 60 %, keine Ausdehnung, kein Atmen.
+- Ohne Pegel (z. B. Mikrofon liefert nichts): Ring atmet langsam (2,8 s).

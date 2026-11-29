@@ -54,6 +54,10 @@ public final class AppModel: ObservableObject {
   @Published public internal(set) var listening = false
   /// Live-Text der Spracherkennung.
   @Published public internal(set) var transcript = ""
+  /// Text ist endgültig (nicht mehr nur Zwischenstand).
+  @Published public internal(set) var transcriptFinal = false
+  /// Geglätteter Mikrofonpegel 0…1; nil, solange keiner da ist (dann „atmet“ der Ring).
+  @Published public internal(set) var listenLevel: Float?
   /// Tastenkürzel, die macOS nicht belegen ließ (schon von einer anderen App vergeben); App-Ebene setzt sie.
   @Published public var shortcutConflicts: [String] = []
   /// Wird für jedes Kern-Ereignis aufgerufen (die Hülle öffnet z. B. bei
@@ -225,10 +229,17 @@ public final class AppModel: ObservableObject {
   public func startListening() async {
     guard !listening, !startingToListen else { return }
     transcript = ""
+    transcriptFinal = false
+    listenLevel = nil
     startingToListen = true
     pendingStop = nil
-    let result = await services.startListening { [weak self] text, _ in
+    await services.setListenLevelHandler { [weak self] raw in
+      guard let self, self.listening else { return }
+      self.listenLevel = ListenLevel.smooth(previous: self.listenLevel ?? raw, new: raw)
+    }
+    let result = await services.startListening { [weak self] text, isFinal in
       self?.transcript = text
+      self?.transcriptFinal = isFinal
     }
     startingToListen = false
     switch result {
@@ -240,6 +251,7 @@ public final class AppModel: ObservableObject {
         await stopListening(submit: submit)
       }
     case .failure(_, let error):
+      await services.setListenLevelHandler(nil)
       showFlash(TabyNotification(title: "Sprechen nicht möglich", body: error))
     }
   }
@@ -250,6 +262,8 @@ public final class AppModel: ObservableObject {
     if startingToListen { pendingStop = submit; return }
     guard listening else { return }
     listening = false
+    listenLevel = nil
+    await services.setListenLevelHandler(nil)
     let spoken = await services.stopListening().trimmingCharacters(in: .whitespacesAndNewlines)
     let text = spoken.isEmpty ? transcript.trimmingCharacters(in: .whitespacesAndNewlines) : spoken
     guard !text.isEmpty else { return }

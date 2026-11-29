@@ -12,7 +12,9 @@ final class VoiceChat: ObservableObject {
   @Published private(set) var active = false
   private var loop: Task<Void, Never>?
   /// Lumi ist mit dem Vorlesen fertig (oder hat es nie begonnen).
-  private var speakingDone = true
+  private var speakingDone = true { didSet { speaking = !speakingDone } }
+  /// Lumi liest gerade vor (die Eingabepille zeigt dann keinen „hört zu“-Ring).
+  @Published private(set) var speaking = false
   /// So lange Stille (unveränderter Text), dann gilt der Satz als fertig.
   static let pauseSeconds = 1.5
   static let endWords: Set<String> = ["stopp", "stop", "ende", "tschüss", "danke das wars", "gespräch beenden"]

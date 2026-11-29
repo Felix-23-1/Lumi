@@ -22,6 +22,8 @@ struct MessagesView: View {
   let state: AppState
   @EnvironmentObject private var model: AppModel
   @Environment(\.tabyNow) private var nowEnv
+  @Environment(\.tabyPageWidth) private var pageWidth
+  /// Ausdrücklich gewählte Unterhaltung (nur dann gilt sie als gelesen); breit zeigt sonst die erste.
   @State private var selected: String?
   /// Nur Snapshots/Prüfungen: Unterhaltung direkt öffnen und Verlauf vorgeben (`.task` läuft im Renderer nicht).
   private let seed: [String: [MessengerMessage]]
@@ -33,35 +35,50 @@ struct MessagesView: View {
   }
 
   private var today: String { NowResolver.today(nowEnv) }
+  private var narrow: Bool { ListDetailLayout.isNarrow(pageWidth) }
 
   var body: some View {
-    if let id = selected, let conv = state.messengerConversations.first(where: { $0.id == id }) {
-      ThreadView(conversation: conv, today: today, seed: seed[id] ?? []) { selected = nil }
-        .id(conv.id)
-    } else {
-      list
-    }
+    let conversations = state.messengerConversations
+    let sel = ListDetailLayout.effective(selected: selected, ids: conversations.map(\.id), narrow: narrow)
+    ListDetail(selection: sel, backTitle: "Nachrichten", onBack: { withAnimation(Theme.spring) { selected = nil } },
+               list: { listColumn(conversations, sel) }, detail: { detailColumn(conversations, sel) })
   }
 
-  private var list: some View {
-    let conversations = state.messengerConversations
-    return VStack(alignment: .leading, spacing: 10) {
-      PageHeader(title: "Nachrichten", subtitle: "\(MessagesLogic.unreadTotal(conversations)) ungelesen")
-      if !state.inbox.isEmpty {
-        InboxSection(items: state.inbox.filter { $0.channel != "Mail" }, today: today) { selected = $0 }
-      }
-      if conversations.isEmpty {
-        EmptyState(symbol: "bubble.left.and.bubble.right", title: "Keine Unterhaltungen",
-                   subtitle: "Verbinde einen Messenger unter Einstellungen → Verbindungen. Danach erscheinen hier deine Chats.")
-      } else {
-        CappedScroll(maxHeight: 360) {
-          VStack(spacing: 6) {
-            ForEach(conversations) { conv in
-              ConversationRow(conversation: conv, service: service(of: conv), today: today) { selected = conv.id }
-            }
+  private func listColumn(_ conversations: [MessengerConversation], _ sel: String?) -> some View {
+    ListScroll {
+      VStack(alignment: .leading, spacing: 2) {
+        let inbox = state.inbox.filter { $0.channel != "Mail" }
+        if !inbox.isEmpty {
+          InboxSection(items: inbox, today: today) { selected = $0 }.padding(.bottom, 14)
+        }
+        if conversations.isEmpty {
+          Text("Keine Unterhaltungen. Verbinde einen Messenger unter Einstellungen → Verbindungen.")
+            .font(.system(size: 13)).foregroundStyle(Theme.secondary).padding(.horizontal, 12)
+        }
+        ForEach(conversations) { conv in
+          let service = service(of: conv)
+          let time = conv.lastAt.map { MessagesLogic.timeLabel($0, today: today) } ?? ""
+          ListRow(title: conv.title,
+                  time: conv.unread > 1 ? "\(conv.unread) · \(time)" : time,
+                  preview: [service.map(TaskFromMessage.serviceName), conv.lastText].compactMap { $0 }
+                    .filter { !$0.isEmpty }.joined(separator: " · "),
+                  unread: conv.unread > 0, selected: sel == conv.id,
+                  accessibilityValue: conv.unread > 0 ? "\(conv.unread) ungelesen" : "gelesen") {
+            withAnimation(Theme.spring) { selected = conv.id }
           }
         }
       }
+    }
+  }
+
+  @ViewBuilder private func detailColumn(_ conversations: [MessengerConversation], _ sel: String?) -> some View {
+    if let id = sel, let conv = conversations.first(where: { $0.id == id }) {
+      ThreadView(conversation: conv, today: today, seed: self.seed[id] ?? [],
+                 serviceName: service(of: conv).map(TaskFromMessage.serviceName), markRead: selected == id)
+        .id(conv.id)
+        .detailRise(key: conv.id)
+    } else {
+      Color.clear
     }
   }
 
@@ -70,58 +87,12 @@ struct MessagesView: View {
   }
 }
 
-private struct ConversationRow: View {
-  let conversation: MessengerConversation
-  let service: MessengerService?
-  let today: String
-  let onOpen: () -> Void
-
-  var body: some View {
-    Button(action: onOpen) {
-      HStack(spacing: 10) {
-        Image(systemName: service?.symbol ?? "bubble.left")
-          .font(.system(size: 11, weight: .semibold))
-          .foregroundStyle(Theme.tertiary)
-          .frame(width: 16)
-        VStack(alignment: .leading, spacing: 2) {
-          Text(conversation.title)
-            .font(.system(size: 13, weight: .medium))
-            .foregroundStyle(Theme.text)
-            .lineLimit(1)
-          Text(conversation.lastText ?? "")
-            .font(.system(size: 11))
-            .foregroundStyle(Theme.tertiary)
-            .lineLimit(1)
-        }
-        Spacer(minLength: 4)
-        VStack(alignment: .trailing, spacing: 4) {
-          if let at = conversation.lastAt {
-            Text(MessagesLogic.timeLabel(at, today: today))
-              .font(.system(size: 10))
-              .foregroundStyle(Theme.tertiary)
-          }
-          if conversation.unread > 0 {
-            Text("\(conversation.unread)")
-              .font(.system(size: 10, weight: .semibold))
-              .foregroundStyle(.white)
-              .padding(.horizontal, 6)
-              .padding(.vertical, 2)
-              .background(Capsule().fill(Theme.blue))
-          }
-        }
-        .fixedSize()
-      }
-      .contentShape(Rectangle())
-    }
-    .buttonStyle(.plain)
-    .tabyCard()
-  }
-}
-
 private struct ThreadView: View {
   let conversation: MessengerConversation
   let today: String
-  let onBack: () -> Void
+  let serviceName: String?
+  /// Erst gelesen markieren, wenn die Unterhaltung ausdrücklich gewählt wurde (nicht bei der Vorauswahl).
+  let markRead: Bool
   @EnvironmentObject private var model: AppModel
   /// Dienst des Kontos dieser Unterhaltung („Element“, „Slack“ …) für Titel und Notizen der Aufgabe.
   private var serviceLabel: String? {
@@ -145,10 +116,12 @@ private struct ThreadView: View {
   @Environment(\.tabySnapshot) private var snapshot
   @Environment(\.tabyNow) private var nowEnv
 
-  init(conversation: MessengerConversation, today: String, seed: [MessengerMessage], onBack: @escaping () -> Void) {
+  init(conversation: MessengerConversation, today: String, seed: [MessengerMessage], serviceName: String?,
+       markRead: Bool) {
     self.conversation = conversation
     self.today = today
-    self.onBack = onBack
+    self.serviceName = serviceName
+    self.markRead = markRead
     _messages = State(initialValue: seed)
   }
 
@@ -160,23 +133,8 @@ private struct ThreadView: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: 10) {
-      HStack(spacing: 8) {
-        Button("‹ Alle", action: onBack)
-          .buttonStyle(.plain)
-          .font(.system(size: 12, weight: .medium))
-          .foregroundStyle(Theme.secondary)
-        Text(conversation.title)
-          .font(.system(size: 13, weight: .bold))
-          .foregroundStyle(Theme.text)
-          .lineLimit(1)
-        Spacer(minLength: 0)
-        Button(selecting ? "Abbrechen" : "Aufgabe aus Nachrichten") {
-          withAnimation(Theme.spring) { selecting.toggle(); picked = [] }
-        }
-        .buttonStyle(PillButtonStyle(kind: .ghost, compact: true))
-        .help("Nachrichten markieren und daraus eine Aufgabe machen")
-      }
-      .padding(.horizontal, 2)
+      DetailHeading(title: conversation.title,
+                    meta: [serviceName, conversation.isDirect ? nil : "Gruppe"].compactMap { $0 }.joined(separator: " · "))
       // ScrollViewReader bleibt im Renderer leer; Snapshots zeigen daher den Verlauf ohne Reader.
       if snapshot {
         history(nil)
@@ -199,15 +157,14 @@ private struct ThreadView: View {
                             },
                             onCancel: { withAnimation(Theme.spring) { taskMessages = nil } })
       } else if selecting {
-        HStack {
+        HStack(spacing: 8) {
+          Button { openTaskCard(messages.filter { picked.contains($0.id) }) } label: { Text("Als Aufgabe merken") }
+            .buttonStyle(DetailButtonStyle(kind: .primary))
+            .disabled(picked.isEmpty)
+          Button("Abbrechen") { withAnimation(Theme.spring) { selecting = false; picked = [] } }
+            .buttonStyle(DetailButtonStyle(kind: .link))
           Text(picked.isEmpty ? "Nachrichten antippen zum Markieren" : "\(picked.count) markiert")
-            .font(.system(size: 12)).foregroundStyle(Theme.secondary)
-          Spacer()
-          Button { openTaskCard(messages.filter { picked.contains($0.id) }) } label: {
-            Label("Daraus Aufgabe", systemImage: "checkmark.circle")
-          }
-          .buttonStyle(PillButtonStyle(kind: .primary, compact: true))
-          .disabled(picked.isEmpty)
+            .font(.system(size: 12)).foregroundStyle(Theme.tertiary)
         }
       } else {
         composer
@@ -217,9 +174,7 @@ private struct ThreadView: View {
   }
 
   private func history(_ proxy: ScrollViewProxy?) -> some View {
-    // Mit offener Karte kürzer, damit der Verlauf und die Karte zusammen in die 380 pt der Insel passen.
-    // Mit gewählter Antwort kommt eine Zeile über das Eingabefeld dazu; der Verlauf gibt sie ab, sonst rutscht das Feld aus der Insel.
-    CappedScroll(maxHeight: taskMessages != nil ? 110 : (replyTarget == nil ? 300 : 266)) {
+    ListScroll {
       VStack(alignment: .leading, spacing: 8) {
         ForEach(messages) { bubble($0).id($0.id) }
       }
@@ -259,14 +214,14 @@ private struct ThreadView: View {
           .lineSpacing(2)
           .textSelection(.enabled)
           .fixedSize(horizontal: false, vertical: true)
-          .padding(.horizontal, 10)
-          .padding(.vertical, 7)
+          .padding(.horizontal, m.mine ? 14 : 0)
+          .padding(.vertical, m.mine ? 8 : 2)
           .background(
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-              .fill(m.mine ? Theme.blue.opacity(0.30) : Theme.raised)
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+              .fill(m.mine ? Theme.surface2 : .clear)
           )
           .overlay(
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
               .strokeBorder(Theme.blue, lineWidth: selecting && picked.contains(m.id) ? 1.5 : 0)
           )
       }
@@ -326,14 +281,16 @@ private struct ThreadView: View {
   }
 
   private var composerField: some View {
-    InputCapsule(placeholder: "Nachricht…", text: $input) {
-      Button { send() } label: { Image(systemName: "paperplane") }
-        .buttonStyle(RoundIconButtonStyle(size: 26, filled: true))
-        .disabled(!canSend)
-        .accessibilityLabel("Senden")
+    VStack(alignment: .leading, spacing: 8) {
+      QuietField(symbol: "bubble.left", placeholder: "Nachricht…", text: $input, onSubmit: send) {
+        QuietIconButton(symbol: "paperplane", label: "Senden") { send() }.disabled(!canSend)
+      }
+      HStack(spacing: 8) {
+        Button { withAnimation(Theme.spring) { selecting = true; picked = [] } } label: { Text("Als Aufgabe merken") }
+          .buttonStyle(DetailButtonStyle(kind: .secondary))
+          .help("Nachrichten markieren und daraus eine Aufgabe machen")
+      }
     }
-    .frame(minHeight: 34)
-    .onSubmit { send() }
   }
 
   private func load() async {
@@ -341,7 +298,8 @@ private struct ThreadView: View {
     guard let v = r.value else { failure = r.errorMessage; return }
     messages = v
     failure = nil
-    // Erst als gelesen markieren, wenn der Verlauf wirklich sichtbar ist.
+    // Erst als gelesen markieren, wenn der Verlauf wirklich sichtbar und ausdrücklich gewählt ist.
+    guard markRead else { return }
     await model.services.markMessengerRead(conversation.id)
     await model.refresh()
   }

@@ -1034,8 +1034,8 @@ enum TodayLogic {
     let hour = Int(GermanDate.time(now)?.prefix(2) ?? "9") ?? 9
     switch hour {
     case 5..<11: return "Guten Morgen"
-    case 11..<17: return "Hallo"
-    case 17..<23: return "Guten Abend"
+    case 11..<18: return "Guten Tag"
+    case 18..<23: return "Guten Abend"
     default: return "Gute Nacht"
     }
   }

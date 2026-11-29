@@ -115,13 +115,15 @@ struct ListenGlowView: View {
         // 30 Bilder/s; im Snapshot und bei reduzierter Bewegung steht das Licht.
         TimelineView(.animation(minimumInterval: 1.0 / 30, paused: reduceMotion || snapshot)) { tl in
           let t = reduceMotion || snapshot ? 0 : tl.date.timeIntervalSinceReferenceDate
-          Ellipse()
+          // Kreis, der zu `.clear` ausläuft (kein Rand), dann zur Ellipse gestaucht.
+          Circle()
             .fill(RadialGradient(stops: [
               .init(color: Theme.listen.opacity(0.42), location: 0),
               .init(color: Color(red: 0x7E / 255, green: 0xA6 / 255, blue: 0xE8 / 255).opacity(0.22), location: 0.4),
               .init(color: Color(red: 0x7E / 255, green: 0xA6 / 255, blue: 0xE8 / 255).opacity(0.07), location: 0.68),
               .init(color: .clear, location: 1)], center: .center, startRadius: 0, endRadius: 490))
-            .frame(width: 980, height: 560)
+            .frame(width: 980, height: 980)
+            .scaleEffect(x: 1, y: 0.57)
             .scaleEffect(ListenGlow.scale(level: level, reduceMotion: reduceMotion, t: t))
             .opacity(ListenGlow.opacity(level: level, reduceMotion: reduceMotion) * on)
             .animation(.linear(duration: 0.12), value: level)   // Glättung ~120 ms

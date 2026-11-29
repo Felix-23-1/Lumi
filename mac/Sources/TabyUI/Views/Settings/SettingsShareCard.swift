@@ -240,6 +240,8 @@ struct ShareFormView: View {
               .buttonStyle(PillButtonStyle(kind: .ghost, compact: true))
           }
         }
+        Text("Lumi durchsucht diese Ordner nach Dateinamen, wenn das Laufwerk verbunden ist.")
+          .font(.system(size: 11)).foregroundStyle(Theme.tertiary)
         InputCapsule(placeholder: "Unterordner, z. B. Unterlagen", text: $form.folderDraft) {
           Button("Hinzufügen", action: addFolder)
             .buttonStyle(PillButtonStyle(kind: .secondary, compact: true))

@@ -206,7 +206,9 @@ extension CoreServices {
     let tooLarge = UpdateFailure(message: "Die Datei der Update-Adresse ist zu groß und wird nicht geladen.")
     let state = DownloadState()
     return try await withCheckedThrowingContinuation { (cont: CheckedContinuation<Data, Error>) in
-      let task = session.downloadTask(with: url) { file, response, error in
+      // Never answer from the local cache: GitHub sends max-age=300, so a fresh push looked "up to date".
+      let request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData)
+      let task = session.downloadTask(with: request) { file, response, error in
         if state.tooLarge { cont.resume(throwing: tooLarge); return }
         guard error == nil, let file else {
           cont.resume(throwing: UpdateFailure(message: "Keine Verbindung zur Update-Adresse."))

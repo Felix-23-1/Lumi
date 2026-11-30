@@ -1,4 +1,4 @@
-// Harness: Lumi startet Claude Code (`claude -p …`) in einem Projektordner, zeigt den Lauf und kann ihn stoppen.
+// Harness: Lumi startet Claude Code (`claude -p …`) im Lumi-Ordner `~/Lumi Agenten` oder einem Projekt darin, zeigt den Lauf und kann ihn stoppen.
 // Freigaben für Aktionen kommen wie bisher über den Claude-Code-Hook (Agenten-Reiter); Lumi startet nie mit
 // abgeschalteten Rückfragen. Die Prozesse hängen an `AgentProcess`, damit Prüfungen eine Attrappe nehmen.
 import Foundation
@@ -124,6 +124,7 @@ extension AgentRun {
 
 extension CoreServices {
   static let maxRunningAgents = 2
+  var agentWorkspace: AgentWorkspace { options.agentWorkspaceRoot.map(AgentWorkspace.init(root:)) ?? .live }
   struct HarnessFailure: Error { var code: String; var message: String }
 
   static func toolLabel(_ name: String) -> String {
@@ -153,7 +154,7 @@ extension CoreServices {
     }
     // Die Startoptionen kommen aus den Einstellungen; „--“ vor dem Auftrag bleibt (ein Auftrag mit „-“ ist nie eine Option).
     let plan: AgentLaunch.Plan
-    switch AgentLaunch.claude(cfg, prompt: prompt, directory: dir, key: key, resume: resume) {
+    switch AgentLaunch.claude(cfg, prompt: prompt, directory: dir, workspace: agentWorkspace.path, key: key, resume: resume) {
     case .success(let p): plan = p
     case .failure(let p): return .failure(.init(code: "INVALID", message: p.message))
     }
@@ -198,6 +199,9 @@ extension CoreServices {
     if let problem = HarnessRules.promptProblem(prompt) { return .failure(code: "INVALID", error: problem) }
     let dir = URL(fileURLWithPath: rawDirectory).standardizedFileURL.resolvingSymlinksInPath().path
     let folder: (String) -> Bool = { var isDir: ObjCBool = false; return FileManager.default.fileExists(atPath: $0, isDirectory: &isDir) && isDir.boolValue }
+    // Nur im Lumi-Ordner (vom Nutzer so entschieden); Lumi legt ihn beim ersten Start an.
+    let workspace = agentWorkspace
+    guard (try? workspace.ensure()) != nil, workspace.contains(dir) else { return .failure(code: "INVALID", error: AgentWorkspace.refusal) }
     if let problem = HarnessRules.directoryProblem(dir, home: NSHomeDirectory(), isFolder: folder) {
       return .failure(code: "INVALID", error: problem)
     }

@@ -84,6 +84,10 @@ enum RelayRules {
     ALLOWED_CHAT_IDS=\(chats.joined(separator: ","))
     RELAY_KEY=\(key)
     TZ=\(timeZone)
+    # Lumi unterwegs (optional): Server antwortet selbst, wenn der Mac schläft. Eigener OpenRouter-Schlüssel mit Ausgabelimit.
+    # OPENROUTER_API_KEY=
+    # OPENROUTER_MODEL=
+    # ASSISTANT_DAILY_CALLS=60
 
     """
   }
@@ -116,6 +120,13 @@ struct RelayState {
   var lastHeartbeat: Date?
   var lastPush: Date?
   var lastPushed: [RelayReminder]?
+  // Lumi unterwegs (RelayAssistant.swift)
+  var lastSnapshot: Date?
+  /// Fingerabdruck der letzten Kopie; "off" = Server hat die Kopie gelöscht.
+  var lastSnapshotKey: String?
+  var lastJournal: Date?
+  /// Der Server meldet einen OpenRouter-Schlüssel (nil = noch nicht gefragt).
+  var assistantReady: Bool?
 }
 
 extension CoreServices {
@@ -190,6 +201,7 @@ extension CoreServices {
   /// Im 30-s-Takt (aus `telegramReminderTick`): Zeitplan bei Änderung und alle 10 Min, sonst Heartbeat alle 60 s.
   func relaySync(_ events: [CalendarEvent], _ s: TabySettings) async {
     let now = clock.now()
+    let hadGap = relay.lastHeartbeat.map { now.timeIntervalSince($0) > RelayAssistantRules.gap } ?? true
     let items = RelayRules.schedule(events, s, now: now, sent: prunedSent(now), chats: telegramReminderChats.compactMap { Int($0) })
     let stale = relay.lastPush.map { now.timeIntervalSince($0) >= RelayRules.pushEvery } ?? true
     if items != relay.lastPushed || stale {
@@ -203,9 +215,12 @@ extension CoreServices {
     } else if relay.lastHeartbeat.map({ now.timeIntervalSince($0) >= RelayRules.heartbeatEvery }) ?? true {
       if let r = await relayRequest("POST", "/v1/heartbeat") {
         relay.lastHeartbeat = now
+        relay.assistantReady = r["assistant"]?.boolValue
         mergeSentReminders(r["sent"]?.arrayValue?.compactMap(\.stringValue) ?? [])
       }
     }
+    // Nur nach erfolgreichem Kontakt in diesem Takt: Snapshot für „Lumi unterwegs“ und das Journal.
+    if !relay.fallback && relay.lastHeartbeat == now { await relayAssistantSync(events, s, hadGap: hadGap) }
   }
 
   /// Ein Long-Poll am Relay. Jede Nachricht wird vor der Verarbeitung quittiert (wie der Telegram-Offset): sie läuft nie zweimal.
@@ -263,7 +278,8 @@ extension CoreServices {
     }
     if hb.status == 401 { return .failure(code: "AUTH", error: "Server erreichbar, aber der Schlüssel passt nicht (oder die Uhr geht falsch).") }
     guard hb.status == 200 else { return .failure(code: "RELAY", error: "Server antwortet unerwartet (\(hb.status)).") }
-    return .ok("Verbunden mit lumi-relay \(version)")
+    relay.assistantReady = hb.json?["assistant"]?.boolValue
+    return .ok("Verbunden mit lumi-relay \(version)" + (relay.assistantReady == true ? " · Unterwegs bereit" : ""))
   }
 
   /// „Einrichtungsdatei sichern …“: `.env` mit Token, Chats und Schlüssel, Rechte 0600. Ohne Schlüssel wird einer erzeugt.

@@ -2064,7 +2064,8 @@ enum ViewSnapshots {
         let model = AppModel(services: FakeServices())
         return wrap(TelegramPanel(enabled: .constant(true), allowedChats: .constant(["424242"]), access: .constant(.confirmOnMac),
                                 reminders: .constant(true), reminderLead: .constant(15), pinEnabled: .constant(true),
-                                relayEnabled: .constant(false), relayURL: .constant("")).tabyPage(), model)
+                                relayEnabled: .constant(false), relayURL: .constant(""), relayAssistant: .constant(false),
+                                relayAssistantModel: .constant("")).tabyPage(), model)
       },
       tab("view-messages-list", .messages, sample: false) { fake, _ in
         fake.current.messengerAccounts = [MessengerAccount(id: "acc-im", service: .imessage, user: "Felix")]
@@ -2361,12 +2362,13 @@ extension ViewSnapshots {
       }
     } + [
       // Im Einstellungsfenster (scrollt), darum nicht unter der Inselhöhe der Reiter.
-      SnapshotSpec("view-settings-telegram-relay", size: CGSize(width: TabLayout.contentWidth, height: 900)) {
-        // Eigener Server an: Adresse, Schlüssel, Einrichtungsdatei, Test; Hinweise in t3.
+      SnapshotSpec("view-settings-telegram-relay", size: CGSize(width: TabLayout.contentWidth, height: 1060)) {
+        // Eigener Server an: Adresse, Schlüssel, Einrichtungsdatei, Test, „Lumi unterwegs“ mit Modellfeld; Hinweise in t3.
         let model = AppModel(services: FakeServices())
         return wrap(TelegramPanel(enabled: .constant(true), allowedChats: .constant(["424242"]), access: .constant(.confirmOnMac),
                                 reminders: .constant(true), reminderLead: .constant(15), pinEnabled: .constant(true),
-                                relayEnabled: .constant(true), relayURL: .constant("http://192.168.1.20:8740")).tabyPage()
+                                relayEnabled: .constant(true), relayURL: .constant("http://192.168.1.20:8740"),
+                                relayAssistant: .constant(true), relayAssistantModel: .constant("")).tabyPage()
                       .frame(maxHeight: .infinity, alignment: .top), model)
       },
     ]

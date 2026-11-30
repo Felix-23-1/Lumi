@@ -488,6 +488,8 @@ struct TelegramPanel: View {
   @Binding var pinEnabled: Bool
   @Binding var relayEnabled: Bool
   @Binding var relayURL: String
+  @Binding var relayAssistant: Bool
+  @Binding var relayAssistantModel: String
   @EnvironmentObject private var model: AppModel
   @State private var status: ConnectionsStatus?
   @State private var message: String?
@@ -522,7 +524,8 @@ struct TelegramPanel: View {
                            (id: 30, title: "30 Min"), (id: 60, title: "60 Min")],
                    selected: reminderLead) { reminderLead = $0 }
         }
-        RelayServerSection(enabled: $relayEnabled, url: $relayURL)
+        RelayServerSection(enabled: $relayEnabled, url: $relayURL, assistant: $relayAssistant,
+                           assistantModel: $relayAssistantModel, assistantReady: status?.relayAssistant)
         TelegramPinRow(pinEnabled: $pinEnabled)
         PanelLine()
         ForEach(allowedChats, id: \.self) { id in
@@ -577,6 +580,10 @@ struct TelegramPanel: View {
 private struct RelayServerSection: View {
   @Binding var enabled: Bool
   @Binding var url: String
+  @Binding var assistant: Bool
+  @Binding var assistantModel: String
+  /// Meldung des Servers: OpenRouter-Schlüssel da (nil = unbekannt).
+  var assistantReady: Bool?
   @EnvironmentObject private var model: AppModel
   @Environment(\.tabySnapshot) private var snapshot
   @State private var hasKey = false
@@ -625,6 +632,20 @@ private struct RelayServerSection: View {
       }
       Text("Die Einrichtungsdatei enthält das Bot-Token und den Schlüssel. Kopiere sie als .env auf den Server und lösche sie danach hier.")
         .font(.system(size: 11)).foregroundStyle(Theme.tertiary).fixedSize(horizontal: false, vertical: true)
+      PanelRow(title: "Lumi unterwegs (wenn der Mac schläft)") { OnOffChip(isOn: $assistant) }
+      if assistant {
+        RuhigField(placeholder: "Modell, leer = Vorgabe des Servers", text: $assistantModel,
+                   icon: "cpu", showsReturn: false) { EmptyView() }
+        Text("Der Server antwortet dann selbst über OpenRouter. Lege dafür in der .env OPENROUTER_API_KEY an (am besten ein eigener Schlüssel mit Ausgabelimit). Aufgaben und Termine der nächsten 7 Tage liegen als Kopie auf deinem Server.")
+          .font(.system(size: 11)).foregroundStyle(Theme.tertiary).fixedSize(horizontal: false, vertical: true)
+        if let ready = assistantReady {
+          HStack(spacing: 8) {
+            RuhigDot(kind: ready ? .accent : .warn)
+            Text(ready ? "Server bereit: antwortet unterwegs selbst" : "Server ohne OPENROUTER_API_KEY: antwortet nur mit Hinweis")
+              .font(.system(size: 12)).foregroundStyle(Theme.secondary).fixedSize(horizontal: false, vertical: true)
+          }
+        }
+      }
     }
   }
 

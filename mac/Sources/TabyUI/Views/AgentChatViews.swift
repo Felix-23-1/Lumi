@@ -1,5 +1,6 @@
 // Chat im Agenten-Reiter: Verlauf des gewählten Laufs, Eingabe (Antwort oder neue Aufgabe)
 // und das Kontrollfeld rechts. Der Zustand liegt in AgentChatState, damit er das Zuklappen der Notch überlebt.
+import AppKit
 import SwiftUI
 import TabyCore
 
@@ -172,6 +173,13 @@ struct AgentTranscript: View {
 
 /// Eine Zeile des Verlaufs: Auftrag als s2-Blase rechts, Antwort mit Kugel ohne Blase, Schritte und Freigaben leise.
 struct AgentMessageRow: View {
+  /// Öffnet das Terminal mit `claude /login` (Datei im App-Support-Ordner, nur für den Nutzer ausführbar).
+  static func openLogin() {
+    let folder = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+      .appendingPathComponent("de.felix.taby", isDirectory: true)
+    if let url = AgentSetupHelp.writeLoginScript(folder: folder) { NSWorkspace.shared.open(url) }
+  }
+
   let message: AgentMessage
   @Environment(\.tabyPageWidth) private var pageWidth
 
@@ -232,13 +240,20 @@ struct AgentMessageRow: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.leading, 32)
     case .error:
-      Text(message.text)
-        .font(.system(size: 12))
-        .foregroundStyle(Theme.warn)
-        .textSelection(.enabled)
-        .fixedSize(horizontal: false, vertical: true)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.leading, 32)
+      VStack(alignment: .leading, spacing: 8) {
+        Text(message.text)
+          .font(.system(size: 12))
+          .foregroundStyle(Theme.warn)
+          .textSelection(.enabled)
+          .fixedSize(horizontal: false, vertical: true)
+        if message.text == AgentSetupHelp.loginNeeded {
+          Button("Bei Claude anmelden …") { Self.openLogin() }
+            .buttonStyle(PillButtonStyle(kind: .primary, compact: true))
+            .accessibilityHint("Öffnet das Terminal mit der Anmeldung für Claude Code")
+        }
+      }
+      .frame(maxWidth: .infinity, alignment: .leading)
+      .padding(.leading, 32)
     }
   }
 }

@@ -162,13 +162,7 @@ Der Agent-Reiter startet **Claude Code** in einem Projektordner, dort bearbeitet
 - **Am einfachsten:** Die Claude-App installieren (claude.ai/download), dann in der App einmal den Reiter **„Code“** öffnen. Lumi findet Claude Code dann von selbst.
 - **Oder:** Claude Code selbst installieren. Lumi nimmt es, wenn es vorhanden ist.
 
-**Anmelden:** Meldet der Agent „nicht angemeldet“ oder „Please run /login“, einmal im Terminal anmelden:
-
-```
-claude /login
-```
-
-Dort mit deinem Claude-Abo anmelden. Danach geht es dauerhaft, du musst es nicht wiederholen.
+**Anmelden:** Meldet der Agent „nicht angemeldet“ oder „Please run /login“, tippe im Agenten-Reiter auf **„Bei Claude anmelden …“**. Das Terminal öffnet die Anmeldung; du meldest dich im Browser mit deinem Claude-Abo an und tippst danach im Terminal `/exit`. Das ist nur einmal nötig. (`/login` im Chatfeld des Agenten geht nicht, Lumi startet Claude Code ohne eigenes Fenster.)
 
 Lumi zeigt diese Schritte direkt an, wenn etwas fehlt.
 

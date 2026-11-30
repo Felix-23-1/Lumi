@@ -41,7 +41,7 @@ enum SettingsPage: String, CaseIterable, Identifiable {
   /// Ein Satz unter der Überschrift jeder Seite.
   var summary: String {
     switch self {
-    case .general: "Start, Chatverlauf, Reiter in der Notch und Sicherungen."
+    case .general: "Darstellung, Start, Chatverlauf, Reiter in der Notch und Sicherungen."
     case .notch: "Was die geschlossene Notch zeigt: Wohnort, eigener Text und durchrollende Zeilen."
     case .model: "Welches KI-Modell Lumi nutzt, mit welchem Schlüssel und was es kostet."
     case .agents: "Welcher Agent arbeitet, wie er sich anmeldet und wo seine Grenzen sind."

@@ -127,3 +127,52 @@ Hinweise:
 5. **Pastell Nacht** für abends
 
 Danach die übrigen bunten (Meerjungfrau, Erdbeer-Milch, Mango), dann Lavendel, Morgentau und Bonbon.
+
+## Trend-Themen (Recherche Ende 2026)
+
+Recherche: `PASTELL-TRENDS.md`. Mockup: `mockups/themes-trends.html` (Themenwahl mit Idee und Trendquelle, Schalter „Innenfläche als Karte“, Seiten Aufgaben, Heute, Chat, Kontrast-Tabelle aufklappbar). Gleiche Token-Namen wie oben; Pfirsich und Salbei sind als Referenz mit den Werten aus `themes.html` enthalten.
+
+| Thema | Idee | Trendquelle |
+|---|---|---|
+| Wolkentanz | warmes Papierweiß, Mokka-Akzent | Pantone Cloud Dancer 2026, Mocha Mousse 2025 |
+| Butterblume | Butter-Gelb mit Salbei und Oliv | Butter-Gelb 2025 (Vogue, Pinterest Palette 2025) |
+| Fliederwolke | Digital-Lavendel mit Frostblau | WGSN Digital Lavender, Pinterest Cool Blue 2026 |
+| Seeglas | Türkis und Leuchtblau | WGSN Transformative Teal 2026, Luminous Blue 2027 |
+| Rosenerde | Staubrosa, Ton, Terrakotta | Graham & Brown Rose Earth 2027, WGSN Clay |
+| Pflaumenabend | dunkle Pflaume, Rosé-Akzent, für abends | Pinterest Plum Noir 2026, WGSN Pop Pink |
+
+Kontrast: alle geprüften Paare (Text, t2, t3 auf Karte, Rahmen und Grund, Akzent-Link, Knopf, vier Balken) liegen bei mindestens 4,98 : 1 (Ziel 4,5). Die Tabelle im Mockup rechnet live aus den Tokens.
+
+Tokens der neuen Themen:
+
+| CSS | Wolkentanz | Butterblume | Fliederwolke | Seeglas | Rosenerde | Pflaumenabend |
+|---|---|---|---|---|---|---|
+| --isl | #F2EEE7 | #FFF7D9 | #F3EFFC | #E9F5F3 | #F8EBE8 | #2B1E2A |
+| --s1 | #FCFBF8 | #FFFDF3 | #FCFBFF | #F8FDFC | #FFF9F8 | #352634 |
+| --s2 | #E7DFD3 | #FBEDB5 | #E4DCF6 | #D2ECE8 | #F0D8D3 | #42303F |
+| --s3 | #D9CDBD | #F3DF92 | #D3C7EF | #B9E0DA | #E6C4BD | #503C4D |
+| --text | #2B221C | #2E2810 | #251D3D | #11302E | #351E1D | #F6ECF2 |
+| --t2 | #54463B | #574C1F | #4A4068 | #2E5250 | #5C3B38 | #D7C4CF |
+| --t3 | #6B5A4C | #6E6128 | #615683 | #3E6664 | #74504B | #B9A2B1 |
+| --hair | Schwarz 8 % | Schwarz 8 % | Schwarz 8 % | Schwarz 8 % | Schwarz 8 % | Weiß 9 % |
+| --accent | #7A5038 | #56702C | #6A4FB6 | #1F6F72 | #943F3D | #E7A6C8 |
+| --on-accent | #FFFFFF | #FFFFFF | #FFFFFF | #FFFFFF | #FFFFFF | #2B1E2A |
+| --warn | #A23A2C | #A8382A | #A63A55 | #A63A3A | #9E2F2A | #FFADA3 |
+| --g-over / -t | #F3D5CC / #85301F | #FFD3C2 / #8C2E1A | #F8D6E0 / #8C2B47 | #FBD7D2 / #8B2E26 | #F6CFC6 / #8A2A1E | #5A2E3A / #FFC7CC |
+| --g-today / -t | #E8D3C2 / #6A3F25 | #F9E08A / #6A4E00 | #DCD0F7 / #4C3596 | #BDE7E1 / #155C58 | #EFCFD6 / #843347 | #5E3556 / #FFCDEB |
+| --g-later / -t | #DCE3EC / #34506F | #D6E6C6 / #355A23 | #D7EFFF / #24507E | #D5E2FB / #2A4D8F | #DADFF0 / #3A4A7C | #2F3F5E / #BFD8FF |
+| --g-none / -t | #ECE4D3 / #5E4D2E | #EFE6CF / #5F4F28 | #EEE8DA / #5E5136 | #EDE7D8 / #5D4F2E | #EFE2CE / #5F4A28 | #4A3D36 / #EBD9C2 |
+| --glow | #C9A58A | #F5D46A | #B9A3F2 | #6FD0C6 | #E6A2A0 | #F2A9CF |
+
+### Empfehlung: diese sechs ausliefern
+
+1. **Pfirsich** – gefällt schon, warm und hell. Karte **an**.
+2. **Salbei** – gefällt schon, und Grün ist die Farbe für 2027. Karte **an**.
+3. **Fliederwolke** – breitester Geschmack, geschlechtsneutral, klar. Karte **an**.
+4. **Seeglas** – frischestes Thema, ganz im Trend 2026/2027, gut für lange Arbeitstage. Karte **an**.
+5. **Wolkentanz** – das ruhigste helle Thema, guter neuer heller Standard für alle, denen Farbe zu viel ist. Karte **aus** (der Grund ist schon fast weiß, die Karte bringt kaum Abstufung; wer will, schaltet sie an).
+6. **Pflaumenabend** – ersetzt fast Schwarz für den Abend. Karte **aus** (auf dunklem Grund wirkt eine zweite dunkle Fläche schwer; die farbigen Balken reichen).
+
+Später: **Rosenerde** (Karte an) als gedecktes Rosa und **Butterblume** (Karte an) als Sommerthema; Butter-Gelb gilt schon als abklingend. Ruhig dunkel bleibt als Auswahl für alle, die es dunkel mögen.
+
+Regel für den Schalter: Die Karte ist eine Einstellung pro Nutzer; der Standardwert kommt aus dem Thema (oben). Ein Wechsel des Themas überschreibt eine bewusst gesetzte Einstellung nicht.

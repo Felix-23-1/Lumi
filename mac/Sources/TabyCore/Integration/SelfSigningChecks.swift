@@ -59,6 +59,10 @@ enum SelfSigningChecks {
                         ["--force", "--sign", hash, "--keychain", kc, "--timestamp=none", "/Applications/Lumi.app"])
         try expect(!SelfSigning.signArgv(target: "/x/lumi-mcp", keychain: kc, identityHash: hash).contains("--deep"),
                    "kein --deep")
+        try expectEqual(SelfSigning.signArgv(targets: ["/A.app/Contents/MacOS/taby-hook-relay", "/A.app"], keychain: kc,
+                                             identityHash: hash),
+                        ["--force", "--sign", hash, "--keychain", kc, "--timestamp=none",
+                         "/A.app/Contents/MacOS/taby-hook-relay", "/A.app"], "Helfer und App in einem Aufruf")
         let p12 = SelfSigning.pkcs12Argv(key: "k", cert: "c", p12: "p")
         try expectEqual(p12.last, "pass:", "leeres Passwort")
         try expect(!p12.contains { $0.hasPrefix("pass:") && $0 != "pass:" }, "kein Klartext-Passwort in argv")

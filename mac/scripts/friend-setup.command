@@ -4,7 +4,7 @@
 # /Applications/Lumi.app damit. Danach merkt sich macOS die Freigaben
 # (Schlüsselbund, Kalender, Erinnerungen) dauerhaft – auch nach Updates.
 # Der Schlüssel ist nicht exportierbar und keinem Programm vorab freigegeben:
-# der Schlüsselbund fragt bei jeder Signatur einmal nach. Dort „Erlauben“ wählen,
+# der Schlüsselbund fragt beim Signieren einmal nach. Dort „Erlauben“ wählen,
 # nicht „Immer erlauben“.
 # Braucht nur Bordmittel von macOS (kein Xcode, kein Apple-Konto).
 # Optional: Pfad zu einer anderen Lumi.app als erstes Argument.
@@ -61,15 +61,15 @@ EOF
 fi
 
 echo "Signiere Lumi mit deinem Zertifikat …"
-echo "Beim Schlüsselbund-Dialog auf „Erlauben“ klicken (nicht „Immer erlauben“)."
+echo "Beim Schlüsselbund-Dialog einmal auf „Erlauben“ klicken (nicht „Immer erlauben“)."
 # Download-Sperre entfernen (sonst fragt macOS beim ersten Start nach).
 xattr -dr com.apple.quarantine "$APP" 2>/dev/null || true
+# Helfer zuerst, App zuletzt – in EINEM codesign-Aufruf, damit der Schlüsselbund nur einmal fragt.
+set --
 for helper in taby-hook-relay; do
-  if [ -f "$APP/Contents/MacOS/$helper" ]; then
-    codesign --force --sign "$HASH" --keychain "$KEYCHAIN" --timestamp=none "$APP/Contents/MacOS/$helper"
-  fi
+  if [ -f "$APP/Contents/MacOS/$helper" ]; then set -- "$@" "$APP/Contents/MacOS/$helper"; fi
 done
-codesign --force --sign "$HASH" --keychain "$KEYCHAIN" --timestamp=none "$APP"
+codesign --force --sign "$HASH" --keychain "$KEYCHAIN" --timestamp=none "$@" "$APP"
 codesign --verify "$APP"
 
 echo "Fertig! Lumi startet jetzt."

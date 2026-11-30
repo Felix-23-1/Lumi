@@ -142,8 +142,7 @@ if [ -z "$SIGN_IDENTITY" ]; then
   fi
 fi
 echo "Signatur: $SIGN_IDENTITY"
-codesign --force --sign "$SIGN_IDENTITY" --timestamp=none "$APP/Contents/MacOS/taby-hook-relay"
-codesign --force --sign "$SIGN_IDENTITY" --timestamp=none "$APP"
+codesign --force --sign "$SIGN_IDENTITY" --timestamp=none "$APP/Contents/MacOS/taby-hook-relay" "$APP"
 codesign --verify --verbose=1 "$APP"
 echo "gebaut: $(pwd)/$APP"
 

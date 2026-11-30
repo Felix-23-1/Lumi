@@ -357,6 +357,101 @@ enum LlmChecks {
       try k.delete()
       try expect(!k.hasKey())
     },
+    CheckCase("KeychainVault: get/set/löschen im einen Tresor-Eintrag, zweites get ohne Schlüsselbund") {
+      let b = MemoryKeychainBackend()
+      let v = KeychainVault(backend: b)
+      try expectEqual(try v.get(service: "de.felix.taby", account: "a"), nil)
+      try v.set(service: "de.felix.taby", account: "a", value: " eins ")
+      try v.set(service: "notion-oauth-client-secret", account: "Taby", value: "zwei")
+      try expectEqual(b.accounts(service: KeychainVault.vaultService), ["vault"], "genau ein Eintrag")
+      try expectEqual(try v.get(service: "de.felix.taby", account: "a"), "eins")
+      // Frischer Tresor (= App-Neustart): genau ein Lesezugriff, danach nur Speicher.
+      let fresh = KeychainVault(backend: b)
+      let before = b.reads
+      try expectEqual(try fresh.get(service: "de.felix.taby", account: "a"), "eins")
+      try expectEqual(try fresh.get(service: "notion-oauth-client-secret", account: "Taby"), "zwei")
+      try expectEqual(try fresh.get(service: "de.felix.taby", account: "fehlt"), nil)
+      try expectEqual(b.reads - before, 1, "Tresor nur einmal gelesen")
+      // hasKey ohne Datenzugriff, auch bevor der Tresor geladen ist.
+      let cold = KeychainVault(backend: b)
+      let r0 = b.reads
+      try expect(cold.hasKey(service: "de.felix.taby", account: "a"))
+      try expect(!cold.hasKey(service: "de.felix.taby", account: "fehlt"))
+      try expectEqual(b.reads, r0, "hasKey liest keine Daten")
+      try fresh.set(service: "de.felix.taby", account: "a", value: "")
+      try expectEqual(try fresh.get(service: "de.felix.taby", account: "a"), nil, "leer löscht")
+      try expectEqual(try KeychainVault(backend: b).get(service: "de.felix.taby", account: "a"), nil)
+      try expectEqual(try KeychainVault(backend: b).get(service: "notion-oauth-client-secret", account: "Taby"), "zwei")
+    },
+    CheckCase("KeychainVault: übernimmt Alt-Einträge (gebündelt und beim ersten Zugriff) und löscht sie danach") {
+      let b = MemoryKeychainBackend()
+      for (a, val) in [("telegram-bot-token", "t1"), ("relay-key", "r1"), ("webhook-x", "w1")] {
+        try b.write(service: "de.felix.taby", account: a, data: Data(val.utf8), generic: nil, label: "")
+      }
+      try b.write(service: "notion-oauth-client-secret", account: "Taby", data: Data("n1".utf8), generic: nil, label: "")
+      let v = KeychainVault(backend: b)
+      // Erster Zugriff auf ein fehlendes Konto zieht den Alt-Eintrag nach.
+      try expectEqual(try v.get(service: "de.felix.taby", account: "relay-key"), "r1")
+      try expectEqual(b.info(service: "de.felix.taby", account: "relay-key"), nil, "Alt-Eintrag gelöscht")
+      let r = try v.migrateLegacy()
+      try expectEqual(r.migrated.sorted(), ["notion-oauth-client-secret/Taby", "telegram-bot-token", "webhook-x"])
+      try expectEqual(r.kept, [])
+      try expectEqual(b.accounts(service: "de.felix.taby"), [], "keine Alt-Einträge mehr")
+      try expectEqual(b.accounts(service: "notion-oauth-client-secret"), [])
+      let fresh = KeychainVault(backend: b)
+      try expectEqual(try fresh.get(service: "de.felix.taby", account: "telegram-bot-token"), "t1")
+      try expectEqual(try fresh.get(service: "notion-oauth-client-secret", account: "Taby"), "n1")
+      try expectEqual(try fresh.migrateLegacy(), VaultMigrationReport(), "zweiter Start: nichts mehr zu tun")
+    },
+    CheckCase("KeychainVault: abgelehnter Alt-Eintrag bleibt stehen, liefert nil, nächster Start versucht erneut") {
+      let b = MemoryKeychainBackend()
+      try b.write(service: "de.felix.taby", account: "license-key", data: Data("L".utf8), generic: nil, label: "")
+      b.denied = ["de.felix.taby|license-key"]
+      let v = KeychainVault(backend: b)
+      let r = try v.migrateAll(accounts: ["license-key"])
+      try expectEqual(r.kept, ["license-key"])
+      try expectEqual(try v.get(service: "de.felix.taby", account: "license-key"), nil)
+      try expectNotNil(b.info(service: "de.felix.taby", account: "license-key"), "Alt-Eintrag erhalten")
+      try expect(v.hasKey(service: "de.felix.taby", account: "license-key"), "vorhanden, nur nicht freigegeben")
+      b.denied = []
+      let next = KeychainVault(backend: b)
+      try expectEqual(try next.migrateAll(accounts: ["license-key"]).migrated, ["license-key"])
+      try expectEqual(try next.get(service: "de.felix.taby", account: "license-key"), "L")
+    },
+    CheckCase("KeychainVault: abgelehnter Tresor wird nicht überschrieben und nicht dauernd neu gefragt") {
+      let b = MemoryKeychainBackend()
+      try KeychainVault(backend: b).set(service: "de.felix.taby", account: "a", value: "x")
+      b.denied = ["\(KeychainVault.vaultService)|vault"]
+      let v = KeychainVault(backend: b)
+      try await expectThrows { _ = try v.get(service: "de.felix.taby", account: "a") }
+      let r = b.reads
+      try await expectThrows { _ = try v.get(service: "de.felix.taby", account: "b") }
+      try expectEqual(b.reads, r, "Ablehnung gemerkt")
+      try await expectThrows { try v.set(service: "de.felix.taby", account: "b", value: "y") }
+      b.denied = []
+      try expectEqual(try KeychainVault(backend: b).get(service: "de.felix.taby", account: "a"), "x", "Inhalt unversehrt")
+    },
+    CheckCase("KeychainVault: paralleles Setzen verliert keinen Wert") {
+      let b = MemoryKeychainBackend()
+      let v = KeychainVault(backend: b)
+      DispatchQueue.concurrentPerform(iterations: 50) { i in
+        try? v.set(service: "de.felix.taby", account: "k\(i)", value: "v\(i)")
+      }
+      let fresh = KeychainVault(backend: b)
+      for i in 0..<50 { try expectEqual(try fresh.get(service: "de.felix.taby", account: "k\(i)"), "v\(i)") }
+    },
+    CheckCase("KeychainVault: beschädigtes JSON wird gesichert statt überschrieben") {
+      let b = MemoryKeychainBackend()
+      let junk = Data("{kaputt".utf8)
+      try b.write(service: KeychainVault.vaultService, account: "vault", data: junk, generic: nil, label: "")
+      let v = KeychainVault(backend: b)
+      try expectEqual(try v.get(service: "de.felix.taby", account: "a"), nil)
+      try expectEqual(try b.read(service: KeychainVault.vaultService, account: "vault-backup-1"), junk, "Sicherung")
+      try expect(v.problem?.contains("vault-backup-1") == true, "Problem gemeldet")
+      try v.set(service: "de.felix.taby", account: "a", value: "neu")
+      try expectEqual(try b.read(service: KeychainVault.vaultService, account: "vault-backup-1"), junk)
+      try expectEqual(try KeychainVault(backend: b).get(service: "de.felix.taby", account: "a"), "neu")
+    },
     CheckCase("KeychainApiKeyStore: Standard-Service/Account, Fehlertexte ohne Key") {
       let k = KeychainApiKeyStore()
       try expectEqual(k.service, "de.felix.taby")

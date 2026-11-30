@@ -71,6 +71,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
       ? Bundle.main.executableURL?.deletingLastPathComponent().appendingPathComponent("lumi-mcp").path
       : nil
 
+    // Einmal: alte Einzel-Einträge in den Schlüsselbund-Tresor holen (die letzten Einzel-Abfragen,
+    // gebündelt direkt nach diesem Update). Im Hintergrund; Zugriffe warten am Tresor.
+    if isBundled {
+      DispatchQueue.global(qos: .userInitiated).async {
+        let r = try? KeychainVault.shared.migrateLegacy()
+        if let r, !r.migrated.isEmpty || !r.kept.isEmpty {
+          NSLog("Schlüsselbund-Tresor: %d übernommen, %d offen", r.migrated.count, r.kept.count)
+        }
+      }
+    }
+
     do {
       let services = try CoreServices(options: options)
       self.services = services

@@ -156,3 +156,16 @@ Der Owner hat kein Microsoft-Konto zum Testen. Anmeldung, Outlook-Kalender und T
   nur im 10-Minuten-Takt nach, Änderungen an Aufgaben und den nächsten 3 Tagen sofort. Unterwegs kann man Aufgaben nur
   anlegen und abhaken, nicht ändern oder löschen; Termine nicht verschieben oder löschen.
 - Die Uhrzeit des Servers kommt aus `TZ` in der `.env`; stimmt sie nicht mit dem Mac überein, liegen Zeiten falsch.
+
+## Schlüsselbund-Tresor (2026-11-30)
+- Alle Geheimnisse liegen jetzt in EINEM Schlüsselbund-Eintrag (Service `de.felix.taby.vault`, Konto `vault`,
+  JSON nur im Schlüsselbund und im Speicher). Beim ersten Start nach dem Update holt Lumi die alten Einzel-Einträge
+  (`de.felix.taby/*`, `notion-oauth-client-secret/Taby`) gebündelt herüber und löscht sie; das sind die letzten
+  Einzel-Abfragen. Abgelehnte Alt-Einträge bleiben stehen und werden beim nächsten Start erneut versucht.
+- Signieren: Helfer und App in einem `codesign`-Aufruf (Skript und In-App-Signatur), also eine Abfrage statt zwei.
+- **Bleibt:** Ohne Apple-Team-ID (kein Developer-Konto) hängt die Freigabe am Code-Hash jedes Builds. Darum bleibt
+  je Update mindestens eine Abfrage für die Signatur und eine für den Tresor. Nur mit Apple-Developer-Konto
+  (Team-ID, Developer-ID-Signatur) fällt das weg. Eine Vorfreigabe (`-T /usr/bin/codesign`, Partitionsliste)
+  ist bewusst NICHT gesetzt (Sicherheit).
+- Ungeprüft am echten Mac: echter Schlüsselbund, Übernahme der Alt-Einträge, echter Update-Ablauf.
+  Geprüft nur mit Speicher-Backend (`MemoryKeychainBackend`). Siehe `docs/HANDTEST.md`.

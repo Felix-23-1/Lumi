@@ -37,7 +37,9 @@ struct ThemeSwatchRow: View {
 
   var body: some View {
     let current = ThemePalette.named(selected)
-    HStack(alignment: .top, spacing: 8) {
+    // Bricht in der schmalen Insel-Ansicht in zwei Reihen um, statt über den Rand zu laufen.
+    LazyVGrid(columns: [GridItem(.adaptive(minimum: 84, maximum: 96), spacing: 8, alignment: .top)],
+              alignment: .leading, spacing: 10) {
       ForEach(ThemePalette.all, id: \.id) { p in
         Button { choose(p.id) } label: { swatch(p, on: p.id == current.id) }
           .buttonStyle(.plain)
@@ -89,7 +91,7 @@ struct ThemeSwatchRow: View {
         .foregroundStyle(on ? Theme.text : Theme.secondary)
         .lineLimit(1).minimumScaleFactor(0.8)
     }
-    .frame(width: 84)
+    .frame(maxWidth: .infinity)
     .contentShape(Rectangle())
   }
 }

@@ -625,6 +625,29 @@ Nur mit einer Ubuntu-VM mit Docker, einem echten Bot und einem freigegebenen Cha
 - Neustart der VM: Container startet von selbst, gesendete Erinnerungen kommen nicht nochmal, wartende Nachrichten bleiben.
 - Abgelehnte Einladung (Apple oder Outlook) in 10 Min: keine Erinnerung, steht nicht im Heute-Ablauf. Termin um 00:10 mit Vorlauf 15 Min: Erinnerung um 23:55. WLAN kurz aus, während eine Erinnerung fällig wird: sie kommt nach dem Wiederverbinden (bis zu 3 Versuche, nur vor Beginn).
 
+## Lumi unterwegs (Server antwortet, wenn der Mac schläft; echte VM, echter Bot, echtes OpenRouter)
+
+- `.env` auf dem Server: `OPENROUTER_API_KEY=` (eigener Schlüssel mit Ausgabelimit), `docker compose up -d --build`.
+  `docker compose logs` zeigt „assistant configured“. Neue Einrichtungsdatei aus Lumi: nur `# OPENROUTER_API_KEY=` und
+  `# OPENROUTER_MODEL=` als Kommentar, kein Schlüssel.
+- In Lumi „Lumi unterwegs“ an → „Verbindung testen“ zeigt „Unterwegs bereit“, darunter grüner Punkt „Server bereit“.
+  Auf dem Server: `ls -l` im Volume zeigt `snapshot.json` mit `-rw-------`.
+- Mac zuklappen / schlafen legen, 4 Min warten. In Telegram: „Was steht morgen an?“ → kurze deutsche Antwort mit den
+  echten Terminen. „Leg Milch kaufen an“, „Steuer ist erledigt“, „Morgen 10:30 Friseur“ (wenn dort schon ein Termin
+  liegt: Hinweis auf die Überschneidung), „Erinner mich in 5 Min an die Wäsche“ → die Erinnerung kommt per Telegram.
+- „Schick Anna eine Mail“ → er sagt, dass er nichts senden kann.
+- Mac aufwecken: innerhalb einer Minute Insel „Unterwegs: 1 Aufgabe angelegt, 1 abgehakt, 1 Termin eingetragen,
+  1 Erinnerung gestellt“, bei Überschneidung „Konflikt: „Friseur““ und eine Zeile im Chat. Milch steht in Aufgaben,
+  Steuer ist abgehakt, Friseur im Kalender. Der Telegram-Verlauf steht als „Unterwegs (Telegram): …“ im Chat, zur
+  richtigen Zeit einsortiert. Lumi beantwortet die Telegram-Nachrichten NICHT ein zweites Mal.
+- Eine Aufgabe unterwegs abhaken, die am Mac vorher schon erledigt oder gelöscht war → Protokoll „Abhaken übersprungen“.
+- Telegram auf „Nur notieren“: unterwegs „Was steht an?“ → keine Liste; Termin anlegen geht, Überschneidung ohne Titel.
+- `ASSISTANT_DAILY_CALLS=2`, neu starten: dritte Nachricht → „Limit erreicht …“, beim Aufwachen beantwortet Lumi sie.
+  Falscher Schlüssel → freundlicher Hinweis, Nachricht kommt beim Aufwachen bei Lumi an.
+- `docker compose logs lumi-relay`: nur Zahlen („assistant answered (2 model call(s) …)“), keine Texte, kein Schlüssel.
+- Schalter in Lumi aus → `snapshot.json` ist auf dem Server weg; Mac schlafen → wieder nur „Lumi ist gerade nicht erreichbar“.
+- Kosten bei OpenRouter nach einem Tag ansehen.
+
 ## Hermes auf einer VM über Tailscale (Netz-MCP, echtes Tailscale)
 
 Nur mit Tailscale auf Mac und Ubuntu-VM und einem echten Hermes prüfbar. Anleitung: `docs/TAILSCALE.md`.

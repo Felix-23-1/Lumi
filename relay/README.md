@@ -11,12 +11,55 @@ Er übernimmt für Lumi:
 - **„Nochmal in 10 Min“ / „später“** als Antwort auf eine Erinnerung erledigt er selbst.
 - **Hinweis bei schlafendem Mac:** Ist Lumi länger als 3 Minuten still, antwortet er höchstens
   alle 30 Minuten je Chat: „Lumi ist gerade nicht erreichbar (Mac schläft) …“.
+- **Optional „Lumi unterwegs“:** Mit eigenem OpenRouter-Schlüssel antwortet er stattdessen selbst (siehe unten).
 
 Lumi bleibt der Chef: Freigaben, Lese-Rechte, PIN und Bestätigungen prüft weiter nur Lumi auf dem Mac.
-Der Server sieht nur den Erinnerungstext und eingehende Nachrichten, keine Kalender, Aufgaben oder Modelle.
+Ohne „Lumi unterwegs“ sieht der Server nur den Erinnerungstext und eingehende Nachrichten, keine Kalender, Aufgaben oder Modelle.
 Er protokolliert keine Texte, Tokens oder Schlüssel, nur Zahlen und Fehler.
 
 Nur Python-Standardbibliothek, keine Pakete. Der ganze Server ist eine Datei: `lumi_relay.py`.
+
+## Lumi unterwegs (optional): der Server antwortet selbst
+
+Ohne diesen Modus sagt der Server bei schlafendem Mac nur „Lumi ist gerade nicht erreichbar“. Mit ihm antwortet er
+selbst wie Lumi, kurz und auf Deutsch, über OpenRouter:
+
+- **Kann:** offene Aufgaben und Termine (nächste 7 Tage) zeigen, Aufgaben anlegen und abhaken, Termine eintragen
+  (er prüft einfach auf Überschneidungen und sagt es dir; die richtige Konflikt-Prüfung macht Lumi am Mac),
+  dich per Telegram erinnern („erinner mich um 17 Uhr an …“).
+- **Kann nicht:** irgendetwas an andere senden (keine Mails, Nachrichten, Einladungen), keine Webseiten, keine Dateien.
+  Eine PIN braucht er deshalb nie. Steht Telegram in Lumi auf „Nur notieren“, legt er nur an und liest nichts vor.
+- **Beim Aufwachen** holt Lumi alles ab (Journal) und trägt es per Code ein: Aufgaben über den normalen Weg, Termine mit
+  Lumis Konflikt-Prüfung (ausdrücklich angelegte Termine werden trotzdem eingetragen, der Konflikt steht in Insel und
+  Chat), schon erledigte oder am Mac gelöschte Aufgaben werden übersprungen. Das Gespräch erscheint im Chat als
+  „Unterwegs (Telegram)“. Nichts läuft doppelt, auch nicht nach einem Neustart.
+
+**Einrichten:**
+
+1. Bei openrouter.ai einen **eigenen Schlüssel nur für den Server** anlegen und dort ein **Ausgabelimit** setzen.
+   Nicht den Schlüssel aus Lumi nehmen (die Einrichtungsdatei enthält ihn auch nie).
+2. In der `.env` auf dem Server die Zeilen einkommentieren und ausfüllen:
+   ```
+   OPENROUTER_API_KEY=sk-or-…
+   OPENROUTER_MODEL=openai/gpt-4o-mini    # optional, Lumi kann ein anderes vorgeben
+   ASSISTANT_DAILY_CALLS=60               # optional, Modell-Aufrufe pro Tag
+   ```
+   Statt in der `.env` geht auch ein Docker-Secret: `OPENROUTER_API_KEY_FILE=/run/secrets/openrouter`.
+3. `docker compose up -d` (nach einem Update `docker compose up -d --build`).
+4. In Lumi: **Telegram → Eigener Server → „Lumi unterwegs (wenn der Mac schläft)“** einschalten, optional ein Modell
+   eintragen. „Verbindung testen“ zeigt „Unterwegs bereit“, wenn der Server den Schlüssel hat.
+
+**Datenschutz:** Solange der Schalter an ist, schiebt Lumi alle 10 Minuten und nach Änderungen eine Kopie auf den
+Server (`/data/snapshot.json`, Rechte 0600): offene Aufgaben (Titel, Fälligkeit, Dauer, Stand, Schlagworte, Notiz
+gekürzt auf 200 Zeichen), Termine der nächsten 7 Tage (Titel, Zeit, Ort; keine abgelehnten), Arbeitszeiten und freie
+Tage, den gewählten Ton und die letzten etwa 10 Chat-Zeilen (ohne Antworten zu Mail, Notizen, Dateien oder Gedächtnis).
+Keine Mails, Nachrichten, Notizen, Dateien oder Geheimnisse. Schaltest du ab, löscht der Server die Kopie.
+Was du unterwegs schreibst, geht an OpenRouter und das gewählte Modell und liegt bis zum Aufwachen in
+`/data/journal.json` (0600). Das Protokoll enthält nur Zahlen, nie Texte oder Schlüssel.
+
+**Kosten:** Pro Nachricht höchstens 6 Modell-Aufrufe, pro Tag höchstens `ASSISTANT_DAILY_CALLS` (Standard 60). Ist das
+Limit erreicht oder OpenRouter nicht erreichbar, sagt der Server das freundlich und hebt die Nachricht für Lumi auf.
+Mit einem kleinen Modell sind das meist wenige Cent pro Tag; das Ausgabelimit bei OpenRouter ist die harte Grenze.
 
 ## Einrichten (Ubuntu mit Docker)
 
@@ -119,3 +162,8 @@ einen Zufallswert `n=…` an (Teil des signierten Pfads), damit zwei gleiche Anf
 | `POST /v1/inbox/ack` | `{up_to}`: alles bis zu dieser `update_id` ist bei Lumi angekommen |
 | `POST /v1/heartbeat` | Lumi ist wach; Antwort enthält `sent` |
 | `GET /v1/health` | ohne Anmeldung, nur `{"ok":true,"version":"…"}` |
+| `PUT /v1/snapshot` | Lumi unterwegs: Kopie von Aufgaben, Terminen, Ton, Chat; `{"enabled":false}` löscht sie. Antwort `{ok, assistant}` |
+| `GET /v1/journal` | Unterwegs Geändertes: `{ops:[{seq, op_id, op, args, at, source:"telegram"}]}`; `op` = add_task, complete_task, add_event, remind_me, chat |
+| `POST /v1/journal/ack` | `{up_to}`: alles bis zu dieser `seq` hat Lumi eingetragen |
+
+Die Heartbeat-Antwort enthält zusätzlich `assistant` (true = OpenRouter-Schlüssel gesetzt, nie der Schlüssel selbst).

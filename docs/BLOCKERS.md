@@ -146,3 +146,13 @@ Der Owner hat kein Microsoft-Konto zum Testen. Anmeldung, Outlook-Kalender und T
 - Hermes' Format für HTTP-MCP-Server (`url`, `headers`, `timeout`, `tools.include`) ist nach der öffentlichen Hermes-Doku (hermes-agent.nousresearch.com, „MCP“) gebaut, aber nicht gegen einen echten Hermes getestet. Neuladen: `/reload-mcp`, Hermes fragt nach und will `/reload-mcp now` (am echten Hermes gesehen).
 - Ungetestet ohne echtes Tailscale: Erkennung der 100.x-Adresse am utun-Interface, Neubinden bei IP-Wechsel, Bindung nur an diese Adresse. Prüfungen laufen mit einer gefälschten Interface-Liste auf 127.0.0.1.
 - Nur JSON-Antworten (kein SSE, GET /mcp = 405). Clients, die zwingend SSE wollen, funktionieren nicht.
+
+## Lumi unterwegs (2026-11-30)
+- Geprüft nur mit Stubs: Python-Tests mit falschem OpenRouter und falschem Telegram, Swift-Prüfungen mit einem Stub-Relay.
+  Ungetestet: echtes OpenRouter (Antwortformat einzelner Modelle, Werkzeugaufrufe kleiner Modelle, Kosten), die echte
+  Ubuntu-VM mit Docker, ein echter Schlaf-/Aufwach-Zyklus des Macs (siehe HANDTEST „Lumi unterwegs“).
+- Bekannte Grenzen: Der Server prüft Überschneidungen nur einfach gegen die Kopie (ohne Puffer, ohne Termine, die nach
+  dem letzten Snapshot am Mac dazukamen); die echte Prüfung macht Lumi beim Eintragen. Termine von Tag 4–7 schiebt Lumi
+  nur im 10-Minuten-Takt nach, Änderungen an Aufgaben und den nächsten 3 Tagen sofort. Unterwegs kann man Aufgaben nur
+  anlegen und abhaken, nicht ändern oder löschen; Termine nicht verschieben oder löschen.
+- Die Uhrzeit des Servers kommt aus `TZ` in der `.env`; stimmt sie nicht mit dem Mac überein, liegen Zeiten falsch.

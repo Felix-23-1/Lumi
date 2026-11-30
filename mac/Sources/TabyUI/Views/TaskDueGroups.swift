@@ -18,4 +18,15 @@ enum TaskDueGroups {
       return items.isEmpty ? nil : (id: "due-\(i)", name: names[i], tasks: items)
     }
   }
+
+  /// Balkenfarbe einer Fälligkeitsgruppe („due-0“…„due-3“); andere Gruppen haben keinen Balken.
+  static func band(_ id: String) -> BandKind? {
+    switch id {
+    case "due-0": .overdue
+    case "due-1": .today
+    case "due-2": .later
+    case "due-3": .none
+    default: nil
+    }
+  }
 }

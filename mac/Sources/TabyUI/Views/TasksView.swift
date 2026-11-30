@@ -487,7 +487,7 @@ struct TasksView: View {
   private func groupSection(id: String, name: String, tasks: [TabyTask]) -> some View {
     let folded = collapsed.contains(id)
     return VStack(alignment: .leading, spacing: 0) {
-      sectionHeader(name: name, count: tasks.count, folded: folded) {
+      sectionHeader(name: name, count: tasks.count, folded: folded, band: TaskDueGroups.band(id)) {
         if folded { collapsed.remove(id) } else { collapsed.insert(id) }
       }
       if !folded {
@@ -510,22 +510,30 @@ struct TasksView: View {
   }
 
   /// Kopfzeile eines einklappbaren Abschnitts: „cap“ mit Anzahl; ein kleiner Pfeil zeigt, dass er sich zuklappen lässt.
-  private func sectionHeader(name: String, count: Int, folded: Bool, toggle: @escaping () -> Void) -> some View {
+  /// Fälligkeitsgruppen (Überfällig, Heute, Später, Ohne Datum) zeigen den getönten Balken, die übrigen das „cap“.
+  private func sectionHeader(name: String, count: Int, folded: Bool, band: BandKind? = nil,
+                             toggle: @escaping () -> Void) -> some View {
     Button {
       withAnimation(Theme.ease(0.32)) { toggle() }
     } label: {
-      HStack(spacing: 6) {
-        RuhigCap(text: name, count: count)
-        Image(systemName: "chevron.right")
-          .font(.system(size: 9, weight: .semibold))
-          .foregroundStyle(Theme.tertiary.opacity(0.7))
-          .rotationEffect(.degrees(folded ? 0 : 90))
+      Group {
+        if let band {
+          RuhigBand(text: name, kind: band, count: count, folded: folded)
+        } else {
+          HStack(spacing: 6) {
+            RuhigCap(text: name, count: count)
+            Image(systemName: "chevron.right")
+              .font(.system(size: 9, weight: .semibold))
+              .foregroundStyle(Theme.tertiary.opacity(0.7))
+              .rotationEffect(.degrees(folded ? 0 : 90))
+          }
+        }
       }
       .contentShape(Rectangle())
     }
     .buttonStyle(.plain)
-    .padding(.top, 20)
-    .padding(.bottom, 6)
+    .padding(.top, band == nil ? 20 : 18)
+    .padding(.bottom, band == nil ? 6 : 4)
     .accessibilityLabel("\(name), \(count) offen, \(folded ? "eingeklappt" : "aufgeklappt")")
   }
 

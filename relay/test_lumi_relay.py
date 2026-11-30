@@ -328,5 +328,293 @@ class RelayTest(unittest.TestCase):
             lr.Config.from_env({"TELEGRAM_BOT_TOKEN": "1:x", "ALLOWED_CHAT_IDS": "1", "RELAY_KEY": "c2hvcnQ="})
 
 
+
+class FakeOpenRouter:
+    """Queued replies: a message dict, or an int = HTTP error status. Records each request body and auth header."""
+
+    def __init__(self):
+        self.replies = []
+        self.requests = []
+        fake = self
+
+        class H(BaseHTTPRequestHandler):
+            def log_message(self, *a):
+                pass
+
+            def do_POST(self):
+                body = json.loads(self.rfile.read(int(self.headers["Content-Length"])).decode())
+                fake.requests.append((self.path, self.headers.get("Authorization"), body))
+                r = fake.replies.pop(0) if fake.replies else {"role": "assistant", "content": "Okay."}
+                if isinstance(r, int):
+                    self.send_response(r)
+                    self.end_headers()
+                    return
+                data = json.dumps({"choices": [{"message": r}]}).encode()
+                self.send_response(200)
+                self.send_header("Content-Length", str(len(data)))
+                self.end_headers()
+                self.wfile.write(data)
+
+        self.srv = ThreadingHTTPServer(("127.0.0.1", 0), H)
+        threading.Thread(target=self.srv.serve_forever, daemon=True).start()
+        self.base = "http://127.0.0.1:%d/api/v1" % self.srv.server_address[1]
+
+
+def call(name, args, cid="c1"):
+    return {"role": "assistant", "content": None,
+            "tool_calls": [{"id": cid, "type": "function", "function": {"name": name, "arguments": json.dumps(args)}}]}
+
+
+def say(text):
+    return {"role": "assistant", "content": text}
+
+
+ORKEY = "sk-or-test-geheim"
+
+
+class AssistantTest(RelayTest):
+    """Lumi unterwegs: the relay answers itself while Lumi is stale.
+    Inherits every RelayTest case too: with a key but no snapshot, everything behaves as before."""
+
+    def setUp(self):
+        self.ai = FakeOpenRouter()
+        super().setUp()
+
+    def tearDown(self):
+        self.ai.srv.shutdown()
+        self.ai.srv.server_close()
+        super().tearDown()
+
+    def make(self, key=ORKEY, daily=60):
+        cfg = lr.Config("1:secret", [ME], KEY, data_dir=self.dir, telegram_base=self.tg.base, openrouter_key=key,
+                        openrouter_base=self.ai.base, daily_calls=daily)
+        return lr.Relay(cfg, clock=self.clock)
+
+    def local(self, seconds):
+        return self.relay._local(self.clock.t + seconds)
+
+    def snap(self, **kw):
+        s = {"enabled": True, "access": "confirmOnMac", "model": "",
+             "tasks": [{"id": "t1", "title": "Steuer", "due": None, "status": "open"}],
+             "events": [{"id": "e1", "title": "Zahnarzt", "start": self.local(86400), "end": self.local(86400 + 3600),
+                         "allDay": False}],
+             "work_hours": "Mo–Fr 08:00–17:00", "free_days": [], "persona": "Du antwortest direkt und knapp.",
+             "chat": [{"role": "user", "text": "Hallo Lumi"}, {"role": "assistant", "text": "Hallo!"}]}
+        s.update(kw)
+        self.relay.put_snapshot(s)
+
+    def msg(self, uid, text):
+        self.tg.message(uid, ME, text)
+        self.relay.poll_once(timeout=0)
+
+    def ops(self, kind=None):
+        return [o for o in self.relay.journal_list()["ops"] if kind is None or o["op"] == kind]
+
+    def test_only_answers_when_lumi_is_stale(self):
+        self.snap()
+        self.relay.heartbeat()
+        self.msg(1, "wach?")
+        self.assertEqual(self.ai.requests, [], "Lumi awake: no model")
+        self.assertEqual([m["text"] for m in self.relay.inbox(0)], ["wach?"])
+        self.assertEqual(self.tg.sends(), [])
+        self.clock.t += lr.HEARTBEAT_STALE + 1
+        self.ai.replies = [say("Klar, ich bin da.")]
+        self.msg(2, "bist du da?")
+        self.assertEqual([s["text"] for s in self.tg.sends()], ["Klar, ich bin da."])
+        self.assertEqual(len(self.relay.inbox(0)), 1, "answered here, not queued for Lumi")
+        path, auth, body = self.ai.requests[0]
+        self.assertEqual((path, auth, body["model"]), ("/api/v1/chat/completions", "Bearer " + ORKEY, lr.DEFAULT_MODEL))
+        self.assertEqual(body["messages"][0]["role"], "system")
+        self.assertIn("direkt und knapp", body["messages"][0]["content"])
+        self.assertEqual([m["content"] for m in body["messages"][1:]], ["Hallo Lumi", "Hallo!", "bist du da?"])
+        self.assertEqual([(o["args"]["role"], o["args"]["text"]) for o in self.ops("chat")],
+                         [("user", "bist du da?"), ("assistant", "Klar, ich bin da.")])
+        self.assertTrue(all(o["source"] == "telegram" for o in self.ops()))
+        # Strangers never reach the model.
+        self.tg.message(3, 999, "hallo")
+        self.relay.poll_once(timeout=0)
+        self.assertEqual(len(self.ai.requests), 1)
+        # Model from the snapshot wins over the default.
+        self.snap(model="anthropic/claude-haiku")
+        self.msg(4, "und jetzt?")
+        self.assertEqual(self.ai.requests[-1][2]["model"], "anthropic/claude-haiku")
+
+    def test_tool_loop_journal_and_own_changes_visible(self):
+        self.clock.t += lr.HEARTBEAT_STALE + 1
+        self.snap()
+        self.ai.replies = [call("add_task", {"title": "Milch kaufen", "due": self.local(0)[:10], "duration": 15}),
+                           call("list_tasks", {}, "c2"),
+                           call("complete_task", {"id": "t1"}, "c3"),
+                           say("Milch steht drauf, Steuer ist abgehakt.")]
+        self.msg(1, "Milch kaufen, und Steuer ist erledigt")
+        self.assertEqual(len(self.ai.requests), 4)
+        tool_msgs = [m for m in self.ai.requests[2][2]["messages"] if m["role"] == "tool"]
+        listed = json.loads(tool_msgs[-1]["content"])["tasks"]
+        self.assertEqual([t["title"] for t in listed], ["Steuer", "Milch kaufen"], "own offline task visible")
+        self.assertEqual([o["op"] for o in self.ops()], ["add_task", "complete_task", "chat", "chat"])
+        self.assertEqual(self.ops("add_task")[0]["args"], {"title": "Milch kaufen", "due": self.local(0)[:10], "duration": 15})
+        self.assertEqual([t["title"] for t in self.relay.view_tasks()], ["Milch kaufen"], "t1 done offline")
+        self.assertEqual(self.tg.sends()[-1]["text"], "Milch steht drauf, Steuer ist abgehakt.")
+        # Next message: the offline conversation so far is history.
+        self.ai.replies = [say("Gern.")]
+        self.msg(2, "danke")
+        texts = [m.get("content") for m in self.ai.requests[-1][2]["messages"]]
+        self.assertIn("Milch kaufen, und Steuer ist erledigt", texts)
+        # Invalid arguments never reach the journal; max 6 steps.
+        self.ai.replies = [call("add_task", {"title": "x", "due": "morgen"})] * 10
+        self.msg(3, "loop")
+        self.assertEqual(len(self.ai.requests), 4 + 1 + lr.ASSIST_STEPS)
+        self.assertEqual(len(self.ops("add_task")), 1)
+
+    def test_journal_api_ack_and_restart(self):
+        self.clock.t += lr.HEARTBEAT_STALE + 1
+        self.snap()
+        self.ai.replies = [call("add_task", {"title": "A"}), say("ok")]
+        self.msg(1, "A notieren")
+        base = self.start_api()
+        status, body = self.call(base, "GET", "/v1/journal")
+        self.assertEqual(status, 200)
+        ops = body["ops"]
+        self.assertEqual([o["seq"] for o in ops], [1, 2, 3])
+        self.assertEqual(len({o["op_id"] for o in ops}), 3, "unique op ids")
+        again = self.make()
+        self.assertEqual(again.journal_list()["ops"], ops, "journal survives a restart")
+        self.assertEqual(self.call(base, "POST", "/v1/journal/ack", body=b'{"up_to": 2}')[1]["removed"], 2)
+        self.clock.t += 1
+        self.assertEqual(self.call(base, "POST", "/v1/journal/ack", body=b'{"up_to": 2}')[1]["removed"], 0, "ack twice is fine")
+        self.clock.t += 1
+        self.assertEqual([o["seq"] for o in self.call(base, "GET", "/v1/journal")[1]["ops"]], [3])
+        self.clock.t += 1
+        self.assertEqual(self.call(base, "POST", "/v1/journal/ack", body=b'{"up_to": "x"}')[0], 400)
+
+    def test_add_event_overlap_note(self):
+        self.clock.t += lr.HEARTBEAT_STALE + 1
+        self.snap()
+        self.ai.replies = [call("add_event", {"title": "Friseur", "start": self.local(86400 + 1800)}), say("Eingetragen, aber da ist der Zahnarzt.")]
+        self.msg(1, "morgen Friseur")
+        result = json.loads([m for m in self.ai.requests[1][2]["messages"] if m["role"] == "tool"][0]["content"])
+        self.assertEqual(result["overlap"], ["Zahnarzt"])
+        self.assertIn("Überschneidet", result["note"])
+        self.assertEqual(self.ops("add_event")[0]["args"], {"title": "Friseur", "start": self.local(86400 + 1800), "end": None})
+        # No overlap: no note. The offline event itself now counts for the next check.
+        r = self.relay.run_tool("add_event", {"title": "Sport", "start": self.local(3 * 86400), "end": self.local(3 * 86400 + 3600)},
+                                "confirmOnMac", ME)
+        self.assertNotIn("overlap", r)
+        r = self.relay.run_tool("add_event", {"title": "Yoga", "start": self.local(3 * 86400 + 600)}, "confirmOnMac", ME)
+        self.assertEqual(r["overlap"], ["Sport"])
+        self.assertFalse(self.relay.run_tool("add_event", {"title": "X", "start": "morgen"}, "confirmOnMac", ME)["ok"])
+
+    def test_capture_only_blocks_reads(self):
+        self.clock.t += lr.HEARTBEAT_STALE + 1
+        self.snap(access="captureOnly")
+        self.ai.replies = [call("list_tasks", {}), call("add_event", {"title": "Friseur", "start": self.local(86400)}, "c2"),
+                           say("Notiert.")]
+        self.msg(1, "was steht an? und morgen Friseur")
+        body = self.ai.requests[0][2]
+        self.assertEqual(sorted(t["function"]["name"] for t in body["tools"]), ["add_event", "add_task", "remind_me"])
+        self.assertEqual([m["role"] for m in body["messages"]], ["system", "user"], "no chat copy for capture-only")
+        results = [json.loads(m["content"]) for m in self.ai.requests[2][2]["messages"] if m["role"] == "tool"]
+        self.assertFalse(results[0]["ok"])
+        self.assertEqual(results[1]["overlap"], ["ein bestehender Termin"], "no titles leak")
+        self.assertNotIn("Zahnarzt", json.dumps(self.ai.requests[2][2]))
+        self.assertNotIn("Steuer", json.dumps(self.ai.requests[2][2]))
+        self.assertEqual([o["op"] for o in self.ops()], ["add_event", "chat", "chat"])
+
+    def test_remind_me_uses_scheduler(self):
+        self.clock.t += lr.HEARTBEAT_STALE + 1
+        self.snap()
+        self.ai.replies = [call("remind_me", {"text": "Wäsche", "at": self.local(600)}), say("Mach ich.")]
+        self.msg(1, "erinner mich in 10 min an die Wäsche")
+        self.relay.put_schedule([])  # Lumi's schedule replacement keeps it
+        self.clock.t += 600
+        self.relay.tick()
+        self.assertEqual(self.tg.sends()[-1]["text"], "Erinnerung: Wäsche")
+        self.assertEqual(self.ops("remind_me")[0]["args"]["text"], "Wäsche")
+        self.assertFalse(self.relay.run_tool("remind_me", {"text": "x", "at": self.local(-120)}, "confirmOnMac", ME)["ok"])
+
+    def test_daily_cap(self):
+        self.relay = self.make(daily=3)
+        self.clock.t += lr.HEARTBEAT_STALE + 1
+        self.snap()
+        self.ai.replies = [call("add_task", {"title": "A"}), say("ok"), say("auch ok")]
+        self.msg(1, "eins")
+        self.msg(2, "zwei")
+        self.msg(3, "drei")
+        self.assertEqual(len(self.ai.requests), 3)
+        self.assertEqual(self.tg.sends()[-1]["text"], lr.ASSIST_CAPPED)
+        self.assertEqual([m["text"] for m in self.relay.inbox(0)], ["drei"], "kept for Lumi")
+        self.clock.t += 86400  # next day
+        self.msg(4, "vier")
+        self.assertEqual(len(self.ai.requests), 4)
+
+    def test_openrouter_error_friendly_fallback(self):
+        self.clock.t += lr.HEARTBEAT_STALE + 1
+        self.snap()
+        self.ai.replies = [500]
+        self.msg(1, "hallo")
+        self.assertEqual(self.tg.sends()[-1]["text"], lr.ASSIST_FAILED)
+        self.assertEqual([m["text"] for m in self.relay.inbox(0)], ["hallo"])
+        self.assertEqual(self.ops(), [])
+        # After a change, an error never re-queues (it would run twice).
+        self.ai.replies = [call("add_task", {"title": "A"}), 502]
+        self.msg(2, "A")
+        self.assertEqual(self.tg.sends()[-1]["text"], lr.ASSIST_PARTIAL)
+        self.assertEqual(len(self.relay.inbox(0)), 1)
+        self.assertEqual([o["op"] for o in self.ops()], ["add_task", "chat", "chat"])
+
+    def test_no_key_or_switch_off_keeps_old_auto_reply(self):
+        self.relay = self.make(key="")
+        self.snap()
+        self.msg(1, "eins")
+        self.assertEqual([s["text"] for s in self.tg.sends()], [lr.OFFLINE_TEXT])
+        self.assertEqual(self.ai.requests, [])
+        self.assertFalse(self.relay.heartbeat()["assistant"])
+        # Key set, but Lumi's switch is off: the copy is deleted, old behaviour.
+        self.relay = self.make()
+        self.assertTrue(self.relay.heartbeat()["assistant"])
+        self.clock.t += lr.OFFLINE_EVERY + lr.HEARTBEAT_STALE + 1
+        self.snap()
+        self.relay.put_snapshot({"enabled": False})
+        self.assertFalse(os.path.exists(os.path.join(self.dir, "snapshot.json")))
+        self.msg(2, "zwei")
+        self.assertEqual(self.tg.sends()[-1]["text"], lr.OFFLINE_TEXT)
+        self.assertEqual(self.ai.requests, [])
+
+    def test_snapshot_via_api_private_files(self):
+        base = self.start_api()
+        body = json.dumps({"enabled": True, "tasks": [], "events": [], "chat": []}).encode()
+        status, r = self.call(base, "PUT", "/v1/snapshot", body=body)
+        self.assertEqual((status, r), (200, {"ok": True, "assistant": True}))
+        self.clock.t += 1
+        self.assertEqual(self.call(base, "PUT", "/v1/snapshot", body=b'{"enabled": true, "tasks": 5}')[0], 400)
+        self.relay.run_tool("add_task", {"title": "A"}, "confirmOnMac", ME)
+        self.relay.put_schedule([])
+        for name in ("snapshot.json", "journal.json", "state.json"):
+            mode = os.stat(os.path.join(self.dir, name)).st_mode & 0o777
+            self.assertEqual(mode, 0o600, name)
+        self.assertTrue(self.make().assistant_ready(), "snapshot survives a restart")
+
+    def test_no_texts_or_keys_in_logs(self):
+        self.clock.t += lr.HEARTBEAT_STALE + 1
+        self.snap()
+        self.ai.replies = [call("add_task", {"title": "Geheimprojekt"}), say("Antworttext XYZ"), 500]
+        with self.assertLogs("lumi-relay", level="INFO") as logs:
+            self.msg(1, "Nachrichtentext ABC")
+            self.msg(2, "Zweiter Text DEF")
+        out = "\n".join(logs.output)
+        self.assertIn("assistant answered", out)
+        for secret in ("Geheimprojekt", "Antworttext", "Nachrichtentext", "Zweiter Text", ORKEY, "Steuer", "Zahnarzt"):
+            self.assertNotIn(secret, out)
+
+    def test_config_reads_openrouter_env(self):
+        env = {"TELEGRAM_BOT_TOKEN": "1:x", "ALLOWED_CHAT_IDS": "1", "RELAY_KEY": KEY_B64}
+        cfg = lr.Config.from_env(env)
+        self.assertEqual((cfg.openrouter_key, cfg.daily_calls), ("", lr.DAILY_CALLS))
+        cfg = lr.Config.from_env(dict(env, OPENROUTER_API_KEY="k", OPENROUTER_MODEL="openai/gpt-4o-mini", ASSISTANT_DAILY_CALLS="10"))
+        self.assertEqual((cfg.openrouter_key, cfg.openrouter_model, cfg.daily_calls), ("k", "openai/gpt-4o-mini", 10))
+        with self.assertRaises(ValueError):
+            lr.Config.from_env(dict(env, OPENROUTER_MODEL="bad model; rm"))
+
+
 if __name__ == "__main__":
     unittest.main()

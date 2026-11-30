@@ -62,6 +62,11 @@ public struct ConnectionSettings: Codable, Equatable, Sendable {
   public var remoteMCPWrite: Bool
   /// Eingehender Webhook zusätzlich auf der Tailscale-Adresse (z. B. n8n auf einer VM); Standard nur 127.0.0.1.
   public var incomingWebhookTailscale: Bool
+  /// Unterwegs-Modus: Schläft der Mac, beantwortet lumi-relay Telegram selbst (OpenRouter, Schlüssel nur auf dem
+  /// Server) mit einer Kopie von Aufgaben und Terminen; Änderungen trägt Lumi beim Aufwachen per Code ein.
+  public var relayAssistant: Bool
+  /// Modell für den Server (OpenRouter-Kennung). Leer = Vorgabe des Servers.
+  public var relayAssistantModel: String
   /// Apple Notizen lesen/anlegen (AppleScript).
   public var appleNotesEnabled: Bool
   /// Lumi darf im Chat Apple-Kurzbefehle starten (jeder Start mit Bestätigung).
@@ -74,7 +79,9 @@ public struct ConnectionSettings: Codable, Equatable, Sendable {
               shortcutsInChat: Bool = true, trialStartedOn: String = "", telegramAccess: TelegramAccess = .confirmOnMac,
               telegramReminders: Bool = false, telegramReminderLead: Int = 15, telegramPinEnabled: Bool = false,
               relayEnabled: Bool = false, relayURL: String = "", remoteMCPEnabled: Bool = false, remoteMCPPort: Int = 8741,
-              remoteMCPWrite: Bool = false, incomingWebhookTailscale: Bool = false) {
+              remoteMCPWrite: Bool = false, incomingWebhookTailscale: Bool = false, relayAssistant: Bool = false,
+              relayAssistantModel: String = "") {
+    self.relayAssistant = relayAssistant; self.relayAssistantModel = relayAssistantModel
     self.relayEnabled = relayEnabled; self.relayURL = relayURL
     self.remoteMCPEnabled = remoteMCPEnabled; self.remoteMCPPort = min(max(remoteMCPPort, 1024), 65535)
     self.remoteMCPWrite = remoteMCPWrite; self.incomingWebhookTailscale = incomingWebhookTailscale
@@ -103,5 +110,6 @@ public struct ConnectionSettings: Codable, Equatable, Sendable {
     remoteMCPPort = min(max(v(.remoteMCPPort, d.remoteMCPPort), 1024), 65535)
     remoteMCPWrite = v(.remoteMCPWrite, d.remoteMCPWrite)
     incomingWebhookTailscale = v(.incomingWebhookTailscale, d.incomingWebhookTailscale)
+    relayAssistant = v(.relayAssistant, d.relayAssistant); relayAssistantModel = v(.relayAssistantModel, d.relayAssistantModel)
   }
 }

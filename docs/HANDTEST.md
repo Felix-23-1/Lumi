@@ -525,10 +525,19 @@ Ersetzt die Abfrage alle 10 s / 60 s (Zeilen „Leerlauf-Last“ und „Musik: A
 - [ ] Langdock: Vorgabe-Adresse `https://api.langdock.com/anthropic/eu` ist UNBESTÄTIGT. Prüfen, ob Claude Code damit antwortet; sonst richtige Adresse eintragen.
 - [ ] Eigener Server (Anthropic-kompatibel): Lauf geht an die eingetragene Adresse.
 - [ ] Modus Auto: Lauf startet mit `--permission-mode auto` (braucht passendes Modell).
-- [ ] Sandbox an: Befehl, der außerhalb der erlaubten Ordner schreibt, wird blockiert.
+- [ ] Sandbox an: Befehl, der außerhalb von `~/Lumi Agenten` schreibt, wird blockiert.
 - [ ] Verbotsliste: `sudo …` wird in jedem Modus abgelehnt.
 - [ ] Zeitgrenze: Lauf stoppt nach der eingestellten Zeit mit „Zeitgrenze erreicht“.
 - [ ] Codex gewählt: klare Meldung, dass Lumi Codex noch nicht starten kann.
+
+## Lumi-Ordner der Agenten (Handtest am echten Mac)
+- [ ] Erster Lauf (oder „Im Finder zeigen“): `~/Lumi Agenten` entsteht, Rechte nur für dich (`ls -ld` zeigt `drwx------`).
+- [ ] „Projektordner anlegen“: Name „web“ legt `~/Lumi Agenten/web` an und wählt ihn; leerer Name, „a/b“, „.x“ und ein vorhandener Name zeigen eine Meldung.
+- [ ] Ordner-Menü zeigt nur Unterordner von „Lumi Agenten“ (nicht „anmeldung“, keine versteckten); Lauf startet im gewählten Projekt.
+- [ ] Ein Agent soll eine Datei außerhalb (z. B. `~/Desktop/x.txt`) anlegen: mit Sandbox blockiert bzw. Rückfrage.
+- [ ] Alte „Erlaubte Ordner“ aus früheren Einstellungen tauchen in keinem Start mehr als `--add-dir` auf.
+- [ ] „Bei Claude anmelden …“: Terminal startet in `~/Lumi Agenten/anmeldung`, Vertrauensfrage gilt diesem Ordner, nicht dem Benutzerordner.
+- [ ] Einstellungen → Agenten: „Ordner öffnen“ öffnet `~/Lumi Agenten` im Finder.
 
 ## Freie Tage (Handtest)
 - [ ] Samstag: Heute zeigt „Wochenende · Arbeit hat frei bis Montag, 8:00“, Arbeitsaufgaben fehlen in Heute und Notch, im Aufgaben-Reiter sind sie da.

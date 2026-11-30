@@ -140,7 +140,7 @@ extension CoreServices {
   private func launchAgent(prompt: String, dir: String, resume: String?) async -> Result<(AgentProcess, Int), HarnessFailure> {
     let locate = options.claudeLocator ?? { HarnessLocator.claudePath() }
     guard let executable = await Task.detached(operation: { locate() }).value else {
-      return .failure(.init(code: "NOT_FOUND", message: "Claude Code ist auf diesem Mac nicht installiert (der Befehl „claude“ fehlt)."))
+      return .failure(.init(code: "NOT_FOUND", message: "Claude Code wurde nicht gefunden. Installiere die Claude-App (claude.ai/download) und öffne darin einmal den Reiter „Code“, oder installiere Claude Code selbst."))
     }
     let factory = options.agentProcessFactory ?? {
       try SystemAgentProcess(executable: $0, arguments: $1, directory: $2, setEnv: $3, removeEnv: $4)

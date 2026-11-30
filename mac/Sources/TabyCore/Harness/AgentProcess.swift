@@ -30,6 +30,26 @@ public enum HarnessLocator {
       if isExecutable(path) { return path }
     }
     if let found = shell()?.trimmingCharacters(in: .whitespacesAndNewlines), found.hasPrefix("/"), isExecutable(found) { return found }
+    if let bundled = desktopBundled(), isExecutable(bundled) { return bundled }
+    return nil
+  }
+
+  /// Claude Code, das die Claude-Desktop-App mitbringt (keine eigene Installation nötig):
+  /// `~/Library/Application Support/Claude/claude-code/<Version>/<Kennung>/claude.app/Contents/MacOS/claude`, neueste Version.
+  static func desktopBundled(root: String = ("~/Library/Application Support/Claude/claude-code" as NSString).expandingTildeInPath,
+                             list: (String) -> [String] = { (try? FileManager.default.contentsOfDirectory(atPath: $0)) ?? [] }) -> String? {
+    func newer(_ a: String, _ b: String) -> Bool {
+      let x = a.split(separator: ".").map { Int($0) ?? 0 }, y = b.split(separator: ".").map { Int($0) ?? 0 }
+      for i in 0..<max(x.count, y.count) where (i < x.count ? x[i] : 0) != (i < y.count ? y[i] : 0) {
+        return (i < x.count ? x[i] : 0) > (i < y.count ? y[i] : 0)
+      }
+      return false
+    }
+    for version in list(root).filter({ $0.first?.isNumber == true }).sorted(by: newer) {
+      for build in list(root + "/" + version) where !build.hasPrefix(".") {
+        return root + "/" + version + "/" + build + "/claude.app/Contents/MacOS/claude"
+      }
+    }
     return nil
   }
 }

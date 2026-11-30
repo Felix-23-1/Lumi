@@ -108,6 +108,14 @@ enum HarnessChecks {
   }
 
   @MainActor static var cases: [CheckCase] { [
+    CheckCase("Harness-Suche: Claude Code aus der Claude-Desktop-App, neueste Version, ohne eigene Installation") {
+      let tree = ["/r": ["2.1.9", "2.1.330", ".DS_Store", "2.0.99"], "/r/2.1.330": [".tmp", "abc123"], "/r/2.1.9": ["x"]]
+      try expectEqual(HarnessLocator.desktopBundled(root: "/r", list: { tree[$0] ?? [] }),
+                      "/r/2.1.330/abc123/claude.app/Contents/MacOS/claude")
+      try expectEqual(HarnessLocator.desktopBundled(root: "/r", list: { _ in [] }), nil)
+      let found = HarnessLocator.claudePath(isExecutable: { $0.hasSuffix("/MacOS/claude") }, shell: { nil })
+      try expect(found == nil || found!.hasSuffix("/claude.app/Contents/MacOS/claude"), found ?? "")
+    },
     CheckCase("Harness echt: das Skript läuft im gewählten Ordner mit den Argumenten, Ausgabe wird gelesen, auch sehr viel davon") {
       let body = "i=0; while [ $i -lt 3000 ]; do echo \"Rauschen $i\"; i=$((i+1)); done\n"
         + "echo '\(assistantTool)'\n" + "echo '\(resultOK)'\n"

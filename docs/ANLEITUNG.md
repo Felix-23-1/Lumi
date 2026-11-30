@@ -10,6 +10,19 @@ Code und läuft auch ohne Modell und ohne Netz; das Modell formuliert nur und be
 
 > Die Bilder sind mit Beispieldaten gerendert, nicht von einem echten Konto.
 
+## Darstellung: Themes und Innenfläche als Karte
+
+Unter **Einstellungen → Allgemein → Darstellung** wählst du das Farb-Thema der offenen Insel und der Lumi-Fenster:
+**Ruhig dunkel** (das bisherige schwarze Design), **Pfirsich**, **Salbei**, **Fliederwolke**, **Rosenerde** und
+**Pflaumenabend** (dunkel). Ein Klick auf ein Farbmuster gilt sofort; mit den Pfeiltasten wechselst du, wenn die Reihe
+den Fokus hat. Die geschlossene Notch bleibt in jedem Thema schwarz.
+
+- **Gruppen als Balken:** In Aufgaben (Überfällig, Heute, Später, Ohne Datum) und auf Heute (Überfällig, Vorbei,
+  Jetzt, Ohne Uhrzeit) stehen die Überschriften als getönte Balken mit Anzahl; ein Klick klappt sie zu oder auf.
+- **Innenfläche als Karte:** zeigt die Seite rechts der Seitenspalte als helle Karte mit Rand im farbigen Inselrahmen.
+  Beim Wechsel des Themas setzt Lumi den Vorschlag des Themas (an bei Pfirsich, Salbei, Fliederwolke und Rosenerde,
+  aus bei Ruhig dunkel und Pflaumenabend); danach schaltest du frei.
+
 ## Heute und Fokus
 
 ![Heute mit laufendem Fokus](images/heute-fokus.png)

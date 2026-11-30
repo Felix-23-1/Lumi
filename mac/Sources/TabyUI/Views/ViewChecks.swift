@@ -11,7 +11,7 @@ enum ViewChecks {
     CheckSuite("Views", MicrosoftCardChecks.cases + PrivacyViewChecks.cases + logicCases + actionCases + layoutCases + packageOneCases + packageTwoCases + packageThreeCases + onboardingCases + PackageFourChecks.cases + MeetingPrepChecks.cases + ListeningChecks.cases + VoiceChatChecks.cases + MusicChecks.cases + ListenRingChecks.cases + TodayLayoutChecks.cases + TodayTimelineChecks.cases + MailChecks.cases
                + NetworkChecks.cases + NetworkProUIChecks.cases + noteCheckboxCases + planPickerCases + planReorderCases
                + taskFolderCases + TaskCategoryChecks.cases + ViewSupportChecks.cases + DrivesChecks.cases + HandbookChecks.cases + AgentBotChecks.cases + AgentChatChecks.cases + TaskNotesChecks.cases + TaskStatusChecks.cases + TagChecks.cases + NoteEditorChecks.cases + NoteFilterChecks.cases + ObsidianChecks.cases + ConnectionHubViewChecks.cases + UpdatesPageChecks.cases
-               + NotionAccountViewChecks.cases + ExplainChecks.cases + CircleChecks.cases + NotionStatusMapChecks.cases + NotionSectionChecks.cases + ResearchUIChecks.cases)
+               + NotionAccountViewChecks.cases + ExplainChecks.cases + CircleChecks.cases + NotionStatusMapChecks.cases + NotionSectionChecks.cases + ResearchUIChecks.cases + ThemeChecks.cases)
   }
 
     // MARK: - Aufgaben-Ordner (rein und gegen FakeServices)
@@ -1535,6 +1535,13 @@ enum ViewSnapshots {
   static let size = CGSize(width: TabLayout.contentWidth, height: 420)
 
   @MainActor static var all: [SnapshotSpec] {
+    // Jedes Bild beginnt im Ruhig-Thema; die Insel-Bilder setzen ihr Thema beim Zeichnen selbst (ThemeChecks).
+    (themeless + ThemeChecks.snapshots).map { spec in
+      SnapshotSpec(spec.name, size: spec.size) { Theme.palette = .ruhig; return spec.make() }
+    }
+  }
+
+  @MainActor private static var themeless: [SnapshotSpec] {
     // Oben ausgerichtet; der Rest des 420-pt-Rahmens zeigt die natürliche Höhe.
     (tabSpecs + [daystart]).map { spec in
       SnapshotSpec(spec.name, size: CGSize(width: size.width, height: max(size.height, spec.size.height))) {

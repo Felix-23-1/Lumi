@@ -159,11 +159,15 @@ extension SettingsView {
   private var protectionBlocks: some View {
     VStack(alignment: .leading, spacing: 0) {
       PillToggle(title: "Sandbox", isOn: $form.agent.sandbox,
-                 info: "Befehle laufen abgeschirmt: schreiben nur in erlaubten Ordnern")
+                 info: "Befehle laufen abgeschirmt: schreiben nur im Lumi-Ordner")
         .frame(minHeight: 40)
       rowLine
-      block("Erlaubte Ordner", hint: "Der Arbeitsordner des Laufs ist immer erlaubt.") {
-        AgentFolderList(dirs: $form.agent.allowedDirs)
+      // Früher „Erlaubte Ordner“ (allowedDirs); die wirken nicht mehr, Agenten arbeiten nur im Lumi-Ordner.
+      block("Ordner", hint: "Agenten arbeiten nur im Ordner ~/Lumi Agenten. Dort legst du Projekte an.") {
+        Button("Ordner öffnen") {
+          if let path = try? AgentWorkspace.live.ensure() { NSWorkspace.shared.open(URL(fileURLWithPath: path)) }
+        }
+        .buttonStyle(RuhigLinkStyle())
       }
       rowLine
       block("Internet", hint: "Adressen, die Befehle in der Sandbox erreichen dürfen.") {
@@ -347,55 +351,6 @@ private struct AgentKeyField: View {
     failed = (try? target.set(key)) == nil
     draft = ""
     stored = target.hasKey()
-  }
-}
-
-/// Liste erlaubter Ordner: Auswahl über den Ordner-Dialog, abgelehnte Ordner werden nicht übernommen.
-private struct AgentFolderList: View {
-  @Binding var dirs: [String]
-  @State private var message: String?
-
-  var body: some View {
-    VStack(alignment: .leading, spacing: 6) {
-      ForEach(dirs, id: \.self) { dir in
-        HStack(spacing: 8) {
-          Image(systemName: "folder").font(.system(size: 12)).foregroundStyle(Theme.tertiary)
-          Text((dir as NSString).abbreviatingWithTildeInPath)
-            .font(.system(size: 12, design: .monospaced)).foregroundStyle(Theme.secondary)
-            .lineLimit(1).truncationMode(.middle)
-          Spacer(minLength: 6)
-          AgentRemoveButton { dirs.removeAll { $0 == dir } }
-        }
-      }
-      Button(action: addFolder) {
-        Label("Ordner hinzufügen …", systemImage: "plus")
-      }
-      .buttonStyle(PillButtonStyle(kind: .secondary, compact: true))
-      if let message {
-        Banner(symbol: "exclamationmark.triangle.fill", text: message)
-      }
-    }
-  }
-
-  private func addFolder() {
-    let panel = NSOpenPanel()
-    panel.canChooseFiles = false
-    panel.canChooseDirectories = true
-    panel.allowsMultipleSelection = false
-    panel.message = "Ordner wählen, in dem Lumi arbeiten darf"
-    guard panel.runModal() == .OK, let url = panel.url else { return }
-    let path = url.standardizedFileURL.path
-    if let problem = HarnessRules.directoryProblem(path, home: NSHomeDirectory(), isFolder: Self.isFolder) {
-      message = problem
-      return
-    }
-    message = nil
-    if !dirs.contains(path) { dirs.append(path) }
-  }
-
-  private static func isFolder(_ path: String) -> Bool {
-    var isDir: ObjCBool = false
-    return FileManager.default.fileExists(atPath: path, isDirectory: &isDir) && isDir.boolValue
   }
 }
 

@@ -162,6 +162,10 @@ public struct TabySettings: Codable, Equatable, Sendable {
   public var vaultMemory: Bool
   /// Tastenkürzel für den Gesprächsmodus von überall ("" = aus).
   public var voiceChatShortcut: String
+  /// Farb-Theme der Insel: "ruhig" (dunkel, Standard), "pfirsich", "salbei", "flieder", "rose", "pflaume".
+  public var theme: String
+  /// Innenfläche als helle Karte im farbigen Inselrahmen (Skizze); beim Theme-Wechsel auf dessen Vorschlag gesetzt.
+  public var insetCard: Bool
   /// „Mit Lumi erklären“ (markierten Text erklären).
   public var explainShortcut: String
   /// Bereich einkreisen und per Sprache fragen.
@@ -278,6 +282,7 @@ public struct TabySettings: Codable, Equatable, Sendable {
               notchText: String = "",
               captureContextShortcut: String = "Control+Option+M",
               proactiveReminders: Bool = true, vaultMemory: Bool = true, voiceChatShortcut: String = "Control+Option+G",
+              theme: String = "ruhig", insetCard: Bool = false,
               explainShortcut: String = "Control+Option+E",
               circleShortcut: String = "Control+Option+K",
               notionStatusMap: [String: String] = [:],
@@ -355,6 +360,7 @@ public struct TabySettings: Codable, Equatable, Sendable {
     self.notchText = notchText
     self.captureContextShortcut = captureContextShortcut
     self.proactiveReminders = proactiveReminders; self.vaultMemory = vaultMemory; self.voiceChatShortcut = voiceChatShortcut
+    self.theme = theme; self.insetCard = insetCard
     self.explainShortcut = explainShortcut
     self.circleShortcut = circleShortcut
     self.notionStatusMap = notionStatusMap
@@ -455,6 +461,8 @@ public struct SettingsPatch: Equatable, Sendable {
   public var proactiveReminders: Bool?
   public var vaultMemory: Bool?
   public var voiceChatShortcut: String?
+  public var theme: String?
+  public var insetCard: Bool?
   public var explainShortcut: String?
   public var circleShortcut: String?
   public var notionStatusMap: [String: String]?
@@ -528,6 +536,7 @@ public struct SettingsPatch: Equatable, Sendable {
               notchText: String? = nil,
               captureContextShortcut: String? = nil,
               proactiveReminders: Bool? = nil, vaultMemory: Bool? = nil, voiceChatShortcut: String? = nil,
+              theme: String? = nil, insetCard: Bool? = nil,
               explainShortcut: String? = nil,
               circleShortcut: String? = nil,
               notionStatusMap: [String: String]? = nil,
@@ -604,6 +613,7 @@ public struct SettingsPatch: Equatable, Sendable {
     self.notchText = notchText
     self.captureContextShortcut = captureContextShortcut
     self.proactiveReminders = proactiveReminders; self.vaultMemory = vaultMemory; self.voiceChatShortcut = voiceChatShortcut
+    self.theme = theme; self.insetCard = insetCard
     self.explainShortcut = explainShortcut
     self.circleShortcut = circleShortcut
     self.notionStatusMap = notionStatusMap

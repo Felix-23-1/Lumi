@@ -417,6 +417,8 @@ public final class SettingsRepository: @unchecked Sendable {
     if let v = s["proactiveReminders"]?.boolValue { out.proactiveReminders = v }
     if let v = s["vaultMemory"]?.boolValue { out.vaultMemory = v }
     if let v = s["voiceChatShortcut"]?.stringValue { out.voiceChatShortcut = v }
+    if let v = s["theme"]?.stringValue { out.theme = v }
+    if let v = s["insetCard"]?.boolValue { out.insetCard = v }
     if let v = s["explainShortcut"]?.stringValue { out.explainShortcut = v }
     if let v = s["circleShortcut"]?.stringValue { out.circleShortcut = v }
     if let v = s["notionStatusMap"]?.stringValue, let d = v.data(using: .utf8),
@@ -556,6 +558,8 @@ public final class SettingsRepository: @unchecked Sendable {
     if let v = patch.proactiveReminders { pairs.append(("proactiveReminders", .bool(v))) }
     if let v = patch.vaultMemory { pairs.append(("vaultMemory", .bool(v))) }
     if let v = patch.voiceChatShortcut { pairs.append(("voiceChatShortcut", .string(v))) }
+    if let v = patch.theme { pairs.append(("theme", .string(v))) }
+    if let v = patch.insetCard { pairs.append(("insetCard", .bool(v))) }
     if let v = patch.explainShortcut { pairs.append(("explainShortcut", .string(v))) }
     if let v = patch.circleShortcut { pairs.append(("circleShortcut", .string(v))) }
     if let v = patch.notionStatusMap, let d = try? JSONEncoder().encode(NotionStatusRules.cleaned(v)),

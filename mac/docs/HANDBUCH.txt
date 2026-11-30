@@ -194,7 +194,7 @@ Einstellungen
 Menü des Lumi-Symbols → „Einstellungen…“ (⌘,) oder der Reiter Einstellungen in der Notch.
 
 Die Seiten
-Allgemein: Start, Chatverlauf, Reiter, Sicherungen. Notch: was die geschlossene Notch zeigt. KI-Modell: Modell, Schlüssel, Kosten. Kalender & Konten: Kalender, Erinnerungen, Notion, Mail. Aufgaben: Kategorien und Ordner. Tagesablauf: Planung, Abend, Fokus, „Nicht stören“, Rückfragen von Lumi. Stimme & Persönlichkeit: Stimme, Persönlichkeit, Gesprächsstil, Gedächtnis. Datenschutz. Verbindungen: alle Dienste auf einen Blick. Musik. Netzwerk. Export & Schnittstellen: Markdown-Export, MCP. Aufträge: geplante Aufgaben von Lumi. Tastenkürzel. Updates.
+Allgemein: Darstellung (Thema, Innenfläche als Karte), Start, Chatverlauf, Reiter, Sicherungen. Notch: was die geschlossene Notch zeigt. KI-Modell: Modell, Schlüssel, Kosten. Kalender & Konten: Kalender, Erinnerungen, Notion, Mail. Aufgaben: Kategorien und Ordner. Tagesablauf: Planung, Abend, Fokus, „Nicht stören“, Rückfragen von Lumi. Stimme & Persönlichkeit: Stimme, Persönlichkeit, Gesprächsstil, Gedächtnis. Datenschutz. Verbindungen: alle Dienste auf einen Blick. Musik. Netzwerk. Export & Schnittstellen: Markdown-Export, MCP. Aufträge: geplante Aufgaben von Lumi. Tastenkürzel. Updates.
 
 Tastenkürzel
 Control+Option+Leertaste: Lumi ein- und ausblenden. Control+Option+N: Schnellerfassung (Gedanke wird Aufgabe, Notiz oder Termin). Control+Option+R: Recherche. Esc: Notch schließen. ⌘1 bis ⌘9: Reiter wählen. ⌘↩: Aufgabe der Erinnerungskarte abhaken. Unter Tastenkürzel änderst du die globalen Kombinationen.

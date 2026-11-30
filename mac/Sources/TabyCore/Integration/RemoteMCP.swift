@@ -448,30 +448,25 @@ extension CoreServices {
     return true
   }
 
-  /// Selbstanfrage an die eigene Tailscale-Adresse: initialize + tools/list mit Schlüssel.
+  /// Prüft Listener, Schlüssel und Werkzeugliste ohne Netz-Umweg: Die Tailscale-App auf dem Mac leitet Anfragen
+  /// an die eigene 100.x-Adresse in den Tunnel und nicht zurück, eine Selbstanfrage scheitert also immer (000).
   func testRemoteMCP() async -> String {
-    guard remoteMCPServer != nil, let server = remoteMCPServer, let token = readRemoteMCPToken() else {
+    guard let server = remoteMCPServer, let token = readRemoteMCPToken() else {
       return currentRemoteMCPStatus().notice ?? "Der Netz-Zugang ist aus."
     }
-    let port = server.boundPort ?? server.port
-    guard let url = URL(string: "http://\(server.bindHost):\(port)\(RemoteMCP.path)") else { return "Adresse ungültig." }
-    let session = URLSession(configuration: .ephemeral)
-    func post(_ body: String) async -> (Int, String)? {
-      var req = URLRequest(url: url, timeoutInterval: 8)
-      req.httpMethod = "POST"
-      req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
-      req.setValue("application/json", forHTTPHeaderField: "Content-Type")
-      req.setValue("application/json, text/event-stream", forHTTPHeaderField: "Accept")
-      req.httpBody = Data(body.utf8)
-      guard let (data, resp) = try? await session.data(for: req) else { return nil }
-      return ((resp as? HTTPURLResponse)?.statusCode ?? 0, String(decoding: data, as: UTF8.self))
+    guard let port = server.boundPort else { return "Lumi hört noch nicht auf \(server.bindHost)." }
+    let handler = makeRemoteMCPHandler()
+    func post(_ body: String) async -> HTTPReply {
+      await handler.handle(IncomingHook.Request(method: "POST", target: RemoteMCP.path,
+                                                headers: ["authorization": "Bearer \(token)", "content-type": "application/json"],
+                                                body: Data(body.utf8)), peer: "selbsttest")
     }
-    guard let (s1, _) = await post(#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"lumi-selbsttest","version":"1"}}}"#)
-    else { return "Keine Verbindung zu \(server.bindHost):\(port)." }
-    guard s1 == 200 else { return "Antwort \(s1) beim Verbinden." }
-    guard let (s2, body) = await post(#"{"jsonrpc":"2.0","id":2,"method":"tools/list"}"#), s2 == 200,
-          let tools = JSONValue.parse(body)?["result"]?["tools"]?.arrayValue else { return "Werkzeugliste nicht erhalten." }
-    return "Verbunden, \(tools.count) Werkzeuge über \(server.bindHost):\(port)."
+    let r1 = await post(#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"lumi-selbsttest","version":"1"}}}"#)
+    guard r1.status == 200 else { return "Antwort \(r1.status) beim Verbinden." }
+    let r2 = await post(#"{"jsonrpc":"2.0","id":2,"method":"tools/list"}"#)
+    guard r2.status == 200, let tools = JSONValue.parse(String(decoding: r2.body, as: UTF8.self))?["result"]?["tools"]?.arrayValue
+    else { return "Werkzeugliste nicht erhalten." }
+    return "Bereit auf \(server.bindHost):\(port), \(tools.count) Werkzeuge. Von außen (z. B. der VM) testen; vom Mac selbst geht es über Tailscale nicht."
   }
 }
 

@@ -235,7 +235,7 @@ enum RemoteMCPChecks {
         try eq(await post(url, token: old, body: initBody), 200)
         try eq(await post(url, token: old, body: #"{"jsonrpc":"2.0","method":"notifications/initialized"}"#), 202)
         let selfTest = await r.svc.testRemoteMCP()
-        try expect(selfTest.hasPrefix("Verbunden"), selfTest)
+        try expect(selfTest.hasPrefix("Bereit auf") && selfTest.contains("7 Werkzeuge"), selfTest)
         try expect(r.svc.renewRemoteMCPToken() != nil)
         try eq(await post(url, token: old), 401, "alter Schlüssel sofort ungültig")
         try eq(await post(url, token: r.svc.readRemoteMCPToken()), 200)
@@ -257,7 +257,7 @@ enum RemoteMCPChecks {
         let yaml = HermesConnector.remoteBlock(ip: "100.101.102.103", port: 8741, token: "abc_DEF-1", readOnly: true)
         try expect(yaml.contains(#"url: "http://100.101.102.103:8741/mcp""#), yaml)
         try expect(yaml.contains("headers:") && yaml.contains(#"Authorization: "Bearer abc_DEF-1""#), yaml)
-        try expect(yaml.contains("timeout: 60") && yaml.contains("include: [") && yaml.hasPrefix("mcp_servers:\n  lumi:\n"), yaml)
+        try expect(yaml.contains("timeout: 60") && yaml.contains("include: [") && yaml.contains("enabled: true") && yaml.hasPrefix("  lumi:\n") && !yaml.contains("mcp_servers:"), yaml)
         let masked = HermesConnector.remoteBlock(ip: "100.101.102.103", port: 8741, token: nil, readOnly: false)
         try expect(!masked.contains("abc_DEF") && !masked.contains("include:"), masked)
         let local = "model: x\nmcp_servers:\n  other:\n    url: y\n  lumi:\n    command: \"/a/lumi-mcp\"\n    args: []\n"

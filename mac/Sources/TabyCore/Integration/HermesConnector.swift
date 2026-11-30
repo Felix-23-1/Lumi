@@ -188,9 +188,11 @@ public enum HermesConnector {
   /// Format laut Hermes-Doku (MCP, „url“ + „headers“). `token` nil = als Platzhalter (für die Anzeige).
   public static func remoteBlock(ip: String, port: Int, token: String?, readOnly: Bool) -> String {
     var lines = [
-      "mcp_servers:", "  lumi:", "    url: " + quoted("http://\(ip):\(port)/mcp"), "    headers:",
+      // Nur der Block `lumi:`. Hermes' config.yaml hat `mcp_servers:` meist schon; ein zweites erzeugt
+      // einen doppelten Schlüssel, und dann zählt nur einer der beiden Blöcke.
+      "  lumi:", "    url: " + quoted("http://\(ip):\(port)/mcp"), "    headers:",
       "      Authorization: " + quoted("Bearer " + (token ?? "••••")),
-      "    timeout: 60",
+      "    enabled: true", "    timeout: 60",
     ]
     if readOnly { lines += ["    tools:", "      include: [" + readOnlyTools.joined(separator: ", ") + "]"] }
     return lines.joined(separator: "\n") + "\n"

@@ -805,6 +805,8 @@ private struct OpenBoard: View {
       RoundedRectangle(cornerRadius: 8, style: .continuous).fill(expanded || insetCard ? Theme.surface3 : Theme.surface2)
       Capsule().fill(Theme.blue).frame(width: 2).padding(.vertical, 8)
     }
+    // Eingeklappt bleibt die Markierung innerhalb der Seitenspalte (kein Überstand auf die Karte).
+    .frame(maxWidth: expanded ? .infinity : IslandMetrics.sidebarWidth - 20, alignment: .leading)
     if reduceMotion { mark.transition(.opacity) } else { mark.matchedGeometryEffect(id: "activeTab", in: tabNS) }
   }
 

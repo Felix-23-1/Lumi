@@ -689,6 +689,8 @@ enum SettingsLogic {
       proactiveReminders: new.proactiveReminders != old.proactiveReminders ? new.proactiveReminders : nil,
       vaultMemory: new.vaultMemory != old.vaultMemory ? new.vaultMemory : nil,
       voiceChatShortcut: new.voiceChatShortcut != old.voiceChatShortcut ? new.voiceChatShortcut : nil,
+      theme: new.theme != old.theme ? new.theme : nil,
+      insetCard: new.insetCard != old.insetCard ? new.insetCard : nil,
       explainShortcut: new.explainShortcut != old.explainShortcut ? new.explainShortcut : nil,
       circleShortcut: new.circleShortcut != old.circleShortcut ? new.circleShortcut : nil,
       notionStatusMap: new.notionStatusMap != old.notionStatusMap ? new.notionStatusMap : nil,
@@ -833,6 +835,7 @@ enum SettingsLogic {
     r.notionStatusMap = source.notionStatusMap
     r.voiceInputShortcut = source.voiceInputShortcut
     r.voiceChatShortcut = source.voiceChatShortcut
+    r.theme = source.theme; r.insetCard = source.insetCard
     r.focusShortcutOn = source.focusShortcutOn
     r.focusShortcutOff = source.focusShortcutOff
     return r

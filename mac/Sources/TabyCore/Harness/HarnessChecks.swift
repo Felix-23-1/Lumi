@@ -44,8 +44,11 @@ enum HarnessChecks {
   static let resultOK = #"{"type":"result","subtype":"success","is_error":false,"result":"Alle Tests laufen."}"#
   static let resultBad = #"{"type":"result","subtype":"error_max_turns","is_error":true,"result":""}"#
 
+  /// Lumi-Ordner der Prüfungen (nie der echte unter dem Benutzerordner); alle Arbeitsordner liegen darin.
+  static let workspaceRoot = CheckTemp.root.appendingPathComponent("lumi-agenten-\(UUID().uuidString)", isDirectory: true).path
+
   static func folder() throws -> String {
-    let url = CheckTemp.root.appendingPathComponent("lumi-harness-\(UUID().uuidString)", isDirectory: true)
+    let url = URL(fileURLWithPath: workspaceRoot).appendingPathComponent("lumi-harness-\(UUID().uuidString)", isDirectory: true)
     try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
     return url.standardizedFileURL.resolvingSymlinksInPath().path
   }
@@ -56,6 +59,7 @@ enum HarnessChecks {
     var opts = CoreServices.Options(databasePath: nil, socketPath: nil, clock: ControllableClock("2026-10-12T09:00"),
                                     keyStore: InMemoryApiKeyStore(), systemNotifier: SinkNotifier(), plannerInterval: nil)
     opts.appleIntelligence = false
+    opts.agentWorkspaceRoot = workspaceRoot
     opts.claudeLocator = locator
     opts.agentProcessFactory = { exe, args, dir, set, remove in
       launches.value.append(Launch(exe: exe, args: args, dir: dir, set: set, remove: remove))
@@ -91,6 +95,7 @@ enum HarnessChecks {
     var opts = CoreServices.Options(databasePath: nil, socketPath: nil, clock: ControllableClock("2026-10-12T09:00"),
                                     keyStore: InMemoryApiKeyStore(), systemNotifier: SinkNotifier(), plannerInterval: nil)
     opts.appleIntelligence = false
+    opts.agentWorkspaceRoot = workspaceRoot
     opts.claudeLocator = { script }   // kein agentProcessFactory: der echte SystemAgentProcess startet das Skript
     let svc = try CoreServices(options: opts)
     let log = IntegrationEventLog()
@@ -108,19 +113,74 @@ enum HarnessChecks {
   }
 
   @MainActor static var cases: [CheckCase] { [
+    CheckCase("Lumi-Ordner: Agenten starten nur im Ordner und darin, nie außerhalb, über Verknüpfung oder ../") {
+      let root = CheckTemp.root.appendingPathComponent("ws-\(UUID().uuidString)/\(AgentWorkspace.folderName)").path
+      defer { try? FileManager.default.removeItem(atPath: (root as NSString).deletingLastPathComponent) }
+      let ws = AgentWorkspace(root: root)
+      try expect(!FileManager.default.fileExists(atPath: root), "not there yet")
+      try ws.ensure()
+      var isDir: ObjCBool = false
+      try expect(FileManager.default.fileExists(atPath: root, isDirectory: &isDir) && isDir.boolValue, "ensure creates it")
+      try expectEqual((try FileManager.default.attributesOfItem(atPath: root)[.posixPermissions] as? Int) ?? 0, 0o700)
+      let outside = (root as NSString).deletingLastPathComponent + "/draussen"
+      try FileManager.default.createDirectory(atPath: outside, withIntermediateDirectories: true)
+      try FileManager.default.createSymbolicLink(atPath: root + "/link", withDestinationPath: outside)
+      try expect(ws.contains(root) && ws.contains(root + "/web") && !ws.contains(outside), "contains")
+      try expect(!ws.contains(root + "/../draussen") && !ws.contains(root + "2") && !ws.contains(root + "/link"), "escapes")
+      try expectEqual(ws.projectNameProblem(" "), "Gib dem Projektordner einen Namen.")
+      try expect(ws.projectNameProblem("a/b") != nil && ws.projectNameProblem(".geheim") != nil, "slash, dot")
+      let web = try ws.createProject(" web ")
+      try expectEqual(web, root + "/web")
+      try expectEqual(ws.projectNameProblem("web"), "Diesen Ordner gibt es schon.")
+      try expect((try? ws.createProject("../x")) == nil, "no escape when creating")
+      try FileManager.default.createDirectory(atPath: root + "/.versteckt", withIntermediateDirectories: true)
+      try expectEqual(ws.projects(), ["web"], "direct subfolders, no hidden ones, no symlink to outside")
+
+      var opts = CoreServices.Options(databasePath: nil, socketPath: nil, clock: ControllableClock("2026-10-12T09:00"),
+                                      keyStore: InMemoryApiKeyStore(), systemNotifier: SinkNotifier(), plannerInterval: nil)
+      opts.appleIntelligence = false
+      opts.agentWorkspaceRoot = root
+      opts.claudeLocator = { "/usr/local/bin/claude" }
+      let launches = Box<[Launch]>([])
+      opts.agentProcessFactory = { exe, args, dir, set, remove in
+        launches.value.append(Launch(exe: exe, args: args, dir: dir, set: set, remove: remove))
+        return ScriptedAgentProcess(lines: [resultOK])
+      }
+      let svc = try CoreServices(options: opts)
+      for bad in [outside, root + "/link", root + "/../draussen", root + "/web/../../draussen"] {
+        let r = await svc.startAgentRun(prompt: "x", directory: bad)
+        try expectEqual(r.errorMessage, AgentWorkspace.refusal, bad)
+      }
+      for good in [root, web] {
+        let r = await svc.startAgentRun(prompt: "x", directory: good)
+        let run = try expectNotNil(r.value, r.errorMessage ?? good)
+        _ = await settled(svc, run.id)
+      }
+      try expectEqual(launches.value.map(\.dir), [ws.path, AgentWorkspace.resolve(web)], "starts in root and project")
+      for l in launches.value {
+        let addDirs = l.args.indices.filter { l.args[$0] == "--add-dir" }.map { l.args[$0 + 1] }
+        try expectEqual(addDirs, [ws.path], "--add-dir is the workspace")
+      }
+    },
     CheckCase("Agent-Hilfe: fehlende Anmeldung und fehlendes Claude Code bekommen einen Schritt-für-Schritt-Hinweis") {
       try expect(AgentSetupHelp.hint(for: "Please run /login · API Error") == AgentSetupHelp.loginNeeded, "login")
       try expect(AgentSetupHelp.hint(for: "Invalid API key") == AgentSetupHelp.loginNeeded, "invalid key")
       try expect(AgentSetupHelp.hint(for: "Netz kaputt") == nil, "other errors stay as they are")
       try expect(AgentSetupHelp.notFound.contains("claude.ai/download") && AgentSetupHelp.notFound.contains("Code"), "notFound")
       try expect(AgentSetupHelp.loginNeeded.contains("Bei Claude anmelden"), "login button named")
-      let script = AgentSetupHelp.loginScript(claudePath: "/Users/a b/Lib's/claude")
-      try expect(script.contains(#"'/Users/a b/Lib'\''s/claude' /login"#), script)
+      try expect(AgentSetupHelp.loginNeeded.contains("anmeldung") && AgentSetupHelp.loginNeeded.contains("Ja"), "trust answer named")
+      let script = AgentSetupHelp.loginScript(claudePath: "/Users/a b/Lib's/claude", workDir: "/x/Lumi Agenten/anmeldung")
+      try expect(script.contains(#"'/Users/a b/Lib'\''s/claude' /login"#) && script.contains("cd '/x/Lumi Agenten/anmeldung' || exit 1"), script)
       let dir = CheckTemp.root.appendingPathComponent("login-\(UUID().uuidString)")
-      let url = try expectNotNil(AgentSetupHelp.writeLoginScript(folder: dir, locate: { "/x/claude" }), "script written")
+      let ws = AgentWorkspace(root: dir.appendingPathComponent(AgentWorkspace.folderName).path)
+      try expect(ws.contains(ws.loginFolder) && ws.loginFolder != ws.root, "login folder inside the workspace")
+      let url = try expectNotNil(AgentSetupHelp.writeLoginScript(folder: dir, workDir: ws.loginFolder, locate: { "/x/claude" }), "script written")
       let perms = (try FileManager.default.attributesOfItem(atPath: url.path)[.posixPermissions] as? Int) ?? 0
       try expectEqual(perms, 0o700)
-      try expect(AgentSetupHelp.writeLoginScript(folder: dir, locate: { nil }) == nil, "no claude, no script")
+      try expect(try String(contentsOf: url, encoding: .utf8).contains("cd '\(ws.loginFolder)'"), "script starts in the login folder")
+      try expect((try FileManager.default.contentsOfDirectory(atPath: ws.loginFolder)).isEmpty, "login folder exists and stays empty")
+      try expect(!ws.projects().contains(AgentWorkspace.loginFolderName), "login folder is no project")
+      try expect(AgentSetupHelp.writeLoginScript(folder: dir, workDir: ws.loginFolder, locate: { nil }) == nil, "no claude, no script")
       try? FileManager.default.removeItem(at: dir)
     },
     CheckCase("Harness-Suche: Claude Code aus der Claude-Desktop-App, neueste Version, ohne eigene Installation") {
@@ -230,7 +290,7 @@ enum HarnessChecks {
     },
     CheckCase("Harness-Start: Modus nie ohne Rückfrage-Schutz, Werkzeug-Regeln, deny, Sandbox, Reihenfolge vor dem Auftrag") {
       func plan(_ c: AgentConfig, key: String? = nil) throws -> AgentLaunch.Plan {
-        switch AgentLaunch.claude(c, prompt: "Tu es", directory: "/tmp", key: key) {
+        switch AgentLaunch.claude(c, prompt: "Tu es", directory: "/tmp", workspace: "/ws", key: key) {
         case .success(let p): return p
         case .failure(let e): throw CheckFailure(message: e.message, location: "HarnessChecks")
         }
@@ -276,15 +336,18 @@ enum HarnessChecks {
     },
     CheckCase("Harness-Start: Ordner, Abo, Schlüssel, Gateways, Budget und Codex") {
       func run(_ c: AgentConfig, key: String? = nil) -> Result<AgentLaunch.Plan, AgentLaunch.LaunchProblem> {
-        AgentLaunch.claude(c, prompt: "x", directory: "/tmp", key: key)
+        AgentLaunch.claude(c, prompt: "x", directory: "/tmp", workspace: "/ws", key: key)
       }
+      // Früher: allowedDirs wurden zu --add-dir und /System wurde abgelehnt. Jetzt zählt nur der Lumi-Ordner (Nutzerentscheidung),
+      // gespeicherte allowedDirs werden ignoriert, auch ungültige.
       let work = try folder()
-      guard case .success(let withDir) = run(AgentConfig(allowedDirs: [work])) else { throw CheckFailure(message: "Ordner", location: "HarnessChecks") }
-      try expect(withDir.arguments.contains("--add-dir") && withDir.arguments.contains(work), "add-dir")
+      guard case .success(let withDir) = run(AgentConfig(allowedDirs: [work, "/System"])) else { throw CheckFailure(message: "Ordner", location: "HarnessChecks") }
+      let addDirs = withDir.arguments.indices.filter { withDir.arguments[$0] == "--add-dir" }.map { withDir.arguments[$0 + 1] }
+      try expectEqual(addDirs, ["/ws"], "--add-dir only for the workspace")
+      try expect(!withDir.arguments.contains(work) && !withDir.arguments.contains("/System"), "no extra dirs from allowedDirs")
       let wj = try expectNotNil(try? JSONSerialization.jsonObject(with: Data(withDir.arguments[withDir.arguments.firstIndex(of: "--settings")! + 1].utf8)) as? [String: Any], "JSON")
       let wfs = try expectNotNil((wj["sandbox"] as? [String: Any])?["filesystem"] as? [String: Any], "filesystem")
-      try expectEqual(wfs["allowWrite"] as? [String], [work], "allowWrite")
-      try expect(run(AgentConfig(allowedDirs: ["/System"])) == .failure(.init(message: "Zusätzlicher Ordner „/System“: In Systemordnern startet Lumi keinen Agenten.")), "/System")
+      try expectEqual(wfs["allowWrite"] as? [String], ["/ws"], "allowWrite")
       guard case .success(let sub) = run(AgentConfig(login: .subscription), key: "geheim-abo") else { throw CheckFailure(message: "Abo", location: "HarnessChecks") }
       try expectEqual(Set(sub.remove), ["ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_BASE_URL", "ANTHROPIC_CUSTOM_HEADERS",
                                         "CLAUDE_CODE_USE_BEDROCK", "CLAUDE_CODE_USE_VERTEX", "CLAUDE_CODE_USE_FOUNDRY"], "Abo entfernt")
@@ -331,7 +394,7 @@ enum HarnessChecks {
       let launches = Box<[Launch]>([])
       var opts = CoreServices.Options(databasePath: nil, socketPath: nil, clock: ControllableClock("2026-10-12T09:00"),
                                       keyStore: InMemoryApiKeyStore(), systemNotifier: SinkNotifier(), plannerInterval: nil)
-      opts.appleIntelligence = false
+      opts.appleIntelligence = false; opts.agentWorkspaceRoot = workspaceRoot
       opts.claudeLocator = { "/usr/local/bin/claude" }
       opts.agentSleep = { _ in }   // die Grenze läuft sofort ab
       opts.agentProcessFactory = { exe, args, dir, set, remove in
@@ -362,7 +425,7 @@ enum HarnessChecks {
       }
       var opts = CoreServices.Options(databasePath: nil, socketPath: nil, clock: ControllableClock("2026-10-12T09:00"),
                                       keyStore: InMemoryApiKeyStore(), systemNotifier: SinkNotifier(), plannerInterval: nil)
-      opts.appleIntelligence = false
+      opts.appleIntelligence = false; opts.agentWorkspaceRoot = workspaceRoot
       opts.claudeLocator = { "/usr/local/bin/claude" }
       opts.agentKeyStore = { _ in ThrowingStore() }
       opts.agentProcessFactory = { _, _, _, _, _ in ScriptedAgentProcess(lines: [], blocking: true) }
@@ -422,8 +485,9 @@ enum HarnessChecks {
       try expectEqual(failed.status, .failed)
       try expectEqual(failed.error, "boom")
       try expect(log.flashes.contains { $0.title == "Agent gescheitert" })
+      // Früher kam hier die Systemordner-Meldung; /System liegt außerhalb des Lumi-Ordners, also greift dessen Meldung zuerst.
       let rule = await bad.startAgentRun(prompt: "x", directory: "/System")
-      try expect((rule.errorMessage ?? "").contains("Systemordner"))
+      try expectEqual(rule.errorMessage, AgentWorkspace.refusal)
     },
     CheckCase("Harness: Stopp beendet den Prozess ohne Meldung, höchstens zwei Läufe gleichzeitig") {
       let (svc, log) = try rig(process: { ScriptedAgentProcess(lines: [assistantText], blocking: true) })
@@ -488,11 +552,11 @@ enum HarnessChecks {
       try expect(!AgentLaunch.validModel("-x"), "Modell mit Bindestrich vorn")
       try expect(!AgentLaunch.validModel("opus\n"), "Modell mit Zeilenumbruch")
       try expect(AgentLaunch.validModel("claude-opus-4:1m"), "gültiges Modell")
-      guard case .success(let plan) = AgentLaunch.claude(AgentConfig(), prompt: "x", directory: "/tmp", key: nil, resume: uuid) else { throw CheckFailure(message: "Plan", location: "HarnessChecks") }
+      guard case .success(let plan) = AgentLaunch.claude(AgentConfig(), prompt: "x", directory: "/tmp", workspace: "/ws", key: nil, resume: uuid) else { throw CheckFailure(message: "Plan", location: "HarnessChecks") }
       let r = try expectNotNil(plan.arguments.firstIndex(of: "--resume=" + uuid), "--resume=")
       try expect(r < plan.arguments.firstIndex(of: "--")!, "vor „--“")
       try expect(!plan.arguments.contains("--resume"), "kein getrenntes --resume")
-      if case .success = AgentLaunch.claude(AgentConfig(), prompt: "x", directory: "/tmp", key: nil, resume: "-" + uuid.dropFirst()) { try expect(false, "führender Bindestrich") }
+      if case .success = AgentLaunch.claude(AgentConfig(), prompt: "x", directory: "/tmp", workspace: "/ws", key: nil, resume: "-" + uuid.dropFirst()) { try expect(false, "führender Bindestrich") }
     },
     CheckCase("Harness-Ausgabe: Steuer- und Bidi-Zeichen werden ersetzt, Zeilenumbruch und Tab bleiben") {
       let line = #"{"type":"assistant","message":{"content":[{"type":"text","text":"a\u001b[31mb\u202Ec\nd\te"}]}}"#

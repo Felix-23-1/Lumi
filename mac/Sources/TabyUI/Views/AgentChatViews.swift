@@ -136,7 +136,7 @@ struct AgentTranscript: View {
           Text("Gib dem Agenten eine Aufgabe.")
             .font(.system(size: 12))
             .foregroundStyle(Theme.tertiary)
-          AgentFolderButton()
+          AgentWorkspaceBar()
         }
       } else {
         ForEach(lines) { line in
@@ -173,7 +173,8 @@ struct AgentTranscript: View {
 
 /// Eine Zeile des Verlaufs: Auftrag als s2-Blase rechts, Antwort mit Kugel ohne Blase, Schritte und Freigaben leise.
 struct AgentMessageRow: View {
-  /// Öffnet das Terminal mit `claude /login` (Datei im App-Support-Ordner, nur für den Nutzer ausführbar).
+  /// Öffnet das Terminal mit `claude /login` (Datei im App-Support-Ordner, nur für den Nutzer ausführbar;
+  /// Claude startet im leeren Ordner `~/Lumi Agenten/anmeldung`).
   static func openLogin() {
     let folder = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
       .appendingPathComponent("de.felix.taby", isDirectory: true)
@@ -270,7 +271,7 @@ struct AgentInputBar: View {
   private var running: Bool { run?.isRunning ?? false }
   private var placeholder: String { reply ? "Antwort an Claude …" : "Neue Aufgabe …" }
   /// Neue Aufgaben starten im Ordner des gewählten Laufs, sonst im globalen Ordner.
-  private var folder: String { AgentChatLogic.newTaskFolder(run, global: directory) }
+  private var folder: String { AgentChatLogic.newTaskFolder(run, global: AgentRunLogic.currentFolder(directory)) }
   private var canSend: Bool { AgentSend.canSend(run, chat: chat) }
 
   var body: some View {
@@ -389,7 +390,7 @@ struct AgentControlPanel: View {
   @AppStorage("lumi.agent.directory") private var directory = ""
 
   var body: some View {
-    let folder = run?.directory ?? directory
+    let folder = run?.directory ?? AgentRunLogic.currentFolder(directory)
     let pending = !model.agentRequests.isEmpty
     VStack(alignment: .leading, spacing: 14) {
       field("Ordner") {

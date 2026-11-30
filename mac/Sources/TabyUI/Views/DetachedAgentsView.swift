@@ -157,7 +157,7 @@ public struct DetachedAgentsView: View {
 
   /// Ordner, Agent und Modus aus den Einstellungen.
   private var meta: String {
-    let folder = selected?.directory ?? directory
+    let folder = selected?.directory ?? AgentRunLogic.currentFolder(directory)
     let place = folder.isEmpty ? "kein Ordner" : AgentRunLogic.folderName(folder)
     let agent = agentConfig.kind == .codex ? "Codex" : "Claude Code"
     return "\(place) · \(agent) · \(agentConfig.mode.windowLabel)"
@@ -166,7 +166,7 @@ public struct DetachedAgentsView: View {
   private var input: some View {
     let reply = AgentChatLogic.canReply(selected)
     let running = selected?.isRunning ?? false
-    let folder = AgentChatLogic.newTaskFolder(selected, global: directory)
+    let folder = AgentChatLogic.newTaskFolder(selected, global: AgentRunLogic.currentFolder(directory))
     return VStack(alignment: .leading, spacing: 6) {
       HStack(spacing: 10) {
         LumiOrb(size: 32)

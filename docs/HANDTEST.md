@@ -666,3 +666,11 @@ Nur mit Tailscale auf Mac und Ubuntu-VM und einem echten Hermes prüfbar. Anleit
 - Lumi → n8n: Webhook `http://100.x.y.z:5678/webhook/test` eintragen → keine Fehlermeldung, „Testen“ kommt in n8n an. `http://n8n.example.com/…` → Hinweis „nur https …“.
 - n8n → Lumi: „Eingehender Webhook“ und „Auch über Tailscale“ an; angezeigte Adresse in n8n (HTTP Request, POST, Header `Authorization: Bearer <Token>`, Body `{"type":"task","title":"Aus n8n"}`) → Aufgabe erscheint. Falsches Token → 401. Mehr als 30 Anfragen pro Minute → 429.
 - Aus dem LAN auf `http://<LAN-IP>:8737/lumi/hook`: keine Verbindung. Schalter „Auch über Tailscale“ aus → von der VM keine Verbindung mehr, lokal (127.0.0.1) geht weiter.
+
+## Schlüsselbund-Tresor (2026-11-30)
+1. Erstes Update auf die Tresor-Version: einmalig je altes Geheimnis eine Abfrage (gebündelt direkt nach dem Start),
+   danach in der Schlüsselbundverwaltung nur noch „Lumi – Tresor“ (`de.felix.taby.vault`), keine `de.felix.taby`-Einträge.
+2. Nach Update: höchstens ~2 Passwortabfragen (eine beim Signieren, eine für den Tresor). Jeweils „Erlauben“,
+   nicht „Immer erlauben“.
+3. Alle Zugänge (API-Schlüssel, Telegram, Lizenz, Notion, Microsoft, IMAP, Webhooks, MCP) funktionieren danach weiter.
+4. Eine Alt-Abfrage mit „Abbrechen“ ablehnen → Wert fehlt in diesem Lauf, Alt-Eintrag bleibt; nächster Start fragt erneut.

@@ -84,7 +84,12 @@ public enum SelfSigning {
 
   /// Mit dem SHA-1 des Zertifikats, nie mit dem Namen (Namen könnten doppelt vorkommen). Ohne `--deep`.
   public static func signArgv(target: String, keychain: String, identityHash: String) -> [String] {
-    ["--force", "--sign", identityHash, "--keychain", keychain, "--timestamp=none", target]
+    signArgv(targets: [target], keychain: keychain, identityHash: identityHash)
+  }
+
+  /// Helfer zuerst, App zuletzt – in EINEM Aufruf, damit der Schlüsselbund nur einmal fragt.
+  public static func signArgv(targets: [String], keychain: String, identityHash: String) -> [String] {
+    ["--force", "--sign", identityHash, "--keychain", keychain, "--timestamp=none"] + targets
   }
 
   public static func verifyArgv(app: String) -> [String] { ["--verify", app] }
@@ -182,11 +187,8 @@ public enum SelfSigning {
       }
       _ = runTool("/usr/bin/xattr", quarantineArgv(app: appPath))
       let helpers = ["taby-hook-relay"].map { appPath + "/Contents/MacOS/" + $0 }
-      for helper in helpers where FileManager.default.fileExists(atPath: helper) {
-        let r = runTool("/usr/bin/codesign", signArgv(target: helper, keychain: keychain, identityHash: hash))
-        if r.status != 0 { return .failed(signingFailure(r)) }
-      }
-      let signed = runTool("/usr/bin/codesign", signArgv(target: appPath, keychain: keychain, identityHash: hash))
+        .filter { FileManager.default.fileExists(atPath: $0) }
+      let signed = runTool("/usr/bin/codesign", signArgv(targets: helpers + [appPath], keychain: keychain, identityHash: hash))
       if signed.status != 0 { return .failed(signingFailure(signed)) }
       let verified = runTool("/usr/bin/codesign", verifyArgv(app: appPath))
       if verified.status != 0 { return .failed(signingFailure(verified)) }

@@ -2,7 +2,6 @@
 // safe-storage.ts) durch den macOS-Schlüsselbund. Der Key liegt nie im
 // Klartext in einer Datei, in Einstellungen, Logs oder Fehlermeldungen.
 import Foundation
-import Security
 
 public struct ApiKeyStoreError: Error, Equatable, CustomStringConvertible {
   /// Deutsche Meldung, ohne den Schlüssel.
@@ -21,7 +20,8 @@ public protocol ApiKeyStore: AnyObject {
   func hasKey() -> Bool
 }
 
-/// Generisches Passwort im Anmelde-Schlüsselbund.
+/// Ein Geheimnis im Schlüsselbund. Seit dem Tresor liegen alle Werte in EINEM Eintrag
+/// (`KeychainVault`); Service/Account bilden nur noch den Schlüssel darin.
 public final class KeychainApiKeyStore: ApiKeyStore, @unchecked Sendable {
   public static let defaultService = "de.felix.taby"
   public static let defaultAccount = "llm-api-key"
@@ -29,93 +29,22 @@ public final class KeychainApiKeyStore: ApiKeyStore, @unchecked Sendable {
   public let service: String
   public let account: String
 
-  /// Prüfungen (TabyChecks, Vorschau-Bilder) setzen das einmal beim Start: dann hält jede Instanz ihre
-  /// Werte im Arbeitsspeicher und fasst NIE den echten Schlüsselbund an (jeder neue Prüf-Build würde
-  /// sonst nach dem Passwort fragen und Hunderte Test-Einträge hinterlassen).
+  /// Prüfungen (TabyChecks, Vorschau-Bilder) setzen das einmal beim Start: dann nutzt jede Instanz
+  /// einen Tresor im Arbeitsspeicher und fasst NIE den echten Schlüsselbund an (jeder neue Prüf-Build
+  /// würde sonst nach dem Passwort fragen und Test-Einträge hinterlassen).
   nonisolated(unsafe) public static var memoryOnly = false
-  private static let memoryLock = NSLock()
-  nonisolated(unsafe) private static var memory: [String: String] = [:]
-  private var memoryKey: String { "\(service)|\(account)" }
 
   public init(service: String = KeychainApiKeyStore.defaultService,
               account: String = KeychainApiKeyStore.defaultAccount) {
     self.service = service; self.account = account
   }
 
-  private var baseQuery: [String: Any] {
-    [
-      kSecClass as String: kSecClassGenericPassword,
-      kSecAttrService as String: service,
-      kSecAttrAccount as String: account,
-    ]
-  }
+  private var vault: KeychainVault { KeychainVault.shared }
 
-  public func get() throws -> String? {
-    if Self.memoryOnly {
-      Self.memoryLock.lock(); defer { Self.memoryLock.unlock() }
-      return Self.memory[memoryKey]
-    }
-    var query = baseQuery
-    query[kSecReturnData as String] = true
-    query[kSecMatchLimit as String] = kSecMatchLimitOne
-    var item: CFTypeRef?
-    let status = SecItemCopyMatching(query as CFDictionary, &item)
-    switch status {
-    case errSecSuccess:
-      guard let data = item as? Data else { return nil }
-      let key = String(decoding: data, as: UTF8.self)
-      return key.isEmpty ? nil : key
-    case errSecItemNotFound:
-      return nil
-    default:
-      throw ApiKeyStoreError("Der API-Schlüssel konnte nicht aus dem Schlüsselbund gelesen werden.", status: status)
-    }
-  }
-
-  public func set(_ key: String) throws {
-    let trimmed = key.trimmingCharacters(in: .whitespacesAndNewlines)
-    if trimmed.isEmpty { try delete(); return }
-    if Self.memoryOnly {
-      Self.memoryLock.lock(); Self.memory[memoryKey] = trimmed; Self.memoryLock.unlock()
-      return
-    }
-    let data = Data(trimmed.utf8)
-    let update: [String: Any] = [kSecValueData as String: data]
-    var status = SecItemUpdate(baseQuery as CFDictionary, update as CFDictionary)
-    if status == errSecItemNotFound {
-      var add = baseQuery
-      add[kSecValueData as String] = data
-      add[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlock
-      add[kSecAttrLabel as String] = "Lumi – API-Schlüssel"
-      status = SecItemAdd(add as CFDictionary, nil)
-    }
-    guard status == errSecSuccess else {
-      throw ApiKeyStoreError("Der API-Schlüssel konnte nicht im Schlüsselbund gespeichert werden.", status: status)
-    }
-  }
-
-  public func delete() throws {
-    if Self.memoryOnly {
-      Self.memoryLock.lock(); Self.memory[memoryKey] = nil; Self.memoryLock.unlock()
-      return
-    }
-    let status = SecItemDelete(baseQuery as CFDictionary)
-    guard status == errSecSuccess || status == errSecItemNotFound else {
-      throw ApiKeyStoreError("Der API-Schlüssel konnte nicht aus dem Schlüsselbund entfernt werden.", status: status)
-    }
-  }
-
-  public func hasKey() -> Bool {
-    // Nur Existenz prüfen, ohne den Wert zu lesen.
-    if Self.memoryOnly {
-      Self.memoryLock.lock(); defer { Self.memoryLock.unlock() }
-      return Self.memory[memoryKey] != nil
-    }
-    var query = baseQuery
-    query[kSecMatchLimit as String] = kSecMatchLimitOne
-    query[kSecReturnAttributes as String] = true
-    return SecItemCopyMatching(query as CFDictionary, nil) == errSecSuccess
-  }
+  public func get() throws -> String? { try vault.get(service: service, account: account) }
+  public func set(_ key: String) throws { try vault.set(service: service, account: account, value: key) }
+  public func delete() throws { try vault.delete(service: service, account: account) }
+  public func hasKey() -> Bool { vault.hasKey(service: service, account: account) }
 }
 
 /// Für Prüfungen und den Testmodus: hält den Key nur im Speicher.

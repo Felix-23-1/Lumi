@@ -460,8 +460,8 @@ struct ChatView: View {
     .frame(minHeight: 54)
     .background(
       // Material (Blur) zeichnet ImageRenderer als gelbe Fläche; in Snapshots nur die Farbe.
-      Capsule().fill(snapshot ? AnyShapeStyle(Color.black) : AnyShapeStyle(.ultraThinMaterial))
-        .overlay(Capsule().fill(Color(red: 58 / 255, green: 58 / 255, blue: 60 / 255).opacity(0.85)))
+      Capsule().fill(snapshot ? AnyShapeStyle(Theme.palette.island) : AnyShapeStyle(.ultraThinMaterial))
+        .overlay(Capsule().fill(Theme.pillFill))
     )
     .overlay {
       PillRing(listening: listeningNow, focused: inputFocused || previewFocus,
@@ -533,11 +533,11 @@ private struct ExampleRow: View {
   var body: some View {
     Button(action: action) {
       HStack(spacing: 8) {
-        Text("›").foregroundStyle(Color.white.opacity(0.3))
+        Text("›").foregroundStyle(Theme.ink.opacity(0.3))
         Text(prompt)
       }
       .font(.system(size: 13))
-      .foregroundStyle(Color.white.opacity(hovered ? 0.85 : 0.55))
+      .foregroundStyle(Theme.ink.opacity(hovered ? 0.85 : 0.55))
       .frame(minHeight: 28, alignment: .leading)
       .frame(maxWidth: .infinity, alignment: .leading)
       .contentShape(Rectangle())

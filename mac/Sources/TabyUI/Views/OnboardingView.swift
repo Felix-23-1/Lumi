@@ -164,7 +164,7 @@ public struct OnboardingView: View {
     }
     .frame(width: 560, height: 520)
     .background(Theme.surface1)
-    .environment(\.colorScheme, .dark)
+    .environment(\.colorScheme, Theme.palette.dark ? .dark : .light)
     .task { await loadSettings() }
     .onChange(of: step) { _, _ in Task { await refreshPermissions() } }
     .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in

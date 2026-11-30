@@ -11,17 +11,29 @@ struct IslandRootView: View {
   var animateEntrance = true
 
   var body: some View {
-    ZStack(alignment: .top) {
-      Color.clear
-      IslandView(store: store, model: store.model, animateEntrance: animateEntrance)
+    IslandThemeHost(store: store, model: store.model) {
+      ZStack(alignment: .top) {
+        Color.clear
+        IslandView(store: store, model: store.model, animateEntrance: animateEntrance)
+      }
     }
     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
     .ignoresSafeArea()
     .environmentObject(store.model)
-    .environment(\.colorScheme, .dark)
     .environment(\.mascotClock, store.now)
     .environment(\.islandIdleStill, store.mascotStill)
     .environment(\.mascotContextProvider, store.mascotContext)
+  }
+}
+
+/// Setzt das Thema aus den Einstellungen (auch aus dem Vorschauzustand) und baut die Insel bei einem Wechsel neu.
+private struct IslandThemeHost<Content: View>: View {
+  @ObservedObject var store: IslandStore
+  @ObservedObject var model: AppModel
+  @ViewBuilder let content: () -> Content
+  var body: some View {
+    let s = store.appState?.settings
+    return content().lumiTheme(ThemePalette.activate(s), insetCard: s?.insetCard ?? false)
   }
 }
 
@@ -31,6 +43,16 @@ struct IslandView: View {
   var animateEntrance = true
   @Namespace private var ns
   @Environment(\.tabySnapshot) private var snapshot
+  @Environment(\.lumiInsetCard) private var insetCard
+
+  /// Geschlossen bleibt die Notch schwarz; offen trägt die Insel das Thema (mit Karte: Rahmen s2).
+  private var fill: Color {
+    switch store.mode {
+    case .closed, .peek: .black
+    case .open where insetCard: Theme.palette.insetFrame
+    default: Theme.palette.island
+    }
+  }
 
   var body: some View {
     let mode = store.mode
@@ -39,7 +61,7 @@ struct IslandView: View {
     let shape = IslandShape(width: size.width, height: size.height,
                             bottomRadius: IslandMetrics.bottomRadius(mode), ear: ear)
     ZStack(alignment: .top) {
-      shape.fill(Color.black)
+      shape.fill(fill)
         .shadow(color: .black.opacity(mode == .closed ? 0 : 0.45), radius: 18, y: 8)
       ZStack(alignment: .top) {
         switch mode {
@@ -344,10 +366,10 @@ private struct GreetingCard: View {
         VStack(alignment: .leading, spacing: 3) {
           Text(store.greetingText)
             .font(.system(size: 20, weight: .bold, design: .rounded))
-            .foregroundStyle(.white)
+            .foregroundStyle(Theme.ink)
           Text("Schön, dass du da bist.")
             .font(.system(size: 12.5, weight: .medium))
-            .foregroundStyle(.white.opacity(0.55))
+            .foregroundStyle(Theme.ink.opacity(0.55))
         }
         Spacer(minLength: 0)
       }
@@ -426,11 +448,11 @@ private struct FlashCard: View {
         VStack(alignment: .leading, spacing: 3) {
           Text(note?.title ?? "Lumi")
             .font(.system(size: 15, weight: .semibold))
-            .foregroundStyle(.white)
+            .foregroundStyle(Theme.ink)
             .lineLimit(1)
           Text(note?.body ?? "")
             .font(.system(size: 12.5))
-            .foregroundStyle(.white.opacity(0.62))
+            .foregroundStyle(Theme.ink.opacity(0.62))
             .lineLimit(2)
         }
         Spacer(minLength: 0)
@@ -604,6 +626,7 @@ private struct OpenBoard: View {
   @FocusState private var focusedTab: TabyTab?
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @Environment(\.tabySnapshot) private var snapshot
+  @Environment(\.lumiInsetCard) private var insetCard
   /// Pillen-Kugel des Chats (nil = Chat nicht sichtbar) und Flugfortschritt der einzigen Lumi (0 Seite, 1 Pille).
   @State private var pillFrame: CGRect?
   @State private var hop: CGFloat = 0
@@ -644,6 +667,17 @@ private struct OpenBoard: View {
   /// Breite der ersten Fläche: 680 allein, 470 neben einer zweiten Fläche.
   private var paneW: CGFloat { store.splitActive ? TabLayout.contentWidth : IslandMetrics.paneWidth }
 
+  /// „Innenfläche als Karte“ (pfirsich-skizze.html): helle Karte mit Radius 18 und Haarlinie, links 68 / rechts 14 pt
+  /// vom Inselrand; Seitenspalte und Notch-Streifen bleiben auf dem Rahmen.
+  private var insetBackground: some View {
+    RoundedRectangle(cornerRadius: 18, style: .continuous)
+      .fill(Theme.palette.insetCard)
+      .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(Theme.hairline, lineWidth: 1))
+      .padding(.leading, -(IslandMetrics.cardInset - 4))
+      .padding(.trailing, 14 - IslandMetrics.cardInset)
+      .accessibilityHidden(true)
+  }
+
   /// Flow-Kurve des Mockups (cubic-bezier .22,.7,.2,1).
   private func flow(_ seconds: Double) -> Animation { .timingCurve(0.22, 0.7, 0.2, 1, duration: seconds) }
 
@@ -658,6 +692,7 @@ private struct OpenBoard: View {
         // Streifen neben der Notch bleibt leer.
         Color.clear.frame(height: IslandMetrics.bandHeight(g))
         card
+          .background { if insetCard { insetBackground } }
           .padding(.leading, IslandMetrics.sidebarWidth + IslandMetrics.cardInset)
           .padding(.trailing, IslandMetrics.cardInset)
           .padding(.top, IslandMetrics.cardTopGap)
@@ -767,7 +802,7 @@ private struct OpenBoard: View {
   /// Gleitende Markierung des aktiven Reiters: Fläche mit 2-pt-Akzentbalken links.
   @ViewBuilder private func indicator(expanded: Bool) -> some View {
     let mark = ZStack(alignment: .leading) {
-      RoundedRectangle(cornerRadius: 8, style: .continuous).fill(expanded ? Theme.surface3 : Theme.surface2)
+      RoundedRectangle(cornerRadius: 8, style: .continuous).fill(expanded || insetCard ? Theme.surface3 : Theme.surface2)
       Capsule().fill(Theme.blue).frame(width: 2).padding(.vertical, 8)
     }
     if reduceMotion { mark.transition(.opacity) } else { mark.matchedGeometryEffect(id: "activeTab", in: tabNS) }
@@ -1041,8 +1076,8 @@ private struct OpenBoard: View {
         .font(.system(size: 11, weight: .bold))
         .foregroundStyle(Theme.text)
         .frame(width: 26, height: 26)
-        .background(Circle().fill(Color(shellHex: 0x2A2A30)))
-        .overlay(Circle().strokeBorder(Color.white.opacity(0.08), lineWidth: 1))
+        .background(Circle().fill(Theme.palette.knob))
+        .overlay(Circle().strokeBorder(Theme.hairline, lineWidth: 1))
     }
     .offset(x: x + handleDrag, y: top + height / 2 - 13)
     // Ziehen: nach links zieht die zweite Fläche auf, nach rechts hebt die Teilung auf (ab 40 pt, sonst federt der Griff zurück).
@@ -1126,7 +1161,7 @@ private struct OpenBoard: View {
     }
     .buttonStyle(RoundIconButtonStyle(size: 24))
     .padding(.top, 2)
-    .foregroundStyle(Color.white.opacity(0.7))
+    .foregroundStyle(Theme.ink.opacity(0.7))
     .help("In eigenem Fenster öffnen")
     .accessibilityLabel("In eigenem Fenster öffnen")
   }
@@ -1138,7 +1173,7 @@ private struct OpenBoard: View {
     }
     .buttonStyle(RoundIconButtonStyle(size: 24))
     .padding(.top, 2)
-    .foregroundStyle(store.pinned ? MascotMood.love.color : Color.white.opacity(0.7))
+    .foregroundStyle(store.pinned ? MascotMood.love.color : Theme.ink.opacity(0.7))
     .help(store.pinned ? "Lösen" : "Angeheftet halten")
     .accessibilityLabel(store.pinned ? "Lösen" : "Anheften")
   }
@@ -1236,10 +1271,10 @@ extension View {
     return AnyView(self
       .padding(.vertical, 2)
       .background(
-        shape.fill(LinearGradient(colors: [Color(shellHex: 0x17171B), Color(shellHex: 0x0F0F12)], startPoint: .top, endPoint: .bottom))
+        shape.fill(LinearGradient(colors: [Theme.palette.tileTop, Theme.palette.tileBottom], startPoint: .top, endPoint: .bottom))
           .padding(.horizontal, -8).padding(.vertical, -6)
       )
-      .overlay(shape.strokeBorder(Color.white.opacity(0.035), lineWidth: 1).padding(.horizontal, -8).padding(.vertical, -6)))
+      .overlay(shape.strokeBorder(Theme.palette.tileStroke, lineWidth: 1).padding(.horizontal, -8).padding(.vertical, -6)))
   }
 }
 

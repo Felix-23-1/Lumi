@@ -114,7 +114,7 @@ struct AgentPillBackground: ViewModifier {
   func body(content: Content) -> some View {
     content.background(
       // Material (Blur) zeichnet ImageRenderer als gelbe Fläche; in Snapshots nur die Farbe.
-      Capsule().fill(snapshot ? AnyShapeStyle(Color.black) : AnyShapeStyle(.ultraThinMaterial))
+      Capsule().fill(snapshot ? AnyShapeStyle(Theme.palette.island) : AnyShapeStyle(.ultraThinMaterial))
         .overlay(Capsule().fill(Theme.pillFill))
     )
   }

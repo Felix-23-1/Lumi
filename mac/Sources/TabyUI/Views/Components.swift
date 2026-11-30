@@ -8,42 +8,46 @@ import TabyCore
 
 enum Theme {
   // Ruhiges Design (Mockup "5 Ruhig", MOCKUP-SPEC §2): eine Akzentfarbe, Status nur über Text und Punkt.
+  // Alle Farben kommen aus dem aktiven Thema (ThemePalette.swift); "ruhig" sind die bisherigen Werte.
+  nonisolated(unsafe) static var palette: ThemePalette = .ruhig
   /// Flächen s1 (#101114), s2 (#17181C), s3 (#202228).
-  static let surface1 = Color(red: 0.063, green: 0.067, blue: 0.078)
-  static let surface2 = Color(red: 0.090, green: 0.094, blue: 0.110)
-  static let surface3 = Color(red: 0.125, green: 0.133, blue: 0.157)
+  static var surface1: Color { palette.surface1 }
+  static var surface2: Color { palette.surface2 }
+  static var surface3: Color { palette.surface3 }
   /// Haarlinie: weiß 8 %.
-  static let hairline = Color.white.opacity(0.08)
+  static var hairline: Color { palette.hairline }
   // Alte Namen bleiben, damit die Aufrufer übersetzen; sie zeigen auf s1/s2/s3.
-  static let card = surface1
-  static let cardStroke = hairline
-  static let raised = surface2
-  static let raisedHover = surface3
-  static let capsule = surface2
-  static let capsuleHover = surface3
+  static var card: Color { surface1 }
+  static var cardStroke: Color { hairline }
+  static var raised: Color { surface2 }
+  static var raisedHover: Color { surface3 }
+  static var capsule: Color { surface2 }
+  static var capsuleHover: Color { surface3 }
 
-  static let text = Color(red: 0.957, green: 0.945, blue: 0.918)  // #F4F1EA
-  static let secondary = Color(red: 0.706, green: 0.722, blue: 0.753)  // #B4B8C0 (t2)
-  static let tertiary = Color(red: 0.557, green: 0.576, blue: 0.612)  // #8E939C (t3)
+  static var text: Color { palette.text }  // #F4F1EA
+  static var secondary: Color { palette.t2 }  // #B4B8C0 (t2)
+  static var tertiary: Color { palette.t3 }  // #8E939C (t3)
 
   /// Chat-Eingabepille: rgba(58,58,60,.85).
-  static let pillFill = Color(red: 58 / 255, green: 58 / 255, blue: 60 / 255).opacity(0.85)
+  static var pillFill: Color { palette.pillFill }
   /// Akzent #7EA6E8 und Text darauf #0B0C0E.
-  static let accent = Color(red: 0.494, green: 0.651, blue: 0.910)
-  static let onAccent = Color(red: 0.043, green: 0.047, blue: 0.055)
+  static var accent: Color { palette.accent }
+  static var onAccent: Color { palette.onAccent }
   /// „Hört zu“-Ring der Eingabepille #8FD3FF.
-  static let listen = Color(red: 0x8F / 255, green: 0xD3 / 255, blue: 1)
+  static var listen: Color { palette.listen }
   /// Warnpunkt #D9958B.
-  static let warn = Color(red: 0.851, green: 0.584, blue: 0.545)
+  static var warn: Color { palette.warn }
+  /// Vordergrund, der früher fest weiß war (Ruhig: weiß, helle Themen: Textfarbe).
+  static var ink: Color { palette.ink }
 
   // Alte Farbnamen auf die ruhige Palette: Warnung/überfällig = warn, aktiv/Erfolg = Akzent, Deko = t2/t3.
-  static let red = warn
-  static let amber = warn
-  static let orange = warn
-  static let green = accent
-  static let blue = accent
-  static let purple = secondary
-  static let teal = secondary
+  static var red: Color { warn }
+  static var amber: Color { warn }
+  static var orange: Color { warn }
+  static var green: Color { accent }
+  static var blue: Color { accent }
+  static var purple: Color { secondary }
+  static var teal: Color { secondary }
 
   // Eine Bewegungsfamilie (180 / 320 / 520 ms, cubic-bezier .22,.7,.2,1). Die Feder gibt es nur beim Öffnen der Insel.
   static func ease(_ seconds: Double, delay: Double = 0) -> Animation {
@@ -56,7 +60,7 @@ enum Theme {
   /// Feder des Mockups (cubic-bezier .34,1.14,.5,1) nur für Öffnen/Schließen der Insel.
   static let openSpring = Animation.timingCurve(0.34, 1.14, 0.5, 1, duration: 0.52)
   /// Ring der offenen Aufgabe #646A74.
-  static let ringIdle = Color(red: 0.392, green: 0.416, blue: 0.455)
+  static var ringIdle: Color { palette.ringIdle }
 
   /// Innenabstand des Inhaltsbereichs.
   static let pad: CGFloat = 12
@@ -327,7 +331,7 @@ private struct TabyPageModifier: ViewModifier {
     content
       .padding(Theme.pad)
       .frame(width: width, alignment: .topLeading)
-      .environment(\.colorScheme, .dark)
+      .environment(\.colorScheme, Theme.palette.dark ? .dark : .light)
   }
 }
 

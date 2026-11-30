@@ -155,7 +155,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
       self?.onboardingWindow?.close()
       self?.onboardingWindow = nil
       self?.island?.open(tab: .today)
-    }, resume: true).environmentObject(model)
+    }, resume: true).lumiWindow(model)
     let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 560, height: 520),
                           styleMask: [.titled, .closable, .fullSizeContentView], backing: .buffered, defer: false)
     window.title = "Lumi einrichten"
@@ -178,8 +178,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
       NSApp.activate(ignoringOtherApps: true)
       return
     }
-    let view = HandbookView().frame(width: 820, height: 600)
-      .background(Color(red: 0.05, green: 0.05, blue: 0.06)).environment(\.colorScheme, .dark)
+    let view = HandbookView().frame(width: 820, height: 600).lumiWindow(model)
     let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 820, height: 600),
                           styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
     window.title = "Handbuch"
@@ -199,8 +198,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
       NSApp.activate(ignoringOtherApps: true)
       return
     }
-    let view = HowToView().padding(24).frame(width: 560, height: 520, alignment: .topLeading)
-      .background(Color(red: 0.05, green: 0.05, blue: 0.06)).environment(\.colorScheme, .dark)
+    let view = HowToView().padding(24).frame(width: 560, height: 520, alignment: .topLeading).lumiWindow(model)
     let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 560, height: 520),
                           styleMask: [.titled, .closable, .fullSizeContentView], backing: .buffered, defer: false)
     window.title = "So geht’s"

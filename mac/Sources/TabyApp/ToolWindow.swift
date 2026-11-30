@@ -23,7 +23,7 @@ final class ToolWindowController {
       NSApp.activate(ignoringOtherApps: true)
       return
     }
-    let root = ToolWindowRoot(tab: tab).environmentObject(model)
+    let root = ToolWindowRoot(tab: tab).lumiWindow(model)
     let hosting = NSHostingView(rootView: root)
     // Einstellungen: Seitenleiste braucht mehr Breite als ein Werkzeugfenster.
     let size = tab == .settings ? NSSize(width: 760, height: 580)
@@ -90,8 +90,6 @@ private struct ToolWindowRoot: View {
         }
       }
     }
-    .background(Color(red: 0.055, green: 0.055, blue: 0.065))
-    .environment(\.colorScheme, .dark)
     .task { if model.state == nil { await model.refresh() } }
   }
 }

@@ -147,6 +147,25 @@ Der Reiter **Musik** (Notch → „Musik“, ggf. unter „Mehr“) zeigt den la
 - **Mods:** eigene Skripte und eine Bibliothek fertiger Mods (z. B. Wetter in der Notch).
 - **Agents:** Claude-Code-Anfragen erscheinen in der Insel zur Freigabe.
 
+## Agenten (Claude Code)
+
+Der Agent-Reiter startet **Claude Code** in einem Projektordner, dort bearbeitet er Dateien und führt Befehle aus. Dafür braucht Lumi Claude Code auf dem Mac:
+
+- **Am einfachsten:** Die Claude-App installieren (claude.ai/download), dann in der App einmal den Reiter **„Code“** öffnen. Lumi findet Claude Code dann von selbst.
+- **Oder:** Claude Code selbst installieren. Lumi nimmt es, wenn es vorhanden ist.
+
+**Anmelden:** Meldet der Agent „nicht angemeldet“ oder „Please run /login“, einmal im Terminal anmelden:
+
+```
+claude /login
+```
+
+Dort mit deinem Claude-Abo anmelden. Danach geht es dauerhaft, du musst es nicht wiederholen.
+
+Lumi zeigt diese Schritte direkt an, wenn etwas fehlt.
+
+**Andere KI (z. B. Codex):** Den Agenten-Start kann Lumi derzeit nur mit Claude Code. Der Chat funktioniert mit jedem Modell, das du in den Einstellungen wählst.
+
 ## Umzug auf einen anderen Mac (Export und Import)
 Deine Daten liegen in `~/Library/Application Support/de.felix.taby/`, nicht in der App. Lumi neu installieren oder aktualisieren (App ersetzen) behält alles; neu anfangen würdest du nur, wenn du diesen Ordner löschst.
 

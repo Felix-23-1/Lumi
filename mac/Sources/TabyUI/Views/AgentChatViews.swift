@@ -350,7 +350,7 @@ enum AgentSend {
         chat.select(started.id)
       } else {
         if chat.draft.isEmpty { chat.draft = prompt }
-        chat.error = result.errorMessage ?? "Das hat nicht geklappt."
+        chat.error = result.errorMessage.map { AgentSetupHelp.hint(for: $0) ?? $0 } ?? "Das hat nicht geklappt."
       }
     }
   }

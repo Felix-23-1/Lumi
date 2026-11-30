@@ -108,6 +108,13 @@ enum HarnessChecks {
   }
 
   @MainActor static var cases: [CheckCase] { [
+    CheckCase("Agent-Hilfe: fehlende Anmeldung und fehlendes Claude Code bekommen einen Schritt-für-Schritt-Hinweis") {
+      try expect(AgentSetupHelp.hint(for: "Please run /login · API Error") == AgentSetupHelp.loginNeeded, "login")
+      try expect(AgentSetupHelp.hint(for: "Invalid API key") == AgentSetupHelp.loginNeeded, "invalid key")
+      try expect(AgentSetupHelp.hint(for: "Netz kaputt") == nil, "other errors stay as they are")
+      try expect(AgentSetupHelp.notFound.contains("claude.ai/download") && AgentSetupHelp.notFound.contains("Code"), "notFound")
+      try expect(AgentSetupHelp.loginNeeded.contains("claude /login"), "login command")
+    },
     CheckCase("Harness-Suche: Claude Code aus der Claude-Desktop-App, neueste Version, ohne eigene Installation") {
       let tree = ["/r": ["2.1.9", "2.1.330", ".DS_Store", "2.0.99"], "/r/2.1.330": [".tmp", "abc123"], "/r/2.1.9": ["x"]]
       try expectEqual(HarnessLocator.desktopBundled(root: "/r", list: { tree[$0] ?? [] }),

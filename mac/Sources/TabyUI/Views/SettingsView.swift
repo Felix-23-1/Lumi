@@ -270,6 +270,7 @@ struct SettingsView: View {
       }
       switch page {
       case .general:
+        appearanceSection
         generalSection
         LicenseSection(trialStartedOn: $form.connections.trialStartedOn)
         BackupsCard(retentionDays: $form.backupRetentionDays)

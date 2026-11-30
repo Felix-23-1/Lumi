@@ -254,7 +254,7 @@ struct RuhigKbd: View {
   var body: some View {
     Text(key).font(.system(size: 10, weight: .semibold)).foregroundStyle(Theme.tertiary)
       .padding(.horizontal, 5).frame(minWidth: 18, minHeight: 16)
-      .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(Color.white.opacity(0.08), lineWidth: 1))
+      .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(Theme.hairline, lineWidth: 1))
   }
 }
 

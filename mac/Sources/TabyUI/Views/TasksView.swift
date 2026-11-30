@@ -625,7 +625,7 @@ struct TasksView: View {
       if count > 0 {
         Text("\(count)")
           .font(.system(size: 8, weight: .bold, design: .rounded))
-          .foregroundStyle(.black)
+          .foregroundStyle(Theme.palette.dark ? .black : Theme.onAccent)
           .padding(.horizontal, 4)
           .padding(.vertical, 1)
           .background(Capsule().fill(Theme.blue))

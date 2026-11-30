@@ -306,7 +306,7 @@ struct AgentRequestCard: View {
       .padding(.horizontal, 10)
       .padding(.vertical, 7)
       .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Theme.capsule))
-      .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Color.white.opacity(0.08)))
+      .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Theme.hairline))
       if let cwd = AgentLogic.shortPath(request.cwd) {
         Label(cwd, systemImage: "folder")
           .font(.system(size: 11))
@@ -343,6 +343,6 @@ struct AgentRequestCard: View {
       .foregroundStyle(dark ? Color.black.opacity(0.7) : Theme.text.opacity(0.85))
       .padding(.horizontal, 4)
       .frame(minWidth: 18, minHeight: 16)
-      .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(dark ? Color.black.opacity(0.3) : Color.white.opacity(0.3), lineWidth: 1))
+      .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(dark ? Color.black.opacity(0.3) : Theme.ink.opacity(0.3), lineWidth: 1))
   }
 }

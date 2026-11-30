@@ -119,8 +119,8 @@ struct ListenGlowView: View {
           Circle()
             .fill(RadialGradient(stops: [
               .init(color: Theme.listen.opacity(0.42), location: 0),
-              .init(color: Color(red: 0x7E / 255, green: 0xA6 / 255, blue: 0xE8 / 255).opacity(0.22), location: 0.4),
-              .init(color: Color(red: 0x7E / 255, green: 0xA6 / 255, blue: 0xE8 / 255).opacity(0.07), location: 0.68),
+              .init(color: Theme.palette.glow.opacity(0.22), location: 0.4),
+              .init(color: Theme.palette.glow.opacity(0.07), location: 0.68),
               .init(color: .clear, location: 1)], center: .center, startRadius: 0, endRadius: 490))
             .frame(width: 980, height: 980)
             .scaleEffect(x: 1, y: 0.57)

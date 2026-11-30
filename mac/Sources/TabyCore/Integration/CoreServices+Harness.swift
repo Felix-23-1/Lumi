@@ -247,7 +247,7 @@ extension CoreServices {
             run.result = text.isEmpty ? nil : clipped
             let repeated = run.messages.last { $0.kind == .text }?.text == clipped && run.messages.last?.kind == .text
             if !text.isEmpty, !repeated { run.append(.result, clipped) }
-            if isError, run.error == nil { run.error = "Claude Code meldet einen Fehler."; run.append(.error, run.error ?? "") }
+            if isError, run.error == nil { run.error = AgentSetupHelp.hint(for: text) ?? "Claude Code meldet einen Fehler."; run.append(.error, run.error ?? "") }
           case .text(let t): run.append(.text, t)
           case .tool(let name, let target):
             let isPath = target.map { $0.hasPrefix("/") } ?? false

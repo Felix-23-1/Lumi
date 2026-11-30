@@ -398,7 +398,7 @@ enum HarnessChecks {
     CheckCase("Harness: ohne claude, mit Fehlerstatus und bei Startfehler kommen klare deutsche Meldungen") {
       let (none, _) = try rig(locator: { nil }, process: { ScriptedAgentProcess(lines: []) })
       let r1 = await none.startAgentRun(prompt: "x", directory: try folder())
-      try expect((r1.errorMessage ?? "").contains("nicht installiert"), r1.errorMessage ?? "")
+      try expect((r1.errorMessage ?? "").contains("nicht gefunden") && (r1.errorMessage ?? "").contains("Claude-App"), r1.errorMessage ?? "")
       let (bad, log) = try rig(process: { ScriptedAgentProcess(lines: [assistantTool], status: 1, stderr: "boom") })
       let runRaw = (await bad.startAgentRun(prompt: "x", directory: try folder())).value
       let run = try expectNotNil(runRaw, "Lauf")

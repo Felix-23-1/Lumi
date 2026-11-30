@@ -157,12 +157,16 @@ Der Reiter **Musik** (Notch → „Musik“, ggf. unter „Mehr“) zeigt den la
 
 ## Agenten (Claude Code)
 
-Der Agent-Reiter startet **Claude Code** in einem Projektordner, dort bearbeitet er Dateien und führt Befehle aus. Dafür braucht Lumi Claude Code auf dem Mac:
+Der Agent-Reiter startet **Claude Code**, dort bearbeitet er Dateien und führt Befehle aus. Dafür braucht Lumi Claude Code auf dem Mac (siehe unten).
+
+**Der Ordner „Lumi Agenten“:** Agenten arbeiten nur in `~/Lumi Agenten` (im Benutzerordner). Lumi legt ihn beim ersten Start an (nur für dich lesbar). Projekte sind Unterordner darin: Leg sie im Agenten-Reiter mit **„Projektordner anlegen“** an oder kopiere einen Ordner im Finder hinein (**„Im Finder zeigen“**). Über das Ordner-Menü wählst du das Projekt, ohne Auswahl arbeitet der Agent im Ordner „Lumi Agenten“ selbst. Ordner außerhalb lehnt Lumi ab, auch über Verknüpfungen. Im Ordner darf der Agent (je nach Modus) Dateien lesen, ändern und Befehle ausführen; mit Sandbox schreiben Befehle nur dort. Die früheren „Erlaubten Ordner“ gibt es nicht mehr.
+
+So kommt Claude Code auf den Mac:
 
 - **Am einfachsten:** Die Claude-App installieren (claude.ai/download), dann in der App einmal den Reiter **„Code“** öffnen. Lumi findet Claude Code dann von selbst.
 - **Oder:** Claude Code selbst installieren. Lumi nimmt es, wenn es vorhanden ist.
 
-**Anmelden:** Meldet der Agent „nicht angemeldet“ oder „Please run /login“, tippe im Agenten-Reiter auf **„Bei Claude anmelden …“**. Das Terminal öffnet die Anmeldung; du meldest dich im Browser mit deinem Claude-Abo an und tippst danach im Terminal `/exit`. Das ist nur einmal nötig. (`/login` im Chatfeld des Agenten geht nicht, Lumi startet Claude Code ohne eigenes Fenster.)
+**Anmelden:** Meldet der Agent „nicht angemeldet“ oder „Please run /login“, tippe im Agenten-Reiter auf **„Bei Claude anmelden …“**. Das Terminal öffnet die Anmeldung im leeren Ordner `~/Lumi Agenten/anmeldung`; fragt Claude, ob du dem Ordner vertraust, sag **Ja**. Dann meldest du dich im Browser mit deinem Claude-Abo an und tippst danach im Terminal `/exit`. Das ist nur einmal nötig. (`/login` im Chatfeld des Agenten geht nicht, Lumi startet Claude Code ohne eigenes Fenster.)
 
 Lumi zeigt diese Schritte direkt an, wenn etwas fehlt.
 

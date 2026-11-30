@@ -165,7 +165,7 @@ struct HermesPanel: View {
       }
       .padding(.vertical, 4)
       if let remoteNote { Text(remoteNote).font(.system(size: 12)).foregroundStyle(Theme.secondary).fixedSize(horizontal: false, vertical: true) }
-      Text("Danach auf der VM in Hermes /reload mcp eingeben.")
+      Text("Danach auf der VM in Hermes /reload-mcp eingeben und mit „/reload-mcp now“ bestätigen.")
         .font(.system(size: 12)).foregroundStyle(Theme.tertiary)
     }
     let aclPort = String(remoteStatus?.port ?? 8741)

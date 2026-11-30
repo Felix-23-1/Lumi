@@ -146,6 +146,14 @@ Der Reiter **Musik** (Notch → „Musik“, ggf. unter „Mehr“) zeigt den la
 - **Notion:** mehrere Quellen, Abhaken geht zurück nach Notion.
 - **Mods:** eigene Skripte und eine Bibliothek fertiger Mods (z. B. Wetter in der Notch).
 - **Agents:** Claude-Code-Anfragen erscheinen in der Insel zur Freigabe.
+- **Telegram, auch wenn der Mac schläft:** Mit dem eigenen Server (lumi-relay, Anleitung in `relay/README.md`)
+  kommen Termin-Erinnerungen weiter. Schaltest du zusätzlich **„Lumi unterwegs (wenn der Mac schläft)“** ein und
+  legst auf dem Server einen eigenen OpenRouter-Schlüssel an, antwortet der Server im Ruhezustand selbst: Aufgaben
+  ansehen, anlegen und abhaken, Termine ansehen und eintragen (mit Hinweis auf Überschneidungen) und Erinnerungen per
+  Telegram. Er kann nichts an andere senden. Dafür liegt eine Kopie deiner offenen Aufgaben und der Termine der nächsten
+  7 Tage auf deinem Server, nie Mails, Nachrichten, Notizen oder Dateien. Wacht der Mac auf, trägt Lumi alles ein,
+  prüft Termin-Konflikte selbst, zeigt das Gespräch als „Unterwegs (Telegram)“ im Chat und meldet in der Insel,
+  was passiert ist. Bei „Nur notieren“ legt der Server nur an und liest nichts vor.
 
 ## Agenten (Claude Code)
 

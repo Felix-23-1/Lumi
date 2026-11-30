@@ -56,23 +56,16 @@ extension TodayView {
     Circle().fill(Theme.tertiary.opacity(0.7)).frame(width: 6, height: 6).accessibilityHidden(true)
   }
 
-  /// Leise Zeile mit Zähler und Pfeil: „● 2 überfällig ›“, „Vorbei · 1 ›“.
-  private func quietLine(_ text: String, warn: Bool, open: Binding<Bool>) -> some View {
+  /// Einklappbarer Balken mit Zähler und Pfeil: „Überfällig 2“, „Vorbei 1“ (Gruppenfarbe, themes.html).
+  private func quietLine(_ title: String, count: Int, kind: BandKind, label: String, open: Binding<Bool>) -> some View {
     Button { withAnimation(Theme.spring) { open.wrappedValue.toggle() } } label: {
-      HStack(spacing: 6) {
-        if warn { RuhigDot(kind: .warn) }
-        Text(text).font(.system(size: 12))
-        Image(systemName: "chevron.right").font(.system(size: 9, weight: .semibold))
-          .rotationEffect(.degrees(open.wrappedValue ? 90 : 0))
-        Spacer(minLength: 0)
-      }
-      .foregroundStyle(Theme.tertiary)
-      .padding(.leading, 58)
-      .frame(height: 30)
-      .contentShape(Rectangle())
+      RuhigBand(text: title, kind: kind, count: count, folded: !open.wrappedValue)
+        .contentShape(Rectangle())
     }
     .buttonStyle(.plain)
-    .accessibilityLabel(text)
+    .padding(.top, 8)
+    .padding(.bottom, 4)
+    .accessibilityLabel(label)
     .accessibilityValue(open.wrappedValue ? "ausgeklappt" : "eingeklappt")
     .accessibilityHint("Zeigt oder verbirgt die Einträge")
   }
@@ -81,7 +74,7 @@ extension TodayView {
 
   func overdueBlock(_ tasks: [TabyTask]) -> some View {
     VStack(alignment: .leading, spacing: 0) {
-      quietLine("\(tasks.count) überfällig", warn: true, open: $overdueOpen)
+      quietLine("Überfällig", count: tasks.count, kind: .overdue, label: "\(tasks.count) überfällig", open: $overdueOpen)
       if overdueOpen {
         ForEach(tasks) { taskRow($0, time: nil, overdue: true).transition(.ruhigFold) }
       }
@@ -93,7 +86,7 @@ extension TodayView {
   func timelineView(_ tl: TodayTimeline.Model) -> some View {
     VStack(alignment: .leading, spacing: 0) {
       if !tl.past.isEmpty || tl.pastEvents > 0 {
-        quietLine("Vorbei · \(tl.pastEvents)", warn: false, open: $pastOpen)
+        quietLine("Vorbei", count: tl.pastEvents, kind: .none, label: "Vorbei · \(tl.pastEvents)", open: $pastOpen)
         if pastOpen {
           ForEach(tl.past) { entryView($0) }.padding(.bottom, 6)
         }
@@ -124,23 +117,20 @@ extension TodayView {
     .accessibilityElement(children: .combine)
   }
 
-  /// „11:20 JETZT ───── ⏱ Fokus 25 Min“; läuft ein Fokus, steht seine Zeile darunter.
+  /// Balken „JETZT · 11:20 ⏱ Fokus 25 Min“ in der Heute-Farbe; läuft ein Fokus, steht seine Zeile darunter.
   private func nowLine(_ time: String) -> some View {
     VStack(alignment: .leading, spacing: 0) {
-      HStack(spacing: 12) {
-        Text(time).font(.system(size: 12, weight: .semibold)).monospacedDigit().foregroundStyle(Theme.accent)
-          .frame(width: 46, alignment: .leading)
-        Text("JETZT").font(.system(size: 11, weight: .semibold)).kerning(0.5).foregroundStyle(Theme.accent)
-        Rectangle().fill(Theme.accent.opacity(0.45)).frame(height: 1)
+      RuhigBand(text: "Jetzt · \(time)", kind: .today) {
         if state.focus == nil {
           Button { startFocus(nil) } label: {
             Label("Fokus \(state.settings.focusMinutes) Min", systemImage: "timer").lineLimit(1)
+              .font(.system(size: 12, weight: .semibold))
           }
-          .buttonStyle(RuhigLinkStyle(muted: true))
+          .buttonStyle(.plain)
           .help("Fokus starten, \(state.settings.focusMinutes) Minuten")
         }
       }
-      .frame(minHeight: 42)
+      .padding(.vertical, 7)
       .accessibilityElement(children: .contain)
       if let f = state.focus { RunningFocusRow(focus: f).padding(.leading, 66) }
     }
@@ -234,7 +224,7 @@ extension TodayView {
 
   func looseBlock(_ tasks: [TabyTask]) -> some View {
     VStack(alignment: .leading, spacing: 6) {
-      RuhigCap(text: "Ohne Uhrzeit")
+      RuhigBand(text: "Ohne Uhrzeit", kind: .none, count: tasks.count)
       ForEach(tasks) { taskRow($0, time: nil, overdue: false).transition(.ruhigFold) }
     }
   }

@@ -22,6 +22,56 @@ struct RuhigCap: View {
   }
 }
 
+/// Getönter Gruppen-Balken (THEMES.md „Neue Überschrift“): ganze Breite, Höhe 28, Radius 8, 600 11 GROSS in der
+/// Gruppen-Textfarbe auf der Gruppenfarbe, dahinter Anzahl und (einklappbar) der Pfeil rechts.
+enum BandKind { case overdue, today, later, none }
+
+struct RuhigBand<Trailing: View>: View {
+  let text: String
+  let kind: BandKind
+  var count: Int?
+  /// nil: nicht einklappbar (kein Pfeil).
+  var folded: Bool?
+  @ViewBuilder var trailing: () -> Trailing
+
+  var body: some View {
+    let (fill, ink) = Self.colors(kind)
+    HStack(spacing: 8) {
+      Text(text).font(.system(size: 11, weight: .semibold)).textCase(.uppercase).kerning(0.5).lineLimit(1)
+      if let count { Text("\(count)").font(.system(size: 11)).monospacedDigit().opacity(0.9) }
+      Spacer(minLength: 0)
+      trailing()
+      if let folded {
+        Image(systemName: "chevron.down").font(.system(size: 9, weight: .bold))
+          .rotationEffect(.degrees(folded ? -90 : 0))
+          .accessibilityHidden(true)
+      }
+    }
+    .foregroundStyle(ink)
+    .padding(.horizontal, 10)
+    .frame(height: 28)
+    .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(fill))
+    // Kein Überstand wie im Mockup (-10): die Listen schneiden seitlich ab, sonst fehlten Ecken und Innenabstand.
+    .accessibilityAddTraits(.isHeader)
+  }
+
+  static func colors(_ kind: BandKind) -> (fill: Color, text: Color) {
+    let p = Theme.palette
+    switch kind {
+    case .overdue: return (p.groupOverdue, p.groupOverdueText)
+    case .today: return (p.groupToday, p.groupTodayText)
+    case .later: return (p.groupLater, p.groupLaterText)
+    case .none: return (p.groupNone, p.groupNoneText)
+    }
+  }
+}
+
+extension RuhigBand where Trailing == EmptyView {
+  init(text: String, kind: BandKind, count: Int? = nil, folded: Bool? = nil) {
+    self.init(text: text, kind: kind, count: count, folded: folded) { EmptyView() }
+  }
+}
+
 /// 6-pt-Punkt: Akzent, Warnung oder grau (Status).
 struct RuhigDot: View {
   enum Kind { case accent, warn, off }

@@ -18,7 +18,7 @@ Lumi öffnet nichts ins Internet. Über Tailscale erreichen nur Geräte aus dein
        timeout: 60
    ```
    Format laut Hermes-Doku („MCP“, Abschnitt HTTP-Server: `url`, `headers`, `timeout`, `tools.include`).
-4. In Hermes `/reload mcp` eingeben (laut Hermes-Doku mit Leerzeichen).
+4. In Hermes `/reload-mcp` eingeben; Hermes fragt nach, dann `/reload-mcp now` (oder `/reload-mcp always`, dann fragt er nicht mehr).
 5. Standard ist „Nur lesen“. Ohne „Nur lesen“ darf Hermes Aufgaben, Notizen und Termine anlegen; was eine Bestätigung braucht (z. B. „Fakt merken“), erscheint nur als Karte in der Insel am Mac.
 6. Nie übers Netz: Geheimnis-Suche, Dateien, Kurzbefehle, Webhooks, Senden (Telegram, Mail, Nachrichten), Löschen/Archivieren, Skripte und Mods, PIN, Einstellungen.
 7. „Schlüssel erneuern“ macht den alten sofort ungültig. Schalter aus schließt den Zugang sofort. Im Nur-lokal-Modus bleibt er aus.

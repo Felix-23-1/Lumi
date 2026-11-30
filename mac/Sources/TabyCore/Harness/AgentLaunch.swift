@@ -47,7 +47,8 @@ public enum AgentLaunch {
     }
   }
 
-  public static func claude(_ cfg: AgentConfig, prompt: String, directory: String, key: String?,
+  /// `workspace` = aufgelöster Lumi-Ordner; nur er bekommt `--add-dir` und Schreibrecht in der Sandbox.
+  public static func claude(_ cfg: AgentConfig, prompt: String, directory: String, workspace: String, key: String?,
                             resume: String? = nil) -> Result<Plan, LaunchProblem> {
     func problem(_ m: String) -> Result<Plan, LaunchProblem> { .failure(LaunchProblem(message: m)) }
     if cfg.kind == .codex { return problem("Codex kann Lumi noch nicht starten. Wähle Claude Code.") }
@@ -71,18 +72,9 @@ public enum AgentLaunch {
     if !allow.isEmpty { args += ["--allowedTools"] + allow }
     if !deny.isEmpty { args += ["--disallowedTools"] + deny }
 
-    var dirs: [String] = []
-    let folder: (String) -> Bool = { var d: ObjCBool = false; return FileManager.default.fileExists(atPath: $0, isDirectory: &d) && d.boolValue }
-    for raw in cfg.allowedDirs {
-      let t = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-      if t.isEmpty { continue }
-      let path = URL(fileURLWithPath: t).standardizedFileURL.resolvingSymlinksInPath().path
-      if let p = HarnessRules.directoryProblem(path, home: NSHomeDirectory(), isFolder: folder) {
-        return problem("Zusätzlicher Ordner „\(t)“: \(p)")
-      }
-      dirs.append(path)
-    }
-    if !dirs.isEmpty { args += ["--add-dir"] + dirs }
+    // `cfg.allowedDirs` wirkt absichtlich nicht mehr: Agenten arbeiten nur im Lumi-Ordner (Entscheidung des Nutzers).
+    let dirs = [workspace]
+    args += ["--add-dir", workspace]
 
     var settings: [String: Any] = [:]
     var perms: [String: Any] = [:]

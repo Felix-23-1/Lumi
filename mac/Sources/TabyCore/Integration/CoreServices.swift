@@ -98,6 +98,8 @@ public final class CoreServices: TabyServices {
     public var agentKeyStore: (@Sendable (String) -> ApiKeyStore)?
     /// Warten der Zeitgrenze eines Agentenlaufs, in Nanosekunden (nil = echtes Warten); Prüfungen setzen eine Attrappe.
     public var agentSleep: (@Sendable (UInt64) async throws -> Void)?
+    /// Arbeitsordner der Agenten (nil = `~/Lumi Agenten`); Prüfungen setzen einen Ordner unter CheckTemp.
+    public var agentWorkspaceRoot: String?
     public var fileSearchHome: String?
     /// Merk dir das: vorderste App (nil = echte, über FrontAppTracker) und AppleScript-Lauf (nil = osascript).
     public var captureFrontApp: (() -> CaptureFrontApp?)?

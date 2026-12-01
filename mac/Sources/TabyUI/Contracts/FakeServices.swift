@@ -841,6 +841,14 @@ public final class FakeServices: TabyServices {
     }
   }
 
+  public func setMessengerMuted(_ conversationId: String, muted: Bool) async {
+    if let i = current.messengerConversations.firstIndex(where: { $0.id == conversationId }) {
+      current.messengerConversations[i].muted = muted
+      if muted { current.messengerConversations[i].unread = 0 }
+      changed()
+    }
+  }
+
   public func installCatalogMod(_ id: String) async -> ToolResult<ModInfo> {
     guard let entry = ModCatalog.entries.first(where: { $0.id == id }) else {
       return .failure(code: "NOT_FOUND", error: "Mod nicht in der Bibliothek.")

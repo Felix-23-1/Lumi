@@ -729,6 +729,8 @@ public protocol TabyServices: AnyObject {
   /// `replyTo`: Nachrichten-Id, auf die geantwortet wird (Element: bleibt im Thread der Nachricht; sonst ignoriert).
   func sendMessengerMessage(_ conversationId: String, text: String, replyTo: String?) async -> ToolResult<Empty>
   func markMessengerRead(_ conversationId: String) async
+  /// Stummschalten: die Unterhaltung zählt nicht mehr als ungelesen (Notch, Punkt am Reiter). Bleibt über Neustarts.
+  func setMessengerMuted(_ conversationId: String, muted: Bool) async
   /// Lumi von einem anderen eigenen Gerät bestätigen lassen (Element: Emoji-Vergleich).
   func startMessengerVerification(_ accountId: String) async -> ToolResult<Empty>
   /// Emojis stimmen überein (true) bzw. nicht (false → Abbruch).

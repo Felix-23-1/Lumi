@@ -419,7 +419,7 @@ enum StatusRules {
     case .network:
       return [s.network?.info?.ssid ?? "Netzwerk"]
     case .messages:
-      let unread = s.messengerConversations.reduce(0) { $0 + $1.unread }
+      let unread = s.messengerConversations.reduce(0) { $0 + ($1.muted ? 0 : $1.unread) }
       return [unread > 0 ? "\(unread) ungelesen" : "Nachrichten"]
     case .mail:
       return s.settings.mailEnabled ? MailLogic.islandLines(s.mail) : ["Aus"]

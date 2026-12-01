@@ -14,7 +14,7 @@ enum MessagesLogic {
   }
 
   static func unreadTotal(_ conversations: [MessengerConversation]) -> Int {
-    conversations.reduce(0) { $0 + max(0, $1.unread) }
+    conversations.reduce(0) { $0 + ($1.muted ? 0 : max(0, $1.unread)) }
   }
 }
 
@@ -51,6 +51,16 @@ struct MessagesView: View {
         if !inbox.isEmpty {
           InboxSection(items: inbox, today: today) { selected = $0 }.padding(.bottom, 14)
         }
+        if conversations.contains(where: { $0.unread > 0 }) {
+          Button("Alle als gelesen") {
+            Task {
+              for c in conversations where c.unread > 0 { await model.services.markMessengerRead(c.id) }
+              await model.refresh()
+            }
+          }
+          .buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(Theme.secondary)
+          .padding(.horizontal, 12).padding(.bottom, 6)
+        }
         if conversations.isEmpty {
           Text("Keine Unterhaltungen. Verbinde einen Messenger unter Einstellungen → Verbindungen.")
             .font(.system(size: 13)).foregroundStyle(Theme.secondary).padding(.horizontal, 12)
@@ -59,12 +69,20 @@ struct MessagesView: View {
           let service = service(of: conv)
           let time = conv.lastAt.map { MessagesLogic.timeLabel($0, today: today) } ?? ""
           ListRow(title: conv.title,
-                  time: conv.unread > 1 ? "\(conv.unread) · \(time)" : time,
+                  time: conv.muted ? "stumm · \(time)" : conv.unread > 1 ? "\(conv.unread) · \(time)" : time,
                   preview: [service.map(TaskFromMessage.serviceName), conv.lastText].compactMap { $0 }
                     .filter { !$0.isEmpty }.joined(separator: " · "),
                   unread: conv.unread > 0, selected: sel == conv.id,
                   accessibilityValue: conv.unread > 0 ? "\(conv.unread) ungelesen" : "gelesen") {
             withAnimation(Theme.spring) { selected = conv.id }
+          }
+          .contextMenu {
+            Button(conv.muted ? "Stummschaltung aufheben" : "Stumm schalten") {
+              Task {
+                await model.services.setMessengerMuted(conv.id, muted: !conv.muted)
+                await model.refresh()
+              }
+            }
           }
         }
       }

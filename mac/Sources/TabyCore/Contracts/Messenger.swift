@@ -61,10 +61,12 @@ public struct MessengerConversation: Codable, Equatable, Identifiable, Sendable 
   /// Lokale zonenlose Zeit der letzten Nachricht.
   public var lastAt: String?
   public var isDirect: Bool
+  /// Stummgeschaltet: zählt nicht in der Notch und taucht nicht als ungelesen auf.
+  public var muted: Bool
   public init(id: String, accountId: String, title: String, unread: Int = 0, lastText: String? = nil,
-              lastAt: String? = nil, isDirect: Bool = false) {
+              lastAt: String? = nil, isDirect: Bool = false, muted: Bool = false) {
     self.id = id; self.accountId = accountId; self.title = title; self.unread = unread
-    self.lastText = lastText; self.lastAt = lastAt; self.isDirect = isDirect
+    self.lastText = lastText; self.lastAt = lastAt; self.isDirect = isDirect; self.muted = muted
   }
 }
 

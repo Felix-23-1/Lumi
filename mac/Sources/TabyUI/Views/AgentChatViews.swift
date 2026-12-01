@@ -14,6 +14,17 @@ final class AgentChatState: ObservableObject {
   @Published var newMode = false
   @Published var sending = false
   @Published var error: String?
+  /// Aufgeklappte Werkzeug-Schritte („Lauf-id#Nachricht-id“).
+  @Published var expanded: Set<String> = []
+  /// Nachricht, zu der der Verlauf springen soll (z. B. erste Änderung).
+  @Published var jumpTo: Int?
+
+  static func stepKey(_ runId: String, _ messageId: Int) -> String { "\(runId)#\(messageId)" }
+
+  func expandedBinding(_ key: String) -> Binding<Bool> {
+    Binding(get: { self.expanded.contains(key) },
+            set: { if $0 { self.expanded.insert(key) } else { self.expanded.remove(key) } })
+  }
 
   func startNew() {
     selectedRunId = nil
@@ -120,17 +131,31 @@ struct AgentPillBackground: ViewModifier {
   }
 }
 
-/// Verlauf des gewählten Laufs; neue Zeilen blenden ein und der Verlauf rutscht nach unten.
-struct AgentTranscript: View {
+/// Verlauf des gewählten Laufs. Scrollt in der Notch (bis zur Inhaltsgrenze) und im Fenster (volle Höhe),
+/// folgt dem Ende, solange niemand nach oben scrollt, und zeigt dann „Nach unten ↓“.
+/// `header` steht oben im selben Scrollbereich (die Notch-Seite legt dort Läufe und Kopf ab).
+struct AgentTranscript<Header: View>: View {
   @EnvironmentObject private var model: AppModel
+  @ObservedObject var chat: AgentChatState
   let run: AgentRun?
   /// Freigaben als Karte im Verlauf; die Agenten-Seite zeigt sie stattdessen als Zeilen „Wartet auf dich“.
   var showsRequests = true
   var maxHeight: CGFloat = 200
+  /// Nur für Snapshots: so tun, als hätte jemand nach oben gescrollt.
+  var previewScrolledUp = false
+  @ViewBuilder var header: () -> Header
+
+  @State private var follow = AgentFollow()
+  @State private var viewport: CGFloat = 0
+  @Environment(\.tabySnapshot) private var snapshot
+  @Environment(\.tabyContentCap) private var contentCap
+  @Environment(\.tabyFillHeight) private var fillHeight
+  private static var space: String { "agent-transcript" }
 
   var body: some View {
     let lines = run.map(AgentChatLogic.lines) ?? []
-    let content = VStack(alignment: .leading, spacing: 6) {
+    let content = VStack(alignment: .leading, spacing: 8) {
+      header()
       if lines.isEmpty {
         VStack(alignment: .leading, spacing: 8) {
           Text("Gib dem Agenten eine Aufgabe.")
@@ -140,7 +165,8 @@ struct AgentTranscript: View {
         }
       } else {
         ForEach(lines) { line in
-          AgentMessageRow(message: line)
+          AgentMessageRow(message: line, runId: run?.id ?? "", running: run?.isRunning ?? false, chat: chat)
+            .id(line.id)
             .transition(.opacity.combined(with: .offset(y: 4)))
         }
       }
@@ -153,25 +179,76 @@ struct AgentTranscript: View {
       }
       Color.clear.frame(height: 1).id("agent-bottom")
     }
-    .frame(maxWidth: .infinity, minHeight: lines.isEmpty ? 0 : 120, alignment: .bottomLeading)
+    .frame(maxWidth: .infinity, alignment: .topLeading)
     .animation(.easeOut(duration: 0.18), value: lines.count)
     .animation(Theme.spring, value: model.agentRequests.first?.id)
 
-    // Der Proxy steht außen: er findet die Marke im Inhalt von CappedScroll.
-    ScrollViewReader { proxy in
-      CappedScroll(maxHeight: maxHeight) { content }
-        .onChange(of: lines.count) { _, _ in scrollDown(proxy) }
-        .onChange(of: model.agentRequests.first?.id) { _, _ in scrollDown(proxy) }
-        .onAppear { scrollDown(proxy) }
+    if snapshot { snapshotBody(content, hasLines: !lines.isEmpty) } else { liveBody(content, lines: lines) }
+  }
+
+  /// Bilder zeigen das Ende (wie beim Mitlaufen) bzw. den Anfang mit der Pille.
+  @ViewBuilder private func snapshotBody(_ content: some View, hasLines: Bool) -> some View {
+    let align: Alignment = previewScrolledUp ? .top : .bottom
+    let pinned = content.fixedSize(horizontal: false, vertical: true).frame(minHeight: 0, maxHeight: .infinity, alignment: align)
+    Group {
+      if fillHeight { pinned } else { CappedHeight(maxHeight: CappedScroll<EmptyView>.limit(maxHeight, contentCap: contentCap)) { pinned } }
+    }
+    .clipShape(Rectangle())
+    .overlay(alignment: .bottom) { if previewScrolledUp && hasLines { jumpPill {} } }
+  }
+
+  private func liveBody(_ content: some View, lines: [AgentMessage]) -> some View {
+    // Ändert sich bei jeder neuen Zeile und bei jedem Stück Live-Text.
+    let growth = lines.count &* 31 &+ (lines.last.map { $0.text.count &+ ($0.detail?.count ?? 0) } ?? 0)
+    return ScrollViewReader { proxy in
+      let scroll = ScrollView(.vertical, showsIndicators: fillHeight) {
+        content.onGeometryChange(for: CGRect.self, of: { $0.frame(in: .named(Self.space)) }) { rect in
+          follow.update(offset: -rect.minY, viewport: viewport, content: rect.height)
+        }
+      }
+      .coordinateSpace(name: Self.space)
+      .scrollBounceBehavior(.basedOnSize)
+      .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { viewport = $0 }
+      Group {
+        if fillHeight { scroll.frame(maxHeight: .infinity) }
+        else { CappedHeight(maxHeight: CappedScroll<EmptyView>.limit(maxHeight, contentCap: contentCap)) { scroll }.clipShape(Rectangle()) }
+      }
+      .overlay(alignment: .bottom) {
+        if follow.showsJumpPill && !lines.isEmpty {
+          jumpPill { follow.jumped(); proxy.scrollTo("agent-bottom", anchor: .bottom) }
+            .transition(.opacity)
+        }
+      }
+      .animation(Theme.ease(0.2), value: follow.showsJumpPill)
+      .onChange(of: growth) { _, _ in if follow.following { proxy.scrollTo("agent-bottom", anchor: .bottom) } }
+      .onChange(of: model.agentRequests.first?.id) { _, _ in if follow.following { proxy.scrollTo("agent-bottom", anchor: .bottom) } }
+      .onChange(of: run?.id) { _, _ in follow.jumped(); proxy.scrollTo("agent-bottom", anchor: .bottom) }
+      .onChange(of: chat.jumpTo) { _, target in
+        guard let target, let runId = run?.id else { return }
+        chat.expanded.insert(AgentChatState.stepKey(runId, target))
+        follow.leave()
+        withAnimation(.easeOut(duration: 0.2)) { proxy.scrollTo(target, anchor: .top) }
+        chat.jumpTo = nil
+      }
+      .onAppear { proxy.scrollTo("agent-bottom", anchor: .bottom) }
     }
   }
 
-  private func scrollDown(_ proxy: ScrollViewProxy) {
-    withAnimation(.easeOut(duration: 0.18)) { proxy.scrollTo("agent-bottom", anchor: .bottom) }
+  private func jumpPill(_ action: @escaping () -> Void) -> some View {
+    Button("Nach unten ↓", action: action)
+      .buttonStyle(PillButtonStyle(kind: .secondary, compact: true))
+      .padding(.bottom, 6)
+      .help("Zum Ende des Verlaufs springen")
   }
 }
 
-/// Eine Zeile des Verlaufs: Auftrag als s2-Blase rechts, Antwort mit Kugel ohne Blase, Schritte und Freigaben leise.
+extension AgentTranscript where Header == EmptyView {
+  init(chat: AgentChatState, run: AgentRun?, showsRequests: Bool = true, maxHeight: CGFloat = 200, previewScrolledUp: Bool = false) {
+    self.init(chat: chat, run: run, showsRequests: showsRequests, maxHeight: maxHeight, previewScrolledUp: previewScrolledUp) { EmptyView() }
+  }
+}
+
+/// Eine Zeile des Verlaufs: Auftrag als s2-Blase rechts, Antwort mit Kugel als Markdown, Schritte und Freigaben leise.
 struct AgentMessageRow: View {
   /// Öffnet das Terminal mit `claude /login` (Datei im App-Support-Ordner, nur für den Nutzer ausführbar;
   /// Claude startet im leeren Ordner `~/Lumi Agenten/anmeldung`).
@@ -182,6 +259,10 @@ struct AgentMessageRow: View {
   }
 
   let message: AgentMessage
+  var runId = ""
+  /// Läuft der Lauf noch (Cursor im Live-Text, Spinner am Werkzeug)?
+  var running = false
+  var chat: AgentChatState?
   @Environment(\.tabyPageWidth) private var pageWidth
 
   var body: some View {
@@ -201,30 +282,20 @@ struct AgentMessageRow: View {
     case .text:
       HStack(alignment: .top, spacing: 10) {
         LumiOrb(size: 22)
-        Text(message.text)
-          .font(.system(size: 13))
-          .foregroundStyle(Theme.text)
-          .textSelection(.enabled)
-          .fixedSize(horizontal: false, vertical: true)
+        AgentMarkdownView(text: message.text, streaming: running && message.detail == AgentToolDetail.streamingMarker)
           .padding(.top, 2)
         Spacer(minLength: 0)
       }
       .frame(maxWidth: 560 + 32, alignment: .leading)
       .frame(maxWidth: .infinity, alignment: .leading)
     case .tool:
-      HStack(spacing: 5) {
-        Text("✓").font(.system(size: 12)).foregroundStyle(Theme.tertiary)
-        Text(message.text).font(.system(size: 12)).foregroundStyle(Theme.tertiary).lineLimit(1)
-        if let detail = message.detail {
-          Text(detail)
-            .font(.system(size: 12, design: .monospaced))
-            .foregroundStyle(Theme.tertiary)
-            .lineLimit(1)
-            .truncationMode(.middle)
-        }
-        Spacer(minLength: 0)
+      if let detail = AgentToolDetail.decode(message.detail) {
+        let key = AgentChatState.stepKey(runId, message.id)
+        AgentStepRow(message: message, detail: detail, runRunning: running,
+                     expanded: chat?.expandedBinding(key) ?? .constant(false))
+      } else {
+        legacyTool
       }
-      .padding(.leading, 32)
     case .approval:
       let denied = AgentChatLogic.isDenied(message)
       Text((denied ? "✕ " : "✓ ") + message.text)
@@ -233,11 +304,7 @@ struct AgentMessageRow: View {
         .lineLimit(2)
         .padding(.leading, 32)
     case .result:
-      Text(message.text)
-        .font(.system(size: 12))
-        .foregroundStyle(Theme.secondary)
-        .textSelection(.enabled)
-        .fixedSize(horizontal: false, vertical: true)
+      AgentMarkdownView(text: message.text, size: 12, color: Theme.secondary)
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.leading, 32)
     case .error:
@@ -256,6 +323,23 @@ struct AgentMessageRow: View {
       .frame(maxWidth: .infinity, alignment: .leading)
       .padding(.leading, 32)
     }
+  }
+
+  /// Schritte aus älteren Läufen (Detail ist nur Pfad oder Befehl).
+  private var legacyTool: some View {
+    HStack(spacing: 5) {
+      Text("✓").font(.system(size: 12)).foregroundStyle(Theme.tertiary)
+      Text(message.text).font(.system(size: 12)).foregroundStyle(Theme.tertiary).lineLimit(1)
+      if let detail = message.detail {
+        Text(detail)
+          .font(.system(size: 12, design: .monospaced))
+          .foregroundStyle(Theme.tertiary)
+          .lineLimit(1)
+          .truncationMode(.middle)
+      }
+      Spacer(minLength: 0)
+    }
+    .padding(.leading, 32)
   }
 }
 
@@ -380,55 +464,150 @@ enum AgentSend {
   }
 }
 
-/// Kontrollfeld: Ordner, Laufzeit, geänderte Dateien, Freigaben; darunter Stopp (neue Aufgaben beginnst du links bzw. über „Neue Aufgabe“).
-/// Breite setzt der Aufrufer (Reiter: 130 pt rechts; Seitenspalte: ganze Spaltenbreite).
+/// Kontrollfeld wie die rechte Spalte von Claude Code: Ordner, Laufzeit, Ausgaben (geänderte Dateien, klickbar),
+/// Änderungen (+/−, Klick springt zur ersten), Freigaben; darunter Stopp.
+/// Breite setzt der Aufrufer (Fenster: 180 pt; Seitenspalte der Insel; in der schmalen Notch im Verlauf über die volle Breite).
 struct AgentControlPanel: View {
   @EnvironmentObject private var model: AppModel
   @Environment(\.tabyNow) private var nowEnv
   @ObservedObject var chat: AgentChatState
   let run: AgentRun?
+  var workspace: AgentWorkspace = .live
   @AppStorage("lumi.agent.directory") private var directory = ""
+  @State private var showAllFiles = false
+
+  /// Zwei Spalten statt einer (schmale Notch, im Verlauf über die volle Breite).
+  var compact = false
 
   var body: some View {
-    let folder = run?.directory ?? AgentRunLogic.currentFolder(directory)
-    let pending = !model.agentRequests.isEmpty
-    VStack(alignment: .leading, spacing: 14) {
-      field("Ordner") {
-        if folder.isEmpty {
-          value("–")
-        } else {
-          Text(AgentRunLogic.folderName(folder))
+    if compact {
+      HStack(alignment: .top, spacing: 16) {
+        VStack(alignment: .leading, spacing: 12) { folderField; elapsedField; changesField; approvalsField }
+          .frame(maxWidth: .infinity, alignment: .topLeading)
+        VStack(alignment: .leading, spacing: 12) { outputsField; stopButton }
+          .frame(maxWidth: .infinity, alignment: .topLeading)
+      }
+    } else {
+      VStack(alignment: .leading, spacing: 14) {
+        folderField; elapsedField; outputsField; changesField; approvalsField; stopButton
+      }
+      .frame(maxWidth: .infinity, alignment: .topLeading)
+    }
+  }
+
+  private var folder: String { run?.directory ?? AgentRunLogic.currentFolder(directory) }
+  private var files: [AgentOutputs.File] { run.map { AgentOutputs.files($0, workspace: workspace) } ?? [] }
+
+  private var folderField: some View {
+    field("Ordner") {
+      if folder.isEmpty {
+        value("–")
+      } else {
+        VStack(alignment: .leading, spacing: 2) {
+          Label(AgentRunLogic.folderName(folder), systemImage: "folder")
             .font(.system(size: 12))
             .foregroundStyle(Theme.text)
             .lineLimit(1)
             .truncationMode(.middle)
             .help(folder)
+          Button("Im Finder zeigen") { AgentOutputs.reveal(folder, workspace: workspace) }
+            .buttonStyle(RuhigLinkStyle(muted: true))
         }
-      }
-      if let since = run.flatMap({ $0.isRunning ? AgentChatLogic.elapsed(startedAt: $0.startedAt, now: NowResolver.now(nowEnv)) : nil }) {
-        field("Läuft seit") { value(since) }
-      }
-      field("Geändert") {
-        let files = run?.changedFiles ?? []
-        value(AgentChatLogic.changedLabel(files))
-          .help(files.isEmpty ? "Keine Dateien geändert" : files.joined(separator: "\n"))
-      }
-      field("Freigaben") {
-        HStack(spacing: 6) {
-          if pending { RuhigDot(kind: .warn) }
-          value(pending ? "offen" : "keine")
-        }
-      }
-      Spacer(minLength: 8)
-      if let run, run.isRunning {
-        Button("Stopp") {
-          Task { await model.services.stopAgentRun(run.id); await model.refresh() }
-        }
-        .buttonStyle(PillButtonStyle(kind: .danger))
-        .frame(maxWidth: .infinity, alignment: .leading)
       }
     }
-    .frame(maxHeight: .infinity, alignment: .topLeading)
+  }
+
+  @ViewBuilder private var elapsedField: some View {
+    if let since = run.flatMap({ $0.isRunning ? AgentChatLogic.elapsed(startedAt: $0.startedAt, now: NowResolver.now(nowEnv)) : nil }) {
+      field("Läuft seit") { value(since) }
+    }
+  }
+
+  private var outputsField: some View {
+    let files = files
+    return VStack(alignment: .leading, spacing: 4) {
+      RuhigCap(text: "Ausgaben", count: files.isEmpty ? nil : files.count)
+      if files.isEmpty {
+        value("keine")
+      } else {
+        ForEach(showAllFiles ? files : Array(files.prefix(AgentOutputs.shownFiles))) { fileRow($0) }
+        if files.count > AgentOutputs.shownFiles {
+          Button(showAllFiles ? "Weniger anzeigen" : "Mehr anzeigen (\(files.count - AgentOutputs.shownFiles))") { showAllFiles.toggle() }
+            .buttonStyle(RuhigLinkStyle(muted: true))
+        }
+      }
+    }
+  }
+
+  private var changesField: some View {
+    let totals = run.map(AgentOutputs.totals) ?? (0, 0)
+    return field("Änderungen") {
+      if totals.0 + totals.1 == 0 {
+        value("keine")
+      } else {
+        Button { chat.jumpTo = run.flatMap(AgentOutputs.firstChange) } label: {
+          HStack(spacing: 6) {
+            Text("+\(totals.0)").foregroundStyle(Theme.accent)
+            Text("−\(totals.1)").foregroundStyle(Theme.warn)
+          }
+          .font(.system(size: 12, design: .monospaced))
+        }
+        .buttonStyle(.plain)
+        .help("Zur ersten Änderung im Verlauf")
+        .accessibilityLabel("\(totals.0) Zeilen hinzugefügt, \(totals.1) entfernt. Zur ersten Änderung springen")
+      }
+    }
+  }
+
+  private var approvalsField: some View {
+    let pending = !model.agentRequests.isEmpty
+    return field("Freigaben") {
+      HStack(spacing: 6) {
+        if pending { RuhigDot(kind: .warn) }
+        value(pending ? "offen" : "keine")
+      }
+    }
+  }
+
+  @ViewBuilder private var stopButton: some View {
+    if let run, run.isRunning {
+      Button("Stopp") {
+        Task { await model.services.stopAgentRun(run.id); await model.refresh() }
+      }
+      .buttonStyle(PillButtonStyle(kind: .danger))
+      .frame(maxWidth: .infinity, alignment: .leading)
+      .padding(.top, 4)
+    }
+  }
+
+  /// Klick öffnet (HTML im Browser), Programme und Skripte zeigt Lumi nur im Finder.
+  private func fileRow(_ file: AgentOutputs.File) -> some View {
+    Button { AgentOutputs.activate(file, workspace: workspace) } label: {
+      HStack(spacing: 6) {
+        Image(systemName: file.symbol)
+          .font(.system(size: 11))
+          .foregroundStyle(Theme.tertiary)
+          .frame(width: 14)
+        Text(file.relative)
+          .font(.system(size: 12))
+          .foregroundStyle(Theme.text)
+          .lineLimit(1)
+          .truncationMode(.middle)
+        Spacer(minLength: 0)
+      }
+      .padding(.vertical, 2)
+      .contentShape(Rectangle())
+    }
+    .buttonStyle(.plain)
+    .help(file.relative)
+    .contextMenu {
+      Button("Im Finder zeigen") { AgentOutputs.reveal(file.path, workspace: workspace) }
+      Button("Pfad kopieren") {
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(file.path, forType: .string)
+      }
+    }
+    .accessibilityLabel("\(file.relative) öffnen")
   }
 
   private func field<Content: View>(_ label: String, @ViewBuilder _ content: () -> Content) -> some View {

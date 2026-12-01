@@ -7,9 +7,8 @@ import Foundation
 /// Alle Produktwerte an einer Stelle.
 public enum LicenseConfig {
   public static let trialDays = 14
-  /// PLATZHALTER: nach `swift scripts/license-keygen.swift` durch den ausgegebenen öffentlichen Schlüssel ersetzen.
-  /// Solange das ein Platzhalter ist, gilt jeder Schlüssel als ungültig (die App bleibt in Testphase bzw. sanftem Hinweis).
-  public static let publicKey = "REPLACE_WITH_LICENSE_PUBLIC_KEY"
+  /// Öffentlicher Schlüssel (Ed25519, von `scripts/license-keygen.swift`). Der private Schlüssel bleibt im Schlüsselbund des Entwicklungs-Macs.
+  public static let publicKey = "J+0usCC7uhtMaxdoX1OiDMHiLpunM0+ASmo2wgxY+IA="
   /// PLATZHALTER: Kauf-Adresse.
   public static let buyURL = "https://example.com/lumi-kaufen"
   /// Schlüsselbund-Konto (Dienst: `KeychainApiKeyStore.defaultService`).

@@ -683,3 +683,12 @@ Nur mit Tailscale auf Mac und Ubuntu-VM und einem echten Hermes prüfbar. Anleit
    nicht „Immer erlauben“.
 3. Alle Zugänge (API-Schlüssel, Telegram, Lizenz, Notion, Microsoft, IMAP, Webhooks, MCP) funktionieren danach weiter.
 4. Eine Alt-Abfrage mit „Abbrechen“ ablehnen → Wert fehlt in diesem Lauf, Alt-Eintrag bleibt; nächster Start fragt erneut.
+
+## Agenten-Ansicht wie Claude Code (2026-12-01)
+1. Echter Lauf (z. B. „Bau eine kleine Startseite mit Kontaktformular“): Text erscheint Stück für Stück mit blinkendem Cursor,
+   jeder Schritt als eigene Zeile („Liest …“, „Ändert style.css (+N −M)“, „Führt aus: …“) mit Spinner, bis das Ergebnis da ist.
+2. Schritt anklicken: Bash zeigt Befehl und Ausgabe, Edit einen Diff, Write die ersten Zeilen; „… N Zeilen mehr“ klappt alles auf.
+3. Notch: Verlauf scrollt, Eingabe bleibt unten. Während des Laufs hochscrollen → Verlauf bleibt stehen, „Nach unten ↓“ erscheint und springt zurück.
+4. Ausgaben: Klick auf .html öffnet den Browser, auf .sh/.app nur den Finder; Rechtsklick „Im Finder zeigen“ / „Pfad kopieren“.
+   „Änderungen +N −M“ springt zur ersten Änderung und klappt sie auf.
+5. Ältere Claude-Code-Version ohne `--include-partial-messages`: Lauf scheitert sofort mit „unknown option“ → melden.

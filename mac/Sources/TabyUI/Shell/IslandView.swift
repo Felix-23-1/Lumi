@@ -585,7 +585,7 @@ enum OpenBoardTabs {
     case .mail: return s.inbox.contains { $0.channel == "Mail" && $0.kind == .needsReply }
     case .messages:
       return s.inbox.contains { $0.channel != "Mail" && $0.kind == .needsReply }
-        || s.messengerConversations.contains { $0.unread > 0 }
+        || s.messengerConversations.contains { $0.unread > 0 && !$0.muted }
     default: return false
     }
   }

@@ -1228,6 +1228,7 @@ final class StubServices: TabyServices {
     await inner.sendMessengerMessage(conversationId, text: text, replyTo: replyTo)
   }
   func markMessengerRead(_ conversationId: String) async { await inner.markMessengerRead(conversationId) }
+  func setMessengerMuted(_ conversationId: String, muted: Bool) async { await inner.setMessengerMuted(conversationId, muted: muted) }
   func startMessengerVerification(_ accountId: String) async -> ToolResult<Empty> {
     await inner.startMessengerVerification(accountId)
   }

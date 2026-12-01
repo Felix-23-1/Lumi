@@ -26,4 +26,8 @@ extension CoreServices {
   public func markMessengerRead(_ conversationId: String) async {
     await messenger.markRead(conversationId)
   }
+
+  public func setMessengerMuted(_ conversationId: String, muted: Bool) async {
+    messenger.setMuted(conversationId, muted: muted)
+  }
 }

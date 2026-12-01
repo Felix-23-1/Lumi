@@ -99,6 +99,12 @@ final class MessengerHub {
   /// Konten, deren erste Abfrage schon lief (davor kommen keine Hinweise für alte Nachrichten).
   private var baselined: Set<String> = []
   private var cache: [MessengerConversation] = []
+  /// Zähler, wie der Dienst ihn meldet, und der Stand beim letzten Lesen. Angezeigt werden nur Nachrichten danach,
+  /// weil manche Dienste (Element) den Zähler nach einer Lesebestätigung erst später zurücksetzen.
+  private var serverUnread: [String: Int] = [:]
+  private var readBaseline: [String: Int] = [:]
+  private var muted: Set<String> = []
+  private static let readBaselineKey = "messenger.readBaseline", mutedKey = "messenger.muted"
   private var loop: Task<Void, Never>?
   /// Laufende Abfrage; weitere poll()-Aufrufe warten darauf statt parallel zu laufen (sonst doppelte Hinweise).
   private var pollTask: Task<Void, Never>?
@@ -336,9 +342,49 @@ final class MessengerHub {
     guard let target = route(conversationId) else { return }
     try? await target.connector.markRead(roomId: target.roomId)
     // Kein Takt (Slack bremst bei vielen Abrufen): der Zähler wird hier lokal auf 0 gesetzt.
+    readBaseline[conversationId] = serverUnread[conversationId] ?? 0
+    saveReadState()
     guard let i = cache.firstIndex(where: { $0.id == conversationId }) else { return }
     cache[i].unread = 0
     emit(.stateChanged)
+  }
+
+  func setMuted(_ conversationId: String, muted on: Bool) {
+    guard route(conversationId) != nil else { return }
+    // Beim Stummschalten gilt alles bisher Gemeldete als gelesen; nach dem Aufheben zählen nur neue Nachrichten.
+    readBaseline[conversationId] = serverUnread[conversationId] ?? 0
+    if on { muted.insert(conversationId) } else { muted.remove(conversationId) }
+    saveReadState()
+    if let i = cache.firstIndex(where: { $0.id == conversationId }) {
+      cache[i].muted = on
+      cache[i].unread = on ? 0 : max(0, (serverUnread[conversationId] ?? 0) - (readBaseline[conversationId] ?? 0))
+    }
+    emit(.stateChanged)
+  }
+
+  /// Zähler für die Anzeige: nur Nachrichten nach dem letzten Lesen; stummgeschaltet immer 0.
+  private func shown(_ c: MessengerConversation) -> MessengerConversation {
+    var c = c
+    let server = c.unread
+    serverUnread[c.id] = server
+    // Setzt der Dienst den Zähler zurück, fällt die Basis mit.
+    let base = min(readBaseline[c.id] ?? 0, server)
+    readBaseline[c.id] = base
+    c.muted = muted.contains(c.id)
+    c.unread = c.muted ? 0 : server - base
+    return c
+  }
+
+  private func saveReadState() {
+    let defaults = UserDefaults.standard
+    defaults.set(readBaseline, forKey: Self.readBaselineKey)
+    defaults.set(Array(muted), forKey: Self.mutedKey)
+  }
+
+  private func loadReadState() {
+    let defaults = UserDefaults.standard
+    readBaseline = (defaults.dictionary(forKey: Self.readBaselineKey) as? [String: Int]) ?? [:]
+    muted = Set(defaults.stringArray(forKey: Self.mutedKey) ?? [])
   }
 
   // MARK: - Takt
@@ -346,6 +392,7 @@ final class MessengerHub {
   /// Startet den Hintergrund-Takt (einmal wiederherstellen, dann nach `interval` als Basis abfragen,
   /// siehe `MessengerPollPolicy`).
   func start(interval: TimeInterval) {
+    loadReadState()
     loop?.cancel()
     baseInterval = interval
     loop = Task { @MainActor [weak self] in
@@ -394,7 +441,7 @@ final class MessengerHub {
     let beforeFailures = failures
     let beforeStatuses = statuses
     let beforeVerification = verification
-    let oldUnread = Dictionary(before.map { ($0.id, $0.unread) }, uniquingKeysWith: { a, _ in a })
+    let oldUnread = serverUnread  // Hinweise zählen gegen den Zähler des Dienstes, nicht gegen die Anzeige
     var fresh: [MessengerConversation] = []
     let now = clock.now()
     for account in (try? store.messengerAccounts.list()) ?? [] {
@@ -421,7 +468,7 @@ final class MessengerHub {
           }
         }
         baselined.insert(account.id)
-        fresh += list
+        fresh += list.map(shown)
       } catch {
         failures[account.id] = Self.errorText(error)  // auch 429 (Ratenlimit) landet hier
         backoff.failed(account.id, now: now, base: baseInterval)

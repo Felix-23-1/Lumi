@@ -803,7 +803,7 @@ private struct OpenBoard: View {
   @ViewBuilder private func indicator(expanded: Bool) -> some View {
     let mark = ZStack(alignment: .leading) {
       RoundedRectangle(cornerRadius: 8, style: .continuous).fill(expanded || insetCard ? Theme.surface3 : Theme.surface2)
-      Capsule().fill(Theme.blue).frame(width: 2).padding(.vertical, 8)
+      if expanded { Capsule().fill(Theme.blue).frame(width: 2).padding(.vertical, 8) }
     }
     // Eingeklappt bleibt die Markierung innerhalb der Seitenspalte (kein Überstand auf die Karte).
     .frame(maxWidth: expanded ? .infinity : IslandMetrics.sidebarWidth - 20, alignment: .leading)
@@ -819,10 +819,12 @@ private struct OpenBoard: View {
       store.selectTab(t)
     } label: {
       HStack(spacing: 12) {
+        // Runder Rahmen in der Symbolfarbe: alle Symbole gleich groß und mittig.
         Image(systemName: TabSymbol.name(t))
           .font(.system(size: 14))
           .foregroundStyle(lit ? Theme.text : Theme.tertiary)
-          .frame(width: 16)
+          .frame(width: 28, height: 28)
+          .background(Circle().fill(active ? Theme.surface3 : Theme.surface2))
         Text(t.title)
           .font(.system(size: 13, weight: active ? .semibold : .regular))
           .foregroundStyle(lit ? Theme.text : Theme.secondary)
@@ -833,7 +835,7 @@ private struct OpenBoard: View {
       }
       .padding(.horizontal, 12)
       .frame(height: IslandMetrics.sidebarItemHeight)
-      .background { if active { indicator(expanded: expanded) } }
+      .background { if active && expanded { indicator(expanded: expanded) } }
       .overlay {
         if dropTarget == t { RoundedRectangle(cornerRadius: 8, style: .continuous).stroke(Theme.tertiary, lineWidth: 1) }
       }

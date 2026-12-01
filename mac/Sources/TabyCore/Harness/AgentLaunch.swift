@@ -53,7 +53,8 @@ public enum AgentLaunch {
     func problem(_ m: String) -> Result<Plan, LaunchProblem> { .failure(LaunchProblem(message: m)) }
     if cfg.kind == .codex { return problem("Codex kann Lumi noch nicht starten. Wähle Claude Code.") }
 
-    var args = ["-p", "--output-format", "stream-json", "--verbose"]
+    // Teil-Nachrichten: Text strömt Stück für Stück (seit Claude Code 1.0; ohne sie zeigt der Verlauf die fertigen Blöcke).
+    var args = ["-p", "--output-format", "stream-json", "--verbose", "--include-partial-messages"]
     args += ["--permission-mode", ["ask": "default", "edits": "acceptEdits", "plan": "plan", "auto": "auto"][cfg.mode.rawValue] ?? "default"]
     let model = cfg.model.trimmingCharacters(in: .whitespacesAndNewlines)
     if !model.isEmpty {

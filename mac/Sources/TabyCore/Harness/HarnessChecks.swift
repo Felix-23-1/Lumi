@@ -208,7 +208,7 @@ enum HarnessChecks {
       let norm: (String?) -> String? = { $0.map { URL(fileURLWithPath: $0).resolvingSymlinksInPath().path } }
       try expectEqual(norm(written.first), norm(work), "Arbeitsordner")
       let got = Array(written.dropFirst())
-      try expect(got.starts(with: ["-p", "--output-format", "stream-json", "--verbose", "--permission-mode", "default"]), "Argumente \(got)")
+      try expect(got.starts(with: ["-p", "--output-format", "stream-json", "--verbose", "--include-partial-messages", "--permission-mode", "default"]), "Argumente \(got)")
       try expectEqual(Array(got.suffix(2)), ["--", "Zeig mir die Dateien"], "Auftrag hinter „--“")
       try expect(log.flashes.contains { $0.title == "Agent fertig" })
     },
@@ -243,20 +243,77 @@ enum HarnessChecks {
     },
     CheckCase("Harness-Ausgabe: Text und Werkzeug werden kurze Schritte, das Ergebnis kommt mit Fehlerkennzeichen, Unsinn ist leer") {
       try expectEqual(AgentStream.parse(assistantText), [.step("Ich lese zuerst die Datei."), .text("Ich lese zuerst die Datei.\nDann ändere ich sie.")])
-      try expectEqual(AgentStream.parse(assistantTool), [.step("Bash: swift test"), .tool(name: "Bash", target: "swift test")])
+      try expectEqual(AgentStream.parse(assistantTool), [.step("Bash: swift test"), .tool(AgentToolDetail(name: "Bash", target: "swift test", input: "swift test"))])
       try expectEqual(AgentStream.parse(resultOK), [.result("Alle Tests laufen.", isError: false)])
       try expectEqual(AgentStream.parse(#"{"type":"result","subtype":"success","session_id":"abc-12345678","result":"ok"}"#), [.session("abc-12345678"), .result("ok", isError: false)])
       try expectEqual(AgentStream.parse(#"{"type":"system","subtype":"init","session_id":"abc-12345678"}"#), [.session("abc-12345678")])
       let edit = #"{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Edit","input":{"file_path":"/p/a.swift"}},{"type":"tool_use","name":"Grep","input":{"pattern":"foo"}}]}}"#
-      try expectEqual(AgentStream.parse(edit), [.step("Edit: /p/a.swift"), .tool(name: "Edit", target: "/p/a.swift"), .changed("/p/a.swift"),
-                                                .step("Grep: foo"), .tool(name: "Grep", target: "foo")])
+      try expectEqual(AgentStream.parse(edit), [.step("Edit: /p/a.swift"), .tool(AgentToolDetail(name: "Edit", target: "/p/a.swift")), .changed("/p/a.swift"),
+                                                .step("Grep: foo"), .tool(AgentToolDetail(name: "Grep", target: "foo"))])
       let longCmd = #"{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Bash","input":{"command":"\#(String(repeating: "c", count: 200))"}}]}}"#
-      if case .tool(_, let t?)? = AgentStream.parse(longCmd).last { try expect(t.count <= AgentStream.maxCommandChars, "Befehl gekürzt") } else { try expect(false, "Werkzeug") }
+      if case .tool(let d)? = AgentStream.parse(longCmd).last, let t = d.target { try expect(t.count <= AgentStream.maxCommandChars, "Befehl gekürzt") } else { try expect(false, "Werkzeug") }
       try expectEqual(AgentStream.parse(resultBad), [.result("", isError: true)])
       try expectEqual(AgentStream.parse("kein json"), [])
       try expectEqual(AgentStream.parse(#"{"type":"system","subtype":"init"}"#), [])
       let long = #"{"type":"assistant","message":{"content":[{"type":"text","text":"\#(String(repeating: "x", count: 400))"}]}}"#
       if case .step(let s)? = AgentStream.parse(long).first { try expect(s.count <= AgentStream.maxStepChars, "gekürzt") } else { try expect(false, "Schritt") }
+    },
+    CheckCase("Harness-Ausgabe: Teil-Nachrichten strömen als Text, Edit/Write/Bash tragen ihre Eingabe, Ergebnisse sind gekürzt") {
+      let delta = #"{"type":"stream_event","event":{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"Hal"}}}"#
+      try expectEqual(AgentStream.parse(delta), [.delta("Hal")])
+      let jsonDelta = #"{"type":"stream_event","event":{"type":"content_block_delta","index":1,"delta":{"type":"input_json_delta","partial_json":"{"}}}"#
+      try expectEqual(AgentStream.parse(jsonDelta), [], "Werkzeug-Eingabe strömt nicht")
+      try expectEqual(AgentStream.parse(#"{"type":"stream_event","event":{"type":"message_start"}}"#), [])
+      let edit = #"{"type":"assistant","message":{"content":[{"type":"tool_use","id":"t1","name":"Edit","input":{"file_path":"/p/style.css","old_string":"a\nb\nc","new_string":"a\nB\nc\nd"}}]}}"#
+      guard case .tool(let e)? = AgentStream.parse(edit).dropFirst().first else { throw CheckFailure(message: "Edit", location: "HarnessChecks") }
+      try expectEqual(e.id, "t1"); try expectEqual(e.added, 2); try expectEqual(e.removed, 1)
+      try expectEqual(e.input, "- b\n+ B\n  c\n+ d")
+      try expectEqual(e.label, "Ändert style.css (+2 −1)")
+      let write = #"{"type":"assistant","message":{"content":[{"type":"tool_use","id":"t2","name":"Write","input":{"file_path":"/p/index.html","content":"<h1>\n</h1>\n"}}]}}"#
+      guard case .tool(let w)? = AgentStream.parse(write).dropFirst().first else { throw CheckFailure(message: "Write", location: "HarnessChecks") }
+      try expectEqual(w.added, 2); try expectEqual(w.removed, 0); try expectEqual(w.label, "Schreibt index.html")
+      try expect(w.input?.hasPrefix("+ <h1>") == true, w.input ?? "")
+      let bash = #"{"type":"assistant","message":{"content":[{"type":"tool_use","id":"t3","name":"Bash","input":{"command":"npm test\necho ok"}}]}}"#
+      guard case .tool(let b)? = AgentStream.parse(bash).dropFirst().first else { throw CheckFailure(message: "Bash", location: "HarnessChecks") }
+      try expectEqual(b.target, "npm test"); try expectEqual(b.input, "npm test\necho ok"); try expectEqual(b.label, "Führt aus: npm test")
+      let big = String(repeating: "x", count: 9000)
+      let result = #"{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"t3","content":"\#(big)","is_error":true}]}}"#
+      guard case .toolResult(let id, let out, let err)? = AgentStream.parse(result).first else { throw CheckFailure(message: "Ergebnis", location: "HarnessChecks") }
+      try expectEqual(id, "t3"); try expect(err, "Fehler")
+      try expect(out.count <= AgentToolDetail.maxChars + 20 && out.hasSuffix(AgentToolDetail.truncatedMark), "gekürzt")
+      let parts = #"{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"t4","content":[{"type":"text","text":"eins"},{"type":"text","text":"zwei"}]}]}}"#
+      try expectEqual(AgentStream.parse(parts), [.toolResult(id: "t4", output: "eins\nzwei", isError: false)])
+      try expectEqual(AgentToolDetail.decode(e.encoded), e, "JSON hin und zurück")
+      try expectEqual(AgentToolDetail.decode("a.swift"), nil, "alte Details bleiben Text")
+    },
+    CheckCase("Harness: Zeilen-Diff zählt +/−, große Änderungen ohne LCS") {
+      let r = AgentLineDiff.diff("eins\nzwei\ndrei", "eins\nZWEI\ndrei\nvier")
+      try expectEqual(r.added, 2); try expectEqual(r.removed, 1)
+      try expectEqual(AgentLineDiff.diff("", "a\nb").added, 2)
+      try expectEqual(AgentLineDiff.diff("a\nb", "").removed, 2)
+      try expectEqual(AgentLineDiff.diff("gleich", "gleich").lines, [])
+      let old = (0..<300).map { "a\($0)" }.joined(separator: "\n"), new = (0..<300).map { "b\($0)" }.joined(separator: "\n")
+      let huge = AgentLineDiff.diff(old, new)
+      try expectEqual(huge.added, 300); try expectEqual(huge.removed, 300)
+      try expectEqual(AgentLineDiff.lineCount("a\nb\n"), 2)
+    },
+    CheckCase("Harness: Live-Text wächst in einer Nachricht, fertiger Block ersetzt ihn, Ergebnis landet am Werkzeug, Grenzen halten") {
+      let work = try folder()
+      func delta(_ t: String) -> String { #"{"type":"stream_event","event":{"type":"content_block_delta","delta":{"type":"text_delta","text":"\#(t)"}}}"# }
+      let lines = [delta("Ich "), delta("lese."), #"{"type":"assistant","message":{"content":[{"type":"text","text":"Ich lese."}]}}"#,
+                   #"{"type":"assistant","message":{"content":[{"type":"tool_use","id":"b1","name":"Bash","input":{"command":"ls"}}]}}"#,
+                   #"{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"b1","content":"a.txt"}]}}"#,
+                   delta("Abgebrochen mitten"), resultOK]
+      let (svc, _) = try rig(process: { ScriptedAgentProcess(lines: lines) })
+      let done = await finished(svc, (await begin(svc, "a", work)).id)
+      try expectEqual(done.messages.map(\.kind), [.user, .text, .tool, .text, .result])
+      try expectEqual(done.messages[1].text, "Ich lese."); try expectEqual(done.messages[1].detail, nil)
+      let tool = try expectNotNil(AgentToolDetail.decode(done.messages[2].detail), "Werkzeug")
+      try expectEqual(tool.output, "a.txt"); try expect(!tool.running, "fertig")
+      try expectEqual(done.messages[3].text, "Abgebrochen mitten"); try expectEqual(done.messages[3].detail, nil, "keine Marke nach dem Ende")
+      var run = AgentRun(id: "x", prompt: "p", directory: "/w", startedAt: "2026-12-01T10:00")
+      for _ in 0..<2000 { run.appendDelta("0123456789") }
+      try expectEqual(run.messages.count, 1); try expect(run.messages[0].text.count <= AgentStream.maxTextChars, "Text gedeckelt")
     },
     CheckCase("Harness-Regeln: Auftrag und Arbeitsordner – nie leer, nie Systemordner, nie der ganze Rechner") {
       try expect(HarnessRules.promptProblem("  ") != nil)
@@ -527,11 +584,11 @@ enum HarnessChecks {
       try expectEqual(done.messages.map(\.kind), [.user, .text, .tool, .tool, .tool, .tool, .tool, .tool, .tool, .result])
       try expectEqual(done.messages.map(\.id), Array(0..<10), "fortlaufende ids")
       try expectEqual(done.messages.first?.text, "Mach es")
-      try expectEqual(done.messages[2].text, "Gelesen"); try expectEqual(done.messages[2].detail, "a.swift")
-      try expectEqual(done.messages[3].text, "Geändert"); try expectEqual(done.messages[4].detail, "sub/b.txt")
-      try expectEqual(done.messages[6].text, "Befehl"); try expectEqual(done.messages[6].detail, "swift test")
-      try expectEqual(done.messages[7].text, "Web")
-      try expectEqual(done.messages[8].text, "TodoWrite")
+      try expectEqual(done.messages[2].text, "Liest a.swift"); try expectEqual(AgentToolDetail.decode(done.messages[2].detail)?.target, "a.swift")
+      try expectEqual(done.messages[3].text, "Ändert a.swift"); try expectEqual(AgentToolDetail.decode(done.messages[4].detail)?.target, "sub/b.txt")
+      try expectEqual(done.messages[6].text, "Führt aus: swift test"); try expectEqual(AgentToolDetail.decode(done.messages[6].detail)?.target, "swift test")
+      try expectEqual(done.messages[7].text, "Öffnet https://example.org")
+      try expectEqual(done.messages[8].text, "Aktualisiert die Aufgabenliste")
       try expectEqual(done.messages.last?.text, "Fertig.")
       try expectEqual(done.sessionId, "3f2b8c1e-9a4d-4e6f-8b7a-1c2d3e4f5a6b")
       try expectEqual(done.changedFiles, ["a.swift", "sub/b.txt"])

@@ -110,6 +110,44 @@ extension AgentRun {
     if messages.count > Self.maxMessages { messages.removeFirst(messages.count - Self.maxMessages) }
   }
 
+  /// Hängt ein Live-Textstück an die strömende Textnachricht an (oder beginnt eine). Höchstens `maxTextChars`.
+  mutating func appendDelta(_ t: String) {
+    if let i = messages.indices.last, messages[i].kind == .text, messages[i].detail == AgentToolDetail.streamingMarker {
+      guard messages[i].text.count < AgentStream.maxTextChars else { return }
+      messages[i].text = String((messages[i].text + t).prefix(AgentStream.maxTextChars))
+    } else {
+      append(.text, t, detail: AgentToolDetail.streamingMarker)
+    }
+  }
+
+  /// Fertiger Textblock: ersetzt den gestreamten Stand (gleiche id), sonst neue Nachricht.
+  mutating func finishText(_ t: String) {
+    // Der älteste offene Block wird zuerst fertig (stream-json meldet Blöcke in Reihenfolge).
+    if let i = messages.firstIndex(where: { $0.kind == .text && $0.detail == AgentToolDetail.streamingMarker }) {
+      messages[i].text = t; messages[i].detail = nil
+    } else {
+      append(.text, t)
+    }
+  }
+
+  /// Strömender Text ohne fertigen Block (Abbruch, Werkzeug folgt): Marke entfernen, Text bleibt.
+  mutating func closeStreamingText() {
+    for i in messages.indices.reversed() where messages[i].detail == AgentToolDetail.streamingMarker {
+      let t = messages[i].text.trimmingCharacters(in: .whitespacesAndNewlines)
+      messages[i].text = t; messages[i].detail = nil
+      if t.isEmpty { messages.remove(at: i) }
+    }
+  }
+
+  /// Ausgabe zum passenden Werkzeug-Schritt (über `tool_use_id`), Spinner aus.
+  mutating func attachResult(_ toolId: String, output: String, failed: Bool) {
+    guard let i = messages.lastIndex(where: { $0.kind == .tool && AgentToolDetail.decode($0.detail)?.id == toolId }),
+          var d = AgentToolDetail.decode(messages[i].detail) else { return }
+    d.output = output.isEmpty ? nil : output
+    d.running = false; d.failed = failed
+    messages[i].detail = d.encoded
+  }
+
   static let maxChangedFiles = 200
   static let maxPathChars = 300
 
@@ -126,16 +164,6 @@ extension CoreServices {
   static let maxRunningAgents = 2
   var agentWorkspace: AgentWorkspace { options.agentWorkspaceRoot.map(AgentWorkspace.init(root:)) ?? .live }
   struct HarnessFailure: Error { var code: String; var message: String }
-
-  static func toolLabel(_ name: String) -> String {
-    switch name {
-    case "Read", "Glob", "Grep": "Gelesen"
-    case "Edit", "Write", "NotebookEdit": "Geändert"
-    case "Bash": "Befehl"
-    case "WebFetch", "WebSearch": "Web"
-    default: name
-    }
-  }
 
   /// Gemeinsamer Start von Auftrag und Fortsetzung: Claude finden, Schlüssel holen, Argumente bauen, Prozess starten.
   private func launchAgent(prompt: String, dir: String, resume: String?) async -> Result<(AgentProcess, Int), HarnessFailure> {
@@ -239,6 +267,9 @@ extension CoreServices {
       try await sleep(UInt64(maxMinutes) * 60 * 1_000_000_000)
       if book.expire(id, message: "Zeitgrenze erreicht (\(maxMinutes) Min)") { proc.terminate() }
     } : nil
+    // Live-Text höchstens ~12-mal pro Sekunde an die Oberfläche melden; alles andere sofort.
+    let throttle = PartialThrottle(interval: 1.0 / 12) { [weak self] _ in Task { @MainActor in self?.emit(.stateChanged) } }
+    defer { throttle.finish() }
     for await line in proc.lines {
       for event in AgentStream.parse(line) {
         book.update(id) { run in
@@ -252,24 +283,29 @@ extension CoreServices {
             let repeated = run.messages.last { $0.kind == .text }?.text == clipped && run.messages.last?.kind == .text
             if !text.isEmpty, !repeated { run.append(.result, clipped) }
             if isError, run.error == nil { run.error = AgentSetupHelp.hint(for: text) ?? "Claude Code meldet einen Fehler."; run.append(.error, run.error ?? "") }
-          case .text(let t): run.append(.text, t)
-          case .tool(let name, let target):
-            let isPath = target.map { $0.hasPrefix("/") } ?? false
-            let detail = target.map { isPath ? run.relative($0) : String($0.prefix(AgentRun.maxPathChars)) } ?? (Self.toolLabel(name) == name ? nil : name)
-            run.append(.tool, Self.toolLabel(name), detail: detail)
+          case .text(let t): run.finishText(t)
+          case .delta(let t): run.appendDelta(t)
+          case .tool(var d):
+            if let target = d.target {
+              d.target = target.hasPrefix("/") ? run.relative(target) : String(target.prefix(AgentRun.maxPathChars))
+            }
+            run.append(.tool, d.label, detail: d.encoded)
+          case .toolResult(let toolId, let output, let isError): run.attachResult(toolId, output: output, failed: isError)
           case .session(let sid): run.sessionId = sid
           case .changed(let path):
             let rel = run.relative(path)
             if !run.changedFiles.contains(rel), run.changedFiles.count < AgentRun.maxChangedFiles { run.changedFiles.append(rel) }
           }
         }
-        emit(.stateChanged)
+        if case .delta = event { throttle.append("") } else { emit(.stateChanged) }
       }
     }
+    throttle.finish()
     let (status, stderr) = await proc.wait()
     limit?.cancel()
     let stopped = book.wasStopped(id)
     book.update(id) { run in
+      run.closeStreamingText()
       if stopped {
         run.status = .stopped
         if run.error == nil { run.append(.error, "Gestoppt.") }

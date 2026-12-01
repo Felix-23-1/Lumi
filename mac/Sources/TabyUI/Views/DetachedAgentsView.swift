@@ -16,13 +16,15 @@ public struct DetachedAgentsView: View {
 
   /// Nur für Snapshots: feste Läufe statt dem Zustand der App.
   private let previewRuns: [AgentRun]?
+  private let workspace: AgentWorkspace
 
   public init() {
     self.init(runs: nil, chat: .shared)
   }
 
-  init(runs: [AgentRun]?, chat: AgentChatState) {
+  init(runs: [AgentRun]?, chat: AgentChatState, workspace: AgentWorkspace = .live) {
     previewRuns = runs
+    self.workspace = workspace
     _chat = ObservedObject(wrappedValue: chat)
   }
 
@@ -43,8 +45,8 @@ public struct DetachedAgentsView: View {
           .frame(maxWidth: .infinity, maxHeight: .infinity)
         if wide || showPanel {
           Rectangle().fill(Theme.hairline).frame(width: 1)
-          AgentControlPanel(chat: chat, run: selected)
-            .frame(width: 180)
+          AgentControlPanel(chat: chat, run: selected, workspace: workspace)
+            .frame(width: 200)
             .padding(14)
             .frame(maxHeight: .infinity, alignment: .top)
         }
@@ -121,7 +123,7 @@ public struct DetachedAgentsView: View {
   private func column(wide: Bool) -> some View {
     VStack(alignment: .leading, spacing: 10) {
       header(wide: wide)
-      AgentTranscript(run: selected)
+      AgentTranscript(chat: chat, run: selected)
         .frame(maxHeight: .infinity)
       input
     }

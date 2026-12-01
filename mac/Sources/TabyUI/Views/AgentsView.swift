@@ -19,18 +19,27 @@ struct AgentsView: View {
 
   /// Nur für Snapshots: feste Läufe statt dem Zustand der App.
   private let previewRuns: [AgentRun]?
+  private let previewScrolledUp: Bool
+  private let workspace: AgentWorkspace
 
-  init(installed: Bool? = nil, runs: [AgentRun]? = nil, chat: AgentChatState = .shared) {
+  init(installed: Bool? = nil, runs: [AgentRun]? = nil, chat: AgentChatState = .shared,
+       showControls: Bool = false, scrolledUp: Bool = false, workspace: AgentWorkspace = .live) {
     _installed = State(initialValue: installed)
+    _showControls = State(initialValue: showControls)
     previewRuns = runs
+    previewScrolledUp = scrolledUp
+    self.workspace = workspace
     _chat = ObservedObject(wrappedValue: chat)
   }
 
   private var runs: [AgentRun] { previewRuns ?? model.state?.agentRuns ?? [] }
   private var selected: AgentRun? { AgentChatLogic.selected(runs, chat: chat) }
 
+  /// Höhe des Verlaufs in der Notch: Inhaltsgrenze minus Kopfzeile, Eingabe und Abstände (wächst ausgeklappt mit).
+  static let transcriptHeight: CGFloat = TabLayout.maxContentHeight - 118
+
   var body: some View {
-    VStack(alignment: .leading, spacing: 20) {
+    VStack(alignment: .leading, spacing: 10) {
       // Titel und Zähler stehen im Kopf der Insel. Hier nur leise Knöpfe: Meldungen/Hinweise (···) und Einrichten.
       HStack(spacing: 6) {
         Spacer(minLength: 0)
@@ -45,18 +54,27 @@ struct AgentsView: View {
         .help("Meldungen aus Claude Code und Hinweise zum Einrichten")
         .accessibilityLabel("Meldungen und Hinweise")
       }
-      .padding(.bottom, -8)
-      if showMore { noticeCard.transition(.opacity) }
-      if installed == false {
-        Text("Noch nicht eingerichtet. Freigaben fragt Claude Code erst hier, wenn du oben „Einrichten“ wählst.")
-          .font(.system(size: 12))
-          .foregroundStyle(Theme.tertiary)
-          .fixedSize(horizontal: false, vertical: true)
-      }
+      .padding(.bottom, -4)
+      // Freigaben bleiben immer sichtbar (nicht im Scrollbereich).
       if !model.agentRequests.isEmpty { waitingSection }
-      if !running.isEmpty { runningSection }
-      if !finished.isEmpty { finishedSection }
-      chatSection
+      // Alles andere scrollt gemeinsam mit dem Verlauf; die Eingabe bleibt unten stehen.
+      AgentTranscript(chat: chat, run: selected, showsRequests: false, maxHeight: Self.transcriptHeight,
+                      previewScrolledUp: previewScrolledUp) {
+        VStack(alignment: .leading, spacing: 20) {
+          if showMore { noticeCard.transition(.opacity) }
+          if installed == false {
+            Text("Noch nicht eingerichtet. Freigaben fragt Claude Code erst hier, wenn du oben „Einrichten“ wählst.")
+              .font(.system(size: 12))
+              .foregroundStyle(Theme.tertiary)
+              .fixedSize(horizontal: false, vertical: true)
+          }
+          if !running.isEmpty { runningSection }
+          if !finished.isEmpty { finishedSection }
+          chatHeader
+        }
+        .padding(.bottom, 2)
+      }
+      AgentInputBar(chat: chat, run: selected)
       if let error { Banner(symbol: "exclamationmark.triangle.fill", text: error, tint: Theme.red) }
     }
     .animation(Theme.ease(0.32), value: installed)
@@ -181,17 +199,19 @@ struct AgentsView: View {
       ? "läuft" : [steps, elapsed].compactMap { $0 }.joined(separator: " · ")
   }
 
-  /// Verlauf des gewählten Laufs mit Eingabe; Kontrollfeld und „Neu“ dahinter als leise Textknöpfe.
-  private var chatSection: some View {
-    VStack(alignment: .leading, spacing: 6) {
+  /// Kopf des Verlaufs; das Kontrollfeld klappt in der schmalen Notch darunter über die volle Breite auf
+  /// (in der Seitenspalte der Insel steht es rechts), damit es den Verlauf nie zusammendrückt.
+  private var chatHeader: some View {
+    VStack(alignment: .leading, spacing: 10) {
       HStack(spacing: 6) {
         RuhigCap(text: selected.map { "Verlauf · \(AgentRunLogic.title($0))" } ?? "Neue Aufgabe")
+          .lineLimit(1)
         if !controlsInSidePane {
           Button(showControls ? "Kontrollfeld ausblenden" : "Kontrollfeld") {
             withAnimation(Theme.ease(0.32)) { showControls.toggle() }
           }
           .buttonStyle(RuhigLinkStyle())
-          .help("Ordner, Laufzeit, geänderte Dateien und Freigaben des Laufs")
+          .help("Ordner, Ausgaben, Änderungen und Freigaben des Laufs")
         }
         if selected != nil {
           Button("Neue Aufgabe") { chat.startNew() }
@@ -199,15 +219,10 @@ struct AgentsView: View {
             .help("Eine neue Aufgabe beginnen")
         }
       }
-      HStack(alignment: .top, spacing: 12) {
-        VStack(alignment: .leading, spacing: 8) {
-          AgentTranscript(run: selected, showsRequests: false, maxHeight: 130)
-          AgentInputBar(chat: chat, run: selected)
-        }
-        .frame(maxWidth: .infinity, alignment: .topLeading)
-        if !controlsInSidePane && showControls {
-          AgentControlPanel(chat: chat, run: selected).frame(width: 130).transition(.opacity)
-        }
+      if !controlsInSidePane && showControls {
+        AgentControlPanel(chat: chat, run: selected, workspace: workspace, compact: true)
+          .padding(.bottom, 6)
+          .transition(.opacity)
       }
     }
   }

@@ -641,6 +641,7 @@ private struct RelayServerSection: View {
     // Gehört zu den Erinnerungen darüber (keine eigene Linie). Ohne Server laufen Erinnerungen und Antworten nur, solange der Mac wach ist (sagt der Titel).
     PanelRow(title: "Eigener Server (wenn der Mac schläft)") { OnOffChip(isOn: $enabled) }
       .task { if !snapshot { hasKey = await model.services.hasRelayKey() } }
+      .task { await loadModels() }
     if enabled {
       Text("Läuft auf deinem Server, z. B. Ubuntu mit Docker. Keine Portweiterleitung nötig; unterwegs per Tailscale.")
         .font(.system(size: 11)).foregroundStyle(Theme.tertiary).fixedSize(horizontal: false, vertical: true)
@@ -687,6 +688,7 @@ private struct RelayServerSection: View {
           }
         }
         if let modelsNote { Text(modelsNote).font(.system(size: 11)).foregroundStyle(Theme.warn) }
+        else if models.isEmpty && !snapshot { Text("Modellliste wird geladen …").font(.system(size: 11)).foregroundStyle(Theme.tertiary) }
         Text("Der Server antwortet dann selbst über OpenRouter. Lege dafür in der .env OPENROUTER_API_KEY an (am besten ein eigener Schlüssel mit Ausgabelimit). Aufgaben und Termine der nächsten 7 Tage liegen als Kopie auf deinem Server.")
           .font(.system(size: 11)).foregroundStyle(Theme.tertiary).fixedSize(horizontal: false, vertical: true)
         if let ready = assistantReady {

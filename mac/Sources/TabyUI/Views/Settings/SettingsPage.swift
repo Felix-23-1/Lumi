@@ -96,3 +96,49 @@ public enum SettingsEntry {
 enum SettingsLayout {
   case compact, window
 }
+
+// MARK: - Suche
+
+extension SettingsPage {
+  /// Stichworte der Seite für die Suche (Namen von Schaltern, Karten und Diensten, wie sie auf der Seite stehen).
+  var keywords: [String] {
+    switch self {
+    case .general: ["Darstellung", "Thema", "Ruhig dunkel", "Pfirsich", "Salbei", "Fliederwolke", "Rosenerde", "Pflaumenabend",
+                    "Innenfläche als Karte", "Hell", "Dunkel", "Start", "Chatverlauf", "Reiter", "Lizenz", "Lizenzschlüssel",
+                    "Sicherungen", "Backup", "Diagnose"]
+    case .notch: ["Geschlossene Notch", "Wohnort", "Wetter", "Eigener Text", "Durchrollende Zeilen"]
+    case .model: ["OpenRouter", "Modell", "API-Schlüssel", "Schlüssel", "Ollama", "LM Studio", "Apple Intelligence",
+                  "Eigener Anbieter", "Kosten", "Verbrauch", "Briefing-Modell"]
+    case .agents: ["Claude Code", "Agent", "Anmelden", "Login", "Lumi Agenten", "Arbeitsordner", "Grenzen", "Sandbox"]
+    case .accounts: ["Kalender", "Apple Kalender", "Google", "Microsoft", "Outlook", "CalDAV", "Apple Erinnerungen",
+                     "Notion", "Mail", "IMAP", "Konten"]
+    case .tasks: ["Kategorien", "Ordner", "Symbole", "Reihenfolge"]
+    case .rhythm: ["Tagesstart", "Feierabend", "Planung", "Arbeitszeiten", "Freie Tage", "Fokus", "Nicht stören"]
+    case .assistant: ["Stimme", "Sprechen", "Persönlichkeit", "Ton", "Vorgaben", "Gedächtnis", "Merken", "Diktat"]
+    case .privacy: ["Datenschutz", "Nur lokal", "Protokoll", "Einwilligung", "Cloud", "Daten"]
+    case .connections: ["Telegram", "Lumi unterwegs", "Eigener Server", "lumi-relay", "Relay", "Hermes", "Aufträge an Hermes",
+                        "Webhooks", "n8n", "Zapier", "Element", "Matrix", "Slack", "Teams", "iMessage", "Tailscale",
+                        "PIN", "Erinnerungen per Telegram", "Apple Notizen", "Kurzbefehle"]
+    case .music: ["Spotify", "Liedtext", "Effekt"]
+    case .network: ["Netzwerk", "Wächter", "Geräte", "Ausfälle", "WLAN"]
+    case .connect: ["Export", "Markdown", "MCP", "Schnittstelle", "Obsidian", "Vault"]
+    case .jobs: ["Aufträge", "Geplant", "Zeitplan"]
+    case .shortcuts: ["Tastenkürzel", "Kurzbefehl", "Taste", "Sprechen-Taste"]
+    case .updates: ["Update", "Aktualisieren", "Version", "Neueste Version"]
+    }
+  }
+
+  /// Treffer für die Suche: je Seite höchstens ein Eintrag, mit dem gefundenen Stichwort (oder dem Seitentitel).
+  /// Groß-/Kleinschreibung und Umlaute zählen nicht („lizenz“ findet „Lizenzschlüssel“, „stoeren“ nicht – „storen“ schon).
+  static func search(_ query: String) -> [(page: SettingsPage, hit: String)] {
+    func norm(_ s: String) -> String { s.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil) }
+    let q = norm(query.trimmingCharacters(in: .whitespacesAndNewlines))
+    guard !q.isEmpty else { return [] }
+    return sections.flatMap(\.pages).compactMap { p in
+      if norm(p.title).contains(q) { return (p, p.title) }
+      if let k = p.keywords.first(where: { norm($0).contains(q) }) { return (p, k) }
+      if norm(p.summary).contains(q) { return (p, p.title) }
+      return nil
+    }
+  }
+}

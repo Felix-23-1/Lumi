@@ -1549,7 +1549,7 @@ enum ViewSnapshots {
         AnyView(spec.make().frame(maxHeight: .infinity, alignment: .top))
       }
     } + PackageFourChecks.snapshots + TodayTimelineChecks.snapshots + MeetingPrepChecks.snapshots + ListeningChecks.snapshots + ListenRingChecks.snapshots + MailChecks.snapshots + NetworkChecks.snapshots + NetworkProUIChecks.snapshots + MusicChecks.snapshots + onboardingSpecs
-      + noteSnapshots + ViewChecks.planPickerSnapshots + settingsWindowSnapshots + settingsPageSnapshots + settingsAgentsSnapshots + settingsRhythmSnapshots
+      + noteSnapshots + ViewChecks.planPickerSnapshots + settingsWindowSnapshots + settingsPageSnapshots + settingsAgentsSnapshots + modelListSnapshots + settingsRhythmSnapshots
       + ViewSupportChecks.snapshots
       + TaskNotesChecks.snapshots + TaskStatusChecks.snapshots + TagChecks.snapshots + NoteEditorChecks.snapshots + DrivesChecks.snapshots + HandbookChecks.snapshots + AgentBotChecks.snapshots + NoteFilterChecks.snapshots + TaskCategoryChecks.snapshots + PrivacyViewChecks.snapshots + ObsidianChecks.snapshots + ConnectionHubViewChecks.snapshots
       + UpdatesPageChecks.snapshots
@@ -2394,6 +2394,26 @@ extension ViewSnapshots {
         var view = SettingsView(settings: settings, sources: s.calendarSources, jobs: s.jobs, page: .rhythm, privacyState: s)
         view.pageHeight = 2560
         return wrap(view.tabyPage().frame(maxHeight: .infinity, alignment: .top), model)
+      },
+    ]
+  }
+
+  /// Modellliste bei „Lumi unterwegs“: eine Zeile mit Hover, eine gewählte fett.
+  @MainActor static var modelListSnapshots: [SnapshotSpec] {
+    [
+      SnapshotSpec("settings-model-list-hover", size: CGSize(width: 340, height: 260)) {
+        let models = ["openai/gpt-4o-mini", "anthropic/claude-sonnet-4.5", "google/gemini-2.5-flash",
+                      "mistralai/mistral-large", "deepseek/deepseek-chat"]
+        let view = VStack(alignment: .leading, spacing: 2) {
+          ModelOptionRow(name: models[0], selected: true) {}
+          ModelOptionRow(name: models[1], selected: false, action: {}, previewHover: true)
+          ModelOptionRow(name: models[2], selected: false) {}
+          ModelOptionRow(name: models[3], selected: false) {}
+          ModelOptionRow(name: models[4], selected: false) {}
+        }
+        .padding(8).frame(width: 300, alignment: .leading).background(Theme.surface1)
+        return AnyView(view.padding(20).frame(width: 340, height: 260, alignment: .topLeading).background(Theme.surface1)
+          .environment(\.tabySnapshot, true))
       },
     ]
   }

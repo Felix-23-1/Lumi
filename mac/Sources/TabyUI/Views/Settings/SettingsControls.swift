@@ -193,7 +193,7 @@ struct ModelOptionRow: View {
         .foregroundStyle(Theme.text).lineLimit(1).truncationMode(.middle)
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, 10).padding(.vertical, 6)
-        .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(hover || previewHover ? Theme.surface2 : .clear))
+        .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(hover || previewHover ? Theme.surface3 : .clear))
     }
     .buttonStyle(.plain)
     .onHover { hover = $0 }

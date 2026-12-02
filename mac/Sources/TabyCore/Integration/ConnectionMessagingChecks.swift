@@ -136,6 +136,59 @@ enum ConnectionMessagingChecks {
         try expect(content.count < 4200 && content.contains(String(repeating: "a", count: 4000)) && !content.contains(String(repeating: "a", count: 4001)), "auf 4000 Zeichen gekappt")
       },
 
+      CheckCase("Hermes: Endpunkt mit/ohne /v1, Antwort aus choices, Werkzeug nur mit Adresse und Schlüssel") {
+        try eq(HermesAPI.endpoint("http://100.64.0.5:8642")?.absoluteString, "http://100.64.0.5:8642/v1/chat/completions")
+        try eq(HermesAPI.endpoint("http://100.64.0.5:8642/v1/")?.absoluteString, "http://100.64.0.5:8642/v1/chat/completions")
+        try eq(HermesAPI.endpoint("  ")?.absoluteString, nil)
+        try eq(HermesAPI.answer(Data(#"{"choices":[{"message":{"role":"assistant","content":"Fertig"}}]}"#.utf8)), "Fertig")
+        try eq(HermesAPI.answer(Data(#"{"error":"x"}"#.utf8)), nil)
+        let noKey = try await rig(connections: ConnectionSettings(hermesApiURL: "http://100.64.0.5:8642"))
+        try yes(!noKey.svc.connectionToolDefs().contains { $0.name == "ask_hermes" }, "ohne Schlüssel kein Werkzeug")
+        _ = try noKey.svc.connectionSecret(HermesAPI.keychainAccount).set("k")
+        try yes(noKey.svc.connectionToolDefs().contains { $0.name == "ask_hermes" }, "mit Adresse und Schlüssel da")
+        let pub = try await rig(connections: ConnectionSettings(hermesApiURL: "http://hermes.example.com:8642"))
+        _ = try pub.svc.connectionSecret(HermesAPI.keychainAccount).set("k")
+        try yes(!pub.svc.connectionToolDefs().contains { $0.name == "ask_hermes" }, "http ins Internet wird nicht angeboten")
+      },
+
+      CheckCase("Hermes: Auftrag nur nach Bestätigung; dann POST mit Bearer und Auftrag, Antwort als fremder Inhalt, Protokoll ohne Schlüssel und Auftrag") {
+        let hermes = StubServer([.json(status: 200, body: #"{"choices":[{"message":{"role":"assistant","content":"Repo angelegt"}}]}"#)])
+        let args = #"{"task":"Leg ein Repo projekt-x in Gitea an"}"#
+        let r = try await rig(model: [StubServer.toolCall("ask_hermes", args), StubServer.text("Bestätige bitte.")], hook: hermes,
+                              connections: ConnectionSettings(hermesApiURL: "https://\(hermes.host)"))
+        _ = try r.svc.connectionSecret(HermesAPI.keychainAccount).set("hermesgeheim")
+        _ = try await r.svc.chatSend("Hermes, leg ein Repo an")
+        try eq(hermes.requests.count, 0, "vor der Bestätigung kein Aufruf")
+        let p = try some(r.svc.pending.first, "Bestätigung wartet")
+        try yes(p.confirmation.summary.contains(hermes.host) && p.confirmation.summary.contains("projekt-x"), "Ziel und Auftrag sichtbar")
+        let done = await r.svc.confirmAction(p.confirmation.id)
+        try yes(done.isOk, done.errorMessage ?? "")
+        let sent = try some(hermes.requests.first, "Aufruf")
+        try eq(sent.method, "POST")
+        try eq(sent.url.path, "/v1/chat/completions")
+        try eq(sent.header("Authorization"), "Bearer hermesgeheim")
+        try eq(sent.body?["model"]?.stringValue, "hermes-agent")
+        try eq(sent.body?["messages"]?.arrayValue?.first?["content"]?.stringValue, "Leg ein Repo projekt-x in Gitea an")
+        let audit = await r.svc.listAudit(limit: 10)
+        let entry = try some(audit.first { $0.tool == "ask_hermes" }, "Protokolleintrag")
+        try yes(!entry.summary.contains("hermesgeheim") && !entry.summary.contains("projekt-x"), "ohne Schlüssel und Auftrag")
+        let reply = try some((try r.svc.store.messages.list(limit: 50)).last { ($0.content ?? "").contains("Repo angelegt") }, "Antwort im Verlauf")
+        try yes((reply.content ?? "").contains(ForeignContent.open), "als fremder Inhalt markiert")
+      },
+
+      CheckCase("Hermes: geänderte Adresse nach der Bestätigung führt nichts aus") {
+        let hermes = StubServer([.json(status: 200, body: #"{"choices":[{"message":{"content":"x"}}]}"#)])
+        let r = try await rig(model: [StubServer.toolCall("ask_hermes", #"{"task":"tu was"}"#), StubServer.text("-")], hook: hermes,
+                              connections: ConnectionSettings(hermesApiURL: "https://\(hermes.host)"))
+        _ = try r.svc.connectionSecret(HermesAPI.keychainAccount).set("k")
+        _ = try await r.svc.chatSend("Hermes, tu was")
+        let p = try some(r.svc.pending.first, "Bestätigung wartet")
+        _ = await r.svc.updateSettings(SettingsPatch(connections: ConnectionSettings(hermesApiURL: "https://anders.\(hermes.host)")), apiKey: nil)
+        let done = await r.svc.confirmAction(p.confirmation.id)
+        try yes(!done.isOk, "abgelehnt")
+        try eq(hermes.requests.count, 0, "kein Aufruf")
+      },
+
       CheckCase("Webhook: Nur-lokal blockt fremde Ziele (kein Aufruf), lehnt unbekannte und ausgeschaltete ab; Test zeigt Status") {
         let hookStub = StubServer([.json(status: 200, body: "{}")])
         let hook = hookConfig(hookStub.host)

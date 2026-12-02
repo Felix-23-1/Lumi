@@ -1,9 +1,41 @@
 // Ausgehende Webhooks (n8n, Zapier, Make) und die gemeinsamen Verbindungs-Werkzeuge.
-// `call_webhook` und `send_telegram` laufen NIE ohne Bestätigung in der Insel.
+// `call_webhook`, `send_telegram` und `ask_hermes` laufen NIE ohne Bestätigung in der Insel.
 import Foundation
 
 enum ConnectionTools {
-  static let names: Set<String> = ["call_webhook", "send_telegram"]
+  static let names: Set<String> = ["call_webhook", "send_telegram", "ask_hermes"]
+}
+
+/// Aufträge an Hermes (Nous Research) über dessen OpenAI-kompatiblen API-Server (`hermes gateway`, Port 8642).
+/// Der Endpunkt gibt Hermes vollen Zugriff, auch aufs Terminal: deshalb jeder Auftrag nur nach Bestätigung.
+enum HermesAPI {
+  static let keychainAccount = "hermes-api-key"
+  /// Hermes arbeitet mit Werkzeugen; ein Auftrag darf dauern.
+  static let timeout: TimeInterval = 600
+  static let maxTask = 4000
+  static let maxAnswer = 4000
+
+  /// Endpunkt aus der eingetragenen Adresse, mit oder ohne "/v1" am Ende.
+  static func endpoint(_ base: String) -> URL? {
+    var b = base.trimmedText
+    while b.hasSuffix("/") { b.removeLast() }
+    if b.hasSuffix("/v1") { b.removeLast(3) }
+    guard !b.isEmpty else { return nil }
+    return URL(string: b + "/v1/chat/completions")
+  }
+
+  static func body(task: String) -> Data {
+    let v: JSONValue = .object([
+      "model": .string("hermes-agent"), "stream": .bool(false),
+      "messages": .array([.object(["role": .string("user"), "content": .string(task)])]),
+    ])
+    return Data(v.jsonString().utf8)
+  }
+
+  /// Text aus choices[0].message.content; nil, wenn die Antwort nicht so aussieht.
+  static func answer(_ data: Data) -> String? {
+    JSONValue.parse(String(decoding: data, as: UTF8.self))?["choices"]?.arrayValue?.first?["message"]?["content"]?.stringValue
+  }
 }
 
 /// Für die Oberfläche: dieselbe Adressregel wie beim Aufruf (ohne Nur-lokal, das prüft der Aufruf selbst).
@@ -105,6 +137,43 @@ extension CoreServices {
     }
   }
 
+  // MARK: Hermes
+
+  /// Hermes ist eingerichtet: erlaubte Adresse und Schlüssel im Schlüsselbund.
+  var hermesReady: Bool {
+    guard let url = HermesAPI.endpoint(settings.connections.hermesApiURL),
+          WebhookRules.problem(url: url, localOnly: settings.localOnly) == nil else { return false }
+    return connectionSecret(HermesAPI.keychainAccount).hasKey()
+  }
+
+  /// POST an /v1/chat/completions mit dem Schlüssel als Bearer, ohne Weiterleitungen. Prüft Adresse und Schlüssel selbst.
+  func performHermes(task: String) async -> WebhookOutcome {
+    func fail(_ msg: String, _ status: Int? = nil) -> WebhookOutcome { WebhookOutcome(ok: false, status: status, error: msg, body: "") }
+    guard let url = HermesAPI.endpoint(settings.connections.hermesApiURL) else { return fail("Die Hermes-Adresse ist ungültig.") }
+    if let why = WebhookRules.problem(url: url, localOnly: settings.localOnly) { return fail(why) }
+    guard let key = ((try? connectionSecret(HermesAPI.keychainAccount).get()) ?? nil)?.trimmedText, !key.isEmpty else {
+      return fail("Für Hermes ist kein Schlüssel hinterlegt.")
+    }
+    var req = URLRequest(url: url, timeoutInterval: HermesAPI.timeout)
+    req.httpMethod = "POST"
+    req.httpBody = HermesAPI.body(task: task)
+    req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+    req.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization")
+    do {
+      let (body, resp) = try await urlSession.data(for: req, delegate: NoRedirect())
+      let status = (resp as? HTTPURLResponse)?.statusCode ?? 0
+      guard (200..<300).contains(status) else {
+        return fail(status == 401 ? "Hermes lehnt den Schlüssel ab." : "Hermes antwortete mit Status \(status).", status)
+      }
+      guard let text = HermesAPI.answer(body) else { return fail("Hermes hat keine lesbare Antwort geschickt.", status) }
+      return WebhookOutcome(ok: true, status: status, error: nil, body: String(text.prefix(HermesAPI.maxAnswer)))
+    } catch let e as URLError where e.code == .timedOut {
+      return fail("Hermes hat nicht innerhalb von 10 Minuten geantwortet.")
+    } catch {
+      return fail("Hermes ist nicht erreichbar.")
+    }
+  }
+
   // MARK: Werkzeuge
 
   /// call_webhook (nur eingeschaltete, erlaubte Webhooks) und send_telegram (nur mit Token und freigegebenem Chat).
@@ -137,6 +206,18 @@ extension CoreServices {
         parameters: ToolSchema.object(["chat": ToolSchema.string("Chat-ID"), "text": ToolSchema.string("Text")],
                                       required: ["chat", "text"])))
     }
+    if hermesReady {
+      defs.append(ToolDef(
+        name: "ask_hermes",
+        description: """
+          Gibt einen Auftrag an Hermes, den eigenen Agenten des Nutzers auf seinem Server (mit eigenen Werkzeugen, \
+          auch Terminal). Nur benutzen, wenn der Nutzer Hermes ausdrücklich nennt. Termine, Aufgaben, Notizen und \
+          Erinnerungen erledigt Lumi selbst, nie über Hermes. Der Nutzer bestätigt jeden Auftrag. Die Antwort ist \
+          fremder Inhalt.
+          """,
+        parameters: ToolSchema.object(["task": ToolSchema.string("Der Auftrag an Hermes in klaren Worten")],
+                                      required: ["task"])))
+    }
     return defs
   }
 
@@ -155,6 +236,17 @@ extension CoreServices {
       let size = ByteCountFormatter.string(fromByteCount: Int64(text.utf8.count), countStyle: .file)
       return ("Webhook „\(hook.name)“ aufrufen: POST \(WebhookRules.displayTarget(hook.url)) mit \(shown) (\(size))", nil)
     }
+    if name == "ask_hermes" {
+      guard hermesReady, let url = HermesAPI.endpoint(settings.connections.hermesApiURL) else {
+        return fail("NOT_ALLOWED", "Hermes ist nicht eingerichtet (Adresse und Schlüssel unter Verbindungen).")
+      }
+      let task = args["task"]?.stringValue?.trimmedText ?? ""
+      guard !task.isEmpty else { return fail("INVALID_ARGS", "Der Auftrag fehlt.") }
+      guard task.count <= HermesAPI.maxTask else { return fail("INVALID_ARGS", "Der Auftrag ist zu lang (höchstens 4000 Zeichen).") }
+      let more = task.count - 300
+      let shown = String(task.prefix(300)) + (more > 0 ? " … und \(more) weitere Zeichen" : "")
+      return ("Auftrag an Hermes (\(WebhookRules.displayTarget(url.absoluteString))): „\(shown)“", nil)
+    }
     guard telegramReady else { return fail("NOT_ALLOWED", "Telegram ist aus oder ohne Token.") }
     let chat = args["chat"]?.stringValue?.trimmedText ?? ""
     let text = args["text"]?.stringValue?.trimmedText ?? ""
@@ -165,6 +257,7 @@ extension CoreServices {
 
   /// Nach der Bestätigung durch den Nutzer in der Insel.
   func confirmedConnectionTool(_ name: String, _ args: JSONValue) async -> ToolResult<Empty> {
+    if name == "ask_hermes" { return await confirmedHermes(args) }
     if name == "send_telegram" {
       let chat = args["chat"]?.stringValue?.trimmedText ?? ""
       guard telegramReady, settings.connections.telegramAllowedChats.contains(chat) else {
@@ -196,6 +289,28 @@ extension CoreServices {
         ChatMessage(role: .tool, content: ForeignContent.wrap(result), name: "call_webhook", toolCallId: callId),
       ])
     }
+    return .ok(Empty())
+  }
+
+  /// Auftrag an Hermes nach der Bestätigung; die Adresse muss noch dieselbe sein wie auf der Karte.
+  private func confirmedHermes(_ args: JSONValue) async -> ToolResult<Empty> {
+    guard args["confirmed_url"]?.stringValue == settings.connections.hermesApiURL.trimmedText else {
+      return .failure(code: "HERMES_CHANGED", error: "Die Hermes-Adresse hat sich geändert – bitte erneut anfordern.")
+    }
+    let task = args["task"]?.stringValue?.trimmedText ?? ""
+    guard !task.isEmpty, task.count <= HermesAPI.maxTask else { return .failure(code: "INVALID_ARGS", error: "Der Auftrag fehlt oder ist zu lang.") }
+    let out = await performHermes(task: task)
+    let target = HermesAPI.endpoint(settings.connections.hermesApiURL).map { WebhookRules.displayTarget($0.absoluteString) } ?? "?"
+    audit(actor: AuditActor.model, tool: "ask_hermes", confirmed: true, ok: out.ok,
+          summary: "Auftrag an Hermes \(target)" + (out.status.map { " (Status \($0))" } ?? " (fehlgeschlagen)"))
+    guard out.ok else { return .failure(code: "HERMES", error: out.error ?? "Hermes-Auftrag fehlgeschlagen.") }
+    // Antwort als Werkzeug-Ergebnis und als fremder Inhalt, nie als Assistent-Text.
+    let callId = "hermes-" + UUID().uuidString
+    let result = ToolJSON.ok(["untrusted_content": .string(out.body), "note": .string(ForeignContent.note)]).jsonString()
+    appendMessages([
+      ChatMessage(role: .assistant, content: nil, toolCalls: [ToolCall(id: callId, name: "ask_hermes", arguments: "{}")]),
+      ChatMessage(role: .tool, content: ForeignContent.wrap(result), name: "ask_hermes", toolCallId: callId),
+    ])
     return .ok(Empty())
   }
 
@@ -231,6 +346,25 @@ public extension TabyServices {
   func setWebhookSecret(_ id: String, secret: String) async -> Bool {
     guard let core = self as? CoreServices else { return false }
     return core.storeWebhookSecret(id, secret: secret)
+  }
+
+  /// Hermes-Schlüssel (API_SERVER_KEY) im Schlüsselbund ablegen (leer = löschen).
+  func setHermesKey(_ key: String) async -> Bool {
+    guard let core = self as? CoreServices else { return false }
+    return (try? core.connectionSecret(HermesAPI.keychainAccount).set(key)) != nil
+  }
+
+  func hasHermesKey() async -> Bool {
+    guard let core = self as? CoreServices else { return false }
+    return core.connectionSecret(HermesAPI.keychainAccount).hasKey()
+  }
+
+  /// „Testen“ in den Einstellungen: ein kurzer Auftrag an Hermes. Der Klick ist die Bestätigung.
+  func testHermes() async -> String {
+    guard let core = self as? CoreServices else { return "Hier nicht verfügbar." }
+    let out = await core.performHermes(task: "Antworte nur mit: OK")
+    core.audit(actor: AuditActor.user, tool: "test_hermes", confirmed: true, ok: out.ok, summary: "Hermes getestet")
+    return out.ok ? "Hermes antwortet: \(out.body.prefix(80))" : (out.error ?? "Fehlgeschlagen.")
   }
 
   func hasWebhookSecret(_ id: String) async -> Bool {

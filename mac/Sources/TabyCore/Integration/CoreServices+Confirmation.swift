@@ -50,6 +50,10 @@ extension CoreServices {
         o["confirmed_url"] = .string(hook.url.trimmedText)
         args = .object(o)
       }
+      if name == "ask_hermes", case .object(var o) = args {
+        o["confirmed_url"] = .string(settings.connections.hermesApiURL.trimmedText)
+        args = .object(o)
+      }
     } else if name == "delete_event" || name == "move_event" {
       summary = await describeEventChange(name: name, args: args)
     } else if name == "send_message" {

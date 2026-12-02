@@ -67,6 +67,9 @@ public struct ConnectionSettings: Codable, Equatable, Sendable {
   public var relayAssistant: Bool
   /// Modell für den Server (OpenRouter-Kennung). Leer = Vorgabe des Servers.
   public var relayAssistantModel: String
+  /// Hermes-API (OpenAI-kompatibel, z. B. "http://100.x.y.z:8642") für das Werkzeug ask_hermes. Leer = aus.
+  /// Schlüssel (`API_SERVER_KEY`) nur im Schlüsselbund (`hermes-api-key`).
+  public var hermesApiURL: String
   /// Apple Notizen lesen/anlegen (AppleScript).
   public var appleNotesEnabled: Bool
   /// Lumi darf im Chat Apple-Kurzbefehle starten (jeder Start mit Bestätigung).
@@ -80,8 +83,9 @@ public struct ConnectionSettings: Codable, Equatable, Sendable {
               telegramReminders: Bool = false, telegramReminderLead: Int = 15, telegramPinEnabled: Bool = false,
               relayEnabled: Bool = false, relayURL: String = "", remoteMCPEnabled: Bool = false, remoteMCPPort: Int = 8741,
               remoteMCPWrite: Bool = false, incomingWebhookTailscale: Bool = false, relayAssistant: Bool = false,
-              relayAssistantModel: String = "") {
+              relayAssistantModel: String = "", hermesApiURL: String = "") {
     self.relayAssistant = relayAssistant; self.relayAssistantModel = relayAssistantModel
+    self.hermesApiURL = hermesApiURL
     self.relayEnabled = relayEnabled; self.relayURL = relayURL
     self.remoteMCPEnabled = remoteMCPEnabled; self.remoteMCPPort = min(max(remoteMCPPort, 1024), 65535)
     self.remoteMCPWrite = remoteMCPWrite; self.incomingWebhookTailscale = incomingWebhookTailscale
@@ -111,5 +115,6 @@ public struct ConnectionSettings: Codable, Equatable, Sendable {
     remoteMCPWrite = v(.remoteMCPWrite, d.remoteMCPWrite)
     incomingWebhookTailscale = v(.incomingWebhookTailscale, d.incomingWebhookTailscale)
     relayAssistant = v(.relayAssistant, d.relayAssistant); relayAssistantModel = v(.relayAssistantModel, d.relayAssistantModel)
+    hermesApiURL = v(.hermesApiURL, d.hermesApiURL)
   }
 }

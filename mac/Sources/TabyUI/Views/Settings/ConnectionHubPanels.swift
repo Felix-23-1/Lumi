@@ -73,7 +73,11 @@ struct HermesPanel: View {
   /// Hermes auf einem anderen Rechner: Netz-MCP an (zugleich Not-Aus) und „Nur lesen“ = !remoteWrite.
   @Binding var remote: Bool
   @Binding var remoteWrite: Bool
+  /// Adresse der Hermes-API für Aufträge aus dem Chat (ask_hermes).
+  @Binding var apiURL: String
   let onChange: (HermesInfo) -> Void
+  @State private var apiNote: String?
+  @State private var apiTesting = false
   @State private var remoteStatus: RemoteMCPStatus?
   @State private var remoteYAML: String?
   @State private var remoteNote: String?
@@ -88,8 +92,10 @@ struct HermesPanel: View {
   @State private var exitCode: Int32?
   @State private var testing = false
 
-  init(preview: HermesPreview?, remote: Binding<Bool>, remoteWrite: Binding<Bool>, onChange: @escaping (HermesInfo) -> Void) {
+  init(preview: HermesPreview?, remote: Binding<Bool>, remoteWrite: Binding<Bool>, apiURL: Binding<String> = .constant(""),
+       onChange: @escaping (HermesInfo) -> Void) {
     self.preview = preview
+    _apiURL = apiURL
     _remote = remote
     _remoteWrite = remoteWrite
     self.onChange = onChange
@@ -117,6 +123,8 @@ struct HermesPanel: View {
       }
       PanelLine()
       if remote { remoteSection } else { localSection }
+      PanelLine()
+      tasksSection
     }
     .task { await load() }
     .task(id: "\(remote)-\(remoteWrite)") { await loadRemote() }
@@ -126,6 +134,31 @@ struct HermesPanel: View {
     } message: {
       Text("Aus ~/.hermes/config.yaml auf diesem Mac wird nur der Block „lumi“ entfernt (Sicherung config.yaml.lumi-bak):\n" + staleLines.joined(separator: "\n"))
     }
+  }
+
+  // MARK: Aufträge an Hermes
+
+  @ViewBuilder private var tasksSection: some View {
+    Text("Aufträge an Hermes").font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.text)
+    Text("Im Chat sagst du z. B. „Hermes, …“. Lumi fragt vor jedem Auftrag in der Notch. Auf der VM in ~/.hermes/.env: API_SERVER_ENABLED=true, API_SERVER_KEY=…, API_SERVER_HOST=<Tailscale- oder Heimnetz-Adresse der VM>, dann hermes gateway neu starten.")
+      .font(.system(size: 12)).foregroundStyle(Theme.secondary).fixedSize(horizontal: false, vertical: true)
+    RuhigField(placeholder: "Adresse, z. B. http://100.64.0.5:8642", text: $apiURL, icon: "link", showsReturn: false) { EmptyView() }
+    if !apiURL.trimmingCharacters(in: .whitespaces).isEmpty, let problem = WebhookAddress.problem(apiURL) {
+      Text(problem).font(.system(size: 11)).foregroundStyle(Theme.warn)
+    }
+    ServiceSecretField(placeholder: "API_SERVER_KEY von Hermes",
+                       has: { await model.services.hasHermesKey() },
+                       set: { await model.services.setHermesKey($0) })
+    HStack(spacing: 8) {
+      Button(apiTesting ? "Teste …" : "Testen") {
+        guard !snapshot else { return }
+        apiTesting = true
+        Task { apiNote = await model.services.testHermes(); apiTesting = false }
+      }
+      .buttonStyle(PillButtonStyle(kind: .secondary, compact: true)).disabled(apiTesting || apiURL.trimmingCharacters(in: .whitespaces).isEmpty)
+      Spacer(minLength: 0)
+    }
+    if let apiNote { Text(apiNote).font(.system(size: 12)).foregroundStyle(Theme.secondary).fixedSize(horizontal: false, vertical: true) }
   }
 
   // MARK: Hermes auf einer VM

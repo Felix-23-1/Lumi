@@ -1,0 +1,21 @@
+LUMI LIZENZ – ANLEITUNG
+
+Was in dieser Datei liegt
+- Lumi Lizenz.app: stellt Lizenzschlüssel für Lumi aus.
+- lumi-license-signing-key.txt: der private Schlüssel. Wer ihn hat, kann Lizenzen ausstellen. Niemals ungeschützt herumliegen lassen.
+
+Auf einem anderen Mac einrichten (nur einmal)
+1. Diese Datei mit Doppelklick öffnen und das Passwort eingeben.
+2. „Lumi Lizenz.app“ mit Rechtsklick → „Öffnen“ starten. Beim ersten Start fragt macOS, ob du sicher bist: „Öffnen“ wählen.
+3. Im Fenster auf „Schlüssel-Datei laden …“ klicken und die Datei lumi-license-signing-key.txt wählen.
+   Der Schlüssel landet im Schlüsselbund dieses Macs. Danach brauchst du die Datei nicht mehr.
+
+Lizenz ausstellen
+1. Name, E-Mail und Edition eintragen (Lifetime läuft nie ab).
+2. „Ausstellen“ klicken, dann „Kopieren“.
+3. Die Zeile an den Käufer schicken. Er trägt sie in Lumi unter Einstellungen → Allgemein → Lizenz ein.
+
+Wichtig
+- Das Passwort dieser Datei kennst nur du. Ohne Passwort kommst du nicht an den Schlüssel.
+- Eine zweite Kopie dieser Datei an einem anderen Ort aufbewahren (z. B. zweiter Stick).
+- Der Schlüssel ist nur für Lizenzen da. Er kommt nie in ein Repository oder in Chats.

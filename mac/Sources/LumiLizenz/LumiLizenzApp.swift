@@ -19,6 +19,7 @@ struct IssueView: View {
   @State private var result = ""
   @State private var error: String?
   @State private var copied = false
+  @State private var hasKey = (try? LicenseIssuer.loadKey()) != nil
 
   var body: some View {
     VStack(alignment: .leading, spacing: 14) {
@@ -31,8 +32,13 @@ struct IssueView: View {
           Text("Standard").tag("standard")
         }
       }
+      if !hasKey {
+        Text("Auf diesem Mac ist noch kein Schlüssel. Lade die Schlüssel-Datei aus deinem Backup.")
+          .font(.system(size: 12)).foregroundStyle(.secondary)
+        Button("Schlüssel-Datei laden …") { importKey() }
+      }
       HStack {
-        Button("Ausstellen") { issue() }.keyboardShortcut(.defaultAction)
+        Button("Ausstellen") { issue() }.keyboardShortcut(.defaultAction).disabled(!hasKey)
         if !result.isEmpty {
           Button(copied ? "Kopiert" : "Kopieren") {
             NSPasteboard.general.clearContents()
@@ -51,6 +57,24 @@ struct IssueView: View {
       }
     }
     .padding(20)
+  }
+
+  /// Schlüssel-Datei aus dem Backup wählen; er wird im Schlüsselbund dieses Macs abgelegt.
+  private func importKey() {
+    let panel = NSOpenPanel()
+    panel.message = "Schlüssel-Datei aus deinem Backup wählen"
+    panel.canChooseDirectories = false
+    guard panel.runModal() == .OK, let url = panel.url else { return }
+    guard let text = try? String(contentsOf: url, encoding: .utf8), let key = LicenseIssuer.parseKey(text) else {
+      error = "Das ist keine gültige Schlüssel-Datei."
+      return
+    }
+    do {
+      try LicenseIssuer.storeKey(key)
+      hasKey = true; error = nil
+    } catch {
+      self.error = error.localizedDescription
+    }
   }
 
   private func issue() {

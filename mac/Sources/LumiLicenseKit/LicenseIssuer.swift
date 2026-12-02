@@ -42,6 +42,22 @@ public enum LicenseIssuer {
     return f.string(from: now)
   }
 
+  /// Liest einen privaten Schlüssel aus Text (base64 der 32 Bytes, eine Zeile); nil, wenn es keiner ist.
+  public static func parseKey(_ text: String) -> Curve25519.Signing.PrivateKey? {
+    guard let raw = Data(base64Encoded: text.trimmingCharacters(in: .whitespacesAndNewlines)) else { return nil }
+    return try? Curve25519.Signing.PrivateKey(rawRepresentation: raw)
+  }
+
+  /// Legt den Schlüssel im Schlüsselbund dieses Macs ab (ersetzt einen vorhandenen).
+  public static func storeKey(_ key: Curve25519.Signing.PrivateKey) throws {
+    let base: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: keychainService,
+                               kSecAttrAccount as String: keychainAccount]
+    SecItemDelete(base as CFDictionary)
+    var add = base
+    add[kSecValueData as String] = Data(key.rawRepresentation.base64EncodedString().utf8)
+    guard SecItemAdd(add as CFDictionary, nil) == errSecSuccess else { throw Failure.invalidInput("Der Schlüssel konnte nicht im Schlüsselbund gespeichert werden.") }
+  }
+
   /// Privater Schlüssel aus dem Schlüsselbund (macOS fragt beim ersten Mal nach dem Passwort).
   public static func loadKey() throws -> Curve25519.Signing.PrivateKey {
     let query: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: keychainService,

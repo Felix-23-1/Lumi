@@ -824,7 +824,7 @@ private struct OpenBoard: View {
           .font(.system(size: 14))
           .foregroundStyle(lit ? Theme.text : Theme.tertiary)
           .frame(width: 28, height: 28)
-          .background(Circle().fill(active ? Theme.surface3 : Theme.surface2))
+          .background { if active && !expanded { Circle().fill(Theme.surface3) } }
         Text(t.title)
           .font(.system(size: 13, weight: active ? .semibold : .regular))
           .foregroundStyle(lit ? Theme.text : Theme.secondary)

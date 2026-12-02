@@ -17,6 +17,17 @@ enum UpdatesPageChecks {
         try expectEqual(UpdatesPageLogic.shortDate("18.10.2026"), "18.10.2026", "unbekanntes Format bleibt")
         try expectEqual(UpdatesPageLogic.notesText(sample.notes)?.hasPrefix("Neu: Obsidian"), true)
       },
+      CheckCase("Einstellungen-Suche: findet Stichworte ohne Groß/Klein und Umlaute, leer = nichts") {
+        let unterwegs = SettingsPage.search("lumi unterwegs")
+        try expectEqual(unterwegs.first?.page, .connections)
+        try expectEqual(unterwegs.first?.hit, "Lumi unterwegs")
+        try expectEqual(SettingsPage.search("LIZENZ").first?.page, .general)
+        try expectEqual(SettingsPage.search("Stoeren").isEmpty, true, "ae/oe-Schreibweise ist kein Umlaut")
+        try expectEqual(SettingsPage.search("storen").first?.page, .rhythm, "Umlaut ohne Punkte")
+        try expectEqual(SettingsPage.search("KI-Modell").first?.page, .model, "Seitentitel")
+        try expectEqual(SettingsPage.search("  ").isEmpty, true)
+        try expectEqual(Set(SettingsPage.search("e").map(\.page)).count, SettingsPage.search("e").count, "je Seite ein Treffer")
+      },
       CheckCase("Updates-Seite: leere Notizen fehlen, leere Quelle zeigt die GitHub-Adresse") {
         try expectEqual(UpdatesPageLogic.notesText(nil), nil)
         try expectEqual(UpdatesPageLogic.notesText(" \n "), nil)

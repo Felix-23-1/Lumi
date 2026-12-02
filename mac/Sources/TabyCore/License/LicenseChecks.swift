@@ -1,5 +1,6 @@
 import CryptoKit
 import Foundation
+import LumiLicenseKit
 
 enum LicenseChecks {
   private static func issue(_ owner: Curve25519.Signing.PrivateKey, name: String = "Anna", email: String = "a@b.de") throws -> String {
@@ -14,6 +15,19 @@ enum LicenseChecks {
       LicenseRules.state(trialStartedOn: start, today: today, key: key, publicKey: pub)
     }
     return [
+      CheckCase("Lizenz-Programm: ausgestellter Schlüssel wird von der App angenommen, falsche Eingaben abgelehnt") {
+        let k = try LicenseIssuer.issue(name: " Felix ", email: "f@x.de", edition: "lifetime", issued: "2026-12-02", key: owner)
+        guard case .success(let p) = LicenseRules.validate(key: k, publicKey: pub) else { try expect(false, "App lehnt ab"); return }
+        try expectEqual(p, LicensePayload(email: "f@x.de", name: "Felix", issued: "2026-12-02", edition: "lifetime"))
+        let other = Curve25519.Signing.PrivateKey()
+        let foreign = try LicenseIssuer.issue(name: "A", email: "a@b.de", edition: "standard", issued: "2026-12-02", key: other)
+        if case .success = LicenseRules.validate(key: foreign, publicKey: pub) { try expect(false, "fremder Schlüssel angenommen") }
+        for (n, e, ed) in [("", "a@b.de", "lifetime"), ("A", "kein-at", "lifetime"), ("A", "a@b.de", "gold")] {
+          var failed = false
+          do { _ = try LicenseIssuer.issue(name: n, email: e, edition: ed, issued: "2026-12-02", key: owner) } catch { failed = true }
+          try expect(failed, "abgelehnt: \(n) \(e) \(ed)")
+        }
+      },
       CheckCase("Lizenz: Testtage zählen über Monats- und Jahreswechsel, 14 Tage dann vorbei") {
         try expectEqual(state("2026-12-25", "2026-12-25"), .trial(daysLeft: 14))
         try expectEqual(state("2026-12-25", "2027-01-03"), .trial(daysLeft: 5))

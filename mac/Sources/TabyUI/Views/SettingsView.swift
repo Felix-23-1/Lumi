@@ -62,6 +62,8 @@ struct SettingsView: View {
   @State var copied: String?
   @State var voices: [VoiceInfo] = []
   @State var page: SettingsPage = .model
+  /// Suche über alle Seiten (Titel, Stichworte, Beschreibung).
+  @State var settingsQuery = ""
   @State var shortcutNames: [String] = []
   @State var apps: [AppInfo] = []
   @State var appSearch = ""
@@ -158,15 +160,20 @@ struct SettingsView: View {
       // Seitenleiste aus Zeilen statt List: eine List rendert in den Snapshots nicht.
       SettingsScroll {
         VStack(alignment: .leading, spacing: 18) {
-          ForEach(SettingsPage.sections, id: \.label) { section in
-            VStack(alignment: .leading, spacing: 2) {
-              RuhigCap(text: section.label).padding(.leading, 10).padding(.bottom, 2)
-              ForEach(section.pages) { p in
-                SidebarRow(title: p.title, symbol: p.symbol, selected: page == p) {
-                  withAnimation(Theme.snappy) { page = p }
+          settingsSearchField
+          if settingsQuery.trimmingCharacters(in: .whitespaces).isEmpty {
+            ForEach(SettingsPage.sections, id: \.label) { section in
+              VStack(alignment: .leading, spacing: 2) {
+                RuhigCap(text: section.label).padding(.leading, 10).padding(.bottom, 2)
+                ForEach(section.pages) { p in
+                  SidebarRow(title: p.title, symbol: p.symbol, selected: page == p) {
+                    withAnimation(Theme.snappy) { page = p }
+                  }
                 }
               }
             }
+          } else {
+            settingsSearchResults
           }
         }
         .padding(8)
@@ -197,6 +204,26 @@ struct SettingsView: View {
     .frame(minWidth: 720, minHeight: 520)
   }
 
+  var settingsSearchField: some View {
+    RuhigField(placeholder: "Einstellungen durchsuchen", text: $settingsQuery, icon: "magnifyingglass", showsReturn: false) { EmptyView() }
+  }
+
+  /// Treffer der Suche; ein Klick öffnet die Seite. Das gefundene Stichwort steht vorn, die Seite dahinter.
+  var settingsSearchResults: some View {
+    let hits = SettingsPage.search(settingsQuery)
+    return VStack(alignment: .leading, spacing: 2) {
+      if hits.isEmpty {
+        Text("Nichts gefunden").font(.system(size: 12)).foregroundStyle(Theme.tertiary).padding(.leading, 10)
+      }
+      ForEach(hits, id: \.page) { h in
+        SidebarRow(title: h.hit == h.page.title ? h.page.title : "\(h.hit) · \(h.page.title)", symbol: h.page.symbol,
+                   selected: page == h.page) {
+          withAnimation(Theme.snappy) { page = h.page }
+        }
+      }
+    }
+  }
+
   /// Kompakt in der Insel: Chip-Leiste oben, Bereich darunter; ganze Fenster öffnet der Knopf.
   var compactLayout: some View {
     VStack(alignment: .leading, spacing: 10) {
@@ -209,7 +236,8 @@ struct SettingsView: View {
       }
       if let error { Banner(symbol: "exclamationmark.circle.fill", text: error, tint: Theme.warn) }
       // Ein Menü statt Chip-Wolke: die Insel bleibt niedrig, alle Themen sind trotzdem da.
-      pageMenu
+      settingsSearchField
+      if settingsQuery.trimmingCharacters(in: .whitespaces).isEmpty { pageMenu } else { settingsSearchResults }
       CappedScroll(maxHeight: pageHeight) {
         VStack(alignment: .leading, spacing: 10) { pageContent }
           .id(page)

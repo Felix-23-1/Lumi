@@ -622,9 +622,19 @@ private struct RelayServerSection: View {
   @State private var hasKey = false
   @State private var result: (ok: Bool, text: String)?
   @State private var busy = false
+  @State private var models: [String] = []
+  @State private var modelsNote: String?
 
   private var problem: String? {
     url.trimmingCharacters(in: .whitespaces).isEmpty ? nil : model.services.relayAddressProblem(url)
+  }
+
+  /// OpenRouter-Liste einmal laden (beim Öffnen des Menüs).
+  private func loadModels() async {
+    guard models.isEmpty, !snapshot else { return }
+    let r = await model.services.relayAssistantModels()
+    models = r.value ?? []
+    modelsNote = r.value == nil ? r.errorMessage : nil
   }
 
   var body: some View {
@@ -667,8 +677,16 @@ private struct RelayServerSection: View {
         .font(.system(size: 11)).foregroundStyle(Theme.tertiary).fixedSize(horizontal: false, vertical: true)
       PanelRow(title: "Lumi unterwegs (wenn der Mac schläft)") { OnOffChip(isOn: $assistant) }
       if assistant {
-        RuhigField(placeholder: "Modell, leer = Vorgabe des Servers", text: $assistantModel,
-                   icon: "cpu", showsReturn: false) { EmptyView() }
+        HStack(spacing: 8) {
+          Text("Modell").font(.system(size: 12)).foregroundStyle(Theme.secondary)
+          Spacer(minLength: 0)
+          ModelValueMenu(value: assistantModel, placeholder: "Vorgabe des Servers", models: models,
+                         onOpen: { Task { await loadModels() } }) { assistantModel = $0 }
+          if !assistantModel.isEmpty {
+            Button("Vorgabe") { assistantModel = "" }.buttonStyle(PillButtonStyle(kind: .ghost, compact: true))
+          }
+        }
+        if let modelsNote { Text(modelsNote).font(.system(size: 11)).foregroundStyle(Theme.warn) }
         Text("Der Server antwortet dann selbst über OpenRouter. Lege dafür in der .env OPENROUTER_API_KEY an (am besten ein eigener Schlüssel mit Ausgabelimit). Aufgaben und Termine der nächsten 7 Tage liegen als Kopie auf deinem Server.")
           .font(.system(size: 11)).foregroundStyle(Theme.tertiary).fixedSize(horizontal: false, vertical: true)
         if let ready = assistantReady {

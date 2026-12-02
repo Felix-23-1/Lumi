@@ -242,3 +242,11 @@ extension CoreServices {
                           [.text(StoreIds.make()), .text(String(decoding: data, as: UTF8.self)), .text(LocalTime.format(at))])
   }
 }
+
+public extension TabyServices {
+  /// Modelle für „Lumi unterwegs“: die öffentliche OpenRouter-Liste (ohne Schlüssel; der Server nutzt seinen eigenen).
+  func relayAssistantModels() async -> ToolResult<[String]> {
+    guard let core = self as? CoreServices else { return .failure(code: "UNAVAILABLE", error: "Hier nicht verfügbar.") }
+    return await LlmModels.list(baseUrl: LlmProviders.openRouter.baseUrl, apiKey: nil, session: core.options.session)
+  }
+}

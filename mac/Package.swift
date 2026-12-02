@@ -44,13 +44,15 @@ let package = Package(
     .executable(name: "TabyEval", targets: ["TabyEval"]),
     .executable(name: "taby-hook-relay", targets: ["TabyHookRelay"]),
     .executable(name: "lumi-mcp", targets: ["TabyMCP"]),
+    // Nur für den Besitzer: Lizenzschlüssel ausstellen (scripts/license-app.sh baut die App).
+    .executable(name: "LumiLizenz", targets: ["LumiLizenz"]),
   ],
   targets: [
     // Kern ohne Oberfläche: Verträge, Speicher, Werkzeuge, Modell, Planer,
     // Kalender, Claude-Code-Anbindung. Prüfungen liegen je Bereich daneben.
     .target(
       name: "TabyCore",
-      dependencies: matrixDependencies,
+      dependencies: matrixDependencies + ["LumiLicenseKit"],
       swiftSettings: matrixSwiftSettings,
       linkerSettings: [
         .linkedLibrary("sqlite3"),
@@ -73,6 +75,9 @@ let package = Package(
     // MCP-Server (stdio) für Hermes/Claude: wird vom MCP-Client gestartet und
     // reicht Werkzeug-Aufrufe per Unix-Socket an die laufende App weiter.
     .executableTarget(name: "TabyMCP", dependencies: ["TabyCore"]),
+    // Ausstellen von Lizenzschlüsseln (ohne Abhängigkeiten), geteilt von LumiLizenz und den Prüfungen.
+    .target(name: "LumiLicenseKit"),
+    .executableTarget(name: "LumiLizenz", dependencies: ["LumiLicenseKit"]),
   ] + matrixTargets,
   swiftLanguageModes: [.v5]
 )

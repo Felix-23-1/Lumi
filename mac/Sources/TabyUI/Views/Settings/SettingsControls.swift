@@ -151,18 +151,50 @@ struct ModelValueMenu: View {
       if snapshot {
         label
       } else {
-        Menu {
-          if models.isEmpty { Text("Keine Vorschläge. „Modelle laden“ holt die Liste.") }
-          ForEach(models, id: \.self) { m in Button(m) { pick(m) } }
-        } label: { label }
-          .menuStyle(.borderlessButton)
-          .menuIndicator(.hidden)
+        // Eigene Liste statt Menü: Zeilen färben sich beim Darüberfahren in der Themenfarbe.
+        Button { open = true; onOpen() } label: { label }
+          .buttonStyle(.plain)
           .fixedSize()
-          .simultaneousGesture(TapGesture().onEnded { onOpen() })
+          .popover(isPresented: $open, arrowEdge: .bottom) {
+            ScrollView {
+              VStack(alignment: .leading, spacing: 2) {
+                if models.isEmpty {
+                  Text("Lädt …").font(.system(size: 12)).foregroundStyle(Theme.tertiary).padding(8)
+                }
+                ForEach(models, id: \.self) { m in
+                  ModelOptionRow(name: m, selected: m == value) { pick(m); open = false }
+                }
+              }
+              .padding(8)
+            }
+            .frame(width: 300, height: 320)
+            .background(Theme.surface1)
+          }
       }
     }
     .help("Modell auswählen")
     .accessibilityLabel("Modell im Chat: \(value.isEmpty ? placeholder : value)")
+  }
+  @State private var open = false
+}
+
+/// Eine Zeile der Modellliste: beim Darüberfahren dunkler (Theme), die gewählte fett.
+private struct ModelOptionRow: View {
+  let name: String
+  let selected: Bool
+  let action: () -> Void
+  @State private var hover = false
+
+  var body: some View {
+    Button(action: action) {
+      Text(name).font(.system(size: 13, weight: selected ? .semibold : .regular))
+        .foregroundStyle(Theme.text).lineLimit(1).truncationMode(.middle)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 10).padding(.vertical, 6)
+        .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(hover ? Theme.surface2 : .clear))
+    }
+    .buttonStyle(.plain)
+    .onHover { hover = $0 }
   }
 }
 

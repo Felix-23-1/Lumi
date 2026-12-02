@@ -6,3 +6,10 @@ secrets.json
 mac/.build/
 mac/.swiftpm/
 mac/build/
+# Geheimnisse und Backups nie einchecken
+.env
+.env.*
+*.env
+lumi-license-signing-key*
+*Lizenz-Backup*.dmg
+claude-security-guidance-*/

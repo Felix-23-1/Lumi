@@ -15,6 +15,13 @@ enum LicenseChecks {
       LicenseRules.state(trialStartedOn: start, today: today, key: key, publicKey: pub)
     }
     return [
+      CheckCase("Lizenz-Programm: Schlüssel-Datei wird gelesen, Müll und leere Datei abgelehnt") {
+        let k = Curve25519.Signing.PrivateKey()
+        let line = k.rawRepresentation.base64EncodedString() + "\n"
+        try expectEqual(LicenseIssuer.parseKey(line)?.publicKey.rawRepresentation, k.publicKey.rawRepresentation)
+        try expectEqual(LicenseIssuer.parseKey("kein schluessel") == nil, true)
+        try expectEqual(LicenseIssuer.parseKey("") == nil, true)
+      },
       CheckCase("Lizenz-Programm: ausgestellter Schlüssel wird von der App angenommen, falsche Eingaben abgelehnt") {
         let k = try LicenseIssuer.issue(name: " Felix ", email: "f@x.de", edition: "lifetime", issued: "2026-12-02", key: owner)
         guard case .success(let p) = LicenseRules.validate(key: k, publicKey: pub) else { try expect(false, "App lehnt ab"); return }

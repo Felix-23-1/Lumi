@@ -24,9 +24,9 @@ enum HermesAPI {
     return URL(string: b + "/v1/chat/completions")
   }
 
-  static func body(task: String) -> Data {
+  static func body(task: String, stream: Bool = false) -> Data {
     let v: JSONValue = .object([
-      "model": .string("hermes-agent"), "stream": .bool(false),
+      "model": .string("hermes-agent"), "stream": .bool(stream),
       "messages": .array([.object(["role": .string("user"), "content": .string(task)])]),
     ])
     return Data(v.jsonString().utf8)
@@ -35,6 +35,23 @@ enum HermesAPI {
   /// Text aus choices[0].message.content; nil, wenn die Antwort nicht so aussieht.
   static func answer(_ data: Data) -> String? {
     JSONValue.parse(String(decoding: data, as: UTF8.self))?["choices"]?.arrayValue?.first?["message"]?["content"]?.stringValue
+  }
+}
+
+extension HermesAPI {
+  static func withoutDirect(_ argumentsJSON: String) -> String {
+    guard case .object(var o)? = JSONValue.parse(argumentsJSON.isEmpty ? "{}" : argumentsJSON) else { return argumentsJSON }
+    o["direct"] = nil
+    return JSONValue.object(o).jsonString()
+  }
+
+  /// Eine SSE-Zeile: `data: {chunk}` liefert den Textanteil, `data: [DONE]` das Ende; andere Zeilen nil.
+  static func sse(_ line: String) -> (text: String, done: Bool)? {
+    guard line.hasPrefix("data:") else { return nil }
+    let payload = line.dropFirst(5).trimmingCharacters(in: .whitespaces)
+    if payload == "[DONE]" { return ("", true) }
+    let text = JSONValue.parse(payload)?["choices"]?.arrayValue?.first?["delta"]?["content"]?.stringValue ?? ""
+    return (text, false)
   }
 }
 
@@ -147,7 +164,8 @@ extension CoreServices {
   }
 
   /// POST an /v1/chat/completions mit dem Schlüssel als Bearer, ohne Weiterleitungen. Prüft Adresse und Schlüssel selbst.
-  func performHermes(task: String) async -> WebhookOutcome {
+  /// Mit `onPartial` als Strom (SSE, gesamter bisheriger Text); liefert der Server stattdessen einfaches JSON, gilt das.
+  func performHermes(task: String, onPartial: (@Sendable (String) -> Void)? = nil) async -> WebhookOutcome {
     func fail(_ msg: String, _ status: Int? = nil) -> WebhookOutcome { WebhookOutcome(ok: false, status: status, error: msg, body: "") }
     guard let url = HermesAPI.endpoint(settings.connections.hermesApiURL) else { return fail("Die Hermes-Adresse ist ungültig.") }
     if let why = WebhookRules.problem(url: url, localOnly: settings.localOnly) { return fail(why) }
@@ -156,22 +174,88 @@ extension CoreServices {
     }
     var req = URLRequest(url: url, timeoutInterval: HermesAPI.timeout)
     req.httpMethod = "POST"
-    req.httpBody = HermesAPI.body(task: task)
+    req.httpBody = HermesAPI.body(task: task, stream: onPartial != nil)
     req.setValue("application/json", forHTTPHeaderField: "Content-Type")
     req.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization")
     do {
-      let (body, resp) = try await urlSession.data(for: req, delegate: NoRedirect())
+      let (bytes, resp) = try await urlSession.bytes(for: req, delegate: NoRedirect())
       let status = (resp as? HTTPURLResponse)?.statusCode ?? 0
       guard (200..<300).contains(status) else {
         return fail(status == 401 ? "Hermes lehnt den Schlüssel ab." : "Hermes antwortete mit Status \(status).", status)
       }
-      guard let text = HermesAPI.answer(body) else { return fail("Hermes hat keine lesbare Antwort geschickt.", status) }
-      return WebhookOutcome(ok: true, status: status, error: nil, body: String(text.prefix(HermesAPI.maxAnswer)))
+      let throttle = onPartial.map { PartialThrottle(emit: $0) }
+      defer { throttle?.finish() }
+      var text = "", plain = ""
+      for try await line in bytes.lines {
+        if let e = HermesAPI.sse(line) {
+          if e.done { break }
+          let room = HermesAPI.maxAnswer - text.count
+          guard room > 0 else { break }
+          let piece = String(e.text.prefix(room))
+          text += piece
+          if !piece.isEmpty { throttle?.append(piece) }
+        } else if text.isEmpty, plain.count <= 1_000_000 {
+          plain += line + "\n"  // kein SSE: ganze Antwort als JSON
+        }
+      }
+      if text.isEmpty { text = HermesAPI.answer(Data(plain.utf8)).map { String($0.prefix(HermesAPI.maxAnswer)) } ?? "" }
+      guard !text.isEmpty else { return fail("Hermes hat keine lesbare Antwort geschickt.", status) }
+      return WebhookOutcome(ok: true, status: status, error: nil, body: text)
     } catch let e as URLError where e.code == .timedOut {
       return fail("Hermes hat nicht innerhalb von 10 Minuten geantwortet.")
     } catch {
       return fail("Hermes ist nicht erreichbar.")
     }
+  }
+
+  /// `/hermes <Auftrag>` im Mac-Chat (nie Telegram). Ohne Rückfrage bei „selbst geschrieben“ und „nie fragen“, sonst als Karte.
+  /// nil: kein Hermes-Befehl, der Text geht den normalen Weg.
+  func hermesCommand(_ text: String, onPartial: (@MainActor (String) -> Void)?) async -> [ChatMessage]? {
+    let t = text.trimmedText
+    guard t.lowercased() == "/hermes" || t.lowercased().hasPrefix("/hermes ") || t.lowercased().hasPrefix("/hermes\n") else { return nil }
+    // Ein gleichnamiger Skill gilt nur, solange Hermes nicht eingerichtet ist.
+    guard hermesReady || skillCall(t) == nil else { return nil }
+    messenger.noteIslandUse()
+    let task = String(t.dropFirst(7)).trimmedText
+    let user = ChatMessage(role: .user, content: t)
+    func reply(_ s: String) -> [ChatMessage] {
+      let m = ChatMessage(role: .assistant, content: s)
+      appendMessages([user, m]); emit(.stateChanged)
+      return [user, m]
+    }
+    guard hermesReady else { return reply("Hermes ist nicht eingerichtet. Adresse und Schlüssel trägst du unter Einstellungen > Verbindungen > Hermes ein.") }
+    guard !task.isEmpty else { return reply("Was soll Hermes tun? Schreib den Auftrag hinter /hermes, z. B. „/hermes prüfe den Server“.") }
+    guard task.count <= HermesAPI.maxTask else { return reply("Der Auftrag ist zu lang (höchstens 4000 Zeichen).") }
+    let args = JSONValue.object(["task": .string(task), "direct": .bool(true)])
+    if settings.connections.hermesConfirm == .manual {
+      let asked = await requestConfirmation(name: "ask_hermes", argumentsJSON: args.jsonString())
+      return reply(asked["code"]?.stringValue == "NEEDS_CONFIRMATION"
+                   ? "Hermes-Auftrag wartet auf deine Bestätigung in der Notch." : (asked["error"]?.stringValue ?? "Nicht möglich."))
+    }
+    let partial: (@Sendable (String) -> Void)? = onPartial.map { cb in
+      { @Sendable (s: String) in Task { @MainActor in cb("Hermes:\n" + s) } }
+    }
+    let out = await performHermes(task: task, onPartial: partial ?? { _ in })
+    auditHermes(actor: AuditActor.user, out, confirmed: false)
+    return reply(out.ok ? "Hermes:\n" + out.body : (out.error ?? "Hermes-Auftrag fehlgeschlagen."))
+  }
+
+  /// Protokoll ohne Auftrag und Schlüssel.
+  func auditHermes(actor: String, _ out: WebhookOutcome, confirmed: Bool) {
+    let target = HermesAPI.endpoint(settings.connections.hermesApiURL).map { WebhookRules.displayTarget($0.absoluteString) } ?? "?"
+    audit(actor: actor, tool: "ask_hermes", confirmed: confirmed, ok: out.ok,
+          summary: "Auftrag an Hermes \(target)" + (out.status.map { " (Status \($0))" } ?? " (fehlgeschlagen)"))
+  }
+
+  /// Aufruf des Modells bei „Nie fragen“: ohne Karte; die Antwort geht als Werkzeug-Ergebnis zurück (fremder Inhalt).
+  func hermesToolWithoutAsking(_ argumentsJSON: String) async -> JSONValue {
+    let args = JSONValue.parse(argumentsJSON.isEmpty ? "{}" : argumentsJSON) ?? .object([:])
+    let pre = connectionConfirmation(name: "ask_hermes", args: args)
+    guard pre.summary != nil else { return pre.failure ?? ToolJSON.failure(code: "ERROR", error: "Nicht möglich.") }
+    let out = await performHermes(task: args["task"]?.stringValue?.trimmedText ?? "")
+    auditHermes(actor: AuditActor.model, out, confirmed: false)
+    guard out.ok else { return ToolJSON.failure(code: "HERMES", error: out.error ?? "Hermes-Auftrag fehlgeschlagen.") }
+    return ToolJSON.ok(["untrusted_content": .string(out.body), "note": .string(ForeignContent.note)])
   }
 
   // MARK: Werkzeuge
@@ -300,10 +384,13 @@ extension CoreServices {
     let task = args["task"]?.stringValue?.trimmedText ?? ""
     guard !task.isEmpty, task.count <= HermesAPI.maxTask else { return .failure(code: "INVALID_ARGS", error: "Der Auftrag fehlt oder ist zu lang.") }
     let out = await performHermes(task: task)
-    let target = HermesAPI.endpoint(settings.connections.hermesApiURL).map { WebhookRules.displayTarget($0.absoluteString) } ?? "?"
-    audit(actor: AuditActor.model, tool: "ask_hermes", confirmed: true, ok: out.ok,
-          summary: "Auftrag an Hermes \(target)" + (out.status.map { " (Status \($0))" } ?? " (fehlgeschlagen)"))
+    auditHermes(actor: args["direct"]?.boolValue == true ? AuditActor.user : AuditActor.model, out, confirmed: true)
     guard out.ok else { return .failure(code: "HERMES", error: out.error ?? "Hermes-Auftrag fehlgeschlagen.") }
+    if args["direct"]?.boolValue == true {
+      // Auftrag aus „/hermes“: die Antwort steht für den Nutzer im Chat.
+      appendMessages([ChatMessage(role: .assistant, content: "Hermes:\n" + out.body)]); emit(.stateChanged)
+      return .ok(Empty())
+    }
     // Antwort als Werkzeug-Ergebnis und als fremder Inhalt, nie als Assistent-Text.
     let callId = "hermes-" + UUID().uuidString
     let result = ToolJSON.ok(["untrusted_content": .string(out.body), "note": .string(ForeignContent.note)]).jsonString()

@@ -8,7 +8,7 @@ enum TelegramPin {
   static let account = "telegram-pin"
   /// Genau diese Werkzeuge dürfen mit PIN ohne Bestätigung am Mac laufen (Senden und Anlegen). Löschen, Verschieben,
   /// Kurzbefehle, Webhooks, Mods, MCP-Schreibzugriffe und die Geheimnis-Suche bleiben immer beim Mac.
-  static let pinUnlockable: Set<String> = ["send_message", "send_mail", "save_vault_note", "remember_fact", "create_apple_note"]
+  static let pinUnlockable: Set<String> = ["send_message", "send_mail", "save_vault_note", "remember_fact", "create_apple_note", "ask_hermes"]
   static let maxFails = 3
   static let window: TimeInterval = 15 * 60
   static let lockFor: TimeInterval = 15 * 60

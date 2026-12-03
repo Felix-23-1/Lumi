@@ -25,6 +25,8 @@ struct MailComposeState: Equatable {
   var drafting = false
   var error: String?
   var hasDraft = false
+  /// Text stammt von Lumi (Hinweis „bitte prüfen“).
+  var fromLumi = false
   /// Editierbare Vorschau (Empfänger kommagetrennt).
   var to = ""
   var subject = ""
@@ -220,7 +222,7 @@ struct MailView: View {
           }
           if let t = taskDraft, t.id == m.id { taskCard(t) }
         HStack(spacing: 8) {
-          Button { startReply(m.id) } label: { Text("Antwort entwerfen") }
+          Button { startReply(m) } label: { Text("Antworten") }
             .buttonStyle(DetailButtonStyle(kind: .primary))
           Button { makeTask(m) } label: { Text("Als Aufgabe merken") }
             .buttonStyle(DetailButtonStyle(kind: .secondary))
@@ -275,31 +277,26 @@ struct MailView: View {
   private func composerView(_ c: MailComposeState, _ target: MailMessage) -> some View {
     VStack(alignment: .leading, spacing: 10) {
       DetailHeading(title: "Antwort", meta: "an \(MailLogic.senderLabel(target))")
-      if c.hasDraft {
+      QuietField(symbol: "sparkles", placeholder: "Lumi schreiben lassen, z. B. Ja, 19 Uhr passt",
+                 text: composerBinding(\.instruction), onSubmit: { draft(c.replyId) })
+      if c.drafting { TypingDots() }
+      if c.fromLumi {
         Text("Entwurf von Lumi – bitte prüfen").font(.system(size: 12, weight: .semibold)).foregroundStyle(Theme.secondary)
-        QuietField(symbol: "person", placeholder: "An", text: composerBinding(\.to))
-        QuietField(symbol: "text.alignleft", placeholder: "Betreff", text: composerBinding(\.subject))
-        TextArea(placeholder: "Text der Antwort", text: composerBinding(\.body), minHeight: 90)
-        if let e = c.error { Banner(symbol: "exclamationmark.circle.fill", text: e, tint: Theme.red) }
-        Text("Nichts wird gesendet, bevor du „Senden“ drückst.")
-          .font(.system(size: 12)).foregroundStyle(Theme.tertiary)
-        HStack(spacing: 8) {
-          Button { send(c.replyId) } label: { Text("Senden") }
-            .buttonStyle(DetailButtonStyle(kind: .primary))
-            .disabled(!canSend(c))
-          Button("Verwerfen") { closeComposer() }.buttonStyle(DetailButtonStyle(kind: .link))
-        }
-      } else {
-        QuietField(symbol: "sparkles", placeholder: "Was soll drinstehen? z. B. Ja, 19 Uhr passt",
-                   text: composerBinding(\.instruction), onSubmit: { draft(c.replyId) })
-        if let e = c.error { Banner(symbol: "exclamationmark.circle.fill", text: e, tint: Theme.red) }
-        HStack(spacing: 8) {
-          Button { draft(c.replyId) } label: { Text("Entwurf schreiben") }
-            .buttonStyle(DetailButtonStyle(kind: .primary))
-            .disabled(c.drafting || c.instruction.trimmingCharacters(in: .whitespaces).isEmpty)
-          Button("Abbrechen") { closeComposer() }.buttonStyle(DetailButtonStyle(kind: .link))
-          if c.drafting { TypingDots() }
-        }
+      }
+      QuietField(symbol: "person", placeholder: "An", text: composerBinding(\.to))
+      QuietField(symbol: "text.alignleft", placeholder: "Betreff", text: composerBinding(\.subject))
+      TextArea(placeholder: "Text der Antwort", text: composerBinding(\.body), minHeight: 90)
+      if let e = c.error { Banner(symbol: "exclamationmark.circle.fill", text: e, tint: Theme.red) }
+      Text("Nichts wird gesendet, bevor du „Senden“ drückst.")
+        .font(.system(size: 12)).foregroundStyle(Theme.tertiary)
+      HStack(spacing: 8) {
+        Button { send(c.replyId) } label: { Text("Senden") }
+          .buttonStyle(DetailButtonStyle(kind: .primary))
+          .disabled(!canSend(c))
+        Button { draft(c.replyId) } label: { Text("Von Lumi schreiben lassen") }
+          .buttonStyle(DetailButtonStyle(kind: .secondary))
+          .disabled(c.drafting || c.instruction.trimmingCharacters(in: .whitespaces).isEmpty)
+        Button("Verwerfen") { closeComposer() }.buttonStyle(DetailButtonStyle(kind: .link))
       }
       Spacer(minLength: 0)
     }
@@ -416,9 +413,13 @@ struct MailView: View {
     if let o = r.value { local = o }
   }
 
-  private func startReply(_ id: String) {
+  /// Antwort sofort selbst schreiben: Empfänger und Betreff sind vorbelegt; Lumi kann optional vorschreiben.
+  private func startReply(_ m: MailMessage) {
     error = nil
-    withAnimation(Theme.spring) { composer = MailComposeState(replyId: id) }
+    let subject = m.subject.lowercased().hasPrefix("re:") ? m.subject : "Re: \(m.subject)"
+    withAnimation(Theme.spring) {
+      composer = MailComposeState(replyId: m.id, hasDraft: true, to: m.senderAddress, subject: subject)
+    }
   }
 
   private func closeComposer() {
@@ -439,7 +440,7 @@ struct MailView: View {
         guard composer?.replyId == id else { return }
         withAnimation(Theme.spring) {
           composer = MailComposeState(replyId: id, instruction: instruction, drafting: false, error: nil,
-                                      hasDraft: true, to: d.to.joined(separator: ", "),
+                                      hasDraft: true, fromLumi: true, to: d.to.joined(separator: ", "),
                                       subject: d.subject, body: d.body)
         }
       } catch {

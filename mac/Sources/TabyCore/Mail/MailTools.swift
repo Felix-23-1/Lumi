@@ -34,7 +34,7 @@ public enum MailTools {
       ], required: ["id"])),
     ToolDef(
       name: "send_mail",
-      description: "Sendet eine Mail oder antwortet auf eine Mail (mit reply_to_id, im selben Thread). Der Nutzer bestätigt vorher.",
+      description: "Schreibt und sendet eine Mail oder antwortet auf eine Mail (mit reply_to_id, im selben Thread). Das ist das Werkzeug für „schreib/schick eine Mail“. Der Nutzer sieht den ganzen Text in der Notch und bestätigt mit „Senden“.",
       parameters: ToolSchema.object([
         "to": ["type": "array", "items": ["type": "string"], "description": "Empfänger-Adressen"],
         "subject": ["type": "string", "description": "Betreff"],
@@ -43,7 +43,7 @@ public enum MailTools {
       ], required: ["to", "subject", "body"])),
     ToolDef(
       name: "draft_mail",
-      description: "Öffnet eine neue Mail als ENTWURF in Apple Mail. Sendet nichts; der Nutzer schickt sie selbst ab.",
+      description: "Öffnet eine neue Mail als ENTWURF in Apple Mail, nur wenn der Nutzer ausdrücklich einen Entwurf oder das Öffnen in Apple Mail will. Sendet nichts. Für „schreib/schick eine Mail“ nimm send_mail.",
       parameters: ToolSchema.object([
         "to": ["type": "array", "items": ["type": "string"], "description": "Empfänger-Adressen"],
         "subject": ["type": "string", "description": "Betreff"],

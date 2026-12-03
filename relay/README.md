@@ -167,3 +167,20 @@ einen Zufallswert `n=…` an (Teil des signierten Pfads), damit zwei gleiche Anf
 | `POST /v1/journal/ack` | `{up_to}`: alles bis zu dieser `seq` hat Lumi eingetragen |
 
 Die Heartbeat-Antwort enthält zusätzlich `assistant` (true = OpenRouter-Schlüssel gesetzt, nie der Schlüssel selbst).
+
+## Hermes unterwegs (mit PIN)
+
+Schläft der Mac, darf eine Telegram-Nachricht mit gültiger PIN eine Aufgabe an Hermes auf dem Server schicken, z. B.
+`PIN 482915 /hermes räum den Download-Ordner auf` (auch `Hermes, …`). In der `.env`:
+
+```
+HERMES_API_URL=http://host.docker.internal:8642    # oder die Tailscale-Adresse
+HERMES_API_KEY=…                                   # oder HERMES_API_KEY_FILE=/run/secrets/hermes
+```
+
+Lumi schiebt dazu mit der Kopie den gesalzenen PIN-Hash (nie die PIN) und ein Häkchen „Hermes ist eingerichtet“; Hermes-Adresse
+und -Schlüssel bleiben nur hier. Ohne oder mit falscher PIN antwortet der Server „Für Hermes brauche ich deine PIN.“ und leitet
+nichts weiter; nach 3 Fehlversuchen in 15 Minuten ist Hermes 15 Minuten gesperrt. Die Antwort (Wartezeit bis 10 Minuten) kommt
+in Telegram mit „Hermes:“ und steht beim Aufwachen auch im Lumi-Chat (`journal.json`, 0600). Das Protokoll zählt nur Aufrufe.
+
+**Nimm eine PIN mit 6–8 Ziffern.** Kommt jemand an den Server, kann er eine kurze PIN aus dem Hash in Sekunden durchprobieren.

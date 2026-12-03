@@ -51,6 +51,16 @@ ASSIST_DEADLINE = 90       # seconds for one whole answer
 DAILY_CALLS = 60           # cost guard, env ASSISTANT_DAILY_CALLS
 JOURNAL_CAP = 1000
 HISTORY_TURNS = 20
+HERMES_TIMEOUT = 600
+HERMES_NEED_PIN = "Für Hermes brauche ich deine PIN."
+HERMES_WAIT = "Hermes arbeitet daran."
+HERMES_FAILED = "Hermes ist gerade nicht erreichbar."
+PIN_ROUNDS = 10000         # same as TelegramPin.rounds on the Mac
+PIN_MAX_FAILS = 3
+PIN_WINDOW = 15 * 60
+PIN_LOCK = 15 * 60
+PIN_RE = re.compile(r"^\s*pin\s*[:=]?\s*(\d{4,8})(?!\d)[\s,:;.\-]*(.*)$", re.I | re.S)
+HERMES_RE = re.compile(r"^(?:/hermes(?![^\W_])|hermes[,\s])[\s,:;.\-]*(.*)$", re.I | re.S)
 MODEL_RE = re.compile(r"^[A-Za-z0-9._:/\-]{1,100}$")
 DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 DATETIME_RE = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$")
@@ -95,6 +105,26 @@ def snooze_minutes(text):
 
 # ---------- signing ----------
 
+def pin_verify(pin, stored):
+    """Mac format "v1$<salt hex>$<hash hex>": SHA256(salt+pin), then 9x SHA256(salt+h). Constant-time compare."""
+    try:
+        ver, salt_hex, want = stored.split("$")
+        salt = bytes.fromhex(salt_hex)
+    except (ValueError, AttributeError):
+        return False
+    if ver != "v1" or not salt:
+        return False
+    h = hashlib.sha256(salt + pin.encode()).digest()
+    for _ in range(PIN_ROUNDS - 1):
+        h = hashlib.sha256(salt + h).digest()
+    return hmac.compare_digest(h.hex(), want)
+
+
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *a, **k):
+        return None
+
+
 def sign(key, method, path, ts, body):
     msg = method.encode() + b"\n" + path.encode() + b"\n" + str(ts).encode() + b"\n" + body
     return base64.b64encode(hmac.new(key, msg, hashlib.sha256).digest()).decode()
@@ -113,7 +143,9 @@ def _secret(env, name):
 class Config:
     def __init__(self, token, allowed, key, data_dir="/data", port=8740, bind="0.0.0.0",
                  telegram_base="https://api.telegram.org", openrouter_key="", openrouter_model="",
-                 openrouter_base=OPENROUTER_BASE, daily_calls=DAILY_CALLS):
+                 openrouter_base=OPENROUTER_BASE, daily_calls=DAILY_CALLS, hermes_url="", hermes_key=""):
+        self.hermes_url = hermes_url.strip().rstrip("/")
+        self.hermes_key = hermes_key
         self.openrouter_key = openrouter_key
         self.openrouter_model = openrouter_model
         self.openrouter_base = openrouter_base.rstrip("/")
@@ -149,7 +181,10 @@ class Config:
         model = (env.get("OPENROUTER_MODEL") or "").strip()
         if model and not MODEL_RE.match(model):
             raise ValueError("OPENROUTER_MODEL ist keine gültige Modell-Kennung")
-        return cls(token, allowed, key, data_dir=env.get("DATA_DIR", "/data"),
+        hermes_url = (env.get("HERMES_API_URL") or "").strip()
+        if hermes_url and not re.match(r"^https?://[^\s/]+", hermes_url):
+            raise ValueError("HERMES_API_URL ist keine http(s)-Adresse")
+        return cls(token, allowed, key, hermes_url=hermes_url, hermes_key=_secret(env, "HERMES_API_KEY"), data_dir=env.get("DATA_DIR", "/data"),
                    port=int(env.get("PORT", "8740")), bind=env.get("BIND", "0.0.0.0"),
                    telegram_base=env.get("TELEGRAM_API_BASE", "https://api.telegram.org"),
                    openrouter_key=_secret(env, "OPENROUTER_API_KEY"), openrouter_model=model,
@@ -203,13 +238,14 @@ class Relay:
         self.state = self._load()
         self.snapshot = self._read_json(self.snapshot_path, dict)
         self.journal = self._read_json(self.journal_path, dict) or {"seq": 0, "ops": []}
+        self.hermes_threads = []
 
     # ----- state -----
 
     def _empty(self):
         return {"schedule": [], "snoozes": [], "sent": {}, "attempts": {}, "inbox": [], "last_update_id": 0,
                 "reminder_msgs": {}, "last_reminder": {}, "heartbeat_at": 0, "offline_replied": {},
-                "assistant_calls": {"day": "", "n": 0}}
+                "assistant_calls": {"day": "", "n": 0}, "hermes_pin": {"fails": [], "locked_until": 0}}
 
     def _load(self):
         st = self._empty()
@@ -321,15 +357,24 @@ class Relay:
         replies = []
         assist = False
         record = None
+        hermes_task = None
         with self.lock:
             ref = self.state["reminder_msgs"].get("%s:%s" % (cid, reply_to)) if reply_to else None
             n = None if forwarded else snooze_minutes(text)
+            gate = self._hermes_gate(text, now) if not forwarded and now - self.state["heartbeat_at"] > HEARTBEAT_STALE else None
             target = ref
             if n and not target:
                 last = self.state["last_reminder"].get(str(cid))
                 if last and now - last["at"] <= SNOOZE_WINDOW:
                     target = last
-            if n and target:
+            if gate:
+                # Hermes request while the Mac sleeps: never queued or journaled with the PIN in it.
+                if gate[0] == "run":
+                    hermes_task = gate[1]
+                    replies.append(HERMES_WAIT)
+                else:
+                    replies.append(HERMES_NEED_PIN)
+            elif n and target:
                 key = target["key"] + "#snooze"
                 self.state["snoozes"] = [s for s in self.state["snoozes"] if not (s["key"] == key and s["chat_ids"] == [cid])]
                 line = _PREFIX.sub("", target["text"])
@@ -356,12 +401,73 @@ class Relay:
                     self.lock.notify_all()
         if assist:
             replies.append(self.assist(record))
+        if hermes_task:
+            t = threading.Thread(target=self._hermes_run, args=(cid, hermes_task, m.get("message_id")), daemon=True)
+            self.hermes_threads = [x for x in self.hermes_threads if x.is_alive()] + [t]
+            t.start()
         for r in replies:
             try:
                 self.send(cid, r)
             except TelegramError as e:
                 log.error("reply failed: %s", e)
         return True
+
+    # ----- Hermes unterwegs (PIN-protected, only while Lumi sleeps) -----
+
+    def _hermes_gate(self, text, now):
+        """Caller holds the lock. None = not a Hermes request for us; ("pin", None) = refuse; ("run", task)."""
+        snap = self.snapshot or {}
+        pin_hash = snap.get("pin_hash")
+        if not (self.cfg.hermes_url and self.cfg.hermes_key and snap.get("enabled") is True and snap.get("hermes") is True
+                and isinstance(pin_hash, str) and pin_hash):
+            return None
+        m = PIN_RE.match(text)
+        pin, rest = (m.group(1), m.group(2)) if m else (None, text)
+        t = HERMES_RE.match(rest.strip())
+        if not t or not t.group(1).strip():
+            return None
+        if pin is None:
+            return ("pin", None)
+        st = self.state.setdefault("hermes_pin", {"fails": [], "locked_until": 0})
+        if st["locked_until"] > now:
+            return ("pin", None)
+        if pin_verify(pin, pin_hash):
+            st["fails"] = []
+            self._save()
+            return ("run", t.group(1).strip())
+        st["fails"] = [f for f in st["fails"] if now - f < PIN_WINDOW] + [now]
+        if len(st["fails"]) >= PIN_MAX_FAILS:
+            st["fails"] = []
+            st["locked_until"] = now + PIN_LOCK
+            log.error("hermes pin locked for 15 min")
+        self._save()
+        return ("pin", None)
+
+    def _hermes_run(self, cid, task, reply_to):
+        """Runs on its own thread (up to 10 min). Logs only status codes, never texts."""
+        body = {"model": "hermes-agent", "stream": False, "messages": [{"role": "user", "content": task}]}
+        req = urllib.request.Request(self.cfg.hermes_url + "/v1/chat/completions", data=json.dumps(body).encode(), method="POST",
+                                     headers={"Content-Type": "application/json", "Authorization": "Bearer " + self.cfg.hermes_key})
+        answer = None
+        try:
+            with urllib.request.build_opener(_NoRedirect).open(req, timeout=HERMES_TIMEOUT) as r:
+                data = json.loads(r.read().decode() or "{}")
+                answer = (data["choices"][0]["message"].get("content") or "").strip() or "Erledigt."
+                log.info("hermes answered (%d)", r.status)
+        except urllib.error.HTTPError as e:
+            log.error("hermes failed (%d)", e.code)
+        except Exception as e:
+            log.error("hermes unreachable (%s)", type(e).__name__)
+        if answer is None:
+            reply = HERMES_FAILED
+        else:
+            answer = answer[:MAX_TEXT - 8]
+            reply = "Hermes: " + answer
+            self._journal_add("hermes", {"task": task, "answer": answer}, cid)
+        try:
+            self.send(cid, reply, reply_to)
+        except TelegramError as e:
+            log.error("reply failed: %s", e)
 
     def _queue_for_lumi(self, record):
         """Caller holds the lock."""

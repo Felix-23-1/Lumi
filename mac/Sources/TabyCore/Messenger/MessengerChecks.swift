@@ -11,17 +11,17 @@ enum MessengerChecks {
       try expectEqual(c.sent, ["Ok"])
       try expectEqual(MessengerMessage(id: "1", conversationId: "a|r", sender: "x", text: "t", at: "").threadRoot, nil)
     },
-    CheckCase("Takt: 60 s bei Nutzung oder neuen Nachrichten, sonst 300 s") {
+    CheckCase("Takt: 60 s bei Nutzung oder neuen Nachrichten, sonst 120 s") {
       let now = ControllableClock("2026-10-14T10:00").now()
       let ago = { (s: TimeInterval) in now.addingTimeInterval(-s) }
       func delay(_ use: Date?, _ msg: Date?) -> TimeInterval {
         MessengerPollPolicy.delay(base: 60, now: now, lastIslandUse: use, lastNewMessage: msg)
       }
-      try expectEqual(delay(nil, nil), 300)
+      try expectEqual(delay(nil, nil), 120)
       try expectEqual(delay(ago(299), nil), 60)
-      try expectEqual(delay(ago(301), nil), 300)
+      try expectEqual(delay(ago(301), nil), 120)
       try expectEqual(delay(nil, ago(60)), 60)
-      try expectEqual(delay(nil, ago(301)), 300)
+      try expectEqual(delay(nil, ago(301)), 120)
     },
     CheckCase("Takt: Fehler-Wartezeit verdoppelt sich je Konto, höchstens 5 Minuten") {
       try expectEqual(MessengerPollPolicy.backoff(base: 20, errorStreak: 1), 40)
@@ -311,7 +311,7 @@ final class MarkerBox: @unchecked Sendable {
 }
 
 /// Connector für Hub-Prüfungen: zählt Abfragen und Lesen; Bestätigung meldet sofort die Emojis.
-final class HubFake: MessengerConnector, MessengerVerifying, MessengerStatusReporting, @unchecked Sendable {
+final class HubFake: MessengerConnector, MessengerVerifying, MessengerStatusReporting, MessengerChangeSignaling, @unchecked Sendable {
   let service: MessengerService = .slack
   private(set) var pollCount = 0
   private(set) var markedRead: [String] = []
@@ -319,6 +319,9 @@ final class HubFake: MessengerConnector, MessengerVerifying, MessengerStatusRepo
   /// Läuft beim Antworten auf den Emoji-Vergleich (z. B. um währenddessen abzubrechen).
   var onAnswer: (() async -> Void)?
   private var accountId = ""
+  private var changeHandler: (@Sendable () -> Void)?
+  func onChange(_ handler: @escaping @Sendable () -> Void) { changeHandler = handler }
+  func fireChange() { changeHandler?() }
 
   func login(_ login: MessengerLogin, accountId: String) async throws -> (account: MessengerAccount, secret: String) {
     self.accountId = accountId
@@ -348,11 +351,11 @@ extension MessengerChecks {
     let store = try Store.inMemory(clock: clock)
     let hub = MessengerHub(store: store, secrets: { _ in InMemoryApiKeyStore() }, chatDbPath: "/nicht/vorhanden",
                            runScript: { _ in ProcessOutput(status: 0) }, clock: clock)
-    try expectEqual(hub.pollDelay(base: 60), 300, "ohne Nutzung")
+    try expectEqual(hub.pollDelay(base: 60), 120, "ohne Nutzung")
     hub.noteIslandUse()
     try expectEqual(hub.pollDelay(base: 60), 60, "gerade benutzt")
     clock.advance(seconds: 301)
-    try expectEqual(hub.pollDelay(base: 60), 300, "nach 5 Minuten wieder langsam")
+    try expectEqual(hub.pollDelay(base: 60), 120, "nach 5 Minuten wieder langsam")
   }
 
   @MainActor static func hubRig(_ fake: HubFake) throws -> MessengerHub {
@@ -377,6 +380,20 @@ extension MessengerChecks {
   }
 
   static let hubCases: [CheckCase] = [
+    CheckCase("Hub: Änderungsmeldung des Connectors löst sofort eine Abfrage aus (gebündelt)") { @MainActor in
+      let fake = HubFake()
+      let (hub, _) = try await connectedHub(fake)
+      hub.changeDebounce = 0.05
+      let polls = fake.pollCount
+      for _ in 0..<3 { fake.fireChange() }  // Burst: nur eine Abfrage
+      for _ in 0..<200 where fake.pollCount == polls { try await Task.sleep(nanoseconds: 5_000_000) }
+      try await Task.sleep(nanoseconds: 150_000_000)
+      try expectEqual(fake.pollCount, polls + 1, "ein Burst ergibt genau eine Abfrage, ohne auf den Takt zu warten")
+      fake.fireChange()
+      for _ in 0..<200 where fake.pollCount == polls + 1 { try await Task.sleep(nanoseconds: 5_000_000) }
+      try expectEqual(fake.pollCount, polls + 2, "die nächste Meldung löst wieder eine aus")
+    },
+
     CheckCase("Hub: Lesen setzt den Zähler lokal auf 0, ohne neuen Takt") { @MainActor in
       let fake = HubFake()
       let (hub, account) = try await connectedHub(fake)

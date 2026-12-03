@@ -143,6 +143,13 @@ public struct MatrixSecret: Codable, Equatable, Sendable {
 
 #if TABY_MATRIX
 
+/// Raumliste des SDK: jede Änderung (neue Nachricht, Zähler, neuer Raum) meldet sich über `fire` beim Hub.
+private final class MatrixRoomListWatch: RoomListEntriesListener, @unchecked Sendable {
+  private let fire: @Sendable () -> Void
+  init(fire: @escaping @Sendable () -> Void) { self.fire = fire }
+  func onUpdate(roomEntriesUpdate: [RoomListEntriesUpdate]) { fire() }
+}
+
 /// Zählt Ereignisse aus SDK-Listenern; `wait` wartet ohne zu blockieren auf das nächste (mit Zeitlimit).
 private final class MatrixPulse: @unchecked Sendable {
   private let lock = NSLock()
@@ -306,6 +313,9 @@ public final class MatrixConnector: MessengerConnector, @unchecked Sendable {
   private var timelines: [String: MatrixRoomTimeline] = [:]
   private let recovery = MatrixRecoveryWatch()
   private var recoveryHandle: TaskHandle?
+  private var roomListHandle: TaskHandle?
+  private var roomListWatch: MatrixRoomListWatch?
+  private var changeHandler: (@Sendable () -> Void)?
   private var verifier: (controller: SessionVerificationController, listener: MatrixVerificationListener)?
 
   public init() {}
@@ -477,11 +487,13 @@ public final class MatrixConnector: MessengerConnector, @unchecked Sendable {
   }
 
   public func logout() async {
-    let (c, s, acc, rts, rh) = guarded { () -> (Client?, SyncService?, String, [MatrixRoomTimeline], TaskHandle?) in
-      let r = (client, sync, accountId, Array(timelines.values), recoveryHandle)
+    let (c, s, acc, rts, rh, lh) = guarded { () -> (Client?, SyncService?, String, [MatrixRoomTimeline], TaskHandle?, TaskHandle?) in
+      let r = (client, sync, accountId, Array(timelines.values), recoveryHandle, roomListHandle)
       client = nil; sync = nil; timelines = [:]; accountId = ""; recoveryHandle = nil
+      roomListHandle = nil; roomListWatch = nil
       return r
     }
+    lh?.cancel()
     rts.forEach { $0.detach() }
     rh?.cancel()
     await s?.stop()
@@ -565,9 +577,28 @@ public final class MatrixConnector: MessengerConnector, @unchecked Sendable {
       let s = try await c.syncService().finish()
       await s.start()
       guarded { self.sync = s }
+      await watchRoomList(s)
     } catch {
       throw MessengerFailure(message: "Die Synchronisierung mit dem Matrix-Server ließ sich nicht starten. (\(error))")
     }
+  }
+
+  /// Raumliste beobachten: jede Änderung weckt den Hub (siehe `MessengerChangeSignaling`).
+  /// Ohne diese Beobachtung bleibt der Takt des Hubs der Rückfall.
+  private func watchRoomList(_ s: SyncService) async {
+    guard let list = try? await s.roomListService().allRooms() else { return }
+    let watch = MatrixRoomListWatch { [weak self] in self?.signalChange() }
+    let result = list.entriesWithDynamicAdapters(pageSize: 50, listener: watch)
+    _ = result.controller().setFilter(kind: .all(filters: []))
+    let handle = result.entriesStream()
+    guarded { roomListWatch = watch; roomListHandle = handle }
+  }
+
+  func onChange(_ handler: @escaping @Sendable () -> Void) { guarded { changeHandler = handler } }
+
+  private func signalChange() {
+    guard let h = guarded({ changeHandler }) else { return }
+    h()
   }
 
   private func keyMissing(_ c: Client) -> Bool {
@@ -670,4 +701,6 @@ public final class MatrixConnector: MessengerConnector, @unchecked Sendable {
 extension MatrixConnector: MessengerStatusReporting {}
 extension MatrixConnector: MessengerVerifying {}
 
+
+extension MatrixConnector: MessengerChangeSignaling {}
 #endif

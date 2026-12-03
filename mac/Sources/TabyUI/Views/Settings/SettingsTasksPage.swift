@@ -70,10 +70,10 @@ struct TaskCategoriesCard: View {
             Text(def.name).font(.system(size: 12)).foregroundStyle(Theme.text).lineLimit(1)
             Text(def.id).font(.system(size: 10, design: .monospaced)).foregroundStyle(Theme.tertiary).lineLimit(1)
           }
-          // Welche Notion-Zugänge zu dieser Kategorie gehören (nur Anzeige); die Einrichtung liegt bei Kalender & Konten.
+          // Welche Notion-Zugänge zu dieser Kategorie gehören (nur Anzeige); die Einrichtung liegt unter Verbindungen.
           HStack(spacing: 6) {
             Text(notionText(def.id)).font(.system(size: 10)).foregroundStyle(Theme.tertiary).lineLimit(1)
-            Button { SettingsEntry.show(.accounts) } label: {
+            Button { SettingsEntry.show(.connections) } label: {
               Text("Zugang einrichten").font(.system(size: 11)).foregroundStyle(Theme.accent)
             }
             .buttonStyle(.plain)

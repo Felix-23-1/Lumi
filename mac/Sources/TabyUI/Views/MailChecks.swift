@@ -212,12 +212,12 @@ extension MailChecks {
                                   accessDenied: true)
         return wrap(MailView(mail: denied).tabyPage(), model)
       },
-      SnapshotSpec("view-settings-mail", size: CGSize(width: TabLayout.contentWidth, height: 420)) {
+      SnapshotSpec("view-settings-mail", size: CGSize(width: TabLayout.contentWidth, height: 1400)) {
         let fake = FakeServices()
         let model = AppModel(services: fake)
         let s = fake.current
-        var view = SettingsView(settings: s.settings, sources: s.calendarSources, jobs: s.jobs, page: .accounts)
-        view.pageHeight = 360
+        var view = SettingsView(settings: s.settings, sources: s.calendarSources, jobs: s.jobs, page: .connections, hubOpen: "mail-apple")
+        view.pageHeight = 1400
         return wrap(view.tabyPage(), model)
       },
     ] + MailTaskCardChecks.snapshots + ListDetailChecks.snapshots

@@ -1052,7 +1052,8 @@ enum ViewChecks {
         try expectEqual(height(CappedScroll(maxHeight: 200) { Color.red.frame(height: 900) }), 200)
       },
       CheckCase("Alle Reiter rendern in fester Breite und höchstens Maximalhöhe") {
-        for spec in ViewSnapshots.tabSpecs + ViewChecks.planPickerSnapshots.prefix(2) {
+        // Die Kalender-Panels unter Verbindungen stehen ungekürzt im Bild (Quellen und Hinzufügen sichtbar).
+        for spec in ViewSnapshots.tabSpecs.filter({ !$0.name.hasPrefix("view-settings-calendar") }) + ViewChecks.planPickerSnapshots.prefix(2) {
           let r = ImageRenderer(content: spec.make())
           r.scale = 1
           let img = try expectNotNil(r.cgImage, "\(spec.name) rendert nicht")
@@ -1804,19 +1805,22 @@ enum ViewSnapshots {
         // Nur die Karte: das Formular der Einstellungen lädt seinen Stand aus dem Dienst, nicht aus dem Argument.
         return wrap(TaskCategoriesCard(categories: .constant(TaskCategoryChecks.defs)).tabyPage(), model)
       },
-      SnapshotSpec("view-settings-calendar", size: CGSize(width: TabLayout.contentWidth, height: 900)) {
+      SnapshotSpec("view-settings-calendar", size: CGSize(width: TabLayout.contentWidth, height: 800)) {
         let fake = FakeServices()
-        let model = AppModel(services: fake)
+        let model = AppModel(services: fake, preloaded: fake.current)
         let s = fake.current
-        return wrap(SettingsView(settings: s.settings, sources: s.calendarSources, jobs: s.jobs, page: .accounts).tabyPage(), model)
+        var view = SettingsView(settings: s.settings, sources: s.calendarSources, jobs: s.jobs, page: .connections, hubOpen: "cal-apple")
+        view.pageHeight = 640
+        return wrap(view.tabyPage(), model)
       },
-      SnapshotSpec("view-settings-calendar-add-caldav", size: CGSize(width: TabLayout.contentWidth, height: 900)) {
+      SnapshotSpec("view-settings-calendar-add-caldav", size: CGSize(width: TabLayout.contentWidth, height: 800)) {
         let fake = FakeServices()
         fake.current.calendarSources = []  // Formular oben, damit es im Bild ist
         let model = AppModel(services: fake)
         let s = fake.current
-        return wrap(SettingsView(settings: s.settings, sources: s.calendarSources, jobs: s.jobs, addKind: .caldav,
-                                 page: .accounts).tabyPage(), model)
+        var view = SettingsView(settings: s.settings, sources: s.calendarSources, jobs: s.jobs, addKind: .caldav, page: .connections)
+        view.pageHeight = 640
+        return wrap(view.tabyPage(), model)
       },
       SnapshotSpec("view-settings-voice", size: size) {
         let fake = FakeServices()
@@ -2043,7 +2047,7 @@ enum ViewSnapshots {
         fake.current.notionTasksSync = NotionTaskSync(lastSyncAt: "2026-10-13T08:30", importedCount: 4)
         let model = AppModel(services: fake)
         let s = fake.current
-        return wrap(SettingsView(settings: s.settings, sources: s.calendarSources, jobs: s.jobs, page: .accounts)
+        return wrap(SettingsView(settings: s.settings, sources: s.calendarSources, jobs: s.jobs, page: .connections, hubOpen: "notion")
           .tabyPage(), model)
       },
       SnapshotSpec("view-settings-connections", size: size) {
@@ -2365,7 +2369,7 @@ extension ViewSnapshots {
         let model = AppModel(services: fake)
         let s = fake.current
         var view = SettingsView(settings: s.settings, sources: s.calendarSources, jobs: s.jobs, page: page, privacyState: s)
-        view.pageHeight = 740
+        view.pageHeight = 1800
         return wrap(view.tabyPage().frame(maxHeight: .infinity, alignment: .top), model)
       }
     } + [

@@ -2,7 +2,7 @@
 import SwiftUI
 
 enum SettingsPage: String, CaseIterable, Identifiable {
-  case general, notch, model, agents, accounts, tasks, rhythm, assistant, privacy
+  case general, notch, model, agents, tasks, rhythm, assistant, privacy
   case connections, music, network, connect, jobs, shortcuts, updates
   var id: String { rawValue }
   /// Seite, die beim Öffnen gewählt wird (z. B. aus dem Chat zum Datenschutz); danach leer.
@@ -13,7 +13,7 @@ enum SettingsPage: String, CaseIterable, Identifiable {
   static let sections: [(label: String, pages: [SettingsPage])] = [
     ("Lumi", [.general, .notch, .rhythm, .tasks, .shortcuts]),
     ("Assistent", [.model, .assistant, .agents, .jobs, .privacy]),
-    ("Verbindungen", [.connections, .accounts, .music, .network, .connect]),
+    ("Verbindungen", [.connections, .music, .network, .connect]),
     ("System", [.updates]),
   ]
 
@@ -23,7 +23,6 @@ enum SettingsPage: String, CaseIterable, Identifiable {
     case .notch: "Notch"
     case .model: "KI-Modell"
     case .agents: "Agenten"
-    case .accounts: "Kalender & Konten"
     case .tasks: "Aufgaben"
     case .rhythm: "Tagesablauf"
     case .assistant: "Stimme & Persönlichkeit"
@@ -45,13 +44,12 @@ enum SettingsPage: String, CaseIterable, Identifiable {
     case .notch: "Was die geschlossene Notch zeigt: Wohnort, eigener Text und durchrollende Zeilen."
     case .model: "Welches KI-Modell Lumi nutzt, mit welchem Schlüssel und was es kostet."
     case .agents: "Welcher Agent arbeitet, wie er sich anmeldet und wo seine Grenzen sind."
-    case .accounts: "Kalender, Apple Erinnerungen, Notion-Aufgaben und Mail: woher Lumi Termine und Aufgaben holt."
     case .tasks: "Kategorien für Aufgaben und Ordner: eigene Namen, Symbole und Reihenfolge."
     case .rhythm: "Wann Lumi plant, dich am Abend fragt und wann Fokus und „Nicht stören“ gelten."
     case .assistant: "Stimme, Persönlichkeit, Vorgaben und was Lumi sich merkt."
     case .privacy: "Was Lumi speichert, wohin Daten gehen und was im Protokoll steht."
-    case .connections: "Alle Dienste auf einen Blick: verbunden, aus oder mit Problem."
-    case .music: "Spotify verbinden, Liedtext und Effekt für die Musikseite."
+    case .connections: "Alle Dienste auf einen Blick: Kalender, Erinnerungen, Mail, Notion, Spotify und mehr, verbunden, aus oder mit Problem."
+    case .music: "Liedtext, Effekt, YouTube und Wunsch-Dienst für die Musikseite. Spotify verbindest du unter Verbindungen."
     case .network: "Netzwerk-Werkzeuge und der Wächter für neue Geräte und Ausfälle."
     case .connect: "Markdown-Export, Schnittstelle für andere KI-Programme und fremde MCP-Server."
     case .jobs: "Geplante Aufträge, die Lumi zu festen Zeiten ausführt."
@@ -66,7 +64,6 @@ enum SettingsPage: String, CaseIterable, Identifiable {
     case .notch: "menubar.rectangle"
     case .model: "cpu"
     case .agents: "sparkles.rectangle.stack"
-    case .accounts: "calendar"
     case .tasks: "checklist"
     case .rhythm: "moon.stars"
     case .assistant: "person.wave.2"
@@ -110,16 +107,15 @@ extension SettingsPage {
     case .model: ["OpenRouter", "Modell", "API-Schlüssel", "Schlüssel", "Ollama", "LM Studio", "Apple Intelligence",
                   "Eigener Anbieter", "Kosten", "Verbrauch", "Briefing-Modell"]
     case .agents: ["Claude Code", "Agent", "Anmelden", "Login", "Lumi Agenten", "Arbeitsordner", "Grenzen", "Sandbox"]
-    case .accounts: ["Kalender", "Apple Kalender", "Google", "Microsoft", "Outlook", "CalDAV", "Apple Erinnerungen",
-                     "Notion", "Mail", "IMAP", "Konten"]
     case .tasks: ["Kategorien", "Ordner", "Symbole", "Reihenfolge"]
     case .rhythm: ["Tagesstart", "Feierabend", "Planung", "Arbeitszeiten", "Freie Tage", "Fokus", "Nicht stören"]
     case .assistant: ["Stimme", "Sprechen", "Persönlichkeit", "Ton", "Vorgaben", "Gedächtnis", "Merken", "Diktat"]
     case .privacy: ["Datenschutz", "Nur lokal", "Protokoll", "Einwilligung", "Cloud", "Daten"]
-    case .connections: ["Telegram", "Lumi unterwegs", "Eigener Server", "lumi-relay", "Relay", "Hermes", "Aufträge an Hermes",
+    case .connections: ["Kalender", "Kalenderquellen", "Apple Kalender", "Google", "Microsoft", "Outlook", "CalDAV", "ICS",
+                        "Apple Erinnerungen", "Erinnerungen", "Konten", "Spotify", "Musik verbinden", "Mail", "Apple Mail", "IMAP", "Notion", "Notion-Aufgaben", "Telegram", "Lumi unterwegs", "Eigener Server", "lumi-relay", "Relay", "Hermes", "Aufträge an Hermes",
                         "Webhooks", "n8n", "Zapier", "Element", "Matrix", "Slack", "Teams", "iMessage", "Tailscale",
                         "PIN", "Erinnerungen per Telegram", "Apple Notizen", "Kurzbefehle"]
-    case .music: ["Spotify", "Liedtext", "Effekt"]
+    case .music: ["Liedtext", "Effekt", "YouTube", "Wunsch-Dienst"]
     case .network: ["Netzwerk", "Wächter", "Geräte", "Ausfälle", "WLAN"]
     case .connect: ["Export", "Markdown", "MCP", "Schnittstelle", "Obsidian", "Vault"]
     case .jobs: ["Aufträge", "Geplant", "Zeitplan"]

@@ -141,7 +141,7 @@ enum NotionAccountViewChecks {
         fake.current.notionTasksConnected = true
         let model = loaded(fake)
         let s = fake.current
-        var view = SettingsView(settings: s.settings, sources: s.calendarSources, jobs: s.jobs, page: .accounts)
+        var view = SettingsView(settings: s.settings, sources: s.calendarSources, jobs: s.jobs, page: .connections, hubOpen: "notion")
         view.pageHeight = 2600  // Seite ungekürzt, damit die Notion-Karte im Bild ist
         return wrap(view.tabyPage(), model)
       },

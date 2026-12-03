@@ -141,12 +141,12 @@ enum MusicChecks {
         guard case .text(let lines) = MusicLogic.lyricsState(r) else { try expect(false, "Text erwartet"); return }
         try expect(lines.count >= 5, "Mehrere Zeilen")
       },
-      CheckCase("Einstellungen: Seite Musik steht in der Gruppe Verbindungen, nach Konten") {
+      CheckCase("Einstellungen: Seite Musik steht in der Gruppe Verbindungen, nach den Diensten") {
         let basic = SettingsPage.sections.flatMap(\.pages)
         try expect(basic.contains(.music), "Musik in der Seitenleiste")
         try expectEqual(SettingsPage.music.title, "Musik")
         let i = basic.firstIndex(of: .connections)!
-        try expectEqual(basic[i + 2], .music)
+        try expectEqual(basic[i + 1], .music)
       },
       CheckCase("Musik verbinden: ohne Client-ID meldet der Fehlerpfad den Grund, danach klappt es") {
         let fake = FakeServices(sample: false)
@@ -291,7 +291,7 @@ enum MusicChecks {
         let model = AppModel(services: fake, preloaded: fake.current)
         let preview = MusicPreview(statuses: statuses(spotifyConnected: false, clientId: "0123456789abcdef0123456789abcdef"),
                                    selected: .spotify, clientId: "0123456789abcdef0123456789abcdef")
-        return wrap(MusicSettingsView(preview: preview).padding(.horizontal, 16)
+        return wrap(MusicSettingsView(mode: .setup, preview: preview).padding(.horizontal, 16)
           .frame(maxHeight: .infinity, alignment: .top), model)
       },
       SnapshotSpec("view-music-settings-connected", size: CGSize(width: TabLayout.contentWidth, height: 760)) {

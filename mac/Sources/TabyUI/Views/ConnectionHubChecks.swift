@@ -82,8 +82,8 @@ enum ConnectionHubViewChecks {
         s.settings.connections.webhooks = [WebhookConfig(id: "w1", name: "n8n: Rechnung anlegen", url: "https://n8n.example.com/webhook/1")]
         s.settings.mcpServers = [MCPCatalog.config(MCPCatalog.entry("github")!)]
       },
-      page("hermes", preview: HermesPreview(testOutput: "Testing server 'lumi' ...\nConnected, 18 tools discovered.", testExit: 0), height: 1700),
-      page("hermes", preview: HermesPreview(), height: 1900, suffix: "-remote") { s in
+      page("hermes", preview: HermesPreview(testOutput: "Testing server 'lumi' ...\nConnected, 18 tools discovered.", testExit: 0), height: 2000),
+      page("hermes", preview: HermesPreview(), height: 2200, suffix: "-remote") { s in
         s.settings.connections.remoteMCPEnabled = true
       },
       page("webhooks", preview: HermesPreview(), height: 2500) { s in

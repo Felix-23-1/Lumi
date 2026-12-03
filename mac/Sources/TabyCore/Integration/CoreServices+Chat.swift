@@ -24,6 +24,7 @@ extension CoreServices {
   }
 
   public func chatSend(_ text: String) async throws -> [ChatMessage] {
+    if let msgs = await hermesCommand(text, onPartial: nil) { return msgs }
     if let call = skillCall(text) { return try await runSkill(call.id, input: call.input, onPartial: nil) }
     messenger.noteIslandUse()
     return try await chatTurn(text, systemNote: nil)
@@ -36,6 +37,7 @@ extension CoreServices {
   }
 
   public func chatSendStreaming(_ text: String, onPartial: @escaping @MainActor (String) -> Void) async throws -> [ChatMessage] {
+    if let msgs = await hermesCommand(text, onPartial: onPartial) { return msgs }
     if let call = skillCall(text) { return try await runSkill(call.id, input: call.input, onPartial: onPartial) }
     messenger.noteIslandUse()
     return try await chatTurn(text, systemNote: nil, onPartial: onPartial)
@@ -101,6 +103,11 @@ extension CoreServices {
           let out = await MailTools.execute(name: name, argumentsJSON: argsJson, backend: self.mailBackend)
           self.audit(actor: AuditActor.model, tool: name, confirmed: false, ok: out["ok"]?.boolValue == true)
           return out.jsonString()
+        }
+        // „direct“ gehört dem /hermes-Befehl; das Modell kann es nicht setzen.
+        let argsJson = name == "ask_hermes" ? HermesAPI.withoutDirect(argsJson) : argsJson
+        if name == "ask_hermes", !fromTelegram, let self, self.settings.connections.hermesConfirm == .always {
+          return await self.hermesToolWithoutAsking(argsJson).jsonString()
         }
         if ConnectionTools.names.contains(name), let self {
           // Webhook und Telegram laufen nie ohne Bestätigung in der Insel.

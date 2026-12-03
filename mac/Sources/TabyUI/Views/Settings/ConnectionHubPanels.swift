@@ -75,6 +75,8 @@ struct HermesPanel: View {
   @Binding var remoteWrite: Bool
   /// Adresse der Hermes-API für Aufträge aus dem Chat (ask_hermes).
   @Binding var apiURL: String
+  /// Wann Aufträge ohne Rückfrage laufen (/hermes im Chat, ask_hermes).
+  @Binding var confirmMode: HermesConfirmMode
   let onChange: (HermesInfo) -> Void
   @State private var apiNote: String?
   @State private var apiTesting = false
@@ -93,9 +95,11 @@ struct HermesPanel: View {
   @State private var testing = false
 
   init(preview: HermesPreview?, remote: Binding<Bool>, remoteWrite: Binding<Bool>, apiURL: Binding<String> = .constant(""),
+       confirmMode: Binding<HermesConfirmMode> = .constant(.manual),
        onChange: @escaping (HermesInfo) -> Void) {
     self.preview = preview
     _apiURL = apiURL
+    _confirmMode = confirmMode
     _remote = remote
     _remoteWrite = remoteWrite
     self.onChange = onChange
@@ -158,6 +162,15 @@ struct HermesPanel: View {
       .buttonStyle(PillButtonStyle(kind: .secondary, compact: true)).disabled(apiTesting || apiURL.trimmingCharacters(in: .whitespaces).isEmpty)
       Spacer(minLength: 0)
     }
+    Text("Aufträge ohne Rückfrage").font(.system(size: 13)).foregroundStyle(Theme.text)
+    WrapLayout(spacing: 4) {
+      ForEach([(HermesConfirmMode.manual, "Immer fragen"), (.selfWritten, "Wenn selbst geschrieben (/hermes)"), (.always, "Nie fragen")], id: \.0) { m, title in
+        ChoiceChip(text: title, selected: confirmMode == m) { confirmMode = m }
+          .accessibilityAddTraits(confirmMode == m ? .isSelected : [])
+      }
+    }
+    Text("/hermes im Chat gilt als selbst geschrieben. Ruft Lumi Hermes von sich aus, fragt Lumi außer bei „Nie fragen“.")
+      .font(.system(size: 12)).foregroundStyle(Theme.tertiary).fixedSize(horizontal: false, vertical: true)
     if let apiNote { Text(apiNote).font(.system(size: 12)).foregroundStyle(Theme.secondary).fixedSize(horizontal: false, vertical: true) }
   }
 

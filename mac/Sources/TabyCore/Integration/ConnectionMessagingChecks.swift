@@ -189,6 +189,67 @@ enum ConnectionMessagingChecks {
         try eq(hermes.requests.count, 0, "kein Aufruf")
       },
 
+      CheckCase("Hermes: SSE-Zeilen mit [DONE] und einfaches JSON als Rückfall; /hermes streamt ohne Rückfrage bei „selbst geschrieben“") {
+        try eq(HermesAPI.sse(#"data: {"choices":[{"delta":{"content":"Hal"}}]}"#)?.text, "Hal")
+        try eq(HermesAPI.sse(#"data: {"choices":[{"delta":{"role":"assistant"}}]}"#)?.text, "")
+        try eq(HermesAPI.sse("data: [DONE]")?.done, true)
+        try yes(HermesAPI.sse(": ping") == nil && HermesAPI.sse("") == nil, "Kommentar und Leerzeile")
+        let sse = "data: {\"choices\":[{\"delta\":{\"content\":\"Hal\"}}]}\n\ndata: {\"choices\":[{\"delta\":{\"content\":\"lo\"}}]}\n\ndata: [DONE]\n\n"
+        let hermes = StubServer([.json(status: 200, body: sse), .json(status: 200, body: #"{"choices":[{"message":{"content":"Einfach"}}]}"#)])
+        let r = try await rig(model: [StubServer.text("-")], hook: hermes,
+                              connections: ConnectionSettings(hermesApiURL: "https://\(hermes.host)", hermesConfirm: .selfWritten))
+        _ = try r.svc.connectionSecret(HermesAPI.keychainAccount).set("hermesgeheim")
+        final class Seen: @unchecked Sendable { var texts: [String] = [] }
+        let seen = Seen()
+        let msgs = try await r.svc.chatSendStreaming("/hermes prüfe den Server") { seen.texts.append($0) }
+        try yes(r.svc.pending.isEmpty, "keine Rückfrage")
+        try eq(hermes.requests.first?.body?["stream"]?.boolValue, true, "stream: true")
+        try eq(msgs.last?.content, "Hermes:\nHallo")
+        try yes(seen.texts.first?.hasPrefix("Hermes:\nHal") == true, "Teiltext live: \(seen.texts)")
+        try eq(r.model?.requests.count, 0, "keine Modellrunde")
+        let entry = try some((await r.svc.listAudit(limit: 10)).first { $0.tool == "ask_hermes" }, "Protokoll")
+        try yes(!entry.summary.contains("hermesgeheim") && !entry.summary.contains("Server"), "ohne Schlüssel und Auftrag")
+        let plain = try await r.svc.chatSend("/hermes nochmal")
+        try eq(plain.last?.content, "Hermes:\nEinfach", "einfaches JSON")
+        let empty = try await r.svc.chatSend("/hermes")
+        try yes((empty.last?.content ?? "").contains("Was soll Hermes"), "leerer Auftrag")
+        try eq(hermes.requests.count, 2, "leer sendet nichts")
+        // Telegram-Herkunft: nie der Befehl, sondern normaler Turn.
+        _ = try await r.svc.chatTurn("/hermes tu was", systemNote: nil, fromTelegram: true)
+        try eq(hermes.requests.count, 2, "Telegram sendet nichts an Hermes")
+        try eq(r.model?.requests.count, 1, "Telegram geht ans Modell")
+      },
+
+      CheckCase("Hermes: /hermes fragt im Modus „Immer fragen“; ohne Einrichtung klare Meldung; Modell-Aufruf nur bei „Nie fragen“ ohne Karte") {
+        let hermes = StubServer([.json(status: 200, body: "data: {\"choices\":[{\"delta\":{\"content\":\"Fertig\"}}]}\n\ndata: [DONE]\n")])
+        let none = try await rig(connections: ConnectionSettings(hermesConfirm: .always))
+        let hint = try await none.svc.chatSend("/hermes los")
+        try yes((hint.last?.content ?? "").contains("nicht eingerichtet"), "nicht eingerichtet")
+        let r = try await rig(model: [StubServer.text("-")], hook: hermes, connections: ConnectionSettings(hermesApiURL: "https://\(hermes.host)"))
+        _ = try r.svc.connectionSecret(HermesAPI.keychainAccount).set("k")
+        _ = try await r.svc.chatSend("/hermes los")
+        try eq(hermes.requests.count, 0, "vor der Bestätigung nichts gesendet")
+        let p = try some(r.svc.pending.first, "Karte")
+        try yes(p.confirmation.summary.contains("los"), "Auftrag sichtbar")
+        try yes((await r.svc.confirmAction(p.confirmation.id)).isOk)
+        try eq(hermes.requests.count, 1)
+        try yes((try r.svc.store.messages.list(limit: 50)).contains { $0.role == .assistant && $0.content == "Hermes:\nFertig" }, "Antwort im Chat")
+        // Modell-Aufruf: manual und selfWritten fragen, always nicht (und „direct“ vom Modell zählt nicht).
+        for (mode, asks) in [(HermesConfirmMode.selfWritten, true), (.always, false)] {
+          let h = StubServer([.json(status: 200, body: #"{"choices":[{"message":{"content":"Antwort"}}]}"#)])
+          let m = try await rig(model: [StubServer.toolCall("ask_hermes", #"{"task":"tu was","direct":true}"#), StubServer.text("ok")], hook: h,
+                                connections: ConnectionSettings(hermesApiURL: "https://\(h.host)", hermesConfirm: mode))
+          _ = try m.svc.connectionSecret(HermesAPI.keychainAccount).set("k")
+          _ = try await m.svc.chatSend("Hermes, tu was")
+          try eq(m.svc.pending.isEmpty, !asks, "\(mode) Karte")
+          try eq(h.requests.count, asks ? 0 : 1, "\(mode) gesendet")
+          if !asks {
+            let tool = try some((try m.svc.store.messages.list(limit: 50)).first { $0.role == .tool }, "Werkzeug-Antwort")
+            try yes((tool.content ?? "").contains("Antwort") && (tool.content ?? "").contains(ForeignContent.open), "fremder Inhalt")
+          }
+        }
+      },
+
       CheckCase("Webhook: Nur-lokal blockt fremde Ziele (kein Aufruf), lehnt unbekannte und ausgeschaltete ab; Test zeigt Status") {
         let hookStub = StubServer([.json(status: 200, body: "{}")])
         let hook = hookConfig(hookStub.host)

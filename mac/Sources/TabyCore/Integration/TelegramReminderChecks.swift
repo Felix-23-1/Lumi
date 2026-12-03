@@ -241,7 +241,7 @@ enum TelegramReminderChecks {
       },
 
       CheckCase("Telegram-PIN: nur freigegebene Werkzeuge; Löschen und Kurzbefehle brauchen immer den Mac, bei „Nur notieren“ gilt die PIN nie") {
-        try expectEqual(TelegramPin.pinUnlockable, ["send_message", "send_mail", "save_vault_note", "remember_fact", "create_apple_note"], "Liste")
+        try expectEqual(TelegramPin.pinUnlockable, ["send_message", "send_mail", "save_vault_note", "remember_fact", "create_apple_note", "ask_hermes"], "Liste")
         for never in ["delete_task", "delete_note", "delete_event", "move_event", "cancel_job", "forget_fact", "find_secret", "run_shortcut",
                       "call_webhook", "send_telegram", "archive_mail", "trash_mail"] {
           try expect(!TelegramPin.pinUnlockable.contains(never), never)

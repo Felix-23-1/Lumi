@@ -1212,10 +1212,18 @@ private struct OpenBoard: View {
               .id("meeting")
           }
         case .tab:
-          if let preview = store.previewContent {
-            preview.id(store.tab)
-          } else {
-            TabContentView(tab: store.tab, preview: model.state == nil ? store.previewState : nil).id(store.tab)
+          VStack(spacing: 0) {
+            // Offene Rückfragen immer oben; Chat und Heute zeigen sie schon selbst.
+            if let pending = store.appState?.pendingConfirmations, !pending.isEmpty,
+               store.tab != .chat, store.tab != .today,
+               !(store.splitActive && (store.splitTab == .chat || store.splitTab == .today)) {
+              ConfirmationCards(pending: pending).padding(.horizontal, Theme.pad).padding(.bottom, Theme.pad)
+            }
+            if let preview = store.previewContent {
+              preview.id(store.tab)
+            } else {
+              TabContentView(tab: store.tab, preview: model.state == nil ? store.previewState : nil).id(store.tab)
+            }
           }
         }
       }

@@ -1215,6 +1215,10 @@ enum ShellSnapshots {
         s.previewState?.mail = fake.sampleMail()
         s.open(tab: .mail)
       },
+      island("confirmation-top") { s, _ in
+        s.previewState?.pendingConfirmations = [PendingConfirmation(id: "c1", tool: "delete_task", summary: "Aufgabe „Steuererklärung“ löschen", createdAt: "2026-10-11T09:00")]
+        s.open(tab: .tasks)
+      },
       island("open-agents-side") { s, _ in s.open(tab: .agents) },
       island("open-chat-messages") { s, _ in
         s.previewState?.messages = [ChatMessage(role: .user, content: "Was steht heute an?"),

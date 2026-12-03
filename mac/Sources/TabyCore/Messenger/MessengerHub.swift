@@ -18,12 +18,19 @@ protocol MessengerVerifying: AnyObject {
   func cancelVerification() async
 }
 
+/// Connectoren, die selbst merken, dass sich etwas geändert hat (Element: Raumliste des SDK).
+/// Der Hub fragt dann sofort ab (kurz gebündelt); der Takt bleibt der Rückfall.
+protocol MessengerChangeSignaling: AnyObject {
+  /// `handler` darf aus jedem Thread kommen.
+  func onChange(_ handler: @escaping @Sendable () -> Void)
+}
+
 /// Abfrage-Takt der Nachrichten. Basis (60 s), solange die Insel in den letzten 5 Minuten
 /// benutzt wurde oder neue Nachrichten kamen; sonst 300 s (Insel zu, nichts Neues).
 /// Fehler gelten je Konto (siehe `AccountBackoff`): dessen Abstand verdoppelt sich, höchstens 5 Minuten (auch 429).
 enum MessengerPollPolicy {
   static let activeWindow: TimeInterval = 300
-  static let idleInterval: TimeInterval = 300
+  static let idleInterval: TimeInterval = 120  // shortcut: Abfrage alle 2 Min. statt Matrix-/sync (sofort), Upgrade später
   static let maxBackoff: TimeInterval = 300
 
   static func delay(base: TimeInterval, now: Date, lastIslandUse: Date?, lastNewMessage: Date?) -> TimeInterval {
@@ -109,6 +116,9 @@ final class MessengerHub {
   /// Laufende Abfrage; weitere poll()-Aufrufe warten darauf statt parallel zu laufen (sonst doppelte Hinweise).
   private var pollTask: Task<Void, Never>?
   private var pollAgain = false
+  /// Bündelt Änderungsmeldungen der Connectoren zu einer Abfrage nach `changeDebounce` Sekunden.
+  var changeDebounce: TimeInterval = 1.5
+  private var changeTask: Task<Void, Never>?
 
   init(store: Store, secrets: @escaping (String) -> ApiKeyStore, chatDbPath: String,
        runScript: @escaping @Sendable (String) throws -> ProcessOutput, clock: Clock = SystemClock(),
@@ -177,6 +187,7 @@ final class MessengerHub {
       return .failure(code: "CONNECT", error: Self.errorText(error))
     }
     connectors[id] = connector
+    watchChanges(connector)
     statuses[id] = account.status
     await poll()
     emit(.stateChanged)
@@ -219,6 +230,7 @@ final class MessengerHub {
         continue
       }
       connectors[account.id] = connector
+      watchChanges(connector)
       let secret = (try? secrets(Self.secretId(account.id)).get()) ?? ""
       do {
         statuses[account.id] = try await connector.restore(account, secret: secret).status
@@ -405,7 +417,24 @@ final class MessengerHub {
     }
   }
 
-  func stop() { loop?.cancel() }
+  func stop() { loop?.cancel(); changeTask?.cancel() }
+
+  /// Meldet der Connector eine Änderung, läuft kurz danach eine Abfrage (Bursts ergeben nur eine).
+  private func watchChanges(_ connector: MessengerConnector) {
+    (connector as? MessengerChangeSignaling)?.onChange { [weak self] in
+      Task { @MainActor [weak self] in self?.changeSignaled() }
+    }
+  }
+
+  func changeSignaled() {
+    guard changeTask == nil else { return }
+    changeTask = Task { @MainActor [weak self] in
+      guard let self else { return }
+      try? await Task.sleep(nanoseconds: UInt64(self.changeDebounce * 1_000_000_000))
+      self.changeTask = nil
+      if !Task.isCancelled { await self.poll() }
+    }
+  }
 
   /// Die Insel wurde bedient: der Takt bleibt eine Weile schnell.
   func noteIslandUse() { lastIslandUse = clock.now() }

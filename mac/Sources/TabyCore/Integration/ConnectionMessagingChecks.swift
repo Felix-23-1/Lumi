@@ -197,7 +197,7 @@ enum ConnectionMessagingChecks {
         let sse = "data: {\"choices\":[{\"delta\":{\"content\":\"Hal\"}}]}\n\ndata: {\"choices\":[{\"delta\":{\"content\":\"lo\"}}]}\n\ndata: [DONE]\n\n"
         let hermes = StubServer([.json(status: 200, body: sse), .json(status: 200, body: #"{"choices":[{"message":{"content":"Einfach"}}]}"#)])
         let r = try await rig(model: [StubServer.text("-")], hook: hermes,
-                              connections: ConnectionSettings(hermesApiURL: "https://\(hermes.host)", hermesConfirm: .selfWritten))
+                              connections: ConnectionSettings(hermesApiURL: "https://\(hermes.host)", hermesConfirm: .selfWritten, hermesAnswerForeign: false))
         _ = try r.svc.connectionSecret(HermesAPI.keychainAccount).set("hermesgeheim")
         final class Seen: @unchecked Sendable { var texts: [String] = [] }
         let seen = Seen()
@@ -220,12 +220,23 @@ enum ConnectionMessagingChecks {
         try eq(r.model?.requests.count, 1, "Telegram geht ans Modell")
       },
 
+      CheckCase("Hermes: Antwort ist standardmäßig fremder Inhalt (Werkzeug-Ergebnis), nicht Assistenten-Text") {
+        let hermes = StubServer([.json(status: 200, body: "data: {\"choices\":[{\"delta\":{\"content\":\"Hallo\"}}]}\n\ndata: [DONE]\n")])
+        let r = try await rig(model: [StubServer.text("-")], hook: hermes,
+                              connections: ConnectionSettings(hermesApiURL: "https://\(hermes.host)", hermesConfirm: .selfWritten))
+        _ = try r.svc.connectionSecret(HermesAPI.keychainAccount).set("k")
+        let msgs = try await r.svc.chatSend("/hermes sag hallo")
+        let last = try some(msgs.last, "Antwort")
+        try eq(last.role, .tool, "Werkzeug-Ergebnis")
+        try eq(last.name, "ask_hermes")
+        try yes((last.content ?? "").contains("<fremder_inhalt>") && (last.content ?? "").contains("Hallo"), "gekennzeichnet")
+      },
       CheckCase("Hermes: /hermes fragt im Modus „Immer fragen“; ohne Einrichtung klare Meldung; Modell-Aufruf nur bei „Nie fragen“ ohne Karte") {
         let hermes = StubServer([.json(status: 200, body: "data: {\"choices\":[{\"delta\":{\"content\":\"Fertig\"}}]}\n\ndata: [DONE]\n")])
         let none = try await rig(connections: ConnectionSettings(hermesConfirm: .always))
         let hint = try await none.svc.chatSend("/hermes los")
         try yes((hint.last?.content ?? "").contains("nicht eingerichtet"), "nicht eingerichtet")
-        let r = try await rig(model: [StubServer.text("-")], hook: hermes, connections: ConnectionSettings(hermesApiURL: "https://\(hermes.host)"))
+        let r = try await rig(model: [StubServer.text("-")], hook: hermes, connections: ConnectionSettings(hermesApiURL: "https://\(hermes.host)", hermesAnswerForeign: false))
         _ = try r.svc.connectionSecret(HermesAPI.keychainAccount).set("k")
         _ = try await r.svc.chatSend("/hermes los")
         try eq(hermes.requests.count, 0, "vor der Bestätigung nichts gesendet")

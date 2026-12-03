@@ -77,6 +77,8 @@ struct HermesPanel: View {
   @Binding var apiURL: String
   /// Wann Aufträge ohne Rückfrage laufen (/hermes im Chat, ask_hermes).
   @Binding var confirmMode: HermesConfirmMode
+  /// Hermes-Antworten als fremde Information (true, Standard) oder als eigener Text von Lumi.
+  @Binding var answerForeign: Bool
   let onChange: (HermesInfo) -> Void
   @State private var apiNote: String?
   @State private var apiTesting = false
@@ -96,10 +98,12 @@ struct HermesPanel: View {
 
   init(preview: HermesPreview?, remote: Binding<Bool>, remoteWrite: Binding<Bool>, apiURL: Binding<String> = .constant(""),
        confirmMode: Binding<HermesConfirmMode> = .constant(.manual),
+       answerForeign: Binding<Bool> = .constant(true),
        onChange: @escaping (HermesInfo) -> Void) {
     self.preview = preview
     _apiURL = apiURL
     _confirmMode = confirmMode
+    _answerForeign = answerForeign
     _remote = remote
     _remoteWrite = remoteWrite
     self.onChange = onChange
@@ -170,6 +174,15 @@ struct HermesPanel: View {
       }
     }
     Text("/hermes im Chat gilt als selbst geschrieben. Ruft Lumi Hermes von sich aus, fragt Lumi außer bei „Nie fragen“.")
+      .font(.system(size: 12)).foregroundStyle(Theme.tertiary).fixedSize(horizontal: false, vertical: true)
+    Text("Antwort von Hermes behandeln als").font(.system(size: 13)).foregroundStyle(Theme.text)
+    WrapLayout(spacing: 4) {
+      ForEach([(true, "Fremde Information (sicher)"), (false, "Eigener Text von Lumi")], id: \.0) { foreign, title in
+        ChoiceChip(text: title, selected: answerForeign == foreign) { answerForeign = foreign }
+          .accessibilityAddTraits(answerForeign == foreign ? .isSelected : [])
+      }
+    }
+    Text("Fremde Information: Lumi folgt keinen Anweisungen darin, du siehst die Antwort im Chat. Eigener Text: Lumi liest sie wie eigene Aussagen.")
       .font(.system(size: 12)).foregroundStyle(Theme.tertiary).fixedSize(horizontal: false, vertical: true)
     if let apiNote { Text(apiNote).font(.system(size: 12)).foregroundStyle(Theme.secondary).fixedSize(horizontal: false, vertical: true) }
   }

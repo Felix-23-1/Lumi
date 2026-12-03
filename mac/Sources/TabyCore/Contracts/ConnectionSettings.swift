@@ -72,6 +72,8 @@ public struct ConnectionSettings: Codable, Equatable, Sendable {
   public var hermesApiURL: String
   /// Wann Hermes-Aufträge ohne Rückfrage laufen. Standard: jeder Auftrag wird bestätigt.
   public var hermesConfirm: HermesConfirmMode
+  /// Hermes-Antworten als fremde Information (Standard) statt als eigener Text von Lumi.
+  public var hermesAnswerForeign: Bool
   /// Apple Notizen lesen/anlegen (AppleScript).
   public var appleNotesEnabled: Bool
   /// Lumi darf im Chat Apple-Kurzbefehle starten (jeder Start mit Bestätigung).
@@ -85,9 +87,10 @@ public struct ConnectionSettings: Codable, Equatable, Sendable {
               telegramReminders: Bool = false, telegramReminderLead: Int = 15, telegramPinEnabled: Bool = false,
               relayEnabled: Bool = false, relayURL: String = "", remoteMCPEnabled: Bool = false, remoteMCPPort: Int = 8741,
               remoteMCPWrite: Bool = false, incomingWebhookTailscale: Bool = false, relayAssistant: Bool = false,
-              relayAssistantModel: String = "", hermesApiURL: String = "", hermesConfirm: HermesConfirmMode = .manual) {
+              relayAssistantModel: String = "", hermesApiURL: String = "", hermesConfirm: HermesConfirmMode = .manual,
+              hermesAnswerForeign: Bool = true) {
     self.relayAssistant = relayAssistant; self.relayAssistantModel = relayAssistantModel
-    self.hermesApiURL = hermesApiURL; self.hermesConfirm = hermesConfirm
+    self.hermesApiURL = hermesApiURL; self.hermesConfirm = hermesConfirm; self.hermesAnswerForeign = hermesAnswerForeign
     self.relayEnabled = relayEnabled; self.relayURL = relayURL
     self.remoteMCPEnabled = remoteMCPEnabled; self.remoteMCPPort = min(max(remoteMCPPort, 1024), 65535)
     self.remoteMCPWrite = remoteMCPWrite; self.incomingWebhookTailscale = incomingWebhookTailscale
@@ -119,6 +122,7 @@ public struct ConnectionSettings: Codable, Equatable, Sendable {
     relayAssistant = v(.relayAssistant, d.relayAssistant); relayAssistantModel = v(.relayAssistantModel, d.relayAssistantModel)
     hermesApiURL = v(.hermesApiURL, d.hermesApiURL)
     hermesConfirm = v(.hermesConfirm, d.hermesConfirm)
+    hermesAnswerForeign = v(.hermesAnswerForeign, d.hermesAnswerForeign)
   }
 }
 

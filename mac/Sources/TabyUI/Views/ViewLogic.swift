@@ -65,12 +65,23 @@ enum ChatLogic {
     return SkillCard(id: result["skill"]?.stringValue, command: command)
   }
 
+  /// Antworttext aus einem gespeicherten Hermes-Werkzeug-Ergebnis.
+  static func hermesAnswerText(_ msg: ChatMessage) -> String? {
+    guard let result = JSONValue.parse(ForeignContent.unwrap(msg.content ?? "{}")) else { return nil }
+    return result["untrusted_content"]?.stringValue
+  }
+
   static func display(_ messages: [ChatMessage]) -> [DisplayMessage] {
     var out: [DisplayMessage] = []
     for m in messages {
       if m.role == .system { continue }
       if let card = createdSkill(m) {
         out.append(DisplayMessage(id: out.count, role: m.role, text: "Neuer Skill · /\(card.command)", isAction: true, skill: card))
+        continue
+      }
+      // Hermes-Antwort (fremde Information): im Chat als Text zeigen, nicht als Werkzeug-Zeile.
+      if m.role == .tool, m.name == "ask_hermes", let body = hermesAnswerText(m) {
+        out.append(DisplayMessage(id: out.count, role: .assistant, text: "Hermes:\n" + body))
         continue
       }
       if let line = actionLine(m) {

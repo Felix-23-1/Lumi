@@ -223,6 +223,11 @@ extension CoreServices {
       appendMessages([user, m]); emit(.stateChanged)
       return [user, m]
     }
+    func replyAnswer(_ body: String) -> [ChatMessage] {
+      let msgs = hermesAnswerMessages(body)
+      appendMessages([user] + msgs); emit(.stateChanged)
+      return [user] + msgs
+    }
     guard hermesReady else { return reply("Hermes ist nicht eingerichtet. Adresse und Schlüssel trägst du unter Einstellungen > Verbindungen > Hermes ein.") }
     guard !task.isEmpty else { return reply("Was soll Hermes tun? Schreib den Auftrag hinter /hermes, z. B. „/hermes prüfe den Server“.") }
     guard task.count <= HermesAPI.maxTask else { return reply("Der Auftrag ist zu lang (höchstens 4000 Zeichen).") }
@@ -237,7 +242,20 @@ extension CoreServices {
     }
     let out = await performHermes(task: task, onPartial: partial ?? { _ in })
     auditHermes(actor: AuditActor.user, out, confirmed: false)
-    return reply(out.ok ? "Hermes:\n" + out.body : (out.error ?? "Hermes-Auftrag fehlgeschlagen."))
+    return out.ok ? replyAnswer(out.body) : reply(out.error ?? "Hermes-Auftrag fehlgeschlagen.")
+  }
+
+  /// Hermes-Antwort im Verlauf: als fremde Information (Werkzeug-Ergebnis, Standard) oder als eigener Text.
+  func hermesAnswerMessages(_ body: String) -> [ChatMessage] {
+    guard settings.connections.hermesAnswerForeign else {
+      return [ChatMessage(role: .assistant, content: "Hermes:\n" + body)]
+    }
+    let callId = "hermes-" + UUID().uuidString
+    let result = ToolJSON.ok(["untrusted_content": .string(body), "note": .string(ForeignContent.note)]).jsonString()
+    return [
+      ChatMessage(role: .assistant, content: nil, toolCalls: [ToolCall(id: callId, name: "ask_hermes", arguments: "{}")]),
+      ChatMessage(role: .tool, content: ForeignContent.wrap(result), name: "ask_hermes", toolCallId: callId),
+    ]
   }
 
   /// Protokoll ohne Auftrag und Schlüssel.
@@ -388,16 +406,11 @@ extension CoreServices {
     guard out.ok else { return .failure(code: "HERMES", error: out.error ?? "Hermes-Auftrag fehlgeschlagen.") }
     if args["direct"]?.boolValue == true {
       // Auftrag aus „/hermes“: die Antwort steht für den Nutzer im Chat.
-      appendMessages([ChatMessage(role: .assistant, content: "Hermes:\n" + out.body)]); emit(.stateChanged)
+      appendMessages(hermesAnswerMessages(out.body)); emit(.stateChanged)
       return .ok(Empty())
     }
-    // Antwort als Werkzeug-Ergebnis und als fremder Inhalt, nie als Assistent-Text.
-    let callId = "hermes-" + UUID().uuidString
-    let result = ToolJSON.ok(["untrusted_content": .string(out.body), "note": .string(ForeignContent.note)]).jsonString()
-    appendMessages([
-      ChatMessage(role: .assistant, content: nil, toolCalls: [ToolCall(id: callId, name: "ask_hermes", arguments: "{}")]),
-      ChatMessage(role: .tool, content: ForeignContent.wrap(result), name: "ask_hermes", toolCallId: callId),
-    ])
+    // Antwort als Werkzeug-Ergebnis (fremder Inhalt) oder eigener Text, je nach Einstellung.
+    appendMessages(hermesAnswerMessages(out.body))
     return .ok(Empty())
   }
 

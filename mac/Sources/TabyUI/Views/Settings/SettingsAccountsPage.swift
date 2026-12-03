@@ -1,4 +1,4 @@
-// Seite „Kalender & Konten“: Apple Erinnerungen, Aufgaben aus Notion und Mail.
+// Einrichtung unter „Verbindungen“: Apple Erinnerungen, Mail, Notion (Panels unter den Zeilen).
 import AppKit
 import SwiftUI
 import TabyCore
@@ -57,8 +57,6 @@ extension SettingsView {
           + "Ohne Apple Intelligence kann Lumi dann keine Antworten formulieren.")
         PillToggle(title: "Im Briefing nennen", isOn: $form.mailBriefing,
                    info: "Nur Anzahl und Absender.")
-        PillToggle(title: "An ungelesene Mails erinnern", isOn: $form.mailReminder,
-                   info: "Eine Karte in der Notch, solange Mails ungelesen sind. Abstand: Einstellungen → Rhythmus.")
       }
       .disabled(!form.mailEnabled)
       .opacity(form.mailEnabled ? 1 : 0.4)

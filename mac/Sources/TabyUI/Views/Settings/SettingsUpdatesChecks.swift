@@ -26,6 +26,14 @@ enum UpdatesPageChecks {
         try expectEqual(SettingsPage.search("storen").first?.page, .rhythm, "Umlaut ohne Punkte")
         try expectEqual(SettingsPage.search("KI-Modell").first?.page, .model, "Seitentitel")
         try expectEqual(SettingsPage.search("  ").isEmpty, true)
+        try expectEqual(SettingsPage.search("Mail").first?.page, .connections, "Mail liegt unter Verbindungen")
+        try expectEqual(SettingsPage.search("Notion").first?.page, .connections, "Notion liegt unter Verbindungen")
+        try expectEqual(SettingsPage.search("IMAP").first?.page, .connections)
+        for q in ["Kalender", "Apple Erinnerungen", "CalDAV", "Spotify"] {
+          try expectEqual(SettingsPage.search(q).first?.page, .connections, "\(q) liegt unter Verbindungen")
+        }
+        try expectEqual(SettingsPage.search("Liedtext").first?.page, .music, "Nutzung bleibt auf der Musikseite")
+        try expectEqual(SettingsPage.allCases.map(\.title).contains("Kalender & Konten"), false, "Seite entfällt")
         try expectEqual(Set(SettingsPage.search("e").map(\.page)).count, SettingsPage.search("e").count, "je Seite ein Treffer")
       },
       CheckCase("Updates-Seite: leere Notizen fehlen, leere Quelle zeigt die GitHub-Adresse") {

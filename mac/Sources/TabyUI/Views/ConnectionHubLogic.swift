@@ -46,12 +46,16 @@ enum ConnectionHubLogic {
       let n = s.calendarSources.filter { $0.enabled && $0.kind == kind }.count
       return ConnectionCard(id: id, title: title, symbol: symbol,
                             detail: n == 0 ? idle : (n == 1 ? "1 Quelle aktiv" : "\(n) Quellen aktiv"),
-                            status: n == 0 ? .off : .connected, action: .open(.accounts))
+                            status: n == 0 ? .off : .connected, action: .panel(id))
     }
     func panel(_ id: String, _ title: String, _ symbol: String, _ detail: String, on: Bool, problem: Bool = false) -> ConnectionCard {
       ConnectionCard(id: id, title: title, symbol: symbol, detail: detail,
                      status: problem ? .problem : on ? .connected : .off, action: .panel(id))
     }
+    func asPanel(_ c: ConnectionCard) -> ConnectionCard {
+      ConnectionCard(id: c.id, title: c.title, symbol: c.symbol, detail: c.detail, status: c.status, action: .panel(c.id))
+    }
+    let notion = asPanel(card("notion"))
     func catalog(_ id: String) -> ConnectionCard {
       let e = MCPCatalog.entry(id)!
       let added = set.mcpServers.first { $0.id == MCPCatalog.serverId(e) }
@@ -63,10 +67,10 @@ enum ConnectionHubLogic {
     let imap = set.mailBackend == "imap"
     let appleMail = ConnectionCard(id: "mail-apple", title: "Apple Mail", symbol: "envelope",
                                    detail: "Liest über die Mail-App dieses Macs",
-                                   status: mailOn && !imap ? .connected : .off, action: .open(.accounts))
+                                   status: mailOn && !imap ? .connected : .off, action: .panel("mail-apple"))
     let imapCard = ConnectionCard(id: "mail-imap", title: "IMAP", symbol: "tray",
                                   detail: "Direkt beim Mail-Server, ohne Mail-App",
-                                  status: mailOn && imap ? .connected : .off, action: .open(.accounts))
+                                  status: mailOn && imap ? .connected : .off, action: .panel("mail-imap"))
 
     let microsoftOn = !set.microsoftAccount.isEmpty
     let shareOn = s.shareStates.values.contains { $0.mounted }
@@ -84,10 +88,10 @@ enum ConnectionHubLogic {
     return [
       HubGroup(title: "Kalender und Aufgaben", cards: [
         source("cal-apple", "Apple Kalender", "calendar", .apple, "Kalender dieses Macs"),
-        card("reminders"),
+        asPanel(card("reminders")),
         source("cal-caldav", "CalDAV", "calendar.badge.clock", .caldav, "Nextcloud, iCloud, Fastmail"),
         panel("microsoft", "Microsoft", "square.grid.2x2", microsoftOn ? set.microsoftAccount : "Outlook, Kalender und Teams", on: microsoftOn),
-        card("notion"),
+        notion,
         source("cal-ics", "ICS-Kalender", "link", .ics, "Kalender per Adresse (Feiertage, Vereine)"),
         catalog("todoist"),
       ]),
@@ -123,8 +127,8 @@ enum ConnectionHubLogic {
       ]),
       HubGroup(title: "Musik", cards: [
         ConnectionCard(id: "music", title: "Musik", symbol: "music.note",
-                       detail: s.nowPlaying == nil ? "Spotify, Apple Music, Liedtexte" : "Es läuft gerade etwas",
-                       status: s.nowPlaying == nil ? .off : .connected, action: .open(.music)),
+                       detail: s.nowPlaying == nil ? "Spotify verbinden" : "Es läuft gerade etwas",
+                       status: s.nowPlaying == nil ? .off : .connected, action: .panel("music")),
       ]),
       HubGroup(title: "Schnittstellen", cards: [
         ConnectionCard(id: "mcp", title: "lumi-mcp (Lumi als Server)", symbol: "point.3.connected.trianglepath.dotted",

@@ -49,6 +49,19 @@ extension SettingsView {
     case "shares":
       ShareCard(shares: form.networkShares, states: state.shareStates, onToggle: { id, mounted in await toggleShare(id, mounted: mounted) },
                 onSave: { saveShare($0) }, onDelete: { id in await deleteShare(id) })
+    case "cal-apple", "cal-caldav", "cal-ics":
+      sourcesSection
+    case "reminders":
+      remindersSection
+    case "music":
+      MusicSettingsView(mode: .setup)
+    case "mail-apple", "mail-imap":
+      mailSection
+    case "notion":
+      VStack(alignment: .leading, spacing: 10) {
+        notionTasksSection
+        notionStatusMapSection
+      }
     case "microsoft":
       SettingsMicrosoftCard(form: $form, account: state.settings.microsoftAccount)
     case "hermes":

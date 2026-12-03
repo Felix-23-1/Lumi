@@ -1,4 +1,4 @@
-// Seite „Musik“: Spotify verbinden, Dienste, YouTube im Browser, Liedtext, Effekt und Wunsch-Dienst.
+// Seite „Musik“: Dienste, YouTube im Browser, Liedtext, Effekt und Wunsch-Dienst.
 // Aktionen liegen in ViewActions (MusicLogic), die Musikseite zeigt nur noch Abspielen und Suche.
 import AppKit
 import SwiftUI
@@ -20,7 +20,12 @@ struct MusicSettingsView: View {
   @State private var error: String?
   @State private var note: String?
 
-  init(preview: MusicPreview = MusicPreview()) {
+  /// `usage`: Seite „Musik“ (Anzeige, Liedtext, Wunsch-Dienst); `setup`: Spotify verbinden, Panel unter Verbindungen.
+  enum Mode { case usage, setup }
+  let mode: Mode
+
+  init(mode: Mode = .usage, preview: MusicPreview = MusicPreview()) {
+    self.mode = mode
     _statuses = State(initialValue: preview.statuses ?? [])
     _preferred = State(initialValue: preview.selected ?? MusicLogic.storedService())
     _clientIdDraft = State(initialValue: preview.clientId)
@@ -36,9 +41,13 @@ struct MusicSettingsView: View {
     VStack(alignment: .leading, spacing: 26) {
       if let error { Banner(symbol: "exclamationmark.circle.fill", text: error, tint: Theme.red) }
       if let note { Banner(symbol: "checkmark.circle.fill", text: note, tint: Theme.green) }
-      if let spotify { spotifyCard(spotify) }
-      othersCard
-      displayCard
+      if mode == .setup {
+        if let spotify { spotifyCard(spotify) }
+      } else {
+        setupLink
+        if statuses.contains(where: { $0.service != .spotify }) { othersCard }
+        displayCard
+      }
     }
     .task {
       browserOn = await model.services.musicBrowserDetection()
@@ -47,6 +56,16 @@ struct MusicSettingsView: View {
   }
 
   // MARK: Spotify
+
+  /// Einrichtung liegt bei den Verbindungen; hier nur der Weg dorthin.
+  private var setupLink: some View {
+    HStack(spacing: 8) {
+      RuhigMeta(text: spotify.map { MusicLogic.statusBadge($0) } ?? "Spotify", dot: (spotify?.connected ?? false) ? .accent : .warn)
+      Spacer(minLength: 4)
+      Button("Spotify unter Verbindungen einrichten") { SettingsEntry.show(.connections) }
+        .buttonStyle(PillButtonStyle(kind: .ghost, compact: true))
+    }
+  }
 
   @ViewBuilder
   private func spotifyCard(_ s: MusicServiceStatus) -> some View {

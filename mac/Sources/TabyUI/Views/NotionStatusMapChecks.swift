@@ -96,7 +96,7 @@ enum NotionStatusMapChecks {
         fake.current.notionSourceLinks = ["n1": "s1"]
         let model = NotionAccountViewChecks.loaded(fake)
         let s = fake.current
-        var view = SettingsView(settings: s.settings, sources: s.calendarSources, jobs: s.jobs, page: .accounts)
+        var view = SettingsView(settings: s.settings, sources: s.calendarSources, jobs: s.jobs, page: .connections, hubOpen: "notion")
         view.pageHeight = 2600
         return NotionAccountViewChecks.wrap(view.tabyPage(), model)
       },

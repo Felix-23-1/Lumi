@@ -115,11 +115,11 @@ struct SettingsView: View {
     self.layout = layout
     self.privacyState = privacyState
     self.hubPreview = hubPreview
-    _hubOpen = State(initialValue: hubOpen)
+    _hubOpen = State(initialValue: hubOpen ?? (addKind != nil ? "cal-apple" : nil))
     if let hubPreview { _hermesInfo = State(initialValue: HermesInfo(found: hubPreview.found, connected: hubPreview.connected)) }
     _form = State(initialValue: settings)
     _addKind = State(initialValue: addKind)
-    _page = State(initialValue: page ?? (addKind != nil ? .accounts : .model))
+    _page = State(initialValue: page ?? (addKind != nil ? .connections : .model))
     _shortcutNames = State(initialValue: shortcuts)
     _apps = State(initialValue: apps)
   }
@@ -309,12 +309,6 @@ struct SettingsView: View {
         modelSection
         usageSection
       case .agents: agentsSection
-      case .accounts:
-        sourcesSection
-        remindersSection
-        notionTasksSection
-        notionStatusMapSection
-        mailSection
       case .tasks:
         TaskCategoriesCard(categories: $form.taskCategories)
       case .rhythm:

@@ -29,6 +29,10 @@ enum RelayAssistantRules {
     var generatedAt: String
     var access: String
     var pinEnabled: Bool
+    /// Gesalzener PIN-Hash ("v1$salt$hash", nie die PIN), nur bei eingeschalteter PIN: damit prüft das Relay die PIN für Hermes.
+    var pinHash: String?
+    /// Hermes ist am Mac eingerichtet (Adresse gesetzt). Adresse und Schlüssel gehen nie zum Server.
+    var hermes: Bool
     var model: String
     var personality: String
     var persona: String
@@ -38,17 +42,19 @@ enum RelayAssistantRules {
     var events: [Event]
     var chat: [Turn]
     enum CodingKeys: String, CodingKey {
-      case enabled, access, model, personality, persona, tasks, events, chat
-      case generatedAt = "generated_at", pinEnabled = "pin_enabled", workHours = "work_hours", freeDays = "free_days"
+      case enabled, access, model, personality, persona, tasks, events, chat, hermes
+      case generatedAt = "generated_at", pinEnabled = "pin_enabled", pinHash = "pin_hash", workHours = "work_hours", freeDays = "free_days"
     }
   }
 
-  static func snapshot(tasks: [TabyTask], events: [CalendarEvent], history: [ChatMessage], _ s: TabySettings, now: Date) -> Snapshot {
+  static func snapshot(tasks: [TabyTask], events: [CalendarEvent], history: [ChatMessage], _ s: TabySettings, now: Date,
+                       pinHash: String? = nil) -> Snapshot {
     let open = tasks.filter { !$0.done }.sorted { ($0.due ?? "~", $0.createdAt) < ($1.due ?? "~", $1.createdAt) }.prefix(maxTasks)
     let today = LocalTime.formatDate(now)
     let free = (0...eventDays).map { StoreDates.shiftDateOnly(today, $0) }.filter { FreeDayRules.isFreeDay(settings: s, date: $0) }
     return Snapshot(
       generatedAt: LocalTime.format(now), access: s.connections.telegramAccess.rawValue, pinEnabled: s.connections.telegramPinEnabled,
+      pinHash: s.connections.telegramPinEnabled ? pinHash : nil, hermes: !s.connections.hermesApiURL.trimmedText.isEmpty,
       model: s.connections.relayAssistantModel.trimmedText, personality: s.personality.rawValue,
       persona: "Du bist Lumi. " + SystemPrompt.personalityText(s.personality),
       workHours: WorkWeek.summary(s), freeDays: free,
@@ -96,7 +102,8 @@ extension CoreServices {
       var h = Hasher()
       h.combine(String(decoding: (try? enc.encode(tasks)) ?? Data(), as: UTF8.self))
       for e in windowEvents { h.combine(e.id); h.combine(e.title); h.combine(e.start); h.combine(e.end) }
-      h.combine(s.connections.telegramAccess.rawValue); h.combine(s.connections.relayAssistantModel); h.combine(s.personality.rawValue)
+      h.combine(s.connections.telegramAccess.rawValue); h.combine(s.connections.relayAssistantModel)
+      h.combine(s.connections.hermesApiURL.trimmedText.isEmpty); h.combine(s.connections.telegramPinEnabled); h.combine(telegramPinHashForRelay); h.combine(s.personality.rawValue)
       let key = String(h.finalize())
       let stale = relay.lastSnapshot.map { now.timeIntervalSince($0) >= RelayAssistantRules.snapshotEvery } ?? true
       if key != relay.lastSnapshotKey || stale { await relayPushSnapshot(tasks: tasks, s, key: key) }
@@ -114,6 +121,12 @@ extension CoreServices {
     }
   }
 
+  /// Der gespeicherte PIN-Hash (nie die PIN) für das Relay; nil ohne PIN.
+  var telegramPinHashForRelay: String? {
+    let h = ((try? connectionSecret(TelegramPin.account).get()) ?? nil)?.trimmedText
+    return (h?.isEmpty ?? true) ? nil : h
+  }
+
   func relayPushSnapshot(tasks: [TabyTask], _ s: TabySettings, key: String) async {
     let now = clock.now()
     let today = LocalTime.formatDate(now)
@@ -121,7 +134,7 @@ extension CoreServices {
       .filter { e in (LocalTime.parse(e.end ?? e.start).map { $0 >= now } ?? true)
         && (LocalTime.parse(e.start).map { $0 <= now.addingTimeInterval(Double(RelayAssistantRules.eventDays) * 86400) } ?? false) }
     let history = (try? store.messages.list(limit: 80)) ?? []
-    let snap = RelayAssistantRules.snapshot(tasks: tasks, events: events, history: history, s, now: now)
+    let snap = RelayAssistantRules.snapshot(tasks: tasks, events: events, history: history, s, now: now, pinHash: telegramPinHashForRelay)
     let enc = JSONEncoder()
     enc.outputFormatting = .sortedKeys
     guard let body = try? enc.encode(snap) else { return }
@@ -209,6 +222,13 @@ extension CoreServices {
         // Sendet das Relay selbst; Lumi merkt es nur.
         reminders += 1
         audit(actor: AuditActor.telegram, tool: "relay_remind_me", confirmed: true, ok: true, summary: "Unterwegs: Telegram-Erinnerung gestellt")
+      case "hermes":
+        // Von Hermes auf dem Server beantwortet: fremder Inhalt, nur als Chat-Zeilen, nichts wird ausgeführt.
+        let at = op["at"]?.intValue.map { Date(timeIntervalSince1970: Double($0)) } ?? clock.now()
+        if let task = str("task"), let answer = str("answer") {
+          addChatMessage(.user, RelayAssistantRules.chatMark + "Hermes: " + task, at: at)
+          addChatMessage(.assistant, RelayAssistantRules.chatMark + "Hermes: " + answer, at: at.addingTimeInterval(1)); chats += 1
+        }
       case "chat":
         let role: ChatRole = str("role") == "assistant" ? .assistant : .user
         let at = op["at"]?.intValue.map { Date(timeIntervalSince1970: Double($0)) } ?? clock.now()

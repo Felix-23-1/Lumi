@@ -616,5 +616,136 @@ class AssistantTest(RelayTest):
             lr.Config.from_env(dict(env, OPENROUTER_MODEL="bad model; rm"))
 
 
+PIN_VECTOR = "v1$00112233445566778899aabbccddeeff$1e9ef96d63e619bcf02903e549e9286cc0e3b1daecbae8ce625d6195e4efbaea"
+HKEY = "hermes-test-key"
+
+
+class FakeHermes:
+    def __init__(self):
+        self.requests = []
+        self.status = 200
+        self.answer = "Fertig: 3 Dateien."
+        fake = self
+
+        class H(BaseHTTPRequestHandler):
+            def log_message(self, *a):
+                pass
+
+            def do_POST(self):
+                body = json.loads(self.rfile.read(int(self.headers["Content-Length"])).decode())
+                fake.requests.append((self.path, self.headers.get("Authorization"), body))
+                data = json.dumps({"choices": [{"message": {"content": fake.answer}}]}).encode()
+                self.send_response(fake.status)
+                self.send_header("Content-Length", str(len(data)))
+                self.end_headers()
+                self.wfile.write(data)
+
+        self.srv = ThreadingHTTPServer(("127.0.0.1", 0), H)
+        threading.Thread(target=self.srv.serve_forever, daemon=True).start()
+        self.base = "http://127.0.0.1:%d" % self.srv.server_address[1]
+
+
+class HermesTest(RelayTest):
+    """Hermes unterwegs: PIN-protected, only while Lumi sleeps."""
+
+    def setUp(self):
+        self.hm = FakeHermes()
+        super().setUp()
+        self.clock.t += lr.HEARTBEAT_STALE + 1
+        self.snap()
+
+    def tearDown(self):
+        self.hm.srv.shutdown()
+        self.hm.srv.server_close()
+        super().tearDown()
+
+    def make(self):
+        cfg = lr.Config("1:secret", [ME], KEY, data_dir=self.dir, telegram_base=self.tg.base,
+                        hermes_url=self.hm.base + "/", hermes_key=HKEY)
+        return lr.Relay(cfg, clock=self.clock)
+
+    def snap(self, **kw):
+        s = {"enabled": True, "pin_hash": PIN_VECTOR, "hermes": True, "tasks": [], "events": [], "chat": [], "free_days": []}
+        s.update(kw)
+        self.relay.put_snapshot(s)
+
+    def msg(self, uid, text):
+        self.tg.message(uid, ME, text)
+        self.relay.poll_once(timeout=0)
+        for t in list(self.relay.hermes_threads):
+            t.join(10)
+
+    def texts(self):
+        return [x["text"] for x in self.tg.sends()]
+
+    def test_pin_vector_matches_swift(self):
+        self.assertTrue(lr.pin_verify("482915", PIN_VECTOR))
+        self.assertFalse(lr.pin_verify("482916", PIN_VECTOR))
+        self.assertFalse(lr.pin_verify("482915", "v2$00$11"))
+        self.assertFalse(lr.pin_verify("482915", "kaputt"))
+
+    def test_valid_pin_runs_hermes_journals_and_replies(self):
+        self.msg(1, "PIN 482915 /hermes räum den Download-Ordner auf")
+        self.assertEqual(self.hm.requests, [("/v1/chat/completions", "Bearer " + HKEY,
+                         {"model": "hermes-agent", "stream": False,
+                          "messages": [{"role": "user", "content": "räum den Download-Ordner auf"}]})])
+        self.assertEqual(self.texts(), [lr.HERMES_WAIT, "Hermes: Fertig: 3 Dateien."])
+        ops = self.relay.journal_list()["ops"]
+        self.assertEqual([(o["op"], o["args"]) for o in ops],
+                         [("hermes", {"task": "räum den Download-Ordner auf", "answer": "Fertig: 3 Dateien."})])
+        self.assertEqual(self.relay.inbox(0), [], "not queued for Lumi")
+        self.assertNotIn("482915", json.dumps(ops) + json.dumps(self.relay.state))
+        self.assertEqual(os.stat(self.relay.journal_path).st_mode & 0o777, 0o600)
+        self.msg(2, "pin:482915 Hermes, was gibt es Neues?")
+        self.assertEqual(len(self.hm.requests), 2)
+
+    def test_no_or_wrong_pin_never_forwards(self):
+        self.msg(1, "/hermes lösch alles")
+        self.msg(2, "PIN 111111 /hermes lösch alles")
+        self.assertEqual(self.hm.requests, [])
+        self.assertEqual(self.texts(), [lr.HERMES_NEED_PIN] * 2)
+        self.assertNotIn("111111", json.dumps(self.relay.state))
+
+    def test_lockout_after_three_fails_then_expires(self):
+        for i in range(3):
+            self.msg(i + 1, "PIN 000000 /hermes x")
+        self.msg(4, "PIN 482915 /hermes jetzt richtig")
+        self.assertEqual(self.hm.requests, [], "locked even with the right PIN")
+        self.clock.t += lr.PIN_LOCK + 1
+        self.msg(5, "PIN 482915 /hermes jetzt richtig")
+        self.assertEqual(len(self.hm.requests), 1)
+
+    def test_only_when_mac_is_stale_and_enabled(self):
+        self.relay.heartbeat()
+        self.msg(1, "PIN 482915 /hermes x")
+        self.assertEqual(self.hm.requests, [])
+        self.assertEqual(len(self.relay.inbox(0)), 1, "Mac awake: queued for Lumi as before")
+        self.clock.t += lr.HEARTBEAT_STALE + 1
+        self.snap(hermes=False)
+        self.msg(2, "PIN 482915 /hermes x")
+        self.snap(pin_hash=None)
+        self.msg(3, "PIN 482915 /hermes x")
+        self.assertEqual(self.hm.requests, [])
+
+    def test_hermes_error_replies_without_journal(self):
+        self.hm.status = 500
+        self.msg(1, "PIN 482915 Hermes mach was")
+        self.assertEqual(self.texts()[-1], lr.HERMES_FAILED)
+        self.assertEqual(self.relay.journal_list()["ops"], [])
+
+    def test_plain_message_without_hermes_word_is_untouched(self):
+        self.msg(1, "PIN 482915 wie spät ist es")
+        self.assertEqual(self.hm.requests, [])
+        self.assertEqual(len(self.relay.inbox(0)), 1)
+
+    def test_config_reads_hermes_env(self):
+        env = {"TELEGRAM_BOT_TOKEN": "1:x", "RELAY_KEY": KEY_B64, "ALLOWED_CHAT_IDS": "1",
+               "HERMES_API_URL": "http://host.docker.internal:8642/", "HERMES_API_KEY": "k"}
+        c = lr.Config.from_env(env)
+        self.assertEqual((c.hermes_url, c.hermes_key), ("http://host.docker.internal:8642", "k"))
+        with self.assertRaises(ValueError):
+            lr.Config.from_env(dict(env, HERMES_API_URL="ftp://x"))
+
+
 if __name__ == "__main__":
     unittest.main()

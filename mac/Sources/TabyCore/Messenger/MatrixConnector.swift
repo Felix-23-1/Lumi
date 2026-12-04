@@ -315,6 +315,10 @@ public final class MatrixConnector: MessengerConnector, @unchecked Sendable {
   private var recoveryHandle: TaskHandle?
   private var roomListHandle: TaskHandle?
   private var roomListWatch: MatrixRoomListWatch?
+  /// Raumliste und Ergebnis müssen leben, solange der Stream läuft: der SDK-Stream liest aus ihnen
+  /// (sonst Absturz EXC_BAD_ACCESS in entries_with_dynamic_adapters).
+  private var roomList: RoomList?
+  private var roomListResult: RoomListEntriesWithDynamicAdaptersResult?
   private var changeHandler: (@Sendable () -> Void)?
   private var verifier: (controller: SessionVerificationController, listener: MatrixVerificationListener)?
 
@@ -490,10 +494,12 @@ public final class MatrixConnector: MessengerConnector, @unchecked Sendable {
     let (c, s, acc, rts, rh, lh) = guarded { () -> (Client?, SyncService?, String, [MatrixRoomTimeline], TaskHandle?, TaskHandle?) in
       let r = (client, sync, accountId, Array(timelines.values), recoveryHandle, roomListHandle)
       client = nil; sync = nil; timelines = [:]; accountId = ""; recoveryHandle = nil
-      roomListHandle = nil; roomListWatch = nil
+      roomListHandle = nil
       return r
     }
     lh?.cancel()
+    // Erst nach dem Abbruch des Streams freigeben.
+    guarded { roomListResult = nil; roomList = nil; roomListWatch = nil }
     rts.forEach { $0.detach() }
     rh?.cancel()
     await s?.stop()
@@ -586,13 +592,23 @@ public final class MatrixConnector: MessengerConnector, @unchecked Sendable {
   /// Raumliste beobachten: jede Änderung weckt den Hub (siehe `MessengerChangeSignaling`).
   /// Ohne diese Beobachtung bleibt der Takt des Hubs der Rückfall.
   private func watchRoomList(_ s: SyncService) async {
+    stopRoomListWatch()
     guard let list = try? await s.roomListService().allRooms() else { return }
     let watch = MatrixRoomListWatch { [weak self] in self?.signalChange() }
     let result = list.entriesWithDynamicAdapters(pageSize: 50, listener: watch)
     _ = result.controller().setFilter(kind: .all(filters: []))
     let handle = result.entriesStream()
-    guarded { roomListWatch = watch; roomListHandle = handle }
+    guarded { roomList = list; roomListResult = result; roomListWatch = watch; roomListHandle = handle }
   }
+
+  /// Laufenden Raumlisten-Stream beenden, dann erst Liste und Ergebnis freigeben.
+  private func stopRoomListWatch() {
+    let old = guarded { () -> TaskHandle? in let h = roomListHandle; roomListHandle = nil; return h }
+    old?.cancel()
+    guarded { roomListResult = nil; roomList = nil; roomListWatch = nil }
+  }
+
+  deinit { roomListHandle?.cancel() }
 
   func onChange(_ handler: @escaping @Sendable () -> Void) { guarded { changeHandler = handler } }
 

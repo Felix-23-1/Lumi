@@ -84,22 +84,29 @@ enum ListenRingChecks {
 
   @MainActor static var snapshots: [SnapshotSpec] {
     let size = CGSize(width: TabLayout.contentWidth, height: 420)
-    func page(listening: Bool, focus: Bool) -> AnyView {
+    func page(listening: Bool, focus: Bool, slash: Bool = false) -> AnyView {
       let fake = FakeServices(sample: false)
       let model = AppModel(services: fake)
       let chat = ChatController()
+      var state = fake.current
+      if slash {
+        chat.input = "/m"
+        state.mods = [ModInfo(manifest: ModManifest(id: "meeting", name: "Meeting-Vorbereitung", description: "x", kind: .skill,
+                                                    prompt: "x", command: "meeting"), enabled: true, approved: true)]
+      }
       if listening {
         chat.input = "Erinner mich"
         model.listening = true
         model.transcript = "morgen an die Milch"
         model.listenLevel = 0.6
       }
-      let v = ChatView(state: fake.current, controller: chat, previewFocus: focus).tabyPage()
+      let v = ChatView(state: state, controller: chat, previewFocus: focus).tabyPage()
       return AnyView(v.environmentObject(model).tabyNow(ViewChecks.now).environment(\.tabySnapshot, true))
     }
     return [
       SnapshotSpec("view-chat-pill-listening", size: size) { page(listening: true, focus: false) },
       SnapshotSpec("view-chat-pill-focused", size: size) { page(listening: false, focus: true) },
+      SnapshotSpec("view-chat-slash-commands", size: size) { page(listening: false, focus: true, slash: true) },
     ]
   }
 }

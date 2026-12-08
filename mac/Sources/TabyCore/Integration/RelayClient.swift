@@ -77,9 +77,40 @@ enum RelayRules {
   }
 
   /// Inhalt der `.env` für das Relay: genau Token, Chats, Schlüssel (und die Zeitzone, kein Geheimnis).
+  /// Kurze, nicht umkehrbare Kennung des Schlüssels (wie der Server sie meldet): zum Vergleichen, nie der Schlüssel.
+  static func keyId(_ key: Data) -> String { SHA256.hash(data: key).map { String(format: "%02x", $0) }.joined().prefix(8).description }
+
+  /// Ältere Server kennen weder „Lumi unterwegs“ noch Hermes und nennen keinen Grund für eine Ablehnung.
+  static let minimumServerVersion = "1.1.0"
+
+  static func isOlder(_ version: String, than minimum: String) -> Bool {
+    let a = version.split(separator: ".").map { Int($0) ?? 0 }, b = minimum.split(separator: ".").map { Int($0) ?? 0 }
+    for i in 0..<max(a.count, b.count) {
+      let x = i < a.count ? a[i] : 0, y = i < b.count ? b[i] : 0
+      if x != y { return x < y }
+    }
+    return false
+  }
+
+  /// Klartext zur Ablehnung (401): nennt Schlüssel-Kennungen oder die Zeitabweichung, damit man sieht, was nicht passt.
+  static func authProblem(_ json: JSONValue?, lumiKeyId: String, now: Int) -> String {
+    switch json?["reason"]?.stringValue {
+    case "key":
+      let server = json?["key_id"]?.stringValue ?? "?"
+      return "Der Schlüssel passt nicht: Server \(server), Lumi \(lumiKeyId). Einrichtungsdatei neu sichern und die Zeile RELAY_KEY auf dem Server ersetzen, dann den Server neu erstellen."
+    case "clock":
+      let minutes = abs(now - (json?["server_time"]?.intValue ?? now)) / 60
+      return "Die Uhr von Server und Mac weicht um etwa \(minutes) Min. ab. Auf dem Server die Zeit stellen (z. B. sudo timedatectl set-ntp true)."
+    default:
+      return "Server erreichbar, aber der Schlüssel passt nicht (oder die Uhr geht falsch). Schlüssel-Kennung in Lumi: \(lumiKeyId)."
+    }
+  }
+
   static func envFile(token: String, chats: [String], key: String, timeZone: String) -> String {
-    """
+    let id = Data(base64Encoded: key).map(keyId) ?? "?"
+    return """
     # lumi-relay – ENTHÄLT GEHEIMNISSE. Auf den Server kopieren (als .env, chmod 600), dann hier löschen.
+    # Schlüssel-Kennung \(id): muss mit „key …“ in der Startzeile des Server-Logs übereinstimmen.
     TELEGRAM_BOT_TOKEN=\(token)
     ALLOWED_CHAT_IDS=\(chats.joined(separator: ","))
     RELAY_KEY=\(key)
@@ -91,6 +122,7 @@ enum RelayRules {
 
     """
   }
+
 
   /// Schreibt mit Rechten 0600 (nie erst lesbar für andere); eine alte Datei oder ein Link an der Stelle wird ersetzt.
   static func writePrivate(_ text: String, to path: String) -> Bool {
@@ -276,10 +308,15 @@ extension CoreServices {
     guard let hb = await relaySend(base: b, "POST", "/v1/heartbeat", timeout: 8) else {
       return .failure(code: "UNREACHABLE", error: "Server nicht erreichbar.")
     }
-    if hb.status == 401 { return .failure(code: "AUTH", error: "Server erreichbar, aber der Schlüssel passt nicht (oder die Uhr geht falsch).") }
+    let old = RelayRules.isOlder(version, than: RelayRules.minimumServerVersion)
+      ? " Der Server hat Version \(version) und ist veraltet: bitte den Ordner relay/ neu auf den Server kopieren und mit docker compose up -d --build neu bauen." : ""
+    if hb.status == 401 {
+      let id = relayKey.map(RelayRules.keyId) ?? "?"
+      return .failure(code: "AUTH", error: RelayRules.authProblem(hb.json, lumiKeyId: id, now: Int(clock.now().timeIntervalSince1970)) + old)
+    }
     guard hb.status == 200 else { return .failure(code: "RELAY", error: "Server antwortet unerwartet (\(hb.status)).") }
     relay.assistantReady = hb.json?["assistant"]?.boolValue
-    return .ok("Verbunden mit lumi-relay \(version)" + (relay.assistantReady == true ? " · Unterwegs bereit" : ""))
+    return .ok("Verbunden mit lumi-relay \(version)" + (relay.assistantReady == true ? " · Unterwegs bereit" : "") + old)
   }
 
   /// „Einrichtungsdatei sichern …“: `.env` mit Token, Chats und Schlüssel, Rechte 0600. Ohne Schlüssel wird einer erzeugt.

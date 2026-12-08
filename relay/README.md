@@ -184,3 +184,31 @@ nichts weiter; nach 3 Fehlversuchen in 15 Minuten ist Hermes 15 Minuten gesperrt
 in Telegram mit „Hermes:“ und steht beim Aufwachen auch im Lumi-Chat (`journal.json`, 0600). Das Protokoll zählt nur Aufrufe.
 
 **Nimm eine PIN mit 6–8 Ziffern.** Kommt jemand an den Server, kann er eine kurze PIN aus dem Hash in Sekunden durchprobieren.
+
+## Hermes liest Lumi über das Relay
+
+Hermes (Agent auf derselben VM) bekommt **einen** MCP-Eintrag, der auf das Relay zeigt. Das Relay ist selbst der MCP-Server
+(Streamable HTTP, nur JSON-Antworten):
+
+```yaml
+mcp_servers:
+  lumi:
+    url: "http://<Relay-Adresse>:8740/mcp"
+    headers:
+      Authorization: "Bearer <Lumi-Fernzugriffsschlüssel>"
+```
+
+- Eingeschaltet wird es in Lumi: Die Kopie (`PUT /v1/snapshot`) trägt `"hermes_mcp": {"key_sha256": "<SHA-256 des Schlüssels, hex>",
+  "mac_url": "http://100.x.y.z:8741/mcp", "write": true|false}`. Ohne diesen Eintrag antwortet `/mcp` mit 404. Das Relay kennt nie
+  den Schlüssel selbst, nur den Hash; es vergleicht `sha256(Bearer-Token)` zeitkonstant.
+- **Mac wach** (Herzschlag nicht älter als 3 Minuten): Das Relay leitet `tools/call` an `mac_url` weiter (mit demselben
+  `Authorization`-Header, `initialize` + `notifications/initialized` + `tools/call`, 30 s, keine Weiterleitungen) und gibt Lumis
+  Antwort zurück. Geht das schief, antwortet es aus der Kopie.
+- **Mac schläft**: `get_overview`, `list_tasks`, `list_events`, `find_free_time` kommen aus der Kopie und beginnen mit
+  „(Stand: …, Mac schläft)“. Notizen und Erinnerungen (`list_notes`, `search_notes`, `list_memories`) melden
+  „Nur verfügbar, wenn der Mac wach ist.“ `create_task` (nur mit `write`) wird im Journal vorgemerkt; Lumi trägt die Aufgabe beim
+  Aufwachen ein.
+- Der **Schreib-Schalter** (`write`) liegt in Lumi, nicht hier. Ist er aus, fehlt `create_task` in der Werkzeugliste und der Aufruf
+  antwortet „Hermes darf nur lesen.“
+- Schutz: 10 falsche Schlüssel in 5 Minuten sperren die Client-Adresse 15 Minuten (401 ohne Details), 60 Anfragen pro Minute und
+  Adresse, Body bis 256 KB, Anfragen mit `Origin`-Header werden abgelehnt. Das Protokoll zählt nur.

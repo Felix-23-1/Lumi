@@ -1,5 +1,6 @@
 """Tests for lumi_relay (stdlib unittest). Telegram is a fake local HTTP server; the clock is injected."""
 import base64
+import hashlib
 import http.client
 import json
 import os
@@ -115,7 +116,10 @@ class RelayTest(unittest.TestCase):
             with urllib.request.urlopen(req, timeout=10) as r:
                 return r.status, json.loads(r.read().decode())
         except urllib.error.HTTPError as e:
-            return e.code, None
+            try:
+                return e.code, json.loads(e.read().decode() or "null")
+            except ValueError:
+                return e.code, None
 
     # ----- signing -----
 
@@ -126,6 +130,16 @@ class RelayTest(unittest.TestCase):
                          "SWt5ASAE38V9c/sv0mIvzqa6KZMR0phQulrJJkikfkE=")
         self.assertEqual(lr.sign(KEY, "GET", "/v1/inbox?wait=25", 1700000000, b""),
                          "sms3FNNCtYvIURyUl44dMMd+9Z6/4QZGFDGkYicDZh0=")
+
+    def test_unauthorized_says_why(self):
+        base = self.start_api()
+        status, body = self.call(base, "POST", "/v1/heartbeat", key=b"x" * 32)
+        self.assertEqual((status, body["reason"]), (401, "key"))
+        self.assertEqual(body["key_id"], hashlib.sha256(KEY).hexdigest()[:8], "server key id, not the key")
+        self.assertNotIn(KEY_B64, json.dumps(body))
+        status, body = self.call(base, "POST", "/v1/heartbeat", ts=self.clock.t - 400)
+        self.assertEqual((status, body["reason"], body["server_time"]), (401, "clock", int(self.clock.t)))
+        self.assertEqual(self.call(base, "POST", "/v1/heartbeat", sig="!!")[1]["reason"], "bad")
 
     def test_hmac_ok_bad_skew_and_replay(self):
         base = self.start_api()
@@ -746,6 +760,197 @@ class HermesTest(RelayTest):
         with self.assertRaises(ValueError):
             lr.Config.from_env(dict(env, HERMES_API_URL="ftp://x"))
 
+
+
+class FakeMac:
+    """Stub of Lumi's MCP server on the Mac: records headers and bodies."""
+
+    def __init__(self):
+        self.seen = []
+        self.sessions = set()
+        outer = self
+
+        class H(BaseHTTPRequestHandler):
+            def log_message(self, *a):
+                pass
+
+            def do_POST(self):
+                body = json.loads(self.rfile.read(int(self.headers["Content-Length"])).decode())
+                outer.seen.append((dict(self.headers), body))
+                sid = self.headers.get("Mcp-Session-Id")
+                out, code, hdr = None, 200, {}
+                if body["method"] == "initialize":
+                    sid = "s%d" % len(outer.sessions)
+                    outer.sessions.add(sid)
+                    hdr["Mcp-Session-Id"] = sid
+                    out = {"protocolVersion": "2025-06-18"}
+                elif body["method"] == "notifications/initialized":
+                    code = 202
+                elif sid not in outer.sessions:
+                    code = 404
+                else:
+                    out = {"content": [{"type": "text", "text": "vom Mac: " + body["params"]["name"]}], "isError": False}
+                data = json.dumps({"jsonrpc": "2.0", "id": body.get("id"), "result": out}).encode() if out is not None else b""
+                self.send_response(code)
+                for k, v in hdr.items():
+                    self.send_header(k, v)
+                self.send_header("Content-Length", str(len(data)))
+                self.end_headers()
+                self.wfile.write(data)
+
+        self.srv = ThreadingHTTPServer(("127.0.0.1", 0), H)
+        threading.Thread(target=self.srv.serve_forever, daemon=True).start()
+        self.url = "http://127.0.0.1:%d/mcp" % self.srv.server_address[1]
+
+    def stop(self):
+        self.srv.shutdown()
+        self.srv.server_close()
+
+
+class HermesMCPTest(RelayTest):
+    TOKEN = "hermes-test-token"
+
+    def setUp(self):
+        super().setUp()
+        self.mac = FakeMac()
+
+    def tearDown(self):
+        self.mac.stop()
+        super().tearDown()
+
+    def snap(self, write=True, url=None, **kw):
+        import hashlib
+        day = time.strftime("%Y-%m-%d", time.localtime(self.clock.t + 86400))  # tomorrow: still ahead of the clock
+        s = {"enabled": True, "generated_at": "2026-01-01T10:00", "work_hours": "Mo–Fr 08:00–17:00",
+             "tasks": [{"id": "t1", "title": "Steuer", "due": "2026-02-01", "status": "open", "tags": ["geld"]}],
+             "events": [{"id": "e1", "title": "Zahnarzt", "start": day + "T10:00", "end": day + "T11:00", "allDay": False}],
+             "chat": [], "free_days": [],
+             "hermes_mcp": {"key_sha256": hashlib.sha256(self.TOKEN.encode()).hexdigest(),
+                            "mac_url": url or self.mac.url, "write": write}}
+        s.update(kw)
+        self.relay.put_snapshot(s)
+        return day
+
+    def rpc(self, base, method, params=None, token=None, headers=None, rid=1):
+        body = {"jsonrpc": "2.0", "method": method}
+        if rid is not None:
+            body["id"] = rid
+        if params is not None:
+            body["params"] = params
+        h = {"Content-Type": "application/json", "Authorization": "Bearer " + (token or self.TOKEN)}
+        h.update(headers or {})
+        req = urllib.request.Request(base + "/mcp", data=json.dumps(body).encode(), headers=h, method="POST")
+        try:
+            with urllib.request.urlopen(req, timeout=10) as r:
+                raw = r.read()
+                return r.status, (json.loads(raw.decode()) if raw else None)
+        except urllib.error.HTTPError as e:
+            return e.code, None
+
+    def call_tool(self, base, name, args=None):
+        st, out = self.rpc(base, "tools/call", {"name": name, "arguments": args or {}})
+        self.assertEqual(st, 200)
+        return out["result"]
+
+    def stale(self):
+        self.relay.state["heartbeat_at"] = self.clock.t - lr.HEARTBEAT_STALE - 1
+
+    def test_404_without_hermes_mcp(self):
+        base = self.start_api()
+        self.assertEqual(self.rpc(base, "tools/list")[0], 404)
+        self.snap()
+        self.assertEqual(self.rpc(base, "tools/list")[0], 200)
+        self.relay.put_snapshot({"enabled": True, "tasks": [], "events": []})
+        self.assertEqual(self.rpc(base, "tools/list")[0], 404)
+
+    def test_auth_origin_and_lockout(self):
+        base = self.start_api()
+        self.snap()
+        self.assertEqual(self.rpc(base, "initialize", {"protocolVersion": "2025-06-18"})[1]["result"]["protocolVersion"], "2025-06-18")
+        self.assertEqual(self.rpc(base, "tools/list", token="falsch")[0], 401)
+        self.assertEqual(self.rpc(base, "tools/list", headers={"Origin": "http://evil"})[0], 403)
+        for _ in range(9):
+            self.rpc(base, "tools/list", token="falsch")
+        self.assertEqual(self.rpc(base, "tools/list")[0], 401, "blocked after 10 fails, even with the right key")
+        self.clock.t += lr.MCP_LOCK + 1
+        self.assertEqual(self.rpc(base, "tools/list")[0], 200)
+        self.assertEqual(self.rpc(base, "notifications/initialized", rid=None)[0], 202)
+
+    def test_tools_list_write_switch(self):
+        base = self.start_api()
+        self.snap(write=False)
+        names = [t["name"] for t in self.rpc(base, "tools/list")[1]["result"]["tools"]]
+        self.assertEqual(names, ["get_overview", "list_tasks", "list_events", "find_free_time", "list_notes",
+                                 "search_notes", "list_memories"])
+        self.snap(write=True)
+        names = [t["name"] for t in self.rpc(base, "tools/list")[1]["result"]["tools"]]
+        self.assertIn("create_task", names)
+
+    def test_offline_reads_from_snapshot(self):
+        base = self.start_api()
+        day = self.snap()
+        self.stale()
+        r = self.call_tool(base, "list_tasks")
+        self.assertFalse(r["isError"])
+        text = r["content"][0]["text"]
+        self.assertTrue(text.startswith("(Stand: 2026-01-01T10:00, Mac schläft)"))
+        self.assertIn("Steuer (fällig 2026-02-01) [geld]", text)
+        self.assertIn("Zahnarzt", self.call_tool(base, "list_events")["content"][0]["text"])
+        ov = self.call_tool(base, "get_overview")["content"][0]["text"]
+        self.assertIn("Offene Aufgaben: 1", ov)
+        self.assertIn("Mo–Fr 08:00–17:00", ov)
+        free = self.call_tool(base, "find_free_time", {"date": day, "duration_minutes": 30})["content"][0]["text"]
+        self.assertIn("08:00–10:00", free)
+        self.assertIn("11:00–17:00", free)
+        self.assertEqual(self.mac.seen, [])
+
+    def test_offline_notes_error(self):
+        base = self.start_api()
+        self.snap()
+        self.stale()
+        for n in ("list_notes", "search_notes", "list_memories"):
+            r = self.call_tool(base, n, {"query": "x"})
+            self.assertTrue(r["isError"])
+            self.assertEqual(r["content"][0]["text"], "Nur verfügbar, wenn der Mac wach ist.")
+
+    def test_offline_create_task(self):
+        base = self.start_api()
+        self.snap()
+        self.stale()
+        r = self.call_tool(base, "create_task", {"title": "Hermes-Aufgabe", "due": "2026-03-01"})
+        self.assertFalse(r["isError"])
+        self.assertIn("Aufgabe vorgemerkt", r["content"][0]["text"])
+        op = self.relay.journal_list()["ops"][-1]
+        self.assertEqual((op["op"], op["args"]["title"], op["args"]["due"]), ("add_task", "Hermes-Aufgabe", "2026-03-01"))
+        self.assertTrue(self.call_tool(base, "create_task", {"title": ""})["isError"])
+        self.assertTrue(self.call_tool(base, "create_task", {"title": "x" * 301})["isError"])
+        self.assertTrue(self.call_tool(base, "create_task", {"title": "x", "due": "morgen"})["isError"])
+        self.snap(write=False)
+        r = self.call_tool(base, "create_task", {"title": "nein"})
+        self.assertEqual((r["isError"], r["content"][0]["text"]), (True, "Hermes darf nur lesen."))
+        self.assertEqual(len(self.relay.journal_list()["ops"]), 1)
+
+    def test_forward_to_mac_when_awake(self):
+        base = self.start_api()
+        self.snap()
+        self.relay.state["heartbeat_at"] = self.clock.t
+        r = self.call_tool(base, "list_tasks")
+        self.assertEqual(r["content"][0]["text"], "vom Mac: list_tasks")
+        methods = [b["method"] for _, b in self.mac.seen]
+        self.assertEqual(methods, ["initialize", "notifications/initialized", "tools/call"])
+        self.assertTrue(all(h.get("Authorization") == "Bearer " + self.TOKEN for h, _ in self.mac.seen))
+        self.call_tool(base, "list_events")
+        self.assertEqual(len(self.mac.seen), 4, "session cached: only one more call")
+        self.mac.sessions.clear()  # Mac restarted: session unknown -> 404 -> initialize again
+        self.assertEqual(self.call_tool(base, "list_events")["content"][0]["text"], "vom Mac: list_events")
+
+    def test_fallback_when_mac_down(self):
+        base = self.start_api()
+        self.snap(url="http://127.0.0.1:1/mcp")
+        self.relay.state["heartbeat_at"] = self.clock.t
+        text = self.call_tool(base, "list_tasks")["content"][0]["text"]
+        self.assertIn("Mac schläft", text)
+        self.assertIn("Steuer", text)
 
 if __name__ == "__main__":
     unittest.main()

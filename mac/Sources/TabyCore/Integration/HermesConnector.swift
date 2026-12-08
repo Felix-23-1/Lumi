@@ -186,11 +186,11 @@ public enum HermesConnector {
 
   /// Hermes auf einem anderen Rechner (VM): Eintrag für dessen config.yaml mit Lumis MCP über HTTP (Tailscale).
   /// Format laut Hermes-Doku (MCP, „url“ + „headers“). `token` nil = als Platzhalter (für die Anzeige).
-  public static func remoteBlock(ip: String, port: Int, token: String?, readOnly: Bool) -> String {
+  public static func remoteBlock(ip: String, port: Int, token: String?, readOnly: Bool, url: String? = nil) -> String {
     var lines = [
       // Nur der Block `lumi:`. Hermes' config.yaml hat `mcp_servers:` meist schon; ein zweites erzeugt
       // einen doppelten Schlüssel, und dann zählt nur einer der beiden Blöcke.
-      "  lumi:", "    url: " + quoted("http://\(ip):\(port)/mcp"), "    headers:",
+      "  lumi:", "    url: " + quoted(url ?? "http://\(ip):\(port)/mcp"), "    headers:",
       "      Authorization: " + quoted("Bearer " + (token ?? "••••")),
       "    enabled: true", "    timeout: 60",
     ]

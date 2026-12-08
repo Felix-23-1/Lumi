@@ -74,6 +74,9 @@ public struct ConnectionSettings: Codable, Equatable, Sendable {
   public var hermesConfirm: HermesConfirmMode
   /// Hermes-Antworten als fremde Information (Standard) statt als eigener Text von Lumi.
   public var hermesAnswerForeign: Bool
+  /// Hermes fragt Lumi über das Relay: bei wachem Mac weitergereicht, sonst aus der Kopie („Lumi unterwegs“).
+  /// Schreiben (Aufgaben anlegen) nur mit `remoteMCPWrite`.
+  public var hermesViaRelay: Bool
   /// Apple Notizen lesen/anlegen (AppleScript).
   public var appleNotesEnabled: Bool
   /// Lumi darf im Chat Apple-Kurzbefehle starten (jeder Start mit Bestätigung).
@@ -88,9 +91,10 @@ public struct ConnectionSettings: Codable, Equatable, Sendable {
               relayEnabled: Bool = false, relayURL: String = "", remoteMCPEnabled: Bool = false, remoteMCPPort: Int = 8741,
               remoteMCPWrite: Bool = false, incomingWebhookTailscale: Bool = false, relayAssistant: Bool = false,
               relayAssistantModel: String = "", hermesApiURL: String = "", hermesConfirm: HermesConfirmMode = .manual,
-              hermesAnswerForeign: Bool = true) {
+              hermesAnswerForeign: Bool = true, hermesViaRelay: Bool = false) {
     self.relayAssistant = relayAssistant; self.relayAssistantModel = relayAssistantModel
     self.hermesApiURL = hermesApiURL; self.hermesConfirm = hermesConfirm; self.hermesAnswerForeign = hermesAnswerForeign
+    self.hermesViaRelay = hermesViaRelay
     self.relayEnabled = relayEnabled; self.relayURL = relayURL
     self.remoteMCPEnabled = remoteMCPEnabled; self.remoteMCPPort = min(max(remoteMCPPort, 1024), 65535)
     self.remoteMCPWrite = remoteMCPWrite; self.incomingWebhookTailscale = incomingWebhookTailscale
@@ -123,6 +127,7 @@ public struct ConnectionSettings: Codable, Equatable, Sendable {
     hermesApiURL = v(.hermesApiURL, d.hermesApiURL)
     hermesConfirm = v(.hermesConfirm, d.hermesConfirm)
     hermesAnswerForeign = v(.hermesAnswerForeign, d.hermesAnswerForeign)
+    hermesViaRelay = v(.hermesViaRelay, d.hermesViaRelay)
   }
 }
 

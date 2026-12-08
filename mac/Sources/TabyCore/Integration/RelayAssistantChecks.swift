@@ -211,6 +211,25 @@ enum RelayAssistantChecks {
         try expect(!off.contains("pin_hash") && off.contains("\"hermes\":false"), off)
       },
 
+      CheckCase("Lumi unterwegs: Snapshot trägt hermes_mcp nur mit Schalter, mit SHA-256 des Schlüssels, nie dem Schlüssel") {
+        let token = "abc"  // SHA-256("abc") ist ein bekannter Testvektor
+        let sha = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+        func json(_ m: RelayAssistantRules.HermesMCP?) throws -> String {
+          let snap = RelayAssistantRules.snapshot(tasks: [], events: [], history: [], TabySettings(), now: Date(timeIntervalSince1970: 1_800_000_000), hermesMCP: m)
+          let enc = JSONEncoder(); enc.outputFormatting = .sortedKeys
+          return String(decoding: try enc.encode(snap), as: UTF8.self)
+        }
+        let on = try json(RelayAssistantRules.hermesMCP(token: token, ip: "100.64.0.9", port: 8741, write: true))
+        try expect(on.contains(#""hermes_mcp":{"key_sha256":"\#(sha)","mac_url":"http:\/\/100.64.0.9:8741\/mcp","write":true}"#), on)
+        try expect(!on.contains("\"abc\""), "nie der Schlüssel")
+        let ro = try json(RelayAssistantRules.hermesMCP(token: token, ip: "100.64.0.9", port: 8741, write: false))
+        try expect(ro.contains(#""write":false"#), ro)
+        try expect(!(try json(nil)).contains("hermes_mcp"), "aus: Feld fehlt")
+        try expectEqual(RelayAssistantRules.relayMCPURL(" https://r.example.com/ "), "https://r.example.com/mcp")
+        let y = HermesConnector.remoteBlock(ip: "100.64.0.9", port: 8741, token: nil, readOnly: false, url: "https://r.example.com/mcp")
+        try expect(y.contains("url: \"https://r.example.com/mcp\"") && !y.contains("100.64.0.9"), y)
+      },
+
       CheckCase("Lumi unterwegs: Hermes-Eintrag erscheint als fremder Chat-Text, ohne Werkzeug-Ausführung") {
         let r = try await rig()
         let svc = r.svc

@@ -66,6 +66,8 @@ extension SettingsView {
       SettingsMicrosoftCard(form: $form, account: state.settings.microsoftAccount)
     case "hermes":
       HermesPanel(preview: hubPreview, remote: $form.connections.remoteMCPEnabled, remoteWrite: $form.connections.remoteMCPWrite,
+                  viaRelay: $form.connections.hermesViaRelay,
+                  relayReady: form.connections.relayEnabled && form.connections.relayAssistant && !form.connections.relayURL.trimmingCharacters(in: .whitespaces).isEmpty,
                   apiURL: $form.connections.hermesApiURL, confirmMode: $form.connections.hermesConfirm, answerForeign: $form.connections.hermesAnswerForeign, onChange: { hermesInfo = $0 })
     case "webhooks":
       WebhooksPanel(webhooks: $form.connections.webhooks, incoming: $form.connections.incomingWebhook,

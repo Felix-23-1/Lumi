@@ -291,7 +291,7 @@ public struct TabySettings: Codable, Equatable, Sendable {
               localOnly: Bool = false,
               cloudConsentAt: String = "",
               chatHistoryDays: Int = 30,
-              backupRetentionDays: Int = 7,
+              backupRetentionDays: Int = 30,
               auditRetentionDays: Int = 7,
               mcpServers: [MCPServerConfig] = [],
               markdownVaultPath: String = "",

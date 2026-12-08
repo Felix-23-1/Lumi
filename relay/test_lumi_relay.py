@@ -913,6 +913,13 @@ class HermesMCPTest(RelayTest):
             self.assertTrue(r["isError"])
             self.assertEqual(r["content"][0]["text"], "Nur verfügbar, wenn der Mac wach ist.")
 
+    def test_scrub_pin(self):
+        on = {"pin_enabled": True}
+        self.assertEqual(lr.scrub_pin("PIN 1234 schick Anna: hi", on), "schick Anna: hi")
+        self.assertEqual(lr.scrub_pin("1234 schick Anna", on), "schick Anna")
+        self.assertEqual(lr.scrub_pin("schick 1234 an Anna", on), "schick 1234 an Anna")
+        self.assertEqual(lr.scrub_pin("1234 schick Anna", {}), "1234 schick Anna")
+
     def test_offline_create_task(self):
         base = self.start_api()
         self.snap()

@@ -430,10 +430,12 @@ extension CoreServices {
 
   /// Block für Hermes auf der VM. `withToken` false = Schlüssel als Platzhalter (für die Anzeige).
   func remoteMCPYAML(withToken: Bool) -> String? {
-    guard let ip = tailscaleIP else { return nil }
     let c = settings.connections
+    // Über das Relay: ein Eintrag mit der Relay-Adresse (gleicher Schlüssel); die Tailscale-Adresse braucht Hermes dann nicht.
+    let relayURL = c.hermesViaRelay ? RelayAssistantRules.relayMCPURL(c.relayURL) : nil
+    guard let ip = tailscaleIP ?? (relayURL == nil ? nil : "") else { return nil }
     return HermesConnector.remoteBlock(ip: ip, port: c.remoteMCPPort, token: withToken ? ensureRemoteMCPToken() : nil,
-                                       readOnly: !c.remoteMCPWrite)
+                                       readOnly: !c.remoteMCPWrite, url: relayURL)
   }
 
   /// Kopiert den Block samt Schlüssel verborgen in die Zwischenablage und leert sie nach 60 s (wie die Geheimnis-Suche).

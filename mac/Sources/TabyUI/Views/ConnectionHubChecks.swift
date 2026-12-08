@@ -86,6 +86,13 @@ enum ConnectionHubViewChecks {
       page("hermes", preview: HermesPreview(), height: 2200, suffix: "-remote") { s in
         s.settings.connections.remoteMCPEnabled = true
       },
+      page("hermes", preview: HermesPreview(), height: 2200, suffix: "-relay") { s in
+        s.settings.connections.remoteMCPEnabled = true
+        s.settings.connections.relayEnabled = true
+        s.settings.connections.relayURL = "https://relay.example.com"
+        s.settings.connections.relayAssistant = true
+        s.settings.connections.hermesViaRelay = true
+      },
       page("webhooks", preview: HermesPreview(), height: 2500) { s in
         s.settings.connections.webhooks = [WebhookConfig(id: "w1", name: "n8n auf der VM", url: "http://100.88.1.2:5678/webhook/rechnung")]
         s.settings.connections.incomingWebhook = true

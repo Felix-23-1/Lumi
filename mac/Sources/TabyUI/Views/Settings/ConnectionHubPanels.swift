@@ -73,6 +73,9 @@ struct HermesPanel: View {
   /// Hermes auf einem anderen Rechner: Netz-MCP an (zugleich Not-Aus) und „Nur lesen“ = !remoteWrite.
   @Binding var remote: Bool
   @Binding var remoteWrite: Bool
+  /// Hermes fragt über das Relay (`<Relay>/mcp`); `relayReady`: Relay eingerichtet und „Lumi unterwegs“ an.
+  @Binding var viaRelay: Bool
+  var relayReady = false
   /// Adresse der Hermes-API für Aufträge aus dem Chat (ask_hermes).
   @Binding var apiURL: String
   /// Wann Aufträge ohne Rückfrage laufen (/hermes im Chat, ask_hermes).
@@ -96,7 +99,8 @@ struct HermesPanel: View {
   @State private var exitCode: Int32?
   @State private var testing = false
 
-  init(preview: HermesPreview?, remote: Binding<Bool>, remoteWrite: Binding<Bool>, apiURL: Binding<String> = .constant(""),
+  init(preview: HermesPreview?, remote: Binding<Bool>, remoteWrite: Binding<Bool>, viaRelay: Binding<Bool> = .constant(false),
+       relayReady: Bool = false, apiURL: Binding<String> = .constant(""),
        confirmMode: Binding<HermesConfirmMode> = .constant(.manual),
        answerForeign: Binding<Bool> = .constant(true),
        onChange: @escaping (HermesInfo) -> Void) {
@@ -106,6 +110,8 @@ struct HermesPanel: View {
     _answerForeign = answerForeign
     _remote = remote
     _remoteWrite = remoteWrite
+    _viaRelay = viaRelay
+    self.relayReady = relayReady
     self.onChange = onChange
     // Vorschau: Zustand sofort (Snapshots warten nicht auf .task).
     let p = preview
@@ -118,7 +124,8 @@ struct HermesPanel: View {
     _exitCode = State(initialValue: p?.testExit)
     if let p, let ip = p.remoteIP, remote.wrappedValue {
       _remoteStatus = State(initialValue: RemoteMCPStatus(enabled: true, running: true, ip: ip, write: remoteWrite.wrappedValue, hasToken: true))
-      _remoteYAML = State(initialValue: HermesConnector.remoteBlock(ip: ip, port: 8741, token: nil, readOnly: !remoteWrite.wrappedValue))
+      _remoteYAML = State(initialValue: HermesConnector.remoteBlock(ip: ip, port: 8741, token: nil, readOnly: !remoteWrite.wrappedValue,
+                                                    url: viaRelay.wrappedValue ? "https://relay.example.com/mcp" : nil))
       _staleLines = State(initialValue: p.connected ? ["  lumi:", "    command: \"/Applications/Lumi.app/Contents/MacOS/lumi-mcp\"", "    args: []"] : [])
     }
   }
@@ -135,7 +142,7 @@ struct HermesPanel: View {
       tasksSection
     }
     .task { await load() }
-    .task(id: "\(remote)-\(remoteWrite)") { await loadRemote() }
+    .task(id: "\(remote)-\(remoteWrite)-\(viaRelay)") { await loadRemote() }
     .confirmationDialog("Alten Eintrag entfernen?", isPresented: $confirmRemoveStale, titleVisibility: .visible) {
       Button("Entfernen", role: .destructive) { disconnect(); staleLines = [] }
       Button("Abbrechen", role: .cancel) {}
@@ -148,7 +155,7 @@ struct HermesPanel: View {
 
   @ViewBuilder private var tasksSection: some View {
     Text("Aufträge an Hermes").font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.text)
-    Text("Im Chat sagst du z. B. „Hermes, …“. Lumi fragt vor jedem Auftrag in der Notch. Auf der VM in ~/.hermes/.env: API_SERVER_ENABLED=true, API_SERVER_KEY=…, API_SERVER_HOST=<Tailscale- oder Heimnetz-Adresse der VM>, dann hermes gateway neu starten.")
+    Text("Im Chat sagst du z. B. „Hermes, …“. Mit /hermes im Chat; ob Lumi vorher fragt, stellst du unten ein. Auf der VM in ~/.hermes/.env: API_SERVER_ENABLED=true, API_SERVER_KEY=…, API_SERVER_HOST=<Tailscale- oder Heimnetz-Adresse der VM>, dann hermes gateway neu starten.")
       .font(.system(size: 12)).foregroundStyle(Theme.secondary).fixedSize(horizontal: false, vertical: true)
     RuhigField(placeholder: "Adresse, z. B. http://100.64.0.5:8642", text: $apiURL, icon: "link", showsReturn: false) { EmptyView() }
     if !apiURL.trimmingCharacters(in: .whitespaces).isEmpty, let problem = WebhookAddress.problem(apiURL) {
@@ -194,8 +201,18 @@ struct HermesPanel: View {
       Text(s.notice ?? (s.running ? "Lauscht auf \(s.ip ?? "?"):\(s.port) (nur Tailscale)" : "Startet …"))
         .font(.system(size: 12)).foregroundStyle(s.notice == nil ? Theme.secondary : Theme.warn)
     }
-    PanelRow(title: "Nur lesen", hint: "Hermes darf nur nachsehen. Ohne „Nur lesen“ darf es anlegen; was eine Bestätigung braucht, wartet auf dich am Mac.") {
+    PanelRow(title: "Nur lesen", hint: "Hermes darf nur nachsehen. Ohne „Nur lesen“ darf es Aufgaben anlegen; was eine Bestätigung braucht, wartet auf dich am Mac. Unterwegs (Mac aus) werden Aufgaben vorgemerkt und beim Aufwachen eingetragen.") {
       OnOffChip(isOn: Binding(get: { !remoteWrite }, set: { remoteWrite = !$0 }))
+    }
+    PanelLine()
+    PanelRow(title: "Auch fragen, wenn der Mac aus ist (über das Relay)",
+             hint: "Hermes fragt dann das Relay. Ist der Mac wach, reicht es weiter; schläft er, antwortet es aus der Kopie (Aufgaben, Termine der nächsten 7 Tage). Notizen nur bei wachem Mac.") {
+      OnOffChip(isOn: Binding(get: { viaRelay && relayReady }, set: { viaRelay = $0 }))
+        .disabled(!relayReady)
+    }
+    if !relayReady {
+      Text("Dafür braucht es das Relay mit „Lumi unterwegs“ (Verbindungen → Telegram → Eigener Server).")
+        .font(.system(size: 12)).foregroundStyle(Theme.tertiary).fixedSize(horizontal: false, vertical: true)
     }
     PanelLine()
     if let yaml = remoteYAML {
@@ -224,7 +241,7 @@ struct HermesPanel: View {
       }
       .padding(.vertical, 4)
       if let remoteNote { Text(remoteNote).font(.system(size: 12)).foregroundStyle(Theme.secondary).fixedSize(horizontal: false, vertical: true) }
-      Text("Danach auf der VM in Hermes /reload-mcp eingeben und mit „/reload-mcp now“ bestätigen.")
+      Text(viaRelay && relayReady ? "Dann in Hermes /reload-mcp eingeben." : "Danach auf der VM in Hermes /reload-mcp eingeben und mit „/reload-mcp now“ bestätigen.")
         .font(.system(size: 12)).foregroundStyle(Theme.tertiary)
     }
     let aclPort = String(remoteStatus?.port ?? 8741)

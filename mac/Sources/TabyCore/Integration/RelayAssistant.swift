@@ -3,6 +3,7 @@
 // letzten Chat-Zeilen – nie Mail, Nachrichten, Notizen, Dateien oder Geheimnisse. Was unterwegs passiert, steht im Journal
 // des Relays; beim Aufwachen trägt Lumi es per CODE ein (normale Werkzeuge, Konflikt-Prüfung, Protokoll), einmal je op_id.
 import Foundation
+import CryptoKit
 
 enum RelayAssistantRules {
   static let snapshotEvery: TimeInterval = 600
@@ -41,14 +42,34 @@ enum RelayAssistantRules {
     var tasks: [Task]
     var events: [Event]
     var chat: [Turn]
+    /// Nur mit „Auch fragen, wenn der Mac aus ist“: Hash des Schlüssels (nie der Schlüssel), Adresse des Mac-MCP, Schreibrecht.
+    var hermesMCP: HermesMCP?
     enum CodingKeys: String, CodingKey {
       case enabled, access, model, personality, persona, tasks, events, chat, hermes
+      case hermesMCP = "hermes_mcp"
       case generatedAt = "generated_at", pinEnabled = "pin_enabled", pinHash = "pin_hash", workHours = "work_hours", freeDays = "free_days"
     }
   }
 
+  struct HermesMCP: Encodable, Equatable {
+    var keySha256: String, macURL: String, write: Bool
+    enum CodingKeys: String, CodingKey { case keySha256 = "key_sha256", macURL = "mac_url", write }
+  }
+
+  /// `<Relay>/mcp`; nil bei leerer Adresse.
+  static func relayMCPURL(_ base: String) -> String? {
+    var b = base.trimmedText
+    while b.hasSuffix("/") { b.removeLast() }
+    return b.isEmpty ? nil : b + "/mcp"
+  }
+
+  static func hermesMCP(token: String, ip: String, port: Int, write: Bool) -> HermesMCP {
+    HermesMCP(keySha256: SHA256.hash(data: Data(token.utf8)).map { String(format: "%02x", $0) }.joined(),
+              macURL: "http://\(ip):\(port)/mcp", write: write)
+  }
+
   static func snapshot(tasks: [TabyTask], events: [CalendarEvent], history: [ChatMessage], _ s: TabySettings, now: Date,
-                       pinHash: String? = nil) -> Snapshot {
+                       pinHash: String? = nil, hermesMCP: HermesMCP? = nil) -> Snapshot {
     let open = tasks.filter { !$0.done }.sorted { ($0.due ?? "~", $0.createdAt) < ($1.due ?? "~", $1.createdAt) }.prefix(maxTasks)
     let today = LocalTime.formatDate(now)
     let free = (0...eventDays).map { StoreDates.shiftDateOnly(today, $0) }.filter { FreeDayRules.isFreeDay(settings: s, date: $0) }
@@ -65,7 +86,7 @@ enum RelayAssistantRules {
       events: events.filter { $0.declined != true }.sorted { $0.start < $1.start }.map { e in
         Snapshot.Event(id: e.id, title: e.title, start: e.start, end: e.end, allDay: e.allDay, location: e.location)
       },
-      chat: chat(history))
+      chat: chat(history), hermesMCP: hermesMCP)
   }
 
   /// Die letzten Zeilen zwischen Nutzer und Lumi (Text), ohne Werkzeug-Inhalte und ohne Antworten nach heiklen Werkzeugen.
@@ -104,6 +125,8 @@ extension CoreServices {
       for e in windowEvents { h.combine(e.id); h.combine(e.title); h.combine(e.start); h.combine(e.end) }
       h.combine(s.connections.telegramAccess.rawValue); h.combine(s.connections.relayAssistantModel)
       h.combine(s.connections.hermesApiURL.trimmedText.isEmpty); h.combine(s.connections.telegramPinEnabled); h.combine(telegramPinHashForRelay); h.combine(s.personality.rawValue)
+      let mcp = relayHermesMCP(s)
+      h.combine(mcp?.keySha256); h.combine(mcp?.macURL); h.combine(mcp?.write)
       let key = String(h.finalize())
       let stale = relay.lastSnapshot.map { now.timeIntervalSince($0) >= RelayAssistantRules.snapshotEvery } ?? true
       if key != relay.lastSnapshotKey || stale { await relayPushSnapshot(tasks: tasks, s, key: key) }
@@ -127,6 +150,14 @@ extension CoreServices {
     return (h?.isEmpty ?? true) ? nil : h
   }
 
+  /// Angaben für `/mcp` am Relay: nur mit Schalter, Netz-MCP, Schlüssel und Tailscale-Adresse; sonst nil (Relay sperrt /mcp).
+  func relayHermesMCP(_ s: TabySettings) -> RelayAssistantRules.HermesMCP? {
+    let c = s.connections
+    guard c.hermesViaRelay, c.relayAssistant, c.remoteMCPEnabled, !s.localOnly,
+          let token = readRemoteMCPToken(), let ip = tailscaleIP else { return nil }
+    return RelayAssistantRules.hermesMCP(token: token, ip: ip, port: c.remoteMCPPort, write: c.remoteMCPWrite)
+  }
+
   func relayPushSnapshot(tasks: [TabyTask], _ s: TabySettings, key: String) async {
     let now = clock.now()
     let today = LocalTime.formatDate(now)
@@ -134,7 +165,8 @@ extension CoreServices {
       .filter { e in (LocalTime.parse(e.end ?? e.start).map { $0 >= now } ?? true)
         && (LocalTime.parse(e.start).map { $0 <= now.addingTimeInterval(Double(RelayAssistantRules.eventDays) * 86400) } ?? false) }
     let history = (try? store.messages.list(limit: 80)) ?? []
-    let snap = RelayAssistantRules.snapshot(tasks: tasks, events: events, history: history, s, now: now, pinHash: telegramPinHashForRelay)
+    let snap = RelayAssistantRules.snapshot(tasks: tasks, events: events, history: history, s, now: now, pinHash: telegramPinHashForRelay,
+                                             hermesMCP: relayHermesMCP(s))
     let enc = JSONEncoder()
     enc.outputFormatting = .sortedKeys
     guard let body = try? enc.encode(snap) else { return }

@@ -195,8 +195,12 @@ extension CoreServices {
       result = ToolRegistry.empty(await runUndoable(p.name, p.args, ctx: toolContext(actor: .user),
                                                     auditActor: AuditActor.model, confirmed: true))
     }
-    let text = result.isOk ? "Erledigt: \(p.confirmation.summary)." : "Nicht möglich: \(result.errorMessage ?? p.confirmation.summary)"
-    appendMessages([ChatMessage(role: .assistant, content: text)])
+    // Hermes: die Antwort steht schon im Chat, eine „Erledigt“-Zeile davor wäre verwirrend. Fehler bleiben sichtbar.
+    let hermesDone = p.name == "ask_hermes" && result.isOk
+    if !hermesDone {
+      let text = result.isOk ? "Erledigt: \(p.confirmation.summary)." : "Nicht möglich: \(result.errorMessage ?? p.confirmation.summary)"
+      appendMessages([ChatMessage(role: .assistant, content: text)])
+    }
     changed()
     return result
   }

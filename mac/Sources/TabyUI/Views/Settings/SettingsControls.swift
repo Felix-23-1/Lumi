@@ -247,6 +247,7 @@ struct SidebarRow: View {
   let symbol: String
   let selected: Bool
   let action: () -> Void
+  @State private var hover = false
 
   var body: some View {
     Button(action: action) {
@@ -262,10 +263,11 @@ struct SidebarRow: View {
         Spacer(minLength: 0)
       }
       .padding(.horizontal, 10).frame(height: 30)
-      .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(selected ? Theme.surface2 : Color.clear))
+      .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(selected || hover ? Theme.surface2 : Color.clear))
       .contentShape(Rectangle())
     }
     .buttonStyle(.plain)
+    .onHover { h in withAnimation(Theme.ease(0.18)) { hover = h } }
   }
 }
 

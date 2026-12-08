@@ -61,6 +61,19 @@ enum RelayChecks {
         try expect(a != b && Data(base64Encoded: a)?.count == 32, "zufällig, 32 Bytes")
       },
 
+      CheckCase("Relay: Schlüssel-Kennung wie im Python-Server; Ablehnung nennt Grund; alte Server-Version erkannt") {
+        let key = try expectNotNil(Data(base64Encoded: keyB64), "Base64")
+        try expectEqual(RelayRules.keyId(key), "630dcd29", "gleiche Kennung wie hashlib.sha256(key)[:8]")
+        let wrong = RelayRules.authProblem(.object(["reason": "key", "key_id": "aaaa1111"]), lumiKeyId: "630dcd29", now: 1000)
+        try expect(wrong.contains("aaaa1111") && wrong.contains("630dcd29"), wrong)
+        let clock = RelayRules.authProblem(.object(["reason": "clock", "server_time": .number(1000 - 7 * 60)]), lumiKeyId: "x", now: 1000)
+        try expect(clock.contains("7 Min"), clock)
+        try expect(RelayRules.authProblem(nil, lumiKeyId: "630dcd29", now: 0).contains("630dcd29"), "alter Server: Lumi-Kennung")
+        try expect(RelayRules.isOlder("1.0.0", than: "1.1.0") && !RelayRules.isOlder("1.1.0", than: "1.1.0")
+                   && !RelayRules.isOlder("1.10.0", than: "1.1.0"), "Versionsvergleich")
+        let env = RelayRules.envFile(token: "t", chats: ["1"], key: keyB64, timeZone: "Europe/Berlin")
+        try expect(env.contains("Schlüssel-Kennung 630dcd29"), "Kennung in der Einrichtungsdatei")
+      },
       CheckCase("Relay: http nur im Heimnetz, Loopback, Tailscale, .local und .ts.net; sonst https; keine Zugangsdaten") {
         for ok in ["http://192.168.1.20:8740", "http://10.0.0.5:8740", "http://172.16.0.1", "http://172.31.255.1",
                    "http://127.0.0.1:8740", "http://localhost:8740", "http://100.64.0.1:8740", "http://100.127.255.254",

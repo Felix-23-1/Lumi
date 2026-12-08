@@ -82,12 +82,16 @@ struct ChatView: View {
       }
       if chat.consentRetry != nil { consentCard }
       if state.settings.localOnly && !state.appleIntelligenceAvailable { localOnlyCard }
-      if !skillSuggestions.isEmpty { skillList }
       if model.droppedFiles.contains(where: ImageEncoder.isImage) { imageStrip }
       if !model.droppedFiles.isEmpty { fileCard }
       // Die Eingabepille sitzt unten auf der Seite; die Nachrichten scrollen darüber.
       if !fillHeight { Spacer(minLength: 0) }
+      // Befehlsliste schwebt über der Eingabe statt sie aus dem sichtbaren Bereich zu schieben.
       inputRow
+        .overlay(alignment: .bottomLeading) {
+          if !skillSuggestions.isEmpty { skillList.padding(.bottom, 62) }
+        }
+        .zIndex(1)
     }
     .frame(minHeight: fillHeight ? nil : max(240, contentCap - 2 * Theme.pad), alignment: .top)
     .frame(maxHeight: fillHeight ? .infinity : nil, alignment: .top)

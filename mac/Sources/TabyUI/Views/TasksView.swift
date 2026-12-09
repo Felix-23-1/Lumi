@@ -121,6 +121,8 @@ struct TasksView: View {
   @State private var categoryFilter: String?
   @State private var newPriority: TaskPriority = .none
   @State private var newCategory: String?
+  /// Eigenes Anlege-Blatt: nur zum Anlegen, die Liste ist ausgeblendet.
+  @State private var creating: Bool
   @State private var addingCategory = false
   @State private var newCategoryName = ""
   @State private var newCategorySymbol = "tag.fill"
@@ -173,7 +175,7 @@ struct TasksView: View {
   typealias DueMode = TaskLogic.DueMode
 
   init(tasks: [TabyTask], notionLinks: [String: String]? = nil, showDone: Bool = false, showDue: Bool = false,
-       editingId: String? = nil, folders: [TaskFolder]? = nil, selectedFolder: String? = nil,
+       startCreating: Bool = false, editingId: String? = nil, folders: [TaskFolder]? = nil, selectedFolder: String? = nil,
        notes: [Note]? = nil, expandedId: String? = nil, categories: [TaskCategoryDef]? = nil,
        selectedCategory: String? = nil, notionOverride: NotionOverride? = nil, groupedByStatus: Bool = false,
        groupedByTag: Bool = false, selectedTags: [String] = [], statusFilter: [TaskStatus] = [],
@@ -188,6 +190,7 @@ struct TasksView: View {
     folderOverride = folders
     notesOverride = notes
     categoriesOverride = categories
+    _creating = State(initialValue: startCreating)
     // Gespeichertes gilt, außer ein Snapshot gibt Gruppierung oder Filter vor (Snapshots bleiben so fest).
     var prefs = TaskViewPrefs.stored()
     if groupedByStatus { prefs.grouping = .status }
@@ -324,11 +327,17 @@ struct TasksView: View {
       if planning {
         PlanPickerView(tasks: TaskLogic.sortOpen(tasks), plan: model.state?.plan,
                        events: model.state?.overview.eventsToday ?? [], onClose: { planning = false })
+      } else if creating {
+        creationSheet
       } else {
         // Snapshots zeigen das Ansicht-Menü direkt, weil ein Popover im Renderer nicht erscheint.
         if snapshot && optionsOpen { optionsPanel }
         HStack(spacing: 8) {
           addRow
+          Button { creating = true } label: { Image(systemName: "plus") }
+            .buttonStyle(RoundIconButtonStyle(size: 28))
+            .help("Neue Aufgabe mit allen Optionen")
+            .accessibilityLabel("Neue Aufgabe mit allen Optionen")
           Button { planning = true } label: { Image(systemName: "sun.max") }
             .buttonStyle(RoundIconButtonStyle(size: 28))
             .help("Heute planen")
@@ -986,38 +995,66 @@ struct TasksView: View {
     .padding(.horizontal, 2)
   }
 
+  /// Anlege-Blatt: Titel, Wann, Bereich, Priorität, Dauer, Wiederholung. Alles an einer Stelle, ohne Liste.
+  private var creationSheet: some View {
+    VStack(alignment: .leading, spacing: 14) {
+      HStack {
+        Text("Neue Aufgabe").font(.system(size: 17, weight: .semibold)).foregroundStyle(Theme.text)
+        Spacer(minLength: 0)
+        Button("Abbrechen") { creating = false; title = "" }
+          .buttonStyle(DetailButtonStyle(kind: .link))
+      }
+      RuhigField(placeholder: "Was ist zu tun?", text: $title, focusTick: focusTick)
+        .onSubmit(createFromSheet)
+      VStack(alignment: .leading, spacing: 6) {
+        Text("Wann").font(.system(size: 12)).foregroundStyle(Theme.tertiary)
+        DueChips(mode: $dueMode, withTime: $withTime, pickedDate: $pickedDate, pickedTime: $pickedTime)
+      }
+      VStack(alignment: .leading, spacing: 6) {
+        Text("Bereich").font(.system(size: 12)).foregroundStyle(Theme.tertiary)
+        WrapLayout(spacing: 4) {
+          ForEach(defs, id: \.id) { d in
+            ChoiceChip(text: d.name, symbol: d.symbol, selected: newCategory == d.id) {
+              newCategory = newCategory == d.id ? nil : d.id
+            }
+          }
+        }
+      }
+      VStack(alignment: .leading, spacing: 6) {
+        Text("Priorität").font(.system(size: 12)).foregroundStyle(Theme.tertiary)
+        WrapLayout(spacing: 4) {
+          ForEach(TaskPriorityLogic.menuOrder, id: \.self) { p in
+            ChoiceChip(text: p.title, symbol: p.symbol, selected: newPriority == p) { newPriority = p }
+          }
+        }
+      }
+      HStack(spacing: 10) {
+        DurationMenu(minutes: $newMinutes)
+        RecurrenceMenu(recurrence: $newRecurrence, showsTitle: newRecurrence != nil)
+        Spacer(minLength: 0)
+      }
+      if let error { Text(error).font(.system(size: 12)).foregroundStyle(Theme.red) }
+      HStack(spacing: 8) {
+        Button("Anlegen") { createFromSheet() }
+          .buttonStyle(PillButtonStyle(kind: .primary, compact: true))
+          .disabled(title.trimmingCharacters(in: .whitespaces).isEmpty)
+        Spacer(minLength: 0)
+      }
+      Spacer(minLength: 0)
+    }
+    .padding(.top, 4)
+    .accessibilityLabel("Neue Aufgabe")
+    .onAppear { focusTick += 1 }
+  }
+
+  /// Aus dem Blatt anlegen; bei Erfolg schließt sich das Blatt wieder.
+  private func createFromSheet() {
+    guard !title.trimmingCharacters(in: .whitespaces).isEmpty else { return }
+    add(onCreated: { creating = false })
+  }
+
   private var addRow: some View {
     RuhigField(placeholder: "Neue Aufgabe …", text: $title, focusTick: focusTick) {
-      // Bereich (Privat/Arbeit) und Priorität schon beim Anlegen: kleine Symbol-Menüs, der Text bleibt Platz.
-      if snapshot {
-        Image(systemName: defs.first { $0.id == newCategory }?.symbol ?? "folder").font(.system(size: 13)).foregroundStyle(Theme.tertiary)
-        Image(systemName: newPriority == .none ? "flag" : "flag.fill").font(.system(size: 13)).foregroundStyle(Theme.tertiary)
-      } else {
-      Menu {
-        ForEach(defs, id: \.id) { d in
-          Button { newCategory = d.id } label: { Label(d.name, systemImage: d.id == newCategory ? "checkmark" : d.symbol) }
-        }
-      } label: {
-        Image(systemName: defs.first { $0.id == newCategory }?.symbol ?? "folder")
-          .font(.system(size: 13)).foregroundStyle(newCategory == nil ? Theme.tertiary : Theme.blue)
-      }
-      .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
-      .accessibilityLabel("Bereich")
-      .accessibilityValue(defs.first { $0.id == newCategory }?.name ?? "ohne")
-      Menu {
-        ForEach(TaskPriorityLogic.menuOrder, id: \.self) { p in
-          Button { newPriority = p } label: { Label(p.title, systemImage: p == newPriority ? "checkmark" : p.symbol) }
-        }
-      } label: {
-        Image(systemName: newPriority == .none ? "flag" : "flag.fill")
-          .font(.system(size: 13)).foregroundStyle(newPriority == .none ? Theme.tertiary : TaskPriorityLogic.tint(newPriority))
-      }
-      .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
-      .accessibilityLabel("Priorität")
-      .accessibilityValue(newPriority.title)
-      }
-      DurationMenu(minutes: $newMinutes)
-      RecurrenceMenu(recurrence: $newRecurrence, showsTitle: newRecurrence != nil)
       Button {
         withAnimation(Theme.ease(0.32)) {
           showDue.toggle()
@@ -1036,7 +1073,7 @@ struct TasksView: View {
       .accessibilityLabel("Fälligkeit")
       .accessibilityValue(dueChipText ?? "ohne")
     }
-    .onSubmit(add)
+    .onSubmit { add() }
     .onAppear {
       guard Self.focusInputOnAppear else { return }
       Self.focusInputOnAppear = false
@@ -1119,7 +1156,7 @@ struct TasksView: View {
     }
   }
 
-  private func add() {
+  private func add(onCreated extra: @escaping () -> Void = {}) {
     let due = dueValue
     // „#wort“ im Titel wird Kennzeichen und fällt aus dem Titel.
     let parsed = TagLogic.extractHashtags(from: title)
@@ -1138,6 +1175,7 @@ struct TasksView: View {
         newMinutes = nil
         newPriority = .none
         newCategory = nil
+        extra()
         withAnimation(Theme.spring) { showDue = false; dueMode = .none; withTime = false }
       })
     }

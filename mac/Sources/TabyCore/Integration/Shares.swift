@@ -71,6 +71,8 @@ public struct ShareSystem: Sendable {
     mountOptions["AllowSubMounts"] = true
     let status = NetFSMountURLSync(target as CFURL, nil, user.map { $0 as CFString }, password.map { $0 as CFString },
                                    openOptions as CFMutableDictionary, mountOptions as CFMutableDictionary, &mountpoints)
+    // EEXIST (17): die Freigabe hängt schon. Dann diesen Einhängepunkt benutzen statt einen Fehler zu zeigen.
+    if status == EEXIST, let existing = existingSMBMount(for: url, in: liveMountedVolumes()) { return existing }
     guard status == 0 else { throw ShareMountError(status: status) }
     guard let path = (mountpoints?.takeRetainedValue() as? [String])?.first else { throw ShareMountError(status: ENOENT) }
     return path
@@ -130,6 +132,18 @@ public enum ShareURL {
   }
 }
 
+/// Einhängepunkt einer schon eingehängten SMB-Freigabe (Host und erster Freigabename, ohne Benutzer).
+public func existingSMBMount(for url: String, in volumes: [MountedVolume]) -> String? {
+  guard let u = URL(string: url), let host = u.host?.lowercased() else { return nil }
+  let share = u.path.split(separator: "/").first.map { String($0).lowercased() } ?? ""
+  guard !share.isEmpty else { return nil }
+  for v in volumes where v.fsType.lowercased() == "smbfs" {
+    let hostPart = v.source.lowercased().components(separatedBy: "//").last?.components(separatedBy: "@").last ?? ""
+    if hostPart == "\(host)/\(share)" { return v.path }
+  }
+  return nil
+}
+
 /// Deutsche Meldungen zu NetFS-Fehlern. Die Werte sind errno-artig; -6003/-6602 sind NetAuth-Codes.
 public enum ShareMountMessage {
   public static func text(status: Int32) -> String {
@@ -140,6 +154,8 @@ public enum ShareMountMessage {
       return "Anmeldung abgelehnt – Benutzer oder Passwort prüfen."
     case ENOENT, -6003:
       return "Freigabe nicht gefunden."
+    case EEXIST:
+      return "Dieses Netzlaufwerk ist schon eingehängt. Unter Netzwerk ist es zu sehen; sonst im Finder auswerfen und noch einmal verbinden."
     case EHOSTUNREACH, EHOSTDOWN, ETIMEDOUT, ECONNREFUSED, ENETUNREACH, ECONNRESET:
       return "Server nicht erreichbar."
     default:

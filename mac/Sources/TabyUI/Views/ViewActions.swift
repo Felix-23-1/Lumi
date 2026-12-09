@@ -15,17 +15,18 @@ enum ViewActions {
   /// `folderId` nil = in keinem Ordner; sonst wie `category` direkt nach dem Anlegen gesetzt.
   static func addTask(_ model: AppModel, title: String, due: String?, category: TaskCategory? = nil,
                       notes: String? = nil, folderId: String? = nil, recurrence: TaskRecurrence? = nil,
-                      minutes: Int? = nil, tags: [String] = [], onCreated: () -> Void = {}) async -> String? {
+                      minutes: Int? = nil, tags: [String] = [], priority: TaskPriority = .none,
+                      onCreated: () -> Void = {}) async -> String? {
     if let err = TaskLogic.validateTitle(title) { return err }
     let r = await model.services.addTask(title: title.trimmingCharacters(in: .whitespacesAndNewlines), notes: notes,
                                          due: due)
     var error = r.errorMessage
     if error == nil, r.value != nil { onCreated() }
-    if error == nil, category != nil || folderId != nil || recurrence != nil || minutes != nil || !tags.isEmpty,
+    if error == nil, category != nil || folderId != nil || recurrence != nil || minutes != nil || !tags.isEmpty || priority != .none,
        let id = r.value?.id {
       let patch = TaskPatch(category: category?.rawValue, folderId: folderId,
                             recurrence: recurrence.map { ViewSupportLogic.recurrencePatch($0) }, minutes: minutes,
-                            tags: tags.isEmpty ? nil : tags)
+                            tags: tags.isEmpty ? nil : tags, priority: priority == .none ? nil : priority.rawValue)
       let u = await model.services.updateTask(id, patch)
       error = u.errorMessage.map { "Aufgabe angelegt, aber Kategorie, Ordner, Wiederholung, Dauer oder Kennzeichen fehlt: \($0)" }
     }

@@ -119,6 +119,8 @@ struct TasksView: View {
   @State private var completing: Set<String> = []
   /// Kategorie-Kennung aus den Einstellungen; nil = Alle.
   @State private var categoryFilter: String?
+  @State private var newPriority: TaskPriority = .none
+  @State private var newCategory: String?
   @State private var addingCategory = false
   @State private var newCategoryName = ""
   @State private var newCategorySymbol = "tag.fill"
@@ -986,6 +988,34 @@ struct TasksView: View {
 
   private var addRow: some View {
     RuhigField(placeholder: "Neue Aufgabe …", text: $title, focusTick: focusTick) {
+      // Bereich (Privat/Arbeit) und Priorität schon beim Anlegen: kleine Symbol-Menüs, der Text bleibt Platz.
+      if snapshot {
+        Image(systemName: defs.first { $0.id == newCategory }?.symbol ?? "folder").font(.system(size: 13)).foregroundStyle(Theme.tertiary)
+        Image(systemName: newPriority == .none ? "flag" : "flag.fill").font(.system(size: 13)).foregroundStyle(Theme.tertiary)
+      } else {
+      Menu {
+        ForEach(defs, id: \.id) { d in
+          Button { newCategory = d.id } label: { Label(d.name, systemImage: d.id == newCategory ? "checkmark" : d.symbol) }
+        }
+      } label: {
+        Image(systemName: defs.first { $0.id == newCategory }?.symbol ?? "folder")
+          .font(.system(size: 13)).foregroundStyle(newCategory == nil ? Theme.tertiary : Theme.blue)
+      }
+      .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+      .accessibilityLabel("Bereich")
+      .accessibilityValue(defs.first { $0.id == newCategory }?.name ?? "ohne")
+      Menu {
+        ForEach(TaskPriorityLogic.menuOrder, id: \.self) { p in
+          Button { newPriority = p } label: { Label(p.title, systemImage: p == newPriority ? "checkmark" : p.symbol) }
+        }
+      } label: {
+        Image(systemName: newPriority == .none ? "flag" : "flag.fill")
+          .font(.system(size: 13)).foregroundStyle(newPriority == .none ? Theme.tertiary : TaskPriorityLogic.tint(newPriority))
+      }
+      .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+      .accessibilityLabel("Priorität")
+      .accessibilityValue(newPriority.title)
+      }
       DurationMenu(minutes: $newMinutes)
       RecurrenceMenu(recurrence: $newRecurrence, showsTitle: newRecurrence != nil)
       Button {
@@ -1095,15 +1125,19 @@ struct TasksView: View {
     let parsed = TagLogic.extractHashtags(from: title)
     let recurrence = newRecurrence
     let minutes = newMinutes
+    let priority = newPriority
+    let area = newCategory ?? categoryFilter
     Task {
       // Eingabe leeren, sobald die Aufgabe existiert: ein Kategorie-Fehler danach
       // zeigt nur die Meldung, ein erneutes Absenden würde sonst doppelt anlegen.
-      error = await ViewActions.addTask(model, title: parsed.title, due: due, category: categoryFilter.map { TaskCategory(rawValue: $0) },
+      error = await ViewActions.addTask(model, title: parsed.title, due: due, category: area.map { TaskCategory(rawValue: $0) },
                                         folderId: folderFilter,
-                                        recurrence: recurrence, minutes: minutes, tags: parsed.tags, onCreated: {
+                                        recurrence: recurrence, minutes: minutes, tags: parsed.tags, priority: priority, onCreated: {
         title = ""
         newRecurrence = nil
         newMinutes = nil
+        newPriority = .none
+        newCategory = nil
         withAnimation(Theme.spring) { showDue = false; dueMode = .none; withTime = false }
       })
     }

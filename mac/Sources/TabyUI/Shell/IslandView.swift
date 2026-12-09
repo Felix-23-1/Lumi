@@ -590,6 +590,19 @@ enum OpenBoardTabs {
     }
   }
 
+  /// Zahl an der Kapsel: ungelesene Mails bzw. offene Antworten und ungelesene Chats (größerer Wert, damit nichts doppelt zählt).
+  static func unreadCount(_ t: TabyTab, state: AppState?) -> Int {
+    guard let s = state else { return 0 }
+    switch t {
+    case .mail: return s.settings.mailEnabled ? (s.mail?.unread ?? 0) : 0
+    case .messages:
+      let replies = s.inbox.filter { $0.channel != "Mail" && $0.kind == .needsReply }.count
+      let unread = s.messengerConversations.filter { !$0.muted }.reduce(0) { $0 + $1.unread }
+      return max(replies, unread)
+    default: return 0
+    }
+  }
+
   /// „Mehr“ ist hervorgehoben, wenn der gezeigte Reiter ausgeblendet ist.
   static func moreActive(current: TabyTab, hidden: [String], dayStartPrompt: Bool) -> Bool {
     current != .settings && hidden.contains(current.rawValue) && !dayStartPrompt
@@ -810,10 +823,23 @@ private struct OpenBoard: View {
     if reduceMotion { mark.transition(.opacity) } else { mark.matchedGeometryEffect(id: "activeTab", in: tabNS) }
   }
 
+  /// Zählkapsel neben dem Symbol (grau, ohne Akzentfarbe): Zahl, ab 100 „99+“.
+  private func unreadCapsule(_ n: Int) -> some View {
+    Text(n > 99 ? "99+" : "\(n)")
+      .font(.system(size: 11, weight: .medium))
+      .monospacedDigit()
+      .foregroundStyle(Theme.text)
+      .padding(.horizontal, 5)
+      .frame(minWidth: 18, minHeight: 16)
+      .background(Capsule().fill(Theme.surface3))
+      .transition(.opacity)
+  }
+
   @ViewBuilder private func navItem(_ t: TabyTab, number: Int?, expanded: Bool) -> some View {
     let active = store.tab == t && store.appState?.dayStartPrompt != true
     let agentsWaiting = t == .agents && !model.agentRequests.isEmpty
     let attention = agentsWaiting || (t != .agents && OpenBoardTabs.needsAttention(t, state: store.appState))
+    let count = OpenBoardTabs.unreadCount(t, state: store.appState)
     let lit = active
     let item = Button {
       store.selectTab(t)
@@ -825,6 +851,7 @@ private struct OpenBoard: View {
           .foregroundStyle(lit ? Theme.text : Theme.tertiary)
           .frame(width: 28, height: 28)
           .background { if active && !expanded { Circle().fill(Theme.surface3) } }
+          .overlay(alignment: .topTrailing) { if count > 0 && !expanded { unreadCapsule(count).offset(x: 12, y: -6) } }
         Text(t.title)
           .font(.system(size: 13, weight: active ? .semibold : .regular))
           .foregroundStyle(lit ? Theme.text : Theme.secondary)
@@ -832,6 +859,7 @@ private struct OpenBoard: View {
           .opacity(expanded ? 1 : 0)
           .animation(reduceMotion ? .easeInOut(duration: 0.18) : flow(0.18), value: expanded)
         Spacer(minLength: 0)
+        if count > 0 && expanded { unreadCapsule(count) }
       }
       .padding(.horizontal, 12)
       .frame(height: IslandMetrics.sidebarItemHeight)
@@ -840,7 +868,7 @@ private struct OpenBoard: View {
         if dropTarget == t { RoundedRectangle(cornerRadius: 8, style: .continuous).stroke(Theme.tertiary, lineWidth: 1) }
       }
       .overlay(alignment: .topLeading) {
-        if attention {
+        if attention && count == 0 {
           let c = agentsWaiting ? MascotMood.alert.color : MascotMood.idle.color
           Circle().fill(c).frame(width: 6, height: 6).shadow(color: c, radius: 3).offset(x: 25, y: 7)
         }
@@ -852,7 +880,7 @@ private struct OpenBoard: View {
     .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(hoverTab == t && !active ? Theme.surface3 : Color.clear))
     .onHover { inside in if inside { hoverTab = t } else if hoverTab == t { hoverTab = nil } }
     .help((t == .settings && store.appState?.update != nil ? "Update verfügbar" : t.title) + (number.map { "  ⌘\($0)" } ?? ""))
-    .accessibilityLabel(attention ? "Hier ist etwas zu tun: \(t.title)" : t.title)
+    .accessibilityLabel(count > 0 ? "\(t.title), \(count) ungelesen" : attention ? "Hier ist etwas zu tun: \(t.title)" : t.title)
     .accessibilityAddTraits(active ? .isSelected : [])
     if snapshot {
       item

@@ -814,7 +814,7 @@ private struct OpenBoard: View {
     let active = store.tab == t && store.appState?.dayStartPrompt != true
     let agentsWaiting = t == .agents && !model.agentRequests.isEmpty
     let attention = agentsWaiting || (t != .agents && OpenBoardTabs.needsAttention(t, state: store.appState))
-    let lit = active || hoverTab == t
+    let lit = active
     let item = Button {
       store.selectTab(t)
     } label: {
@@ -849,6 +849,7 @@ private struct OpenBoard: View {
     }
     .buttonStyle(.plain)
     .focused($focusedTab, equals: t)
+    .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(hoverTab == t && !active ? Theme.surface3 : Color.clear))
     .onHover { inside in if inside { hoverTab = t } else if hoverTab == t { hoverTab = nil } }
     .help((t == .settings && store.appState?.update != nil ? "Update verfügbar" : t.title) + (number.map { "  ⌘\($0)" } ?? ""))
     .accessibilityLabel(attention ? "Hier ist etwas zu tun: \(t.title)" : t.title)

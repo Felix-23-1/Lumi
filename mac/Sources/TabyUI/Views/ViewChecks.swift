@@ -1693,10 +1693,10 @@ enum ViewSnapshots {
         return wrap(AgentsView(installed: true, runs: runs, chat: AgentChatState()).tabyPage(), model)
       },
       tab("view-tasks", .tasks),
-      SnapshotSpec("view-tasks-create-choices", size: size) {
+      SnapshotSpec("view-tasks-create-sheet", size: size) {
         let fake = FakeServices()
         let model = AppModel(services: fake)
-        return wrap(TasksView(tasks: fake.current.tasks, showDone: false, showDue: false).tabyPage(), model)
+        return wrap(TasksView(tasks: fake.current.tasks, showDone: false, showDue: false, startCreating: true).tabyPage(), model)
       },
       SnapshotSpec("view-tasks-done-due", size: size) {
         let fake = FakeServices()

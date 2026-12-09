@@ -281,6 +281,7 @@ class Relay:
         self.hermes_threads = []
         self.mcp_clients = {}
         self.mcp_sessions = {}
+        self.backlog_retry_at = 0
 
     # ----- state -----
 
@@ -820,6 +821,30 @@ class Relay:
         log.info("%s, message queued for Lumi", what)
         return reply
 
+    def assist_backlog(self):
+        """Mac asleep: answer what was queued for Lumi before the heartbeat went stale (the first minutes of a sleep)."""
+        if self.now() < self.backlog_retry_at:
+            return 0
+        n = 0
+        while True:
+            with self.lock:
+                if not self.state["inbox"] or not self.assistant_ready() \
+                        or self.now() - self.state["heartbeat_at"] <= HEARTBEAT_STALE:
+                    break
+                record = self.state["inbox"].pop(0)
+                self._save()
+            reply = self.assist(record)  # on failure assist() queues the message for Lumi again
+            try:
+                self.send(record["chat_id"], reply)
+            except TelegramError as e:
+                log.error("reply failed: %s", e)
+            n += 1
+            if reply in (ASSIST_FAILED, ASSIST_CAPPED):
+                # shortcut: retry only every 5 min, not in a loop; upgrade if the model is reliably up
+                self.backlog_retry_at = self.now() + 300
+                break
+        return n
+
     # ----- scheduler -----
 
     def tick(self):
@@ -1288,6 +1313,11 @@ class Relay:
                 fails = min(fails + 1, 6)
                 log.error("%s", e)
                 self.stop_event.wait(5 if e.code == 409 else 2 ** fails)
+                continue
+            try:
+                self.assist_backlog()
+            except Exception as e:  # never let one bad message stop the poller
+                log.error("assistant backlog error (%s)", type(e).__name__)
 
     def scheduler_loop(self):
         while not self.stop_event.wait(1.0):

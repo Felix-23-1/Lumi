@@ -418,6 +418,19 @@ public enum ProductivityChecks {
       try expectEqual(brief.phase, .upcoming)
       try expectEqual(brief.id, "local|m|2024-03-04T10:00")
     },
+    CheckCase("Termin-Notizen: angehakte Notizen stehen vorn auf der Karte, abhaken entfernt sie") {
+      let event = prEvent("m", "2024-03-04T10:00", "2024-03-04T11:00", title: "Phoenix Kickoff")
+      let other = prEvent("o", "2024-03-05T10:00", "2024-03-05T11:00", title: "Anderes")
+      let notes = [prNote("n1", "Phoenix Briefing"), prNote("n2", "Einkauf", "Milch")]
+      let key = MeetingCompanion.key(event)
+      var entries = MeetingNotes.toggle("n2", for: key, in: [])
+      entries = MeetingNotes.toggle("n1", for: MeetingCompanion.key(other), in: entries)
+      try expectEqual(MeetingNotes.ids(key, in: entries), ["n2"])
+      let brief = MeetingCompanion.brief(event: event, phase: .upcoming, notes: notes, tasks: [],
+                                         picked: MeetingNotes.ids(key, in: entries) + ["gelöscht"])
+      try expectEqual(brief.notes.map(\.id), ["n2", "n1"], "angehakt vorn, passende danach, nichts doppelt, gelöschte fallen weg")
+      try expectEqual(MeetingNotes.ids(key, in: MeetingNotes.toggle("n2", for: key, in: entries)), [])
+    },
     CheckCase("Stichpunkte aus Notizen werden zu Aufgaben") {
       let text = "Protokoll\n- Angebot schicken\n* Termin buchen\n• Rechnung prüfen\n[ ] Liste\n- [ ] Mail\n"
         + "TODO: Abstimmen\ntodo:  \nnormaler Satz\n-"

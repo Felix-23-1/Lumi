@@ -37,6 +37,16 @@ extension SettingsView {
         }
       }
       if let k = addKind { addForm(k).transition(.move(edge: .top).combined(with: .opacity)) }
+      // Gleicher Block wie „Anzeigen“ in der Kalender-Übersicht; speichert sofort.
+      SectionHeader(symbol: "slider.horizontal.3", title: "Übersicht zeigt",
+                    info: "Was die Kalender-Übersicht im Raster und in der Tagesliste zeigt. Ausgeblendetes bleibt gespeichert.")
+        .padding(.top, 8)
+      OverviewShowToggles(hidden: model.state?.settings.overviewHidden ?? ["doneTasks"], sources: sources) { hidden in
+        Task {
+          _ = await model.services.updateSettings(SettingsPatch(overviewHidden: hidden), apiKey: nil)
+          await model.refresh()
+        }
+      }
     }
     .tabyCard()
   }

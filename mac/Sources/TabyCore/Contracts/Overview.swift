@@ -145,6 +145,9 @@ public struct TabySettings: Codable, Equatable, Sendable {
   public var tabPairs: [String]
   /// Notizen, die man zu einem Termin mitnimmt: "<MeetingCompanion.key>#<Note.id>". Auswertung in `MeetingNotes`.
   public var meetingNotes: [String]
+  /// Was die Kalender-Übersicht ausblendet: "events", "tasks", "doneTasks", "free", "cal:<Quellen-id>".
+  /// Auswertung in `OverviewShow` (TabyUI).
+  public var overviewHidden: [String]
   /// Arbeitszeiten je Wochentag, Index 0 = Montag … 6 = Sonntag: "HH:mm-HH:mm" oder "" (frei).
   /// Standard Mo–Fr 08:00-17:00. Auswertung in `WorkWeek`.
   public var workHours: [String]
@@ -278,6 +281,7 @@ public struct TabySettings: Codable, Equatable, Sendable {
               hiddenTabs: [String] = ["mods", "agents"], twoPanes: Bool = false, autoSplit: Bool = true,
               tabPairs: [String] = ["notes+tasks", "mail+tasks", "calendar+tasks"],
               meetingNotes: [String] = [],
+              overviewHidden: [String] = ["doneTasks"],
               workHours: [String] = TabySettings.defaultWorkHours,
               taskCategories: [TaskCategoryDef] = TaskCategoryDef.builtIn,
               hiddenTickerKinds: [String] = [],
@@ -357,6 +361,7 @@ public struct TabySettings: Codable, Equatable, Sendable {
     self.autoSplit = autoSplit
     self.tabPairs = tabPairs
     self.meetingNotes = meetingNotes
+    self.overviewHidden = overviewHidden
     self.workHours = workHours
     self.taskCategories = taskCategories
     self.hiddenTickerKinds = hiddenTickerKinds
@@ -457,6 +462,7 @@ public struct SettingsPatch: Equatable, Sendable {
   public var autoSplit: Bool?
   public var tabPairs: [String]?
   public var meetingNotes: [String]?
+  public var overviewHidden: [String]?
   public var workHours: [String]?
   public var taskCategories: [TaskCategoryDef]?
   public var hiddenTickerKinds: [String]?
@@ -534,7 +540,7 @@ public struct SettingsPatch: Equatable, Sendable {
               focusHideApps: [String]? = nil,
               tabOrder: [String]? = nil,
               hiddenTabs: [String]? = nil, twoPanes: Bool? = nil, autoSplit: Bool? = nil, tabPairs: [String]? = nil,
-              meetingNotes: [String]? = nil,
+              meetingNotes: [String]? = nil, overviewHidden: [String]? = nil,
               workHours: [String]? = nil,
               taskCategories: [TaskCategoryDef]? = nil,
               hiddenTickerKinds: [String]? = nil,
@@ -613,6 +619,7 @@ public struct SettingsPatch: Equatable, Sendable {
     self.autoSplit = autoSplit
     self.tabPairs = tabPairs
     self.meetingNotes = meetingNotes
+    self.overviewHidden = overviewHidden
     self.workHours = workHours
     self.taskCategories = taskCategories
     self.hiddenTickerKinds = hiddenTickerKinds

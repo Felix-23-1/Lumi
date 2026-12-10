@@ -10,7 +10,7 @@ struct CalendarView: View {
   @EnvironmentObject private var model: AppModel
   @Environment(\.tabyNow) private var nowEnv
 
-  enum Range: Int, CaseIterable { case today = 1, week = 7 }
+  enum Range: Int, CaseIterable { case today = 1, week = 7, overview = 0 }
   enum DayChoice: Equatable { case today, tomorrow, custom }
 
   @State private var range: Range = .week
@@ -27,9 +27,15 @@ struct CalendarView: View {
   @State private var refreshing = false
   /// Mit „Ignorieren“ weggeschickte Überschneidungen (nur diese Ansicht).
   @State private var ignored: Set<String> = []
+  /// Übersicht: erster Tag des gezeigten Monats ("yyyy-MM-01"), leer = aktueller Monat.
+  @State private var month = ""
+  /// Übersicht: gewählter Tag ("yyyy-MM-dd"), leer = heute.
+  @State private var pickedDay = ""
 
-  init(state: AppState, showForm: Bool = false, outcome: ViewActions.EventOutcome? = nil, title: String = "") {
+  init(state: AppState, showForm: Bool = false, outcome: ViewActions.EventOutcome? = nil, title: String = "",
+       initialRange: Range = .week) {
     self.state = state
+    _range = State(initialValue: initialRange)
     _showForm = State(initialValue: showForm || outcome != nil)
     _outcome = State(initialValue: outcome)
     _title = State(initialValue: title)
@@ -42,17 +48,27 @@ struct CalendarView: View {
   private var isConflict: Bool { if case .conflict = outcome { return true }; return false }
   private var today: String { LocalTime.datePart(now) }
   private var rangeEnd: String { GermanDate.addDays(today, range.rawValue) }
+  private var monthStart: String { month.isEmpty ? Self.firstOfMonth(today) : month }
+  private var monthEnd: String { Self.shift(monthStart, months: 1) }
+  private var dayOnFocus: String { pickedDay.isEmpty ? today : pickedDay }
+
+  /// Geladener Zeitraum: Agenda 1 bzw. 7 Tage. Übersicht: der Monat plus die nächsten 7 Tage (für „Freie Zeit“).
+  private var window: (from: String, to: String) {
+    guard range == .overview else { return (today, rangeEnd) }
+    return (min(monthStart, today), max(monthEnd, GermanDate.addDays(today, 7)))
+  }
 
   private var shownEvents: [CalendarEvent] {
     let source = events ?? (state.overview.eventsToday + state.overview.eventsUpcoming)
-    return source.filter { LocalTime.datePart($0.start) >= today && LocalTime.datePart($0.start) < rangeEnd }
+    let w = window
+    return source.filter { LocalTime.datePart($0.start) >= w.from && LocalTime.datePart($0.start) < w.to }
   }
 
   var body: some View {
     VStack(alignment: .leading, spacing: 14) {
       // Titel und Zähler stehen im Kopf der Insel; hier nur Segment und leise Knöpfe.
       HStack(spacing: 8) {
-        RuhigSeg(items: [(Range.today, "Heute"), (Range.week, "7 Tage")], selected: range) { range = $0 }
+        RuhigSeg(items: [(Range.today, "Heute"), (Range.week, "7 Tage"), (Range.overview, "Übersicht")], selected: range) { range = $0 }
         Spacer(minLength: 0)
         Button { refresh() } label: {
           Image(systemName: "arrow.clockwise")
@@ -74,7 +90,9 @@ struct CalendarView: View {
       if let msg = CalendarLogic.unreachableMessage(state.overview.unreachableCalendarSources) {
         Banner(symbol: "wifi.exclamationmark", text: msg, tint: Theme.warn)
       }
-      CappedScroll(maxHeight: showForm || outcome != nil ? 190 : 400) { agenda }
+      CappedScroll(maxHeight: showForm || outcome != nil ? 190 : 400) {
+        Group { if range == .overview { overview } else { agenda } }
+      }
     }
     .animation(Theme.ease(0.32), value: showForm)
     .animation(Theme.ease(0.32), value: outcome)
@@ -82,6 +100,7 @@ struct CalendarView: View {
     .animation(Theme.ease(0.32), value: shownEvents)
     .task(id: range) { await reload() }
     .onChange(of: state.overview) { _, _ in Task { await reload() } }
+    .onChange(of: monthStart) { _, _ in Task { await reload() } }
   }
 
   /// Erstes Paar sich überschneidender Termine mit Uhrzeit; Prüfung im Code (findConflicts), nicht im Modell.
@@ -96,7 +115,7 @@ struct CalendarView: View {
   }
 
   private func reload() async {
-    events = await model.services.listEvents(from: today, to: rangeEnd)
+    events = await model.services.listEvents(from: window.from, to: window.to)
   }
 
   /// Holt alle Kalenderquellen neu und lädt danach die Agenda.
@@ -106,6 +125,135 @@ struct CalendarView: View {
       await model.services.refreshCalendars()
       await reload()
       refreshing = false
+    }
+  }
+
+  // MARK: Übersicht (Monat + Tag)
+
+  private static let monthTitle: DateFormatter = {
+    let f = DateFormatter()
+    f.locale = Locale(identifier: "de_DE")
+    f.dateFormat = "LLLL yyyy"
+    return f
+  }()
+
+  static func firstOfMonth(_ date: String) -> String { String(LocalTime.datePart(date).prefix(8)) + "01" }
+
+  static func shift(_ monthStart: String, months n: Int) -> String {
+    guard let d = LocalTime.parse(monthStart), let r = LocalTime.calendar.date(byAdding: .month, value: n, to: d) else {
+      return monthStart
+    }
+    return LocalTime.formatDate(r)
+  }
+
+  /// Raster Mo–So: nil für leere Felder vor dem 1. und nach dem letzten Tag, sonst "yyyy-MM-dd".
+  static func grid(monthStart: String) -> [String?] {
+    guard let d = LocalTime.parse(monthStart) else { return [] }
+    let cal = LocalTime.calendar
+    let lead = (cal.component(.weekday, from: d) + 5) % 7  // So = 1 → Mo-first
+    let days = cal.range(of: .day, in: .month, for: d)?.count ?? 30
+    var cells: [String?] = Array(repeating: nil, count: lead)
+    for i in 0..<days { cells.append(GermanDate.addDays(monthStart, i)) }
+    while cells.count % 7 != 0 { cells.append(nil) }
+    return cells
+  }
+
+  @ViewBuilder private var overview: some View {
+    VStack(alignment: .leading, spacing: 16) {
+      HStack(spacing: 6) {
+        Text(Self.monthTitle.string(from: LocalTime.parse(monthStart) ?? Date()))
+          .font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.text)
+        Spacer(minLength: 0)
+        Button("Heute") { month = ""; pickedDay = "" }.buttonStyle(RuhigLinkStyle())
+        Button { month = Self.shift(monthStart, months: -1) } label: { Image(systemName: "chevron.left") }
+          .buttonStyle(RoundIconButtonStyle(size: 26))
+          .help("Vorheriger Monat").accessibilityLabel("Vorheriger Monat")
+        Button { month = Self.shift(monthStart, months: 1) } label: { Image(systemName: "chevron.right") }
+          .buttonStyle(RoundIconButtonStyle(size: 26))
+          .help("Nächster Monat").accessibilityLabel("Nächster Monat")
+      }
+      monthGrid
+      freeTime
+      dayDetail
+    }
+  }
+
+  private var monthGrid: some View {
+    let cols = Array(repeating: GridItem(.flexible(), spacing: 2), count: 7)
+    return LazyVGrid(columns: cols, spacing: 2) {
+      ForEach(["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"], id: \.self) { d in
+        Text(d).font(.system(size: 11)).foregroundStyle(Theme.tertiary).frame(height: 18)
+      }
+      ForEach(Array(Self.grid(monthStart: monthStart).enumerated()), id: \.offset) { _, cell in
+        if let cell { dayCell(cell) } else { Color.clear.frame(height: 40) }
+      }
+    }
+  }
+
+  /// Tag im Raster: Zahl, bis zu drei Punkte (Termine), Überschneidung in der Warnfarbe.
+  private func dayCell(_ day: String) -> some View {
+    let evs = shownEvents.filter { LocalTime.datePart($0.start) == day }
+    let isToday = day == today
+    let hit = conflict.map { LocalTime.datePart($0.first.start) == day } ?? false
+    let number = Int(LocalTime.datePart(day).suffix(2)) ?? 0
+    return Button { pickedDay = day } label: {
+      VStack(spacing: 3) {
+        Text("\(number)").font(.system(size: 13)).monospacedDigit()
+          .foregroundStyle(isToday ? Theme.onAccent : Theme.text)
+          .frame(width: 24, height: 24)
+          .background(Circle().fill(isToday ? Theme.accent : .clear))
+        HStack(spacing: 2) {
+          ForEach(Array(evs.prefix(3).enumerated()), id: \.offset) { _, e in
+            Circle().fill(hit ? Theme.warn : (e.allDay ? Theme.tertiary : Theme.accent)).frame(width: 4, height: 4)
+          }
+        }
+        .frame(height: 4)
+      }
+      .frame(maxWidth: .infinity, minHeight: 40)
+      .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(day == dayOnFocus ? Theme.surface3 : .clear))
+      .contentShape(Rectangle())
+    }
+    .buttonStyle(.plain)
+    .accessibilityLabel("\(number). \(evs.count) Termine")
+  }
+
+  /// Bis zu drei freie Stunden in den nächsten 7 Tagen (Code, kein Modell; Puffer aus den Einstellungen).
+  @ViewBuilder private var freeTime: some View {
+    let slots = FreeTime.slots(events: shownEvents, from: today, to: GermanDate.addDays(today, 7), durationMinutes: 60,
+                               bufferMinutes: state.settings.bufferMinutes, now: now).prefix(3)
+    if !slots.isEmpty {
+      VStack(alignment: .leading, spacing: 0) {
+        RuhigCap(text: "Freie Zeit diese Woche").padding(.bottom, 6)
+        ForEach(Array(slots), id: \.start) { s in
+          RuhigRow {
+            Text(GermanDate.dayLabel(s.start, today: today)).font(.system(size: 13)).foregroundStyle(Theme.text)
+            Spacer(minLength: 0)
+            RuhigMeta(text: "\(GermanDate.time(s.start) ?? "")–\(GermanDate.time(s.end) ?? "")")
+          }
+        }
+      }
+    }
+  }
+
+  /// Termine des gewählten Tages, dazu die Überschneidung, falls sie an diesem Tag liegt.
+  @ViewBuilder private var dayDetail: some View {
+    let day = dayOnFocus
+    let evs = CalendarLogic.agenda(shownEvents.filter { LocalTime.datePart($0.start) == day }, today: today)
+      .first?.events ?? []
+    let hit = conflict
+    VStack(alignment: .leading, spacing: 0) {
+      RuhigCap(text: GermanDate.dayLabel(day, today: today) + " · " + GermanDate.short(day)).padding(.bottom, 6)
+      if evs.isEmpty {
+        Text("Nichts geplant. Mit + trägst du einen Termin ein.")
+          .font(.system(size: 13)).foregroundStyle(Theme.secondary)
+      }
+      ForEach(evs) { e in
+        EventRow(event: e, sources: state.calendarSources, now: now,
+                 conflicting: e.id == hit?.first.id || e.id == hit?.later.id, onDeleted: { await reload() })
+      }
+      if let hit, LocalTime.datePart(hit.first.start) == day {
+        conflictNote(hit).padding(.top, 10)
+      }
     }
   }
 

@@ -314,6 +314,21 @@ enum ViewChecks {
         try expectEqual(TaskLogic.validateTitle("  "), "Bitte einen Titel eingeben.")
         try expectEqual(TaskLogic.validateTitle("x"), nil)
       },
+      CheckCase("Übersicht zeigt: Termine je Kalender, Aufgaben ohne Erledigte (Standard), Schalter hin und zurück") {
+        let ev = { (id: String, src: String) in CalendarEvent(id: id, sourceId: src, title: id, start: "2026-12-10T09:00") }
+        let events = [ev("a", "privat"), ev("b", "arbeit")]
+        let hidden = TabySettings().overviewHidden
+        try expectEqual(OverviewShow.events(events, hidden: hidden).map(\.id), ["a", "b"])
+        try expectEqual(OverviewShow.events(events, hidden: ["cal:arbeit"]).map(\.id), ["a"])
+        try expectEqual(OverviewShow.events(events, hidden: ["events"]).map(\.id), [])
+        let tasks = [TabyTask(id: "t1", title: "Offen", due: "2026-12-10", done: false, createdAt: "2026-12-01T09:00"),
+                     TabyTask(id: "t2", title: "Fertig", due: "2026-12-10", done: true, createdAt: "2026-12-01T09:00"),
+                     TabyTask(id: "t3", title: "Ohne Datum", done: false, createdAt: "2026-12-01T09:00")]
+        try expectEqual(OverviewShow.tasks(tasks, hidden: hidden).map(\.id), ["t1"])
+        try expectEqual(OverviewShow.tasks(tasks, hidden: OverviewShow.toggle("doneTasks", hidden: hidden)).map(\.id), ["t1", "t2"])
+        try expectEqual(OverviewShow.tasks(tasks, hidden: ["tasks"]).map(\.id), [])
+        try expectEqual(OverviewShow.toggle("free", hidden: OverviewShow.toggle("free", hidden: hidden)), hidden)
+      },
       CheckCase("Termin: Notizen mitnehmen – angehakte zuerst, Suche über Titel und Kennzeichen, keine Mitschriften") {
         let n = { (id: String, title: String, at: String, tags: [String], key: String?) in
           Note(id: id, title: title, content: "", createdAt: at, updatedAt: at, tags: tags, meetingKey: key) }

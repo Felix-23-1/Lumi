@@ -25,6 +25,7 @@ struct CalendarView: View {
   @State private var formError: String?
   @State private var saving = false
   @State private var refreshing = false
+  @State private var showOptions = false
   /// Mit „Ignorieren“ weggeschickte Überschneidungen (nur diese Ansicht).
   @State private var ignored: Set<String> = []
   /// Übersicht: erster Tag des gezeigten Monats ("yyyy-MM-01"), leer = aktueller Monat.
@@ -70,6 +71,20 @@ struct CalendarView: View {
       HStack(spacing: 8) {
         RuhigSeg(items: [(Range.today, "Heute"), (Range.week, "7 Tage"), (Range.overview, "Übersicht")], selected: range) { range = $0 }
         Spacer(minLength: 0)
+        if range == .overview {
+          Button { showOptions = true } label: { Image(systemName: "slider.horizontal.3") }
+            .buttonStyle(RoundIconButtonStyle(size: 26))
+            .help("Anzeigen").accessibilityLabel("Anzeigen")
+            .popover(isPresented: $showOptions, arrowEdge: .bottom) {
+              OverviewShowToggles(hidden: state.settings.overviewHidden, sources: state.calendarSources) { hidden in
+                Task {
+                  _ = await model.services.updateSettings(SettingsPatch(overviewHidden: hidden), apiKey: nil)
+                  await model.refresh()
+                }
+              }
+              .padding(12).frame(width: 260)
+            }
+        }
         Button { refresh() } label: {
           Image(systemName: "arrow.clockwise")
             .symbolEffect(.variableColor.iterative, isActive: refreshing)
@@ -160,11 +175,13 @@ struct CalendarView: View {
 
   @ViewBuilder private var overview: some View {
     // Einmal pro Zeichnen rechnen, nicht in jeder der 35 Zellen (Konfliktprüfung ist n²).
-    let evs = shownEvents
+    let hidden = state.settings.overviewHidden
+    let all = shownEvents
+    let evs = OverviewShow.events(all, hidden: hidden)
     let byDay = Dictionary(grouping: evs) { LocalTime.datePart($0.start) }
-    // Offene Aufgaben mit Fälligkeit, nach Tag (Datum oder Zeit; Zeit zählt zum Tag).
-    let tasksByDay = Dictionary(grouping: state.tasks.filter { !$0.done && $0.due != nil }) { LocalTime.datePart($0.due ?? "") }
-    let hit = conflict
+    // Aufgaben mit Fälligkeit, nach Tag (Datum oder Zeit; Zeit zählt zum Tag).
+    let tasksByDay = Dictionary(grouping: OverviewShow.tasks(state.tasks, hidden: hidden)) { LocalTime.datePart($0.due ?? "") }
+    let hit = evs.isEmpty ? nil : conflict
     VStack(alignment: .leading, spacing: 16) {
       HStack(spacing: 6) {
         Text(Self.monthTitle.string(from: LocalTime.parse(monthStart) ?? Date()))
@@ -179,7 +196,8 @@ struct CalendarView: View {
           .help("Nächster Monat").accessibilityLabel("Nächster Monat")
       }
       monthGrid(byDay: byDay, tasksByDay: tasksByDay, hitDay: hit.map { LocalTime.datePart($0.first.start) })
-      freeTime(evs)
+      // Freie Zeit rechnet mit allen Terminen, auch ausgeblendeten: belegt ist belegt.
+      if OverviewShow.shows("free", hidden: hidden) { freeTime(all) }
       dayDetail(byDay: byDay, tasksByDay: tasksByDay, hit: hit)
     }
   }
@@ -261,8 +279,9 @@ struct CalendarView: View {
         RuhigCap(text: "Aufgaben", count: dayTasks.count).padding(.top, 12).padding(.bottom, 6)
         ForEach(dayTasks) { t in
           RuhigRow {
-            Image(systemName: "circle").font(.system(size: 12)).foregroundStyle(Theme.tertiary)
-            Text(t.title).font(.system(size: 13)).foregroundStyle(Theme.text).lineLimit(1)
+            Image(systemName: t.done ? "checkmark.circle.fill" : "circle").font(.system(size: 12)).foregroundStyle(Theme.tertiary)
+            Text(t.title).font(.system(size: 13)).foregroundStyle(t.done ? Theme.tertiary : Theme.text).lineLimit(1)
+              .strikethrough(t.done)
             Spacer(minLength: 0)
             if let due = t.due, due.contains("T"), let time = GermanDate.time(due) { RuhigMeta(text: time) }
           }

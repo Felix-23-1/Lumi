@@ -1,5 +1,5 @@
 // Liste + Detail des ruhigen Designs (Mockup 5, MOCKUP-SPEC §5): links 280 pt Liste, Abstand 32,
-// rechts das Detail. Genutzt von Notizen, Mail und Nachrichten.
+// rechts das Detail (Liste per Knopf im Zwischenraum einklappbar). Genutzt von Notizen, Mail und Nachrichten.
 // Schmal (geteilte Ansicht, 470): nur die Liste; das Detail öffnet an gleicher Stelle mit Zurück-Pfeil.
 import SwiftUI
 import TabyCore
@@ -30,6 +30,8 @@ struct ListDetail<ListContent: View, DetailContent: View>: View {
   @Environment(\.tabyContentCap) private var cap
   @Environment(\.tabyDetached) private var detached
   @Environment(\.tabyFillHeight) private var fillHeight
+  /// Breit: Liste eingeklappt (nur das Detail).
+  @State private var listHidden = false
 
   private var narrow: Bool { !detached && ListDetailLayout.isNarrow(pageWidth) }
   private var fills: Bool { detached || fillHeight }
@@ -58,8 +60,19 @@ struct ListDetail<ListContent: View, DetailContent: View>: View {
           list().frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
       } else {
-        HStack(alignment: .top, spacing: ListDetailLayout.gap) {
-          list().frame(width: ListDetailLayout.listWidth).frame(maxHeight: .infinity, alignment: .top)
+        HStack(alignment: .top, spacing: 0) {
+          if !listHidden {
+            list().frame(width: ListDetailLayout.listWidth).frame(maxHeight: .infinity, alignment: .top)
+              .transition(.move(edge: .leading).combined(with: .opacity))
+          }
+          // Im Zwischenraum: Liste ein-/ausklappen, damit das Detail die ganze Breite bekommt.
+          Button { withAnimation(Theme.spring) { listHidden.toggle() } } label: {
+            Image(systemName: "sidebar.left")
+          }
+          .buttonStyle(RoundIconButtonStyle(size: 24))
+          .frame(width: ListDetailLayout.gap)
+          .help(listHidden ? "Liste einblenden" : "Liste ausblenden")
+          .accessibilityLabel(listHidden ? "\(backTitle) einblenden" : "\(backTitle) ausblenden")
           detail().frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
       }

@@ -54,6 +54,8 @@ struct ChatView: View {
     "Neue Aufgabe: Angebot schreiben morgen 10 Uhr",
   ]
 
+  private static let bottomId = "chat-bottom"
+
   private var display: [DisplayMessage] {
     var d = ChatLogic.display(state.messages)
     if let p = chat.pendingUserText {
@@ -296,13 +298,15 @@ struct ChatView: View {
           if chat.thinking && chat.partialText == nil {
             TypingDots().id("thinking").transition(.scale(scale: 0.6, anchor: .leading).combined(with: .opacity))
           }
+          Color.clear.frame(height: 1).id(Self.bottomId)
         }
         .padding(.vertical, 2)
       }
+      .defaultScrollAnchor(.bottom)
       .onChange(of: display.count) { _, _ in scrollToEnd(proxy) }
       .onChange(of: chat.thinking) { _, _ in scrollToEnd(proxy) }
       .onChange(of: chat.partialText) { _, _ in scrollToEnd(proxy, animated: false) }
-      .onAppear { scrollToEnd(proxy, animated: false) }
+      .onAppear { DispatchQueue.main.async { scrollToEnd(proxy, animated: false) } }
     }
     .frame(maxHeight: fillHeight ? .infinity : nil, alignment: .top)
   }
@@ -312,11 +316,11 @@ struct ChatView: View {
   }
 
   private func scrollToEnd(_ proxy: ScrollViewProxy, animated: Bool = true) {
-    let target: AnyHashable = chat.thinking ? AnyHashable("thinking") : AnyHashable(display.last?.id ?? 0)
+    // Immer der Anker unter der letzten Zeile – auch beim Streamen, wo es keine Tipp-Punkte gibt.
     if animated {
-      withAnimation(Theme.spring) { proxy.scrollTo(target, anchor: .bottom) }
+      withAnimation(Theme.spring) { proxy.scrollTo(Self.bottomId, anchor: .bottom) }
     } else {
-      proxy.scrollTo(target, anchor: .bottom)
+      proxy.scrollTo(Self.bottomId, anchor: .bottom)
     }
   }
 

@@ -1,3 +1,2 @@
-Neu: Kalender-Übersicht zeigt, was du willst – über „Anzeigen“ neben Aktualisieren oder in den Einstellungen unter Kalender: Termine, Aufgaben mit Datum (auch die, die du auf einen Tag gelegt hast), freie Zeit und einzelne Kalender ein- und ausschalten.
-Termine: Notizen am Termin anhaken, sie erscheinen am Termin und auf der Termin-Karte.
-Notizen: Liste lässt sich einklappen. Chat springt immer zur neuesten Nachricht. Reiter in der Notch lassen sich in Einstellungen → Notch oder per Rechtsklick anordnen.
+Neu: Eigene Reiter-Gruppen in der Notch – anlegen, benennen und auflösen. In Einstellungen → Notch ordnest du Reiter jetzt per Ziehen, auch in andere Gruppen; Gruppennamen schreibst du direkt um.
+Kalender: Übersicht hängt nicht mehr, und in der Notch stehen die Aufgaben des gewählten Tags direkt unter dem Monat.

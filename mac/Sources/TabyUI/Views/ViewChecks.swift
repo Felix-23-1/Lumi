@@ -314,6 +314,16 @@ enum ViewChecks {
         try expectEqual(TaskLogic.validateTitle("  "), "Bitte einen Titel eingeben.")
         try expectEqual(TaskLogic.validateTitle("x"), nil)
       },
+      CheckCase("Übersicht: Monatsraster Mo–So, Dezember 2026 beginnt am Dienstag") {
+        let cells = CalendarView.grid(monthStart: "2026-12-01")
+        try expectEqual(cells.count, 35)
+        try expectEqual(cells[0], nil)
+        try expectEqual(cells[1], "2026-12-01")
+        try expectEqual(cells[31], "2026-12-31")
+        try expectEqual(cells[32], nil)
+        try expectEqual(CalendarView.shift("2026-12-01", months: 1), "2027-01-01")
+        try expectEqual(CalendarView.firstOfMonth("2026-12-10T09:30"), "2026-12-01")
+      },
       CheckCase("Agenda: nach Tag gruppiert, ganztägig zuerst") {
         let evs = [
           CalendarEvent(id: "1", sourceId: "apple", title: "Mittag", start: "2026-10-11T12:30", end: "2026-10-11T13:30"),
@@ -1785,6 +1795,11 @@ enum ViewSnapshots {
         let pending = NewEvent(title: "Review", start: "2026-10-11T09:30", end: "2026-10-11T10:30")
         return wrap(CalendarView(state: fake.current, outcome: .conflict(message: msg, pending: pending, tight: false),
                                  title: "Review").tabyPage(), model)
+      },
+      SnapshotSpec("view-calendar-overview", size: size) {
+        let fake = FakeServices()
+        let model = AppModel(services: fake)
+        return wrap(CalendarView(state: fake.current, initialRange: .overview).tabyPage(), model)
       },
       tab("view-calendar-empty", .calendar, sample: false),
       tab("view-settings", .settings) { fake, _ in

@@ -674,19 +674,42 @@ enum ShellChecks {
         let all = OpenBoardTabs.ordered(TabyTab.allCases.reversed().map(\.rawValue))
         try expectEqual(all, Array(TabyTab.allCases.reversed()))
       },
-      CheckCase("Seitenspalte: jede Gruppe genau einmal, eigene Reihenfolge nur innerhalb der Gruppe") {
+      CheckCase("Seitenspalte: jede Gruppe genau einmal, ohne Marker gilt die Spec-Gruppe") {
         // Wild gemischt: Notion (Mehr) vor Heute (Tag), Chat (Tag) hinter Mail (Kommunikation), Aufgaben (Arbeit) vorn.
         let custom = OpenBoardTabs.ordered(["notion", "tasks", "mail", "chat", "notes", "today", "music"])
-        let groups = OpenBoardTabs.grouped(custom)
+        let saved = custom.map(\.rawValue)
+        let groups = OpenBoardTabs.grouped(custom, saved: saved)
         try expectEqual(groups.map(\.group), groups.map(\.group).sorted(), "Gruppen aufsteigend")
         try expectEqual(Set(groups.map(\.group)).count, groups.count, "jede Gruppe nur einmal")
         let byGroup = Dictionary(uniqueKeysWithValues: groups.map { ($0.group, $0.tabs) })
         try expectEqual(byGroup[0], [.chat, .today], "Tag: Reihenfolge der eigenen Liste (Chat vor Heute)")
         try expectEqual(byGroup[2]?.prefix(2).map { $0 }, [.tasks, .notes], "Arbeit: eigene Reihenfolge")
         try expectEqual(byGroup[3]?.first, .notion, "Mehr: Notion zuerst")
-        try expectEqual(OpenBoardTabs.columnOrder(custom).count, TabyTab.allCases.count, "nichts doppelt oder verloren")
-        try expectEqual(OpenBoardTabs.columnOrder(custom).last, .settings, "System zuletzt")
-        try expectEqual(OpenBoardTabs.grouped([.today, .mail]).map(\.group), [0, 1], "leere Gruppen ohne Kopf")
+        try expectEqual(OpenBoardTabs.columnOrder(custom, saved: saved).count, TabyTab.allCases.count, "nichts doppelt oder verloren")
+        try expectEqual(OpenBoardTabs.columnOrder(custom, saved: saved).last, .settings, "System zuletzt")
+        try expectEqual(OpenBoardTabs.grouped([.today, .mail], saved: []).map(\.group), [0, 1], "leere Gruppen ohne Kopf")
+      },
+      CheckCase("Seitenspalte: Reiter frei verschieben, auch in eine andere Gruppe; gespeichert mit Markern") {
+        // Kalender (Arbeit) vor Heute (Tag): landet in Tag, an erster Stelle.
+        let a = try expectNotNil(OpenBoardTabs.move(.calendar, before: .today, group: 0, saved: []))
+        let all = OpenBoardTabs.ordered(a)
+        try expectEqual(OpenBoardTabs.group(.calendar, saved: a), 0)
+        try expectEqual(OpenBoardTabs.grouped(all, saved: a).first?.tabs, [.calendar, .today, .chat])
+        try expectEqual(Set(all), Set(TabyTab.allCases), "nichts doppelt oder verloren")
+        try expectEqual(OpenBoardTabs.columnOrder(all, saved: a).last, .settings, "System zuletzt")
+        // Bleibt nach erneutem Laden (Neustart) so, und ein weiterer Zug behält die erste Änderung.
+        let b = try expectNotNil(OpenBoardTabs.move(.music, before: nil, group: 2, saved: a))
+        try expectEqual(OpenBoardTabs.group(.calendar, saved: b), 0)
+        try expectEqual(OpenBoardTabs.grouped(OpenBoardTabs.ordered(b), saved: b).first { $0.group == 2 }?.tabs.first, .music,
+                        "Gruppenkopf: erster der Gruppe")
+        // Neuer Reiter ohne Eintrag fällt in seine Spec-Gruppe; Einstellungen bleiben fest.
+        try expectEqual(OpenBoardTabs.group(.network, saved: ["group:0", "today"]), 3)
+        try expectEqual(OpenBoardTabs.group(.settings, saved: ["group:0", "settings"]), 4)
+        try expect(OpenBoardTabs.move(.settings, before: .today, group: 0, saved: []) == nil, "Einstellungen fest")
+        try expect(OpenBoardTabs.move(.today, before: .settings, group: 4, saved: []) == nil, "nichts nach System")
+        try expect(OpenBoardTabs.move(.today, before: .today, group: 0, saved: []) == nil, "auf sich selbst")
+        // Leer zurücksetzen = Standard.
+        try expectEqual(OpenBoardTabs.group(.calendar, saved: []), 2)
       },
       CheckCase("Reiter-Reihenfolge: Gruppen der Spalte (Tag, Kommunikation, Arbeit, Mehr, System), Breite bleibt") {
         let all = OpenBoardTabs.ordered([])
@@ -1207,6 +1230,11 @@ enum ShellSnapshots {
         s.open(tab: .today)
       },
       island("open-sidebar-expanded") { s, _ in s.previewSidebarExpanded = true; s.open(tab: .today) },
+      island("open-sidebar-moved") { s, _ in
+        // Kalender aus „Arbeit“ unter Heute in „Tag“ gezogen.
+        s.previewState?.settings.tabOrder = OpenBoardTabs.move(.calendar, before: .chat, group: 0, saved: []) ?? []
+        s.previewSidebarExpanded = true; s.open(tab: .calendar)
+      },
       island("open-split-chat-tasks") { s, _ in s.previewState?.settings.twoPanes = true; s.open(tab: .chat); s.setSplit(.tasks) },
       island("open-split-notes-calendar") { s, _ in s.previewState?.settings.twoPanes = true; s.open(tab: .notes); s.setSplit(.calendar) },
       island("open-calendar-side") { s, _ in s.open(tab: .calendar) },

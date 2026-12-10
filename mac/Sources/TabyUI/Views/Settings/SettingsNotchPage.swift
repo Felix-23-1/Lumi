@@ -73,7 +73,7 @@ extension SettingsView {
   /// Reiter in der Leiste ein- und ausschalten, Reihenfolge zurücksetzen (ganz oben auf der Seite).
   var tabsCard: some View {
     VStack(alignment: .leading, spacing: 8) {
-      SectionHeader(symbol: "rectangle.3.group", title: "Reiter in der Notch", info: "Schalte Reiter ein/aus; ausgeschaltete liegen unter „Mehr“. Reihenfolge per Ziehen in der Notch.")
+      SectionHeader(symbol: "rectangle.3.group", title: "Reiter in der Notch", info: "Schalte Reiter ein/aus; ausgeschaltete liegen unter „Mehr“. Reihenfolge und Gruppe per Ziehen in der Notch, auch in eine andere Gruppe.")
       WrapLayout(spacing: 6) {
         ForEach((OpenBoardTabs.left + OpenBoardTabs.right).filter { $0 != .settings }) { t in
           let on = !form.hiddenTabs.contains(t.rawValue)

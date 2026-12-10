@@ -711,6 +711,26 @@ enum ShellChecks {
         // Leer zurücksetzen = Standard.
         try expectEqual(OpenBoardTabs.group(.calendar, saved: []), 2)
       },
+      CheckCase("Seitenspalte: eigene Gruppen anlegen, benennen, befüllen, auflösen; System bleibt zuletzt") {
+        let added = OpenBoardTabs.addGroup("Projekte", names: [], saved: [])
+        try expectEqual(added.group, 5)
+        try expectEqual(OpenBoardTabs.groupTitle(5, names: added.names), "Projekte")
+        let order = try expectNotNil(OpenBoardTabs.move(.notes, before: nil, group: 5, saved: []))
+        try expectEqual(OpenBoardTabs.group(.notes, saved: order), 5)
+        let cols = OpenBoardTabs.grouped(OpenBoardTabs.ordered(order), saved: order)
+        try expectEqual(cols.map(\.group), [0, 1, 2, 3, 5, 4], "eigene Gruppe nach den festen, System zuletzt")
+        try expectEqual(Set(OpenBoardTabs.ordered(order)), Set(TabyTab.allCases), "nichts verloren")
+        // Zweite Gruppe bekommt die nächste Nummer; Umbenennen der festen Gruppe, leer = Standardname.
+        try expectEqual(OpenBoardTabs.addGroup("Privat", names: added.names, saved: order).group, 6)
+        let renamed = OpenBoardTabs.rename(2, to: "  Büro  ", names: added.names)
+        try expectEqual(OpenBoardTabs.groupTitle(2, names: renamed), "Büro")
+        try expectEqual(OpenBoardTabs.groupTitle(2, names: OpenBoardTabs.rename(2, to: "", names: renamed)), "Arbeit")
+        // Auflösen: Notizen zurück in Arbeit, Name und Marker weg.
+        let removed = OpenBoardTabs.removeGroup(5, names: added.names, saved: order)
+        try expectEqual(OpenBoardTabs.group(.notes, saved: removed.order), 2)
+        try expect(!removed.order.contains("group:5") && removed.names.isEmpty)
+        try expect(OpenBoardTabs.move(.notes, before: nil, group: 4, saved: []) == nil, "nichts nach System")
+      },
       CheckCase("Seitenspalte: Rechtsklick „Nach oben/unten“ verschiebt innerhalb der Gruppe") {
         // Arbeit: Aufgaben, Kalender, Notizen (Standard).
         let up = try expectNotNil(OpenBoardTabs.shift(.calendar, by: -1, saved: []))

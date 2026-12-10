@@ -561,7 +561,7 @@ enum OpenBoardTabs {
     guard t != .settings else { return 4 }
     var current: Int?
     for raw in saved {
-      if raw.hasPrefix("group:"), let g = Int(raw.dropFirst(6)), (0...3).contains(g) { current = g }
+      if raw.hasPrefix("group:"), let g = Int(raw.dropFirst(6)), movable(g) { current = g }
       else if raw == t.rawValue { return current ?? group(t) }
     }
     return group(t)
@@ -570,7 +570,7 @@ enum OpenBoardTabs {
   /// Reiter nach Gruppe (Tag, Kommunikation, Arbeit, Mehr, System), jede Gruppe einmal. Ein Reiter liegt in der
   /// Gruppe, in die er gezogen wurde (`saved`); die Reihenfolge von `tabs` bleibt innerhalb der Gruppe.
   static func grouped(_ tabs: [TabyTab], saved: [String]) -> [(group: Int, tabs: [TabyTab])] {
-    Dictionary(grouping: tabs) { group($0, saved: saved) }.sorted { $0.key < $1.key }.map { (group: $0.key, tabs: $0.value) }
+    Dictionary(grouping: tabs) { group($0, saved: saved) }.sorted { rank($0.key) < rank($1.key) }.map { (group: $0.key, tabs: $0.value) }
   }
 
   /// Reihenfolge, wie die Spalte sie zeigt (für ⌘1…⌘9 und Alt+↑/↓).
@@ -579,12 +579,13 @@ enum OpenBoardTabs {
   /// Neue `tabOrder`, nachdem `from` vor `target` (bzw. ohne Ziel an den Anfang von `group`) gezogen wurde,
   /// mit Gruppenmarkern. nil: nichts zu tun (Einstellungen, auf sich selbst, System).
   static func move(_ from: TabyTab, before target: TabyTab?, group: Int, saved: [String]) -> [String]? {
-    guard from != .settings, from != target, target != .settings, (0...3).contains(group) else { return nil }
+    guard from != .settings, from != target, target != .settings, movable(group) else { return nil }
     var cols = Dictionary(grouping: ordered(saved).filter { $0 != from }) { self.group($0, saved: saved) }
     var dest = cols[group] ?? []
     dest.insert(from, at: target.flatMap { dest.firstIndex(of: $0) } ?? 0)
     cols[group] = dest
-    return (0...4).flatMap { g in [marker(g)] + (cols[g] ?? []).map(\.rawValue) }
+    return Set(Array(0...4) + cols.keys).sorted { rank($0) < rank($1) }
+      .flatMap { g in [marker(g)] + (cols[g] ?? []).map(\.rawValue) }
   }
 
   /// Rechtsklick „Nach oben/unten“: eine Stelle innerhalb der eigenen Gruppe. nil: schon am Rand oder Einstellungen.
@@ -597,9 +598,49 @@ enum OpenBoardTabs {
     return i + 1 < col.count ? move(col[i + 1], before: t, group: g, saved: saved) : nil
   }
 
-  /// Titel der Gruppen (Index wie `group(_:)`) in der ausgefahrenen Seitenspalte.
-  static func groupTitle(_ group: Int) -> String {
-    ["Tag", "Kommunikation", "Arbeit", "Mehr", "System"][min(max(group, 0), 4)]
+  /// Gruppen, in die man Reiter legen kann: die vier festen und eigene ab 5 (4 = System, fest).
+  static func movable(_ g: Int) -> Bool { g >= 0 && g != 4 }
+  /// Reihenfolge der Gruppen: feste, dann eigene, System zuletzt.
+  static func rank(_ g: Int) -> Int { g == 4 ? Int.max : g }
+
+  /// Titel der Gruppen (Index wie `group(_:)`); `names` aus `tabGroupNames` ("N=Name") überschreibt.
+  static func groupTitle(_ group: Int, names: [String] = []) -> String {
+    if let n = customName(group, names: names) { return n }
+    return group <= 4 ? ["Tag", "Kommunikation", "Arbeit", "Mehr", "System"][max(group, 0)] : "Gruppe \(group - 4)"
+  }
+
+  static func customName(_ group: Int, names: [String]) -> String? {
+    let prefix = "\(group)="
+    return names.last { $0.hasPrefix(prefix) }.map { String($0.dropFirst(prefix.count)) }.flatMap { $0.isEmpty ? nil : $0 }
+  }
+
+  /// Eigene Gruppen (ab 5): benannt oder mit Reitern belegt.
+  static func customGroups(names: [String], saved: [String]) -> [Int] {
+    let named = names.compactMap { Int($0.split(separator: "=", maxSplits: 1).first ?? "") }
+    let used = saved.compactMap { $0.hasPrefix("group:") ? Int($0.dropFirst(6)) : nil }
+    return Set(named + used).filter { $0 >= 5 }.sorted()
+  }
+
+  /// Neue Gruppe: nächste freie Nummer ab 5, mit Namen.
+  static func addGroup(_ name: String, names: [String], saved: [String]) -> (group: Int, names: [String]) {
+    let g = (customGroups(names: names, saved: saved).max() ?? 4) + 1
+    return (g, rename(g, to: name, names: names))
+  }
+
+  static func rename(_ group: Int, to name: String, names: [String]) -> [String] {
+    let clean = name.trimmingCharacters(in: .whitespacesAndNewlines).replacingOccurrences(of: "\n", with: " ")
+    let kept = names.filter { !$0.hasPrefix("\(group)=") }
+    return clean.isEmpty ? kept : kept + ["\(group)=\(String(clean.prefix(24)))"]
+  }
+
+  /// Eigene Gruppe löschen: ihre Reiter gehen in ihre Spec-Gruppe zurück, Name und Marker fallen weg.
+  static func removeGroup(_ group: Int, names: [String], saved: [String]) -> (names: [String], order: [String]) {
+    guard group >= 5 else { return (names, saved) }
+    var order = saved
+    for t in ordered(saved) where self.group(t, saved: order) == group {
+      order = move(t, before: nil, group: self.group(t), saved: order) ?? order
+    }
+    return (names.filter { !$0.hasPrefix("\(group)=") }, order.filter { $0 != marker(group) })
   }
 
   /// Gruppe eines Reiters für die Gruppierung in der Seitenspalte: Tag, Kommunikation, Arbeit, Mehr, Einstellungen.
@@ -833,12 +874,13 @@ private struct OpenBoard: View {
   @ViewBuilder private func headerDrop<V: View>(_ header: V, group: Int) -> some View {
     if snapshot { header } else {
       header.dropDestination(for: String.self) { items, _ in moveTab(items, onto: nil, group: group) }
+        .contextMenu { if group != 4 { groupMenu(group) } }
     }
   }
 
   /// Gruppentitel (ausgefahren) bzw. feine Linie (eingefahren) über den Reitern einer Gruppe.
   private func groupHeader(_ group: Int, expanded: Bool) -> some View {
-    let title = OpenBoardTabs.groupTitle(group)
+    let title = OpenBoardTabs.groupTitle(group, names: store.appState?.settings.tabGroupNames ?? [])
     return Text(title.uppercased())
       .font(.system(size: 10, weight: .semibold))
       .tracking(0.4)
@@ -948,10 +990,30 @@ private struct OpenBoard: View {
       .disabled(OpenBoardTabs.shift(t, by: -1, saved: saved) == nil)
     Button("Nach unten") { saveOrder(OpenBoardTabs.shift(t, by: 1, saved: saved)) }
       .disabled(OpenBoardTabs.shift(t, by: 1, saved: saved) == nil)
+    let names = store.appState?.settings.tabGroupNames ?? []
     Menu("In Gruppe") {
-      ForEach(0..<4, id: \.self) { g in
-        Button(OpenBoardTabs.groupTitle(g)) { saveOrder(OpenBoardTabs.move(t, before: nil, group: g, saved: saved)) }
+      ForEach([0, 1, 2, 3] + OpenBoardTabs.customGroups(names: names, saved: saved), id: \.self) { g in
+        Button(OpenBoardTabs.groupTitle(g, names: names)) { saveOrder(OpenBoardTabs.move(t, before: nil, group: g, saved: saved)) }
           .disabled(g == current)
+      }
+      Divider()
+      Button("Neue Gruppe") {
+        let added = OpenBoardTabs.addGroup("Neue Gruppe", names: names, saved: saved)
+        saveOrder(OpenBoardTabs.move(t, before: nil, group: added.group, saved: saved), names: added.names)
+      }
+    }
+    Divider()
+    Button("Gruppen bearbeiten …") { SettingsEntry.show(.notch); store.selectTab(.settings) }
+  }
+
+  /// Rechtsklick auf einen Gruppenkopf: umbenennen (in den Einstellungen, dort gibt es ein Textfeld), eigene löschen.
+  @ViewBuilder private func groupMenu(_ group: Int) -> some View {
+    Button("Umbenennen …") { SettingsEntry.show(.notch); store.selectTab(.settings) }
+    if group >= 5 {
+      Button("Gruppe auflösen", role: .destructive) {
+        let r = OpenBoardTabs.removeGroup(group, names: store.appState?.settings.tabGroupNames ?? [],
+                                          saved: store.appState?.settings.tabOrder ?? [])
+        saveOrder(r.order, names: r.names)
       }
     }
   }
@@ -1013,10 +1075,10 @@ private struct OpenBoard: View {
     return true
   }
 
-  private func saveOrder(_ order: [String]?) {
+  private func saveOrder(_ order: [String]?, names: [String]? = nil) {
     guard let order else { return }
     Task {
-      _ = await model.services.updateSettings(SettingsPatch(tabOrder: order), apiKey: nil)
+      _ = await model.services.updateSettings(SettingsPatch(tabOrder: order, tabGroupNames: names), apiKey: nil)
       await model.refresh()
     }
   }

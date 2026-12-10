@@ -552,14 +552,40 @@ enum OpenBoardTabs {
     return (visible.filter { !h.contains($0.rawValue) }, visible.filter { h.contains($0.rawValue) })
   }
 
-  /// Reiter nach Spec-Gruppe (Tag, Kommunikation, Arbeit, Mehr, System), jede Gruppe einmal. Die eigene Reihenfolge
-  /// gilt nur innerhalb einer Gruppe (stabil, Reihenfolge von `tabs` bleibt).
-  static func grouped(_ tabs: [TabyTab]) -> [(group: Int, tabs: [TabyTab])] {
-    Dictionary(grouping: tabs, by: group).sorted { $0.key < $1.key }.map { (group: $0.key, tabs: $0.value) }
+  /// Gruppengrenze in der gespeicherten `tabOrder`: „group:N“ steht vor den Reitern der Gruppe N.
+  static func marker(_ group: Int) -> String { "group:\(group)" }
+
+  /// Gruppe eines Reiters nach der gespeicherten Reihenfolge: der letzte Marker davor. Ohne Marker (alte
+  /// Reihenfolgen, neue Reiter) gilt die Spec-Gruppe. Einstellungen bleiben immer in System.
+  static func group(_ t: TabyTab, saved: [String]) -> Int {
+    guard t != .settings else { return 4 }
+    var current: Int?
+    for raw in saved {
+      if raw.hasPrefix("group:"), let g = Int(raw.dropFirst(6)), (0...3).contains(g) { current = g }
+      else if raw == t.rawValue { return current ?? group(t) }
+    }
+    return group(t)
+  }
+
+  /// Reiter nach Gruppe (Tag, Kommunikation, Arbeit, Mehr, System), jede Gruppe einmal. Ein Reiter liegt in der
+  /// Gruppe, in die er gezogen wurde (`saved`); die Reihenfolge von `tabs` bleibt innerhalb der Gruppe.
+  static func grouped(_ tabs: [TabyTab], saved: [String]) -> [(group: Int, tabs: [TabyTab])] {
+    Dictionary(grouping: tabs) { group($0, saved: saved) }.sorted { $0.key < $1.key }.map { (group: $0.key, tabs: $0.value) }
   }
 
   /// Reihenfolge, wie die Spalte sie zeigt (für ⌘1…⌘9 und Alt+↑/↓).
-  static func columnOrder(_ tabs: [TabyTab]) -> [TabyTab] { grouped(tabs).flatMap(\.tabs) }
+  static func columnOrder(_ tabs: [TabyTab], saved: [String]) -> [TabyTab] { grouped(tabs, saved: saved).flatMap(\.tabs) }
+
+  /// Neue `tabOrder`, nachdem `from` vor `target` (bzw. ohne Ziel an den Anfang von `group`) gezogen wurde,
+  /// mit Gruppenmarkern. nil: nichts zu tun (Einstellungen, auf sich selbst, System).
+  static func move(_ from: TabyTab, before target: TabyTab?, group: Int, saved: [String]) -> [String]? {
+    guard from != .settings, from != target, target != .settings, (0...3).contains(group) else { return nil }
+    var cols = Dictionary(grouping: ordered(saved).filter { $0 != from }) { self.group($0, saved: saved) }
+    var dest = cols[group] ?? []
+    dest.insert(from, at: target.flatMap { dest.firstIndex(of: $0) } ?? 0)
+    cols[group] = dest
+    return (0...4).flatMap { g in [marker(g)] + (cols[g] ?? []).map(\.rawValue) }
+  }
 
   /// Titel der Gruppen (Index wie `group(_:)`) in der ausgefahrenen Seitenspalte.
   static func groupTitle(_ group: Int) -> String {
@@ -733,14 +759,15 @@ private struct OpenBoard: View {
   private func sidebar(primary: [TabyTab], more: [TabyTab]) -> some View {
     let expanded = hoverSidebar || focusedTab != nil || store.previewSidebarExpanded
     let list = primary.filter { $0 != .settings }
+    let saved = store.appState?.settings.tabOrder ?? []
     let bodyAnim: Animation = reduceMotion ? .easeInOut(duration: 0.18) : flow(0.32)
     return VStack(spacing: 0) {
       // Oben 76 pt frei für Lumi (liegt darüber, siehe `body`).
       Color.clear.frame(height: 76)
-      let order = OpenBoardTabs.columnOrder(primary)
+      let order = OpenBoardTabs.columnOrder(primary, saved: saved)
       let rows = VStack(spacing: 0) {
-        ForEach(Array(OpenBoardTabs.grouped(list).enumerated()), id: \.element.group) { gi, g in
-          groupHeader(g.group, expanded: expanded)
+        ForEach(Array(OpenBoardTabs.grouped(list, saved: saved).enumerated()), id: \.element.group) { gi, g in
+          headerDrop(groupHeader(g.group, expanded: expanded), group: g.group)
           ForEach(Array(g.tabs.enumerated()), id: \.element) { i, t in
             navItem(t, number: order.firstIndex(of: t).map { $0 + 1 }, expanded: expanded)
               .id(t)
@@ -765,7 +792,7 @@ private struct OpenBoard: View {
         if !more.isEmpty { moreItem(more, expanded: expanded) }
         if primary.contains(.settings) {
           groupHeader(OpenBoardTabs.group(.settings), expanded: expanded)
-          navItem(.settings, number: OpenBoardTabs.columnOrder(primary).firstIndex(of: .settings).map { $0 + 1 }, expanded: expanded)
+          navItem(.settings, number: order.firstIndex(of: .settings).map { $0 + 1 }, expanded: expanded)
         }
       }
       .padding(.bottom, 20)
@@ -790,6 +817,13 @@ private struct OpenBoard: View {
     .animation(reduceMotion ? .easeInOut(duration: 0.18) : flow(0.24), value: store.tab)
     .accessibilityElement(children: .contain)
     .accessibilityLabel("Seiten")
+  }
+
+  /// Gruppenkopf als Ablage: der gezogene Reiter wird erster der Gruppe (in Snapshots aus, siehe Datei-Drop).
+  @ViewBuilder private func headerDrop<V: View>(_ header: V, group: Int) -> some View {
+    if snapshot { header } else {
+      header.dropDestination(for: String.self) { items, _ in moveTab(items, onto: nil, group: group) }
+    }
   }
 
   /// Gruppentitel (ausgefahren) bzw. feine Linie (eingefahren) über den Reitern einer Gruppe.
@@ -888,7 +922,7 @@ private struct OpenBoard: View {
       item
         .draggable(t.rawValue)
         .dropDestination(for: String.self) { items, _ in
-          moveTab(items, onto: t)
+          moveTab(items, onto: t, group: OpenBoardTabs.group(t, saved: store.appState?.settings.tabOrder ?? []))
         } isTargeted: { targeted in
           if targeted { dropTarget = t } else if dropTarget == t { dropTarget = nil }
         }
@@ -941,18 +975,15 @@ private struct OpenBoard: View {
       .contentShape(Rectangle())
   }
 
-  /// Zieht einen Reiter auf die Position des Ziel-Reiters und speichert die Reihenfolge.
-  private func moveTab(_ items: [String], onto target: TabyTab) -> Bool {
-    guard let raw = items.first, let from = TabyTab(rawValue: raw), from != target,
-          OpenBoardTabs.group(from) == OpenBoardTabs.group(target) else { return false }  // nur innerhalb der Gruppe
-    var all = OpenBoardTabs.ordered(store.appState?.settings.tabOrder ?? [])
-    guard let i = all.firstIndex(of: from) else { return false }
-    all.remove(at: i)
-    guard let j = all.firstIndex(of: target) else { return false }
-    all.insert(from, at: j)
+  /// Zieht einen Reiter vor den Ziel-Reiter (auch in eine andere Gruppe) bzw. auf einen Gruppenkopf (erster der Gruppe)
+  /// und speichert Reihenfolge und Gruppe.
+  private func moveTab(_ items: [String], onto target: TabyTab?, group: Int) -> Bool {
+    let saved = store.appState?.settings.tabOrder ?? []
+    guard let raw = items.first, let from = TabyTab(rawValue: raw),
+          let order = OpenBoardTabs.move(from, before: target, group: group, saved: saved) else { return false }
     dropTarget = nil
     Task {
-      _ = await model.services.updateSettings(SettingsPatch(tabOrder: all.map(\.rawValue)), apiKey: nil)
+      _ = await model.services.updateSettings(SettingsPatch(tabOrder: order), apiKey: nil)
       await model.refresh()
     }
     return true

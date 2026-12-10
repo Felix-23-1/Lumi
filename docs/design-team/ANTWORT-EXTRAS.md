@@ -14,13 +14,16 @@ Ja. Maßgeblich sind `docs/design-team/mockups/5-ruhig-flow.html` (Quelle der Wa
 - **Wenn etwas nicht passt:** nicht pro Zeile Knöpfe stapeln. Seltene Aktionen kommen in ein Kontextmenü oder ein `…`-Menü (runder 28-pt-Knopf) rechts im Kopf der Seite. Leerzustand: ein Satz in `t2` (z. B. `Alles erledigt. Gut.`).
 - Abstände: Seitenrand 28, Abschnittsabstand 26, Zeilenhöhe 38, in der linken Liste Zeilen mit 8/12 Innenabstand und 2 Abstand dazwischen (wie Mockup).
 
-## 3. Eigene Reihenfolge der Reiter und feste Gruppen
-Dein Plan ist richtig, mit diesen Präzisierungen:
-- Gruppen und ihre Reihenfolge sind fest: **Tag, Kommunikation, Arbeit, Mehr, System** (System = Einstellungen unten, nicht verschiebbar). Jeder Reiter liegt immer in seiner Spec-Gruppe (siehe MOCKUP-SPEC §3.3). Gespeicherte `tabOrder` gilt **nur innerhalb** der Gruppe (stabile Sortierung der Gruppenmitglieder nach ihrer Position in `tabOrder`; unbekannte/neue Reiter hinten in der Gruppe). Gruppenköpfe erscheinen deshalb nie doppelt.
-- Ziehen: nur innerhalb einer Gruppe; über die Gruppengrenze zieht die Zeile mit Widerstand zurück (kein Verschieben in andere Gruppen).
-- Ausblenden (bestehend): ausgeblendete Reiter verschwinden aus ihrer Gruppe und stehen im Menü-Eintrag `···` (Symbol ellipsis) direkt über "System"; dort auch "Reiter anordnen …". Ein Reiter, der leere Gruppe hinterlässt, blendet den Gruppenkopf aus.
-- Optionale Reiter (z. B. Netzwerk nur wenn aktiviert) fehlen einfach in der Gruppe.
-- Einstellungen → Notch → "Reiter anordnen": gleiche gruppierte Darstellung, Ziehen nur in der Gruppe.
+## 3. Eigene Reihenfolge der Reiter, frei verschiebbar
+Geändert (Wunsch des Nutzers, Dezember 2026): Reiter lassen sich frei verschieben, auch in eine andere Gruppe.
+- Die Gruppen bleiben fest und in fester Reihenfolge: **Tag, Kommunikation, Arbeit, Mehr, System**. Eigene Gruppen gibt es nicht. Ohne eigene Anordnung liegt jeder Reiter in seiner Spec-Gruppe (MOCKUP-SPEC §3.3).
+- Ziehen: Ein Reiter, der auf einem anderen Reiter abgelegt wird, steht danach vor ihm und gehört zu dessen Gruppe (z. B. Kalender unter Heute in „Tag“). Auf einem Gruppenkopf abgelegt, wird er der erste Reiter dieser Gruppe.
+- Gespeichert wird in `tabOrder` mit Gruppenmarkern (`group:0` … `group:4` vor den Reitern der Gruppe). Ohne Marker (alte Reihenfolgen) und für neue Reiter gilt die Spec-Gruppe. ⌘1…N und Alt+↑/↓ folgen der Reihenfolge der Spalte.
+- **System/Einstellungen** bleibt unten und ist nicht verschiebbar; nichts lässt sich nach System ziehen.
+- Eine leere Gruppe blendet ihren Kopf aus (und nimmt dann keine Reiter mehr an, bis zurückgesetzt wird).
+- Ausblenden (bestehend): Ausgeblendete Reiter verschwinden aus ihrer Gruppe und stehen im Menü-Eintrag `···` (Symbol ellipsis) direkt über „System“; dort auch „Reiter anordnen …“.
+- Optionale Reiter (z. B. Mail nur wenn aktiviert) fehlen einfach in ihrer Gruppe.
+- Einstellungen → Notch: Ein/Aus der Reiter und „Reiter-Reihenfolge zurücksetzen“ (setzt Reihenfolge und Gruppen auf Standard). Angeordnet wird nur durch Ziehen in der Notch.
 
 ## 4. Maskottchen oben abgeschnitten
 Im Mockup liegt die Kugel **nicht** in der Spalte, sondern als eigene Ebene über der Insel (`position:absolute`, z-index über der Spalte): offen Treffer 38 × 38 bei x 13 / y 17, gezeichnet 32 pt, die Spalte hat oben 76 pt frei. Die Ebene darf nicht von der Spalte (oder deren Hintergrund/Clip) beschnitten werden. In SwiftUI: Maskottchen als `overlay` auf der Insel oben links statt innerhalb der Spalten-VStack, ohne `clipShape`/`clipped()` auf den Eltern, mit `padding` rundum für Neigung und Augenbewegung.

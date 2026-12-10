@@ -587,6 +587,16 @@ enum OpenBoardTabs {
     return (0...4).flatMap { g in [marker(g)] + (cols[g] ?? []).map(\.rawValue) }
   }
 
+  /// Rechtsklick „Nach oben/unten“: eine Stelle innerhalb der eigenen Gruppe. nil: schon am Rand oder Einstellungen.
+  /// shortcut: zählt ausgeblendete Reiter mit (unter „Mehr“), dann braucht es einen Klick mehr.
+  static func shift(_ t: TabyTab, by step: Int, saved: [String]) -> [String]? {
+    let g = group(t, saved: saved)
+    let col = ordered(saved).filter { group($0, saved: saved) == g }
+    guard let i = col.firstIndex(of: t) else { return nil }
+    if step < 0 { return i > 0 ? move(t, before: col[i - 1], group: g, saved: saved) : nil }
+    return i + 1 < col.count ? move(col[i + 1], before: t, group: g, saved: saved) : nil
+  }
+
   /// Titel der Gruppen (Index wie `group(_:)`) in der ausgefahrenen Seitenspalte.
   static func groupTitle(_ group: Int) -> String {
     ["Tag", "Kommunikation", "Arbeit", "Mehr", "System"][min(max(group, 0), 4)]
@@ -926,6 +936,23 @@ private struct OpenBoard: View {
         } isTargeted: { targeted in
           if targeted { dropTarget = t } else if dropTarget == t { dropTarget = nil }
         }
+        .contextMenu { if t != .settings { arrangeMenu(t) } }
+    }
+  }
+
+  /// Rechtsklick auf einen Reiter: verschieben ohne Ziehen.
+  @ViewBuilder private func arrangeMenu(_ t: TabyTab) -> some View {
+    let saved = store.appState?.settings.tabOrder ?? []
+    let current = OpenBoardTabs.group(t, saved: saved)
+    Button("Nach oben") { saveOrder(OpenBoardTabs.shift(t, by: -1, saved: saved)) }
+      .disabled(OpenBoardTabs.shift(t, by: -1, saved: saved) == nil)
+    Button("Nach unten") { saveOrder(OpenBoardTabs.shift(t, by: 1, saved: saved)) }
+      .disabled(OpenBoardTabs.shift(t, by: 1, saved: saved) == nil)
+    Menu("In Gruppe") {
+      ForEach(0..<4, id: \.self) { g in
+        Button(OpenBoardTabs.groupTitle(g)) { saveOrder(OpenBoardTabs.move(t, before: nil, group: g, saved: saved)) }
+          .disabled(g == current)
+      }
     }
   }
 
@@ -982,11 +1009,16 @@ private struct OpenBoard: View {
     guard let raw = items.first, let from = TabyTab(rawValue: raw),
           let order = OpenBoardTabs.move(from, before: target, group: group, saved: saved) else { return false }
     dropTarget = nil
+    saveOrder(order)
+    return true
+  }
+
+  private func saveOrder(_ order: [String]?) {
+    guard let order else { return }
     Task {
       _ = await model.services.updateSettings(SettingsPatch(tabOrder: order), apiKey: nil)
       await model.refresh()
     }
-    return true
   }
 
   private var card: some View {

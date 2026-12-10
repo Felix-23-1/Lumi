@@ -70,20 +70,15 @@ extension SettingsView {
     .accessibilityLabel("Zweiter Reiter zu \(tab.title)")
   }
 
-  /// Reiter in der Leiste ein- und ausschalten, Reihenfolge zurücksetzen (ganz oben auf der Seite).
+  /// Reiter in der Leiste ein- und ausschalten, anordnen (Reihenfolge und Gruppe) und zurücksetzen.
   var tabsCard: some View {
-    VStack(alignment: .leading, spacing: 8) {
-      SectionHeader(symbol: "rectangle.3.group", title: "Reiter in der Notch", info: "Schalte Reiter ein/aus; ausgeschaltete liegen unter „Mehr“. Reihenfolge und Gruppe per Ziehen in der Notch, auch in eine andere Gruppe.")
-      WrapLayout(spacing: 6) {
-        ForEach((OpenBoardTabs.left + OpenBoardTabs.right).filter { $0 != .settings }) { t in
-          let on = !form.hiddenTabs.contains(t.rawValue)
-          // Haken zusätzlich zur Farbe: an/aus bleibt auch ohne Farbsicht lesbar.
-          ChoiceChip(text: t.title, symbol: on ? "checkmark" : nil, selected: on) {
-            if let i = form.hiddenTabs.firstIndex(of: t.rawValue) { form.hiddenTabs.remove(at: i) }
-            else { form.hiddenTabs.append(t.rawValue) }
-          }
-          .accessibilityValue(on ? "an" : "aus")
-        }
+    let saved = model.state?.settings.tabOrder ?? []
+    let tabs = OpenBoardTabs.ordered(saved).filter { $0 != .settings }
+    return VStack(alignment: .leading, spacing: 8) {
+      SectionHeader(symbol: "rectangle.3.group", title: "Reiter in der Notch", info: "Schalte Reiter ein/aus; ausgeschaltete liegen unter „Mehr“. Mit den Pfeilen änderst du die Reihenfolge, mit ··· die Gruppe. Ziehen in der Notch geht auch.")
+      ForEach(OpenBoardTabs.grouped(tabs, saved: saved), id: \.group) { section in
+        RuhigCap(text: OpenBoardTabs.groupTitle(section.group)).padding(.top, 4)
+        ForEach(section.tabs) { t in tabRow(t, group: section.group, saved: saved) }
       }
       Button {
         Task {
@@ -97,6 +92,39 @@ extension SettingsView {
       .buttonStyle(PillButtonStyle(kind: .secondary, compact: true))
     }
     .tabyCard()
+  }
+
+  private func tabRow(_ t: TabyTab, group: Int, saved: [String]) -> some View {
+    let up = OpenBoardTabs.shift(t, by: -1, saved: saved)
+    let down = OpenBoardTabs.shift(t, by: 1, saved: saved)
+    return HStack(spacing: 4) {
+      Image(systemName: TabSymbol.name(t)).font(.system(size: 13)).foregroundStyle(Theme.tertiary).frame(width: 18)
+      PillToggle(title: t.title, isOn: Binding(
+        get: { !form.hiddenTabs.contains(t.rawValue) },
+        set: { on in if on { form.hiddenTabs.removeAll { $0 == t.rawValue } } else { form.hiddenTabs.append(t.rawValue) } }))
+      Button { saveTabOrder(up) } label: { Image(systemName: "chevron.up") }
+        .buttonStyle(RoundIconButtonStyle(size: 24)).disabled(up == nil).opacity(up == nil ? 0.3 : 1)
+        .help("Nach oben").accessibilityLabel("\(t.title) nach oben")
+      Button { saveTabOrder(down) } label: { Image(systemName: "chevron.down") }
+        .buttonStyle(RoundIconButtonStyle(size: 24)).disabled(down == nil).opacity(down == nil ? 0.3 : 1)
+        .help("Nach unten").accessibilityLabel("\(t.title) nach unten")
+      Menu {
+        ForEach(0..<4, id: \.self) { g in
+          Button(OpenBoardTabs.groupTitle(g)) { saveTabOrder(OpenBoardTabs.move(t, before: nil, group: g, saved: saved)) }
+            .disabled(g == group)
+        }
+      } label: { Image(systemName: "ellipsis") }
+        .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+        .help("In andere Gruppe").accessibilityLabel("\(t.title) in andere Gruppe")
+    }
+  }
+
+  private func saveTabOrder(_ order: [String]?) {
+    guard let order else { return }
+    Task {
+      _ = await model.services.updateSettings(SettingsPatch(tabOrder: order), apiKey: nil)
+      await model.refresh()
+    }
   }
 
   /// Welche Zeilen in der geschlossenen Notch durchrollen (angehakt = nicht ausgeblendet).

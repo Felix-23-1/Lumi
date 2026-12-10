@@ -1,1 +1,1 @@
-Neu: Ungelesene Mails und Nachrichten zeigen in der Seitenleiste eine graue Zahl statt des Punkts. Schläft der Mac, beantwortet der eigene Server wartende Nachrichten selbst.
+Neu: Kalender mit „Übersicht“ – Monat mit Punkten pro Tag, freie Zeit der Woche und Termine des gewählten Tages. Reiter in der Seitenspalte lassen sich frei verschieben, auch in eine andere Gruppe.

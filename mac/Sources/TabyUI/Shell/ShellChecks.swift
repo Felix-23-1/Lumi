@@ -711,6 +711,18 @@ enum ShellChecks {
         // Leer zurücksetzen = Standard.
         try expectEqual(OpenBoardTabs.group(.calendar, saved: []), 2)
       },
+      CheckCase("Seitenspalte: Rechtsklick „Nach oben/unten“ verschiebt innerhalb der Gruppe") {
+        // Arbeit: Aufgaben, Kalender, Notizen (Standard).
+        let up = try expectNotNil(OpenBoardTabs.shift(.calendar, by: -1, saved: []))
+        try expectEqual(OpenBoardTabs.grouped(OpenBoardTabs.ordered(up), saved: up).first { $0.group == 2 }?.tabs,
+                        [.calendar, .tasks, .notes])
+        let down = try expectNotNil(OpenBoardTabs.shift(.calendar, by: 1, saved: []))
+        try expectEqual(OpenBoardTabs.grouped(OpenBoardTabs.ordered(down), saved: down).first { $0.group == 2 }?.tabs,
+                        [.tasks, .notes, .calendar])
+        try expect(OpenBoardTabs.shift(.tasks, by: -1, saved: []) == nil, "schon oben")
+        try expect(OpenBoardTabs.shift(.notes, by: 1, saved: []) == nil, "schon unten")
+        try expect(OpenBoardTabs.shift(.settings, by: -1, saved: []) == nil, "Einstellungen fest")
+      },
       CheckCase("Reiter-Reihenfolge: Gruppen der Spalte (Tag, Kommunikation, Arbeit, Mehr, System), Breite bleibt") {
         let all = OpenBoardTabs.ordered([])
         try expectEqual(Set(all.map(OpenBoardTabs.group)), Set(0...4))

@@ -187,7 +187,8 @@ extension CoreServices {
     p4.handledMeetings.insert(MeetingCompanion.key(event) + "#" + phase.rawValue)
     let brief = MeetingCompanion.brief(event: event, phase: phase, notes: (try? store.notes.list()) ?? [],
                                        tasks: (try? store.tasks.list()) ?? [],
-                                       prepNoteId: prepNoteId(for: MeetingCompanion.key(event)))
+                                       prepNoteId: prepNoteId(for: MeetingCompanion.key(event)),
+                                       picked: MeetingNotes.ids(MeetingCompanion.key(event), in: s.meetingNotes))
     p4.meeting = brief
     emit(.meetingPrompt(brief))
     emit(.stateChanged)

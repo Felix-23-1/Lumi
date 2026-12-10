@@ -159,6 +159,12 @@ struct CalendarView: View {
   }
 
   @ViewBuilder private var overview: some View {
+    // Einmal pro Zeichnen rechnen, nicht in jeder der 35 Zellen (Konfliktprüfung ist n²).
+    let evs = shownEvents
+    let byDay = Dictionary(grouping: evs) { LocalTime.datePart($0.start) }
+    // Offene Aufgaben mit Fälligkeit, nach Tag (Datum oder Zeit; Zeit zählt zum Tag).
+    let tasksByDay = Dictionary(grouping: state.tasks.filter { !$0.done && $0.due != nil }) { LocalTime.datePart($0.due ?? "") }
+    let hit = conflict
     VStack(alignment: .leading, spacing: 16) {
       HStack(spacing: 6) {
         Text(Self.monthTitle.string(from: LocalTime.parse(monthStart) ?? Date()))
@@ -172,29 +178,27 @@ struct CalendarView: View {
           .buttonStyle(RoundIconButtonStyle(size: 26))
           .help("Nächster Monat").accessibilityLabel("Nächster Monat")
       }
-      monthGrid
-      freeTime
-      dayDetail
+      monthGrid(byDay: byDay, tasksByDay: tasksByDay, hitDay: hit.map { LocalTime.datePart($0.first.start) })
+      freeTime(evs)
+      dayDetail(byDay: byDay, tasksByDay: tasksByDay, hit: hit)
     }
   }
 
-  private var monthGrid: some View {
+  private func monthGrid(byDay: [String: [CalendarEvent]], tasksByDay: [String: [TabyTask]], hitDay: String?) -> some View {
     let cols = Array(repeating: GridItem(.flexible(), spacing: 2), count: 7)
     return LazyVGrid(columns: cols, spacing: 2) {
       ForEach(["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"], id: \.self) { d in
         Text(d).font(.system(size: 11)).foregroundStyle(Theme.tertiary).frame(height: 18)
       }
       ForEach(Array(Self.grid(monthStart: monthStart).enumerated()), id: \.offset) { _, cell in
-        if let cell { dayCell(cell) } else { Color.clear.frame(height: 40) }
+        if let cell { dayCell(cell, evs: byDay[cell] ?? [], tasks: tasksByDay[cell]?.count ?? 0, hit: cell == hitDay) } else { Color.clear.frame(height: 40) }
       }
     }
   }
 
   /// Tag im Raster: Zahl, bis zu drei Punkte (Termine), Überschneidung in der Warnfarbe.
-  private func dayCell(_ day: String) -> some View {
-    let evs = shownEvents.filter { LocalTime.datePart($0.start) == day }
+  private func dayCell(_ day: String, evs: [CalendarEvent], tasks: Int, hit: Bool) -> some View {
     let isToday = day == today
-    let hit = conflict.map { LocalTime.datePart($0.first.start) == day } ?? false
     let number = Int(LocalTime.datePart(day).suffix(2)) ?? 0
     return Button { pickedDay = day } label: {
       VStack(spacing: 3) {
@@ -206,6 +210,8 @@ struct CalendarView: View {
           ForEach(Array(evs.prefix(3).enumerated()), id: \.offset) { _, e in
             Circle().fill(hit ? Theme.warn : (e.allDay ? Theme.tertiary : Theme.accent)).frame(width: 4, height: 4)
           }
+          // Aufgaben: Quadrat in neutraler Farbe, damit sie sich von den Terminen unterscheiden.
+          if tasks > 0 { Rectangle().fill(Theme.secondary).frame(width: 4, height: 4) }
         }
         .frame(height: 4)
       }
@@ -214,12 +220,12 @@ struct CalendarView: View {
       .contentShape(Rectangle())
     }
     .buttonStyle(.plain)
-    .accessibilityLabel("\(number). \(evs.count) Termine")
+    .accessibilityLabel("\(number). \(evs.count) Termine, \(tasks) Aufgaben")
   }
 
   /// Bis zu drei freie Stunden in den nächsten 7 Tagen (Code, kein Modell; Puffer aus den Einstellungen).
-  @ViewBuilder private var freeTime: some View {
-    let slots = FreeTime.slots(events: shownEvents, from: today, to: GermanDate.addDays(today, 7), durationMinutes: 60,
+  @ViewBuilder private func freeTime(_ events: [CalendarEvent]) -> some View {
+    let slots = FreeTime.slots(events: events, from: today, to: GermanDate.addDays(today, 7), durationMinutes: 60,
                                bufferMinutes: state.settings.bufferMinutes, now: now).prefix(3)
     if !slots.isEmpty {
       VStack(alignment: .leading, spacing: 0) {
@@ -236,20 +242,31 @@ struct CalendarView: View {
   }
 
   /// Termine des gewählten Tages, dazu die Überschneidung, falls sie an diesem Tag liegt.
-  @ViewBuilder private var dayDetail: some View {
+  @ViewBuilder private func dayDetail(byDay: [String: [CalendarEvent]], tasksByDay: [String: [TabyTask]],
+                                      hit: (first: CalendarEvent, later: CalendarEvent)?) -> some View {
     let day = dayOnFocus
-    let evs = CalendarLogic.agenda(shownEvents.filter { LocalTime.datePart($0.start) == day }, today: today)
-      .first?.events ?? []
-    let hit = conflict
+    let evs = CalendarLogic.agenda(byDay[day] ?? [], today: today).first?.events ?? []
+    let dayTasks = (tasksByDay[day] ?? []).sorted { ($0.due ?? "") < ($1.due ?? "") }
     VStack(alignment: .leading, spacing: 0) {
       RuhigCap(text: GermanDate.dayLabel(day, today: today) + " · " + GermanDate.short(day)).padding(.bottom, 6)
-      if evs.isEmpty {
+      if evs.isEmpty && dayTasks.isEmpty {
         Text("Nichts geplant. Mit + trägst du einen Termin ein.")
           .font(.system(size: 13)).foregroundStyle(Theme.secondary)
       }
       ForEach(evs) { e in
         EventRow(event: e, sources: state.calendarSources, now: now,
                  conflicting: e.id == hit?.first.id || e.id == hit?.later.id, onDeleted: { await reload() })
+      }
+      if !dayTasks.isEmpty {
+        RuhigCap(text: "Aufgaben", count: dayTasks.count).padding(.top, 12).padding(.bottom, 6)
+        ForEach(dayTasks) { t in
+          RuhigRow {
+            Image(systemName: "circle").font(.system(size: 12)).foregroundStyle(Theme.tertiary)
+            Text(t.title).font(.system(size: 13)).foregroundStyle(Theme.text).lineLimit(1)
+            Spacer(minLength: 0)
+            if let due = t.due, due.contains("T"), let time = GermanDate.time(due) { RuhigMeta(text: time) }
+          }
+        }
       }
       if let hit, LocalTime.datePart(hit.first.start) == day {
         conflictNote(hit).padding(.top, 10)
@@ -493,9 +510,18 @@ struct EventRow: View {
   @State private var confirmDelete = false
   @State private var deleting = false
   @State private var deleteError: String?
+  @State private var pickNotes = false
+
+  private var noteEntries: [String] { model.state?.settings.meetingNotes ?? [] }
+  /// Mitgenommene Notizen dieses Termins (gelöschte fallen weg).
+  private var pickedNotes: [Note] {
+    let all = model.state?.notes ?? []
+    return MeetingNotes.ids(MeetingCompanion.key(event), in: noteEntries).compactMap { id in all.first { $0.id == id } }
+  }
 
   var body: some View {
     let kind = CalendarLogic.kind(of: event.sourceId, sources: sources)
+    let picked = pickedNotes
     let past = !event.allDay && (event.end ?? event.start) < now
     VStack(alignment: .leading, spacing: 0) {
       RuhigRow {
@@ -504,6 +530,21 @@ struct EventRow: View {
           .frame(width: 46, alignment: .leading)
         Text(event.title).font(.system(size: 13)).foregroundStyle(Theme.text).lineLimit(1)
           .frame(maxWidth: .infinity, alignment: .leading)
+        if hover || !picked.isEmpty || pickNotes {
+          Button { pickNotes = true } label: {
+            HStack(spacing: 3) {
+              Image(systemName: "doc.text").font(.system(size: 11))
+              if !picked.isEmpty { Text("\(picked.count)").font(.system(size: 11)).monospacedDigit() }
+            }
+          }
+          .buttonStyle(.plain)
+          .foregroundStyle(picked.isEmpty ? Theme.tertiary : Theme.secondary)
+          .help("Notizen mitnehmen")
+          .accessibilityLabel("Notizen mitnehmen, \(picked.count) gewählt")
+          .popover(isPresented: $pickNotes, arrowEdge: .trailing) {
+            EventNotesPicker(notes: model.state?.notes ?? [], picked: Set(picked.map(\.id))) { toggleNote($0) }
+          }
+        }
         if event.readOnly {
           Image(systemName: "lock.fill").font(.system(size: 9)).foregroundStyle(Theme.tertiary)
             .help("Nur lesbar").accessibilityLabel("Nur lesbar")
@@ -521,6 +562,18 @@ struct EventRow: View {
         RuhigMeta(text: metaText(kind), dot: conflicting ? .warn : nil)
           .frame(maxWidth: 200, alignment: .trailing)
       }
+      // Mitgenommene Notizen unter dem Termin, eingerückt wie der Titel; Klick öffnet die Notiz.
+      ForEach(picked) { n in
+        Button { model.focusedNoteId = n.id; model.onOpenTab?(.notes) } label: {
+          HStack(spacing: 6) {
+            Image(systemName: "doc.text").font(.system(size: 10))
+            Text(n.title.isEmpty ? "Ohne Titel" : n.title).font(.system(size: 12)).lineLimit(1)
+          }
+        }
+        .buttonStyle(RuhigLinkStyle(muted: true))
+        .padding(.leading, 68)
+        .accessibilityLabel("Notiz öffnen: \(n.title)")
+      }
       if let deleteError {
         Text(deleteError).font(.system(size: 11)).foregroundStyle(Theme.warn).lineLimit(2)
       }
@@ -528,6 +581,7 @@ struct EventRow: View {
     .opacity(past ? 0.55 : 1)
     .onHover { hover = $0 }
     .contextMenu {
+      Button("Notizen mitnehmen …") { pickNotes = true }
       if !event.readOnly { Button("Termin löschen", role: .destructive) { confirmDelete = true } }
     }
     .accessibilityElement(children: .combine)
@@ -536,6 +590,14 @@ struct EventRow: View {
       Button("Abbrechen", role: .cancel) {}
     } message: {
       Text("Das entfernt den Termin aus dem Kalender. Das kann nicht rückgängig gemacht werden.")
+    }
+  }
+
+  private func toggleNote(_ id: String) {
+    let order = MeetingNotes.toggle(id, for: MeetingCompanion.key(event), in: noteEntries)
+    Task {
+      _ = await model.services.updateSettings(SettingsPatch(meetingNotes: order), apiKey: nil)
+      await model.refresh()
     }
   }
 
@@ -555,5 +617,62 @@ struct EventRow: View {
       deleting = false
       if r.isOk { await onDeleted() } else { deleteError = r.errorMessage }
     }
+  }
+}
+
+/// Auswahl „Notizen mitnehmen“ am Termin: Suche und Liste mit Haken; jeder Haken speichert sofort.
+struct EventNotesPicker: View {
+  let notes: [Note]
+  let picked: Set<String>
+  let onToggle: (String) -> Void
+  @State private var query = ""
+  @Environment(\.tabySnapshot) private var snapshot
+
+  /// Angehakte zuerst, sonst zuletzt geändert; Termin-Mitschriften (meetingKey) gehören schon zum Termin.
+  static func rows(_ notes: [Note], picked: Set<String>, query: String) -> [Note] {
+    let q = query.trimmingCharacters(in: .whitespaces).lowercased()
+    return notes
+      .filter { $0.meetingKey == nil }
+      .filter { q.isEmpty || $0.title.lowercased().contains(q) || $0.tags.contains { $0.lowercased().contains(q) } }
+      .sorted { (picked.contains($0.id) ? 0 : 1, $1.updatedAt) < (picked.contains($1.id) ? 0 : 1, $0.updatedAt) }
+  }
+
+  var body: some View {
+    let rows = Self.rows(notes, picked: picked, query: query)
+    VStack(alignment: .leading, spacing: 8) {
+      Text("Notizen mitnehmen").font(.system(size: 12, weight: .semibold)).foregroundStyle(Theme.text)
+      Text("Erscheinen am Termin und auf der Karte vor dem Termin.")
+        .font(.system(size: 11)).foregroundStyle(Theme.tertiary).fixedSize(horizontal: false, vertical: true)
+      if !snapshot {
+        TextField("Titel oder #Kennzeichen suchen", text: $query)
+          .textFieldStyle(.plain).font(.system(size: 12))
+          .padding(.horizontal, 8).padding(.vertical, 5)
+          .background(Capsule().fill(Theme.capsule))
+          .accessibilityLabel("Notiz suchen")
+      }
+      Divider()
+      if rows.isEmpty {
+        Text(notes.isEmpty ? "Noch keine Notizen." : "Keine Treffer.").font(.system(size: 12)).foregroundStyle(Theme.secondary)
+      }
+      let list = VStack(alignment: .leading, spacing: 0) {
+        ForEach(rows) { n in
+          let on = picked.contains(n.id)
+          Button { onToggle(n.id) } label: {
+            HStack(spacing: 8) {
+              Image(systemName: on ? "checkmark.circle.fill" : "circle")
+                .font(.system(size: 13)).foregroundStyle(on ? Theme.accent : Theme.tertiary)
+              Text(n.title.isEmpty ? "Ohne Titel" : n.title).font(.system(size: 12)).foregroundStyle(Theme.text).lineLimit(1)
+              Spacer(minLength: 0)
+            }
+            .frame(minHeight: 28).contentShape(Rectangle())
+          }
+          .buttonStyle(.plain)
+          .accessibilityAddTraits(on ? .isSelected : [])
+        }
+      }
+      if snapshot { list } else { ScrollView(.vertical, showsIndicators: false) { list }.frame(maxHeight: 240) }
+    }
+    .padding(12)
+    .frame(width: 280)
   }
 }

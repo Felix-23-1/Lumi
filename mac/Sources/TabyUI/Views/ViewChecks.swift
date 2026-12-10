@@ -314,6 +314,15 @@ enum ViewChecks {
         try expectEqual(TaskLogic.validateTitle("  "), "Bitte einen Titel eingeben.")
         try expectEqual(TaskLogic.validateTitle("x"), nil)
       },
+      CheckCase("Termin: Notizen mitnehmen – angehakte zuerst, Suche über Titel und Kennzeichen, keine Mitschriften") {
+        let n = { (id: String, title: String, at: String, tags: [String], key: String?) in
+          Note(id: id, title: title, content: "", createdAt: at, updatedAt: at, tags: tags, meetingKey: key) }
+        let notes = [n("a", "Alt", "2026-12-01T09:00", [], nil), n("b", "Neu", "2026-12-09T09:00", ["kunde"], nil),
+                     n("c", "Mitschrift", "2026-12-10T09:00", [], "k")]
+        try expectEqual(EventNotesPicker.rows(notes, picked: [], query: "").map(\.id), ["b", "a"])
+        try expectEqual(EventNotesPicker.rows(notes, picked: ["a"], query: "").map(\.id), ["a", "b"])
+        try expectEqual(EventNotesPicker.rows(notes, picked: [], query: "kun").map(\.id), ["b"])
+      },
       CheckCase("Übersicht: Monatsraster Mo–So, Dezember 2026 beginnt am Dienstag") {
         let cells = CalendarView.grid(monthStart: "2026-12-01")
         try expectEqual(cells.count, 35)
@@ -1795,6 +1804,12 @@ enum ViewSnapshots {
         let pending = NewEvent(title: "Review", start: "2026-10-11T09:30", end: "2026-10-11T10:30")
         return wrap(CalendarView(state: fake.current, outcome: .conflict(message: msg, pending: pending, tight: false),
                                  title: "Review").tabyPage(), model)
+      },
+      SnapshotSpec("view-event-notes-picker", size: size) {
+        let fake = FakeServices()
+        return AnyView(EventNotesPicker(notes: fake.current.notes, picked: Set(fake.current.notes.prefix(1).map(\.id))) { _ in }
+          .environment(\.tabySnapshot, true).frame(width: TabLayout.contentWidth, alignment: .topLeading)
+          .frame(maxHeight: .infinity, alignment: .top))
       },
       SnapshotSpec("view-calendar-overview", size: size) {
         let fake = FakeServices()

@@ -175,6 +175,7 @@ public final class FakeServices: TabyServices {
     if let v = patch.insetCard { s.insetCard = v }
     if let v = patch.autoSplit { s.autoSplit = v }
     if let v = patch.tabPairs { s.tabPairs = v }
+    if let v = patch.meetingNotes { s.meetingNotes = v }
     if let v = patch.workHours { s.workHours = v }
     if let v = patch.taskCategories { s.taskCategories = v }
     if let v = patch.hiddenTickerKinds { s.hiddenTickerKinds = v }

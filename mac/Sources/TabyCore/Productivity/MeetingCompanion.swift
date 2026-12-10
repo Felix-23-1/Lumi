@@ -99,11 +99,15 @@ public enum MeetingCompanion {
   }
 
   /// Karte für einen Termin (Vorbereitung oder Nachbereitung).
+  /// `picked`: von Hand mitgenommene Notizen (`MeetingNotes`); sie stehen vorn, ohne Höchstzahl.
   public static func brief(event: CalendarEvent, phase: MeetingBrief.Phase, notes: [Note],
-                           tasks: [TabyTask], prepNoteId: String? = nil) -> MeetingBrief {
+                           tasks: [TabyTask], prepNoteId: String? = nil, picked: [String] = []) -> MeetingBrief {
     let related = related(event: event, notes: notes, tasks: tasks)
+    let byId = Dictionary(notes.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+    let chosen = picked.compactMap { byId[$0] }.map { MeetingRef(id: $0.id, title: $0.title) }
+    let merged = chosen + related.notes.filter { r in !chosen.contains { $0.id == r.id } }
     return MeetingBrief(id: key(event), phase: phase, title: event.title, start: event.start, end: event.end,
-                        link: extractLink(event.notes), notes: related.notes, tasks: related.tasks,
+                        link: extractLink(event.notes), notes: merged, tasks: related.tasks,
                         prepNoteId: prepNoteId)
   }
 
@@ -171,5 +175,23 @@ enum ProductivityTime {
   static func minutes(_ s: String) -> Int? {
     guard let d = StoreDates.wallClock(s) else { return nil }
     return Int((d.timeIntervalSince1970 / 60).rounded(.down))
+  }
+}
+
+/// Notizen, die man zu einem Termin mitnimmt. Gespeichert in `TabySettings.meetingNotes` als
+/// "<MeetingCompanion.key>#note:<Note.id>" (Schlüssel enthält "|", daher eigener Trenner).
+public enum MeetingNotes {
+  static let separator = "#note:"
+
+  /// Mitgenommene Notizen eines Termins, in der Reihenfolge des Anhakens.
+  public static func ids(_ key: String, in entries: [String]) -> [String] {
+    let prefix = key + separator
+    return entries.filter { $0.hasPrefix(prefix) }.map { String($0.dropFirst(prefix.count)) }
+  }
+
+  /// Hakt eine Notiz an oder ab.
+  public static func toggle(_ noteId: String, for key: String, in entries: [String]) -> [String] {
+    let entry = key + separator + noteId
+    return entries.contains(entry) ? entries.filter { $0 != entry } : entries + [entry]
   }
 }

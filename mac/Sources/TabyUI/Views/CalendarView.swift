@@ -121,11 +121,7 @@ struct CalendarView: View {
   /// Erstes Paar sich überschneidender Termine mit Uhrzeit; Prüfung im Code (findConflicts), nicht im Modell.
   private var conflict: (first: CalendarEvent, later: CalendarEvent)? {
     let timed = shownEvents.filter { !$0.allDay && !LocalTime.isDateOnly($0.start) }.sorted { $0.start < $1.start }
-    for (i, a) in timed.enumerated() {
-      let hits = findConflicts(NewEvent(title: a.title, start: a.start, end: a.end), Array(timed[(i + 1)...]))
-        .filter { $0.kind != .tooClose }
-      if let c = hits.first, !ignored.contains(a.id + "|" + c.with.id) { return (a, c.with) }
-    }
+    for (a, b) in overlappingPairs(timed) where !ignored.contains(a.id + "|" + b.id) { return (a, b) }
     return nil
   }
 
@@ -196,9 +192,10 @@ struct CalendarView: View {
           .help("Nächster Monat").accessibilityLabel("Nächster Monat")
       }
       monthGrid(byDay: byDay, tasksByDay: tasksByDay, hitDay: hit.map { LocalTime.datePart($0.first.start) })
+      // Tag direkt unter dem Raster, damit Termine und Aufgaben in der kleinen Notch sichtbar sind.
+      dayDetail(byDay: byDay, tasksByDay: tasksByDay, hit: hit)
       // Freie Zeit rechnet mit allen Terminen, auch ausgeblendeten: belegt ist belegt.
       if OverviewShow.shows("free", hidden: hidden) { freeTime(all) }
-      dayDetail(byDay: byDay, tasksByDay: tasksByDay, hit: hit)
     }
   }
 

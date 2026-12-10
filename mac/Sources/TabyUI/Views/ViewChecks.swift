@@ -314,6 +314,21 @@ enum ViewChecks {
         try expectEqual(TaskLogic.validateTitle("  "), "Bitte einen Titel eingeben.")
         try expectEqual(TaskLogic.validateTitle("x"), nil)
       },
+      CheckCase("Übersicht: Überschneidungen einmal parsen, gleiche Paare wie findConflicts, auch bei vielen Terminen") {
+        let mk = { (i: Int) in CalendarEvent(id: "e\(i)", sourceId: "s", title: "t\(i)", start: "2026-12-\(10 + i % 3)T\(8 + i % 9):00",
+                                             end: "2026-12-\(10 + i % 3)T\(9 + i % 9):30") }
+        let events = (0..<400).map(mk)
+        let fast = overlappingPairs(events.sorted { $0.start < $1.start })
+        var slow: [(String, String)] = []
+        let sorted = events.sorted { $0.start < $1.start }
+        for (i, a) in sorted.enumerated() {
+          for c in findConflicts(NewEvent(title: a.title, start: a.start, end: a.end), Array(sorted[(i + 1)...])) where c.kind != .tooClose {
+            slow.append((a.id, c.with.id))
+          }
+        }
+        try expectEqual(fast.map { "\($0.0.id)|\($0.1.id)" }, slow.map { "\($0.0)|\($0.1)" })
+        try expect(!fast.isEmpty, "Testdaten haben Überschneidungen")
+      },
       CheckCase("Übersicht zeigt: Termine je Kalender, Aufgaben ohne Erledigte (Standard), Schalter hin und zurück") {
         let ev = { (id: String, src: String) in CalendarEvent(id: id, sourceId: src, title: id, start: "2026-12-10T09:00") }
         let events = [ev("a", "privat"), ev("b", "arbeit")]

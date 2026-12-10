@@ -39,6 +39,23 @@ public func findConflicts(_ newEvent: NewEvent, _ existing: [CalendarEvent], buf
   return conflicts
 }
 
+/// Alle überschneidenden Paare (Reihenfolge: nach Start, dann nach Index), jede Zeit nur einmal geparst.
+/// Für die Übersicht: `findConflicts` je Termin würde die Zeiten bei jedem Paar neu parsen (n²-Parser-Aufrufe).
+public func overlappingPairs(_ events: [CalendarEvent]) -> [(CalendarEvent, CalendarEvent)] {
+  let ranged = events.compactMap { ev -> (ev: CalendarEvent, r: (start: Date, end: Date))? in
+    if ev.allDay || LocalTime.isDateOnly(ev.start) { return nil }
+    guard let r = eventRange(start: ev.start, end: ev.end) else { return nil }
+    return (ev, r)
+  }
+  var out: [(CalendarEvent, CalendarEvent)] = []
+  for i in ranged.indices {
+    for j in ranged.index(after: i)..<ranged.endIndex where ranged[i].r.start < ranged[j].r.end && ranged[j].r.start < ranged[i].r.end {
+      out.append((ranged[i].ev, ranged[j].ev))
+    }
+  }
+  return out
+}
+
 /// Ganztägige Termine am selben Kalendertag wie `newEvent`: kein Konflikt,
 /// aber ein Hinweis (`info`), den add_event zusätzlich mitgibt.
 public func allDayNotices(_ newEvent: NewEvent, _ existing: [CalendarEvent]) -> [CalendarEvent] {

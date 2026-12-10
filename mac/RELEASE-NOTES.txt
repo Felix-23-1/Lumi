@@ -1,1 +1,3 @@
-Neu: Kalender mit „Übersicht“ – Monat mit Punkten pro Tag, freie Zeit der Woche und Termine des gewählten Tages. Reiter in der Seitenspalte lassen sich frei verschieben, auch in eine andere Gruppe.
+Neu: Kalender-Übersicht zeigt, was du willst – über „Anzeigen“ neben Aktualisieren oder in den Einstellungen unter Kalender: Termine, Aufgaben mit Datum (auch die, die du auf einen Tag gelegt hast), freie Zeit und einzelne Kalender ein- und ausschalten.
+Termine: Notizen am Termin anhaken, sie erscheinen am Termin und auf der Termin-Karte.
+Notizen: Liste lässt sich einklappen. Chat springt immer zur neuesten Nachricht. Reiter in der Notch lassen sich in Einstellungen → Notch oder per Rechtsklick anordnen.

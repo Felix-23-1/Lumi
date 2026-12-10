@@ -411,6 +411,7 @@ public final class SettingsRepository: @unchecked Sendable {
     if let v = s["tabPairs"]?.arrayValue { out.tabPairs = v.compactMap(\.stringValue) }
     if let v = s["meetingNotes"]?.arrayValue { out.meetingNotes = v.compactMap(\.stringValue) }
     if let v = s["overviewHidden"]?.arrayValue { out.overviewHidden = v.compactMap(\.stringValue) }
+    if let v = s["tabGroupNames"]?.arrayValue { out.tabGroupNames = v.compactMap(\.stringValue) }
     if let v = s["workHours"]?.arrayValue, v.count == 7 { out.workHours = v.compactMap(\.stringValue) }
     if let v = s["hiddenTickerKinds"]?.arrayValue { out.hiddenTickerKinds = v.compactMap(\.stringValue) }
     if let v = s["messengerEnabled"]?.boolValue { out.messengerEnabled = v }
@@ -554,6 +555,7 @@ public final class SettingsRepository: @unchecked Sendable {
     if let v = patch.tabPairs { pairs.append(("tabPairs", .array(v.map { .string($0) }))) }
     if let v = patch.meetingNotes { pairs.append(("meetingNotes", .array(v.map { .string($0) }))) }
     if let v = patch.overviewHidden { pairs.append(("overviewHidden", .array(v.map { .string($0) }))) }
+    if let v = patch.tabGroupNames { pairs.append(("tabGroupNames", .array(v.map { .string($0) }))) }
     if let v = patch.workHours, v.count == 7 { pairs.append(("workHours", .array(v.map { .string($0) }))) }
     if let v = patch.hiddenTickerKinds { pairs.append(("hiddenTickerKinds", .array(v.map { .string($0) }))) }
     if let v = patch.messengerEnabled { pairs.append(("messengerEnabled", .bool(v))) }

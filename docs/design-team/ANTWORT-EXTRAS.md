@@ -16,9 +16,11 @@ Ja. Maßgeblich sind `docs/design-team/mockups/5-ruhig-flow.html` (Quelle der Wa
 
 ## 3. Eigene Reihenfolge der Reiter, frei verschiebbar
 Geändert (Wunsch des Nutzers, Dezember 2026): Reiter lassen sich frei verschieben, auch in eine andere Gruppe.
-- Die Gruppen bleiben fest und in fester Reihenfolge: **Tag, Kommunikation, Arbeit, Mehr, System**. Eigene Gruppen gibt es nicht. Ohne eigene Anordnung liegt jeder Reiter in seiner Spec-Gruppe (MOCKUP-SPEC §3.3).
+- Grundgruppen in fester Reihenfolge: **Tag, Kommunikation, Arbeit, Mehr**, dann eigene Gruppen, **System** immer zuletzt. Ohne eigene Anordnung liegt jeder Reiter in seiner Spec-Gruppe (MOCKUP-SPEC §3.3).
+- Geändert (Dezember 2026): Eigene Gruppen lassen sich anlegen („Neue Gruppe“ am Reiter-Rechtsklick oder in Einstellungen → Notch), benennen (Gruppenkopf in den Einstellungen ist ein Textfeld; auch die Grundgruppen lassen sich umbenennen, leer = Standardname) und auflösen (Reiter gehen in ihre Spec-Gruppe zurück). Gespeichert in `tabGroupNames` („N=Name“, eigene ab 5). Gestaltung wie die Grundgruppen: `cap`-Kopf, keine neuen Farben oder Rahmen.
+- Einstellungen → Notch: Reiter per Ziehen ordnen (Griff `line.3.horizontal`), `···` als Weg ohne Ziehen (Nach oben/unten, In Gruppe). Keine Pfeil-Knöpfe pro Zeile.
 - Ziehen: Ein Reiter, der auf einem anderen Reiter abgelegt wird, steht danach vor ihm und gehört zu dessen Gruppe (z. B. Kalender unter Heute in „Tag“). Auf einem Gruppenkopf abgelegt, wird er der erste Reiter dieser Gruppe.
-- Gespeichert wird in `tabOrder` mit Gruppenmarkern (`group:0` … `group:4` vor den Reitern der Gruppe). Ohne Marker (alte Reihenfolgen) und für neue Reiter gilt die Spec-Gruppe. ⌘1…N und Alt+↑/↓ folgen der Reihenfolge der Spalte.
+- Gespeichert wird in `tabOrder` mit Gruppenmarkern (`group:N` vor den Reitern der Gruppe). Ohne Marker (alte Reihenfolgen) und für neue Reiter gilt die Spec-Gruppe. ⌘1…N und Alt+↑/↓ folgen der Reihenfolge der Spalte.
 - **System/Einstellungen** bleibt unten und ist nicht verschiebbar; nichts lässt sich nach System ziehen.
 - Eine leere Gruppe blendet ihren Kopf aus (und nimmt dann keine Reiter mehr an, bis zurückgesetzt wird).
 - Ausblenden (bestehend): Ausgeblendete Reiter verschwinden aus ihrer Gruppe und stehen im Menü-Eintrag `···` (Symbol ellipsis) direkt über „System“; dort auch „Reiter anordnen …“.

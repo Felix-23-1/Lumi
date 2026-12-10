@@ -70,59 +70,88 @@ extension SettingsView {
     .accessibilityLabel("Zweiter Reiter zu \(tab.title)")
   }
 
-  /// Reiter in der Leiste ein- und ausschalten, anordnen (Reihenfolge und Gruppe) und zurücksetzen.
+  /// Reiter in der Leiste: ein-/ausschalten, per Ziehen ordnen (auch in andere Gruppen), Gruppen benennen und anlegen.
   var tabsCard: some View {
     let saved = model.state?.settings.tabOrder ?? []
+    let names = model.state?.settings.tabGroupNames ?? []
     let tabs = OpenBoardTabs.ordered(saved).filter { $0 != .settings }
-    return VStack(alignment: .leading, spacing: 8) {
-      SectionHeader(symbol: "rectangle.3.group", title: "Reiter in der Notch", info: "Schalte Reiter ein/aus; ausgeschaltete liegen unter „Mehr“. Mit den Pfeilen änderst du die Reihenfolge, mit ··· die Gruppe. Ziehen in der Notch geht auch.")
-      ForEach(OpenBoardTabs.grouped(tabs, saved: saved), id: \.group) { section in
-        RuhigCap(text: OpenBoardTabs.groupTitle(section.group)).padding(.top, 4)
-        ForEach(section.tabs) { t in tabRow(t, group: section.group, saved: saved) }
-      }
-      Button {
-        Task {
-          _ = await model.services.updateSettings(SettingsPatch(tabOrder: []), apiKey: nil)
-          await model.refresh()
-          notify(model.state?.saveError, success: "Reihenfolge zurückgesetzt")
+    let filled = Dictionary(uniqueKeysWithValues: OpenBoardTabs.grouped(tabs, saved: saved).map { ($0.group, $0.tabs) })
+    let groups = [0, 1, 2, 3] + OpenBoardTabs.customGroups(names: names, saved: saved)
+    return VStack(alignment: .leading, spacing: 6) {
+      SectionHeader(symbol: "rectangle.3.group", title: "Reiter in der Notch", info: "Zieh Reiter an die gewünschte Stelle, auch in eine andere Gruppe. Gruppennamen kannst du direkt umschreiben. Schalter aus = Reiter liegt unter „Mehr“. Ohne Ziehen: ··· am Reiter.")
+      ForEach(groups, id: \.self) { g in
+        GroupNameField(title: OpenBoardTabs.groupTitle(g, names: names), custom: g >= 5,
+                       onRename: { saveTabs(nil, names: OpenBoardTabs.rename(g, to: $0, names: names)) },
+                       onRemove: { let r = OpenBoardTabs.removeGroup(g, names: names, saved: saved); saveTabs(r.order, names: r.names) })
+          .padding(.top, 8)
+          .tabDrop(nil) { dropTab($0, before: nil, group: g, saved: saved) }
+        let members = filled[g] ?? []
+        if members.isEmpty {
+          Text("Leer – Reiter hierher ziehen").font(.system(size: 12)).foregroundStyle(Theme.tertiary)
+            .frame(maxWidth: .infinity, minHeight: 32, alignment: .leading)
+            .tabDrop(nil) { dropTab($0, before: nil, group: g, saved: saved) }
         }
-      } label: {
-        Label("Reiter-Reihenfolge zurücksetzen", systemImage: "arrow.counterclockwise")
+        ForEach(members) { t in
+          tabRow(t, group: g, groups: groups, names: names, saved: saved)
+            .tabDrop(t.rawValue) { dropTab($0, before: t, group: g, saved: saved) }
+        }
       }
-      .buttonStyle(PillButtonStyle(kind: .secondary, compact: true))
+      HStack(spacing: 8) {
+        Button {
+          saveTabs(nil, names: OpenBoardTabs.addGroup("Neue Gruppe", names: names, saved: saved).names)
+        } label: { Label("Neue Gruppe", systemImage: "plus") }
+          .buttonStyle(PillButtonStyle(kind: .secondary, compact: true))
+        Button {
+          saveTabs([], names: [])
+          notify(nil, success: "Reihenfolge und Gruppen zurückgesetzt")
+        } label: { Label("Zurücksetzen", systemImage: "arrow.counterclockwise") }
+          .buttonStyle(PillButtonStyle(kind: .secondary, compact: true))
+      }
+      .padding(.top, 8)
     }
     .tabyCard()
   }
 
-  private func tabRow(_ t: TabyTab, group: Int, saved: [String]) -> some View {
-    let up = OpenBoardTabs.shift(t, by: -1, saved: saved)
-    let down = OpenBoardTabs.shift(t, by: 1, saved: saved)
-    return HStack(spacing: 4) {
+  private func tabRow(_ t: TabyTab, group: Int, groups: [Int], names: [String], saved: [String]) -> some View {
+    HStack(spacing: 6) {
+      Image(systemName: "line.3.horizontal").font(.system(size: 11)).foregroundStyle(Theme.tertiary)
+        .help("Ziehen zum Verschieben")
       Image(systemName: TabSymbol.name(t)).font(.system(size: 13)).foregroundStyle(Theme.tertiary).frame(width: 18)
       PillToggle(title: t.title, isOn: Binding(
         get: { !form.hiddenTabs.contains(t.rawValue) },
         set: { on in if on { form.hiddenTabs.removeAll { $0 == t.rawValue } } else { form.hiddenTabs.append(t.rawValue) } }))
-      Button { saveTabOrder(up) } label: { Image(systemName: "chevron.up") }
-        .buttonStyle(RoundIconButtonStyle(size: 24)).disabled(up == nil).opacity(up == nil ? 0.3 : 1)
-        .help("Nach oben").accessibilityLabel("\(t.title) nach oben")
-      Button { saveTabOrder(down) } label: { Image(systemName: "chevron.down") }
-        .buttonStyle(RoundIconButtonStyle(size: 24)).disabled(down == nil).opacity(down == nil ? 0.3 : 1)
-        .help("Nach unten").accessibilityLabel("\(t.title) nach unten")
-      Menu {
-        ForEach(0..<4, id: \.self) { g in
-          Button(OpenBoardTabs.groupTitle(g)) { saveTabOrder(OpenBoardTabs.move(t, before: nil, group: g, saved: saved)) }
-            .disabled(g == group)
+      if snapshot {
+        Image(systemName: "ellipsis").foregroundStyle(Theme.secondary).frame(width: 20)
+      } else { Menu {
+        Button("Nach oben") { saveTabs(OpenBoardTabs.shift(t, by: -1, saved: saved)) }
+          .disabled(OpenBoardTabs.shift(t, by: -1, saved: saved) == nil)
+        Button("Nach unten") { saveTabs(OpenBoardTabs.shift(t, by: 1, saved: saved)) }
+          .disabled(OpenBoardTabs.shift(t, by: 1, saved: saved) == nil)
+        Divider()
+        ForEach(groups, id: \.self) { g in
+          Button("In „\(OpenBoardTabs.groupTitle(g, names: names))“") {
+            saveTabs(OpenBoardTabs.move(t, before: nil, group: g, saved: saved))
+          }
+          .disabled(g == group)
         }
       } label: { Image(systemName: "ellipsis") }
         .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
-        .help("In andere Gruppe").accessibilityLabel("\(t.title) in andere Gruppe")
+        .help("Verschieben").accessibilityLabel("\(t.title) verschieben") }
     }
+    .contentShape(Rectangle())
   }
 
-  private func saveTabOrder(_ order: [String]?) {
-    guard let order else { return }
+  private func dropTab(_ items: [String], before target: TabyTab?, group: Int, saved: [String]) -> Bool {
+    guard let raw = items.first, let from = TabyTab(rawValue: raw),
+          let order = OpenBoardTabs.move(from, before: target, group: group, saved: saved) else { return false }
+    saveTabs(order)
+    return true
+  }
+
+  private func saveTabs(_ order: [String]?, names: [String]? = nil) {
+    guard order != nil || names != nil else { return }
     Task {
-      _ = await model.services.updateSettings(SettingsPatch(tabOrder: order), apiKey: nil)
+      _ = await model.services.updateSettings(SettingsPatch(tabOrder: order, tabGroupNames: names), apiKey: nil)
       await model.refresh()
     }
   }
@@ -181,4 +210,63 @@ extension SettingsView {
     return f
   }()
 
+}
+
+/// Gruppenname in den Einstellungen: direkt umschreiben (Eingabe speichert), eigene Gruppen auflösen.
+struct GroupNameField: View {
+  let title: String
+  let custom: Bool
+  let onRename: (String) -> Void
+  let onRemove: () -> Void
+  @State private var text = ""
+  @FocusState private var focused: Bool
+  @Environment(\.tabySnapshot) private var snapshot
+
+  var body: some View {
+    HStack(spacing: 6) {
+      if snapshot {
+        RuhigCap(text: title)
+      } else {
+        TextField("Gruppenname", text: $text)
+          .textFieldStyle(.plain)
+          .font(.system(size: 11, weight: .semibold))
+          .foregroundStyle(Theme.tertiary)
+          .focused($focused)
+          .onSubmit { onRename(text) }
+          .onChange(of: focused) { _, f in if !f && text != title { onRename(text) } }
+          .accessibilityLabel("Gruppenname")
+      }
+      if custom {
+        Button { onRemove() } label: { Image(systemName: "trash").font(.system(size: 11)) }
+          .buttonStyle(.plain).foregroundStyle(Theme.tertiary)
+          .help("Gruppe auflösen – ihre Reiter gehen in ihre alte Gruppe zurück")
+          .accessibilityLabel("Gruppe \(title) auflösen")
+      }
+    }
+    .onAppear { text = title }
+    .onChange(of: title) { _, t in if !focused { text = t } }
+  }
+}
+
+/// Reiter ziehen (payload) und ablegen; im Snapshot-Renderer aus (er kann beides nicht zeichnen).
+private struct TabDrop: ViewModifier {
+  let payload: String?
+  let onDrop: ([String]) -> Bool
+  @Environment(\.tabySnapshot) private var snapshot
+
+  func body(content: Content) -> some View {
+    if snapshot {
+      content
+    } else if let payload {
+      content.draggable(payload).dropDestination(for: String.self) { items, _ in onDrop(items) }
+    } else {
+      content.dropDestination(for: String.self) { items, _ in onDrop(items) }
+    }
+  }
+}
+
+extension View {
+  fileprivate func tabDrop(_ payload: String?, onDrop: @escaping ([String]) -> Bool) -> some View {
+    modifier(TabDrop(payload: payload, onDrop: onDrop))
+  }
 }

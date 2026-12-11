@@ -939,6 +939,13 @@ private struct OpenBoard: View {
           .foregroundStyle(lit ? Theme.text : Theme.tertiary)
           .frame(width: 28, height: 28)
           .background { if active && !expanded { Circle().fill(Theme.surface3) } }
+          // Punkt rechts neben dem Symbol, mittig – nicht darüber gequetscht.
+          .overlay(alignment: .trailing) {
+            if attention && count == 0 {
+              let c = agentsWaiting ? MascotMood.alert.color : MascotMood.idle.color
+              Circle().fill(c).frame(width: 6, height: 6).shadow(color: c, radius: 3).offset(x: 6)
+            }
+          }
           .overlay(alignment: .topTrailing) { if count > 0 && !expanded { unreadCapsule(count).offset(x: 12, y: -6) } }
         Text(t.title)
           .font(.system(size: 13, weight: active ? .semibold : .regular))
@@ -954,12 +961,6 @@ private struct OpenBoard: View {
       .background { if active && expanded { indicator(expanded: expanded) } }
       .overlay {
         if dropTarget == t { RoundedRectangle(cornerRadius: 8, style: .continuous).stroke(Theme.tertiary, lineWidth: 1) }
-      }
-      .overlay(alignment: .topLeading) {
-        if attention && count == 0 {
-          let c = agentsWaiting ? MascotMood.alert.color : MascotMood.idle.color
-          Circle().fill(c).frame(width: 6, height: 6).shadow(color: c, radius: 3).offset(x: 25, y: 7)
-        }
       }
       .contentShape(Rectangle())
     }

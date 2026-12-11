@@ -1138,7 +1138,7 @@ private struct OpenBoard: View {
       }
     }
     .frame(maxWidth: .infinity)
-    .overlay(alignment: .topLeading) { if kind == .tab && store.splitAllowed { seamHandle(height: h, top: top) } }
+    .overlay(alignment: .topLeading) { if kind == .tab && store.splitAllowed && store.splitActive { seamHandle(height: h, top: top) } }
     .onPreferenceChange(ContentHeightKey.self) { v in
       MainActor.assumeIsolated { store.setContentHeight(v) }
     }
@@ -1226,7 +1226,7 @@ private struct OpenBoard: View {
       .transition(.scale(scale: 0.2, anchor: .top).combined(with: .opacity))
   }
 
-  /// Griff an der Naht: auf der einzelnen Fläche am rechten Rand (zweite Fläche aufziehen), geteilt zwischen den Flächen.
+  /// Griff an der Naht, nur geteilt (Teilung ändern/aufheben). Einzeln kein Plus am Rand: es lag über Knöpfen; aufteilen geht oben.
   private func seamHandle(height: CGFloat, top: CGFloat) -> some View {
     let x = store.splitActive ? paneW + IslandMetrics.splitGap / 2 - 13 : paneW - 34
     return splitMenu {

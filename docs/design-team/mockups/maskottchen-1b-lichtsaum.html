@@ -1,0 +1,350 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Lumi – Lichtsaum 1b: offen, ohne Notch, Icons</title>
+<style>
+/* Tokens aus 5-ruhig-flow.html; Lumi-Licht ist der einzige Zeichen-Akzent */
+:root{
+  --isl:#050506; --s1:#101114; --s2:#17181C; --s3:#202228;
+  --text:#F4F1EA; --t2:#B4B8C0; --t3:#8E939C;
+  --accent:#7EA6E8; --on-accent:#0B0C0E; --warn:#D9958B; --hair:rgba(255,255,255,.08);
+  --lumi:#E7C68C; --lumi-ink:#9A6B22;
+  --d1:180ms; --d2:320ms; --d3:520ms;
+  --ease:cubic-bezier(.22,.7,.2,1); --spring:cubic-bezier(.34,1.14,.5,1);
+  --font:-apple-system,"SF Pro Text","SF Pro",system-ui,"Segoe UI",sans-serif;
+}
+*{box-sizing:border-box;margin:0}
+body{background:#0b0c0f;color:var(--text);font:400 13px/20px var(--font);-webkit-font-smoothing:antialiased;padding:40px 24px 80px}
+main{max-width:940px;margin:0 auto}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+b{font-weight:600}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:6px}
+h1{font:600 24px/32px var(--font)}
+h2{font:600 11px/16px var(--font);letter-spacing:.5px;text-transform:uppercase;color:var(--t3);margin:56px 0 14px}
+h3{font:600 15px/22px var(--font)}
+.lead{color:var(--t2);max-width:680px;margin-top:6px}
+.note{color:var(--t3);font-size:12px;max-width:760px}
+.bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:12px 0}
+.seg{display:inline-flex;flex-wrap:wrap;background:var(--s2);border-radius:999px;padding:3px}
+.seg button,.btn{height:28px;padding:0 12px;border-radius:999px;font-weight:600;font-size:12px;color:var(--t2);transition:background var(--d1) var(--ease),color var(--d1) var(--ease)}
+.seg button[aria-pressed=true]{background:var(--s3);color:var(--text)}
+.btn{background:var(--s2)}.btn:hover{background:var(--s3);color:var(--text)}
+.btn.pri{background:var(--accent);color:var(--on-accent)}
+.star{color:var(--lumi);font-weight:600}
+.sp{flex:1}
+.scroll{overflow-x:auto;border-radius:14px}
+
+/* ---------- Bühne: Bildschirmausschnitt, 1 px = 1 pt ---------- */
+.stage{position:relative;width:880px;height:520px;overflow:hidden;border-radius:14px;
+  background:radial-gradient(520px 260px at 18% 30%,rgba(74,92,142,.5),transparent 65%),radial-gradient(480px 260px at 85% 90%,rgba(70,54,102,.45),transparent 65%),linear-gradient(170deg,#0c0f17,#12141d)}
+.mbar{position:absolute;inset:0 0 auto 0;height:32px;display:flex;align-items:center;gap:18px;padding:0 16px;font:500 13px/1 var(--font);color:#E9EAEE;background:rgba(8,9,12,.5)}
+.mbar .sp{flex:1}
+.isl{position:absolute;left:50%;top:0;width:200px;height:32px;transform:translateX(-50%);background:#000;border-radius:0 0 10px 10px;overflow:hidden;
+  transition:width var(--d3) var(--spring),height var(--d3) var(--spring),border-radius var(--d3) var(--ease),background-color var(--d2) var(--ease),box-shadow var(--d3) var(--ease)}
+.stage[data-open="1"] .isl{width:800px;height:460px;border-radius:0 0 26px 26px;background:var(--isl);box-shadow:0 0 0 1px var(--hair),0 24px 60px rgba(0,0,0,.45)}
+.pnl{position:absolute;left:50%;top:0;width:800px;height:460px;margin-left:-400px;opacity:0;transition:opacity 120ms linear}
+.stage[data-open="1"] .pnl{opacity:1;transition:opacity var(--d2) var(--ease) 140ms}
+.wm{position:absolute;left:28px;top:0;font:600 12px/32px var(--font);letter-spacing:.3px;color:var(--t3)}
+.hd{position:absolute;left:28px;right:28px;top:42px;display:flex;align-items:flex-start;gap:12px}
+.hd small{display:block;font-size:12px;line-height:16px;color:var(--t3)}
+.hd h3{font-size:17px;line-height:24px}
+.pill{height:28px;padding:0 12px;border-radius:999px;background:var(--s2);color:var(--t2);display:inline-flex;align-items:center;font:600 12px var(--font)}
+.stt{position:absolute;left:28px;top:100px;font-size:12px;color:var(--t2)}
+.stage[data-s=error] .stt{color:var(--warn)}
+.bd{position:absolute;left:28px;right:28px;top:136px}
+.ccap{font:600 11px/16px var(--font);letter-spacing:.5px;text-transform:uppercase;color:var(--t3);margin-bottom:4px}
+.row{display:flex;gap:14px;height:34px;align-items:center;font-size:13px;box-shadow:0 1px 0 var(--hair)}
+.row .tm{width:44px;color:var(--t3);font-variant-numeric:tabular-nums}
+.row .m{margin-left:auto;color:var(--t3);font-size:12px}
+.me{margin:18px 0 0 auto;width:max-content;max-width:60%;background:var(--s2);border-radius:14px;padding:6px 12px}
+.who{font-size:11px;color:var(--t3);margin-top:10px}
+.ans{color:var(--t2);max-width:80%}
+.fld{position:absolute;left:28px;right:28px;bottom:20px;height:40px;border-radius:20px;background:var(--s2);display:flex;align-items:center;padding:0 6px 0 16px;color:var(--t3)}
+.fld .send{margin-left:auto;width:28px;height:28px;border-radius:50%;background:var(--accent);display:grid;place-items:center;color:var(--on-accent)}
+
+/* ---------- Das Zeichen (.mk): Lichtsaum geschlossen, Erkennungszeichen offen ---------- */
+.mk{--c:var(--lumi);--cg:rgba(231,198,140,.38);position:absolute;left:50%;top:30px;width:188px;height:2px;margin-left:-94px;border-radius:2px;opacity:0;pointer-events:none;
+  transition:opacity var(--d2) var(--ease),top var(--d3) var(--ease) 120ms,width var(--d3) var(--ease) 120ms,margin-left var(--d3) var(--ease) 120ms,height var(--d3) var(--ease) 120ms,transform var(--d3) var(--ease)}
+.mk i,.mk b,.mk u,.mk s{position:absolute;display:block;transition:opacity var(--d2) var(--ease),width var(--d3) var(--ease)}
+.mk i{inset:0;border-radius:inherit;background:var(--c);box-shadow:0 0 8px var(--c);opacity:0}
+.mk b{left:0;top:0;width:64px;height:100%;background:linear-gradient(90deg,transparent,var(--c));filter:drop-shadow(0 0 3px var(--c));opacity:0;transform:translateX(62px)}
+.mk u{left:0;top:0;height:100%;width:40%;border-radius:inherit;background:var(--c);box-shadow:0 0 6px var(--c);opacity:0}
+.mk s{right:-9px;top:-2px;width:6px;height:6px;border-radius:50%;background:var(--c);box-shadow:0 0 8px var(--c);opacity:0}
+.stage:not([data-s=rest]) .mk,.stage[data-open="1"] .mk,.stage[data-phase=lift] .mk{opacity:1}
+.stage[data-phase=lift] .mk i{opacity:1}
+.stage[data-open="1"][data-s=rest] .mk i{opacity:.28}
+.stage[data-s=think] .mk i{opacity:.15}
+.stage[data-s=think] .mk b{opacity:1;animation:comet 1.6s var(--ease) infinite}
+@keyframes comet{0%{transform:translateX(-64px);opacity:0}15%{opacity:1}85%{opacity:1}100%{transform:translateX(188px);opacity:0}}
+.stage[data-s=listen] .mk i{opacity:.8;animation:voice 1.1s ease-in-out infinite}
+@keyframes voice{0%,100%{opacity:.4;transform:scaleY(1)}30%{opacity:1;transform:scaleY(2)}55%{opacity:.55;transform:scaleY(1.3)}75%{opacity:.9;transform:scaleY(1.8)}}
+.stage[data-s=has] .mk i{opacity:.45}
+.stage[data-s=has] .mk s{opacity:1;animation:flare 4s var(--ease) infinite}
+@keyframes flare{0%{transform:scale(.3);opacity:0}8%{transform:scale(1.7);opacity:1}20%,100%{transform:scale(1);opacity:1}}
+.stage[data-s=done] .mk i{opacity:.9;animation:once 3.5s var(--ease) infinite}
+@keyframes once{0%{opacity:.2}10%{opacity:1}45%,100%{opacity:.28}}
+.stage[data-s=error] .mk{--c:var(--warn);--cg:rgba(217,149,139,.38);animation:shake 3.5s var(--ease) infinite}
+.stage[data-s=error] .mk i{opacity:.8;animation:once 3.5s var(--ease) infinite}
+@keyframes shake{0%,100%{transform:none}3%{transform:translateX(-2px)}6%{transform:translateX(2px)}9%{transform:translateX(-1px)}12%{transform:none}}
+.stage[data-s=focus] .mk i{opacity:.15}
+.stage[data-s=focus] .mk u{opacity:.9;animation:fill 14s linear infinite}
+@keyframes fill{from{width:0}to{width:100%}}
+
+/* Variante Kopflinie: das Licht fließt unter den Kopf und spannt sich über die Panelbreite */
+.stage[data-v=kopf][data-open="1"] .mk{top:88px;width:744px;margin-left:-372px;height:1.5px}
+.stage[data-v=kopf][data-open="1"] .mk i{background:linear-gradient(90deg,var(--c) 0,var(--c) 30%,transparent);box-shadow:none}
+.stage[data-v=kopf][data-s=think][data-open="1"] .mk b{animation-name:comet2}
+@keyframes comet2{0%{transform:translateX(-64px);opacity:0}15%,85%{opacity:1}100%{transform:translateX(744px);opacity:0}}
+/* Variante Lampenschein: die Notch wird zur Lampe, das Panel ist von oben beleuchtet */
+.stage[data-v=lampe][data-open="1"] .mk{top:32px;width:440px;height:160px;margin-left:-220px;border-radius:0}
+.stage[data-v=lampe][data-open="1"] .mk i{background:radial-gradient(ellipse at 50% 0,var(--cg),transparent 70%);box-shadow:none;transform:none}
+.stage[data-v=lampe][data-open="1"] .mk b,.stage[data-v=lampe][data-open="1"] .mk u,.stage[data-v=lampe][data-open="1"] .mk s{display:none}
+.stage[data-v=lampe][data-open="1"][data-s=rest] .mk i{opacity:.5}
+.stage[data-v=lampe][data-open="1"][data-s=think] .mk i{opacity:.7;animation:sway 2.4s ease-in-out infinite}
+@keyframes sway{0%,100%{transform:translateX(-30px)}50%{transform:translateX(30px)}}
+.stage[data-v=lampe][data-open="1"][data-s=has] .mk i{opacity:.8;transform:translateX(60px)}
+.stage[data-v=lampe][data-open="1"][data-s=focus] .mk i{opacity:.5;transform:scaleX(.5)}
+.stage[data-v=lampe][data-open="1"][data-s=listen] .mk i{animation:breath 1.1s ease-in-out infinite}
+@keyframes breath{0%,100%{opacity:.5}40%{opacity:1}}
+
+/* Instant: Mini-Ansichten ohne Übergang */
+.instant *,.instant{transition:none!important}
+
+/* ---------- Abschnitt 2: Zustände offen ---------- */
+.tiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.tile{background:var(--s1);border-radius:12px;padding:8px 8px 10px;box-shadow:0 0 0 1px var(--hair)}
+.mini{height:128px;overflow:hidden;border-radius:8px;position:relative}
+.mini .stage{transform:scale(.34);transform-origin:0 0;position:absolute;left:50%;margin-left:-150px}
+.tile b{display:block;font-size:12px;margin-top:8px}
+.tile small{display:block;color:var(--t3);font-size:11px;line-height:15px}
+
+/* ---------- Abschnitt 3: ohne Notch ---------- */
+.nn{display:grid;grid-template-columns:300px minmax(0,1fr);gap:24px;align-items:start}
+.set{background:var(--isl);border-radius:16px;padding:18px;box-shadow:0 0 0 1px var(--hair)}
+.set h3{font-size:15px;margin-bottom:2px}
+.set .grp{font:600 11px/16px var(--font);letter-spacing:.5px;text-transform:uppercase;color:var(--t3);margin:16px 0 6px}
+.opt{display:flex;gap:10px;align-items:flex-start;width:100%;text-align:left;padding:7px 8px;border-radius:8px;color:var(--t2)}
+.opt:hover{background:var(--s2)}
+.opt i{flex:none;width:14px;height:14px;border-radius:50%;margin-top:3px;box-shadow:inset 0 0 0 1.5px var(--t3)}
+.opt[aria-checked=true]{color:var(--text)}
+.opt[aria-checked=true] i{box-shadow:inset 0 0 0 4px var(--accent)}
+.opt small{display:block;color:var(--t3);font-size:11px;line-height:15px}
+.scn{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.fr b{display:block;font-size:12px;margin-top:6px}.fr small{display:block;color:var(--t3);font-size:11px;line-height:15px}
+.desk2{display:flex;gap:6px;align-items:flex-end}
+.scr{position:relative;flex:1;aspect-ratio:16/10;border-radius:6px;overflow:hidden;background:linear-gradient(170deg,#1a2133,#12141d);box-shadow:0 0 0 2px #2a2c33}
+.scr.lap{flex:.8}
+.scr .mb{position:absolute;inset:0 0 auto 0;height:11px;background:rgba(8,9,12,.55);display:flex;align-items:center;padding:0 5px;gap:5px;font:600 6px/1 var(--font);color:#ccd}
+.scr .mb .sp{flex:1}
+.scr .mi{width:9px;height:9px;color:#ccd}
+.scr .mi .e{stroke:currentColor}
+.scr .mi.on .e{stroke:var(--lumi)}
+.scr .no{position:absolute;left:50%;top:0;width:44px;height:12px;margin-left:-22px;background:#000;border-radius:0 0 3px 3px;box-shadow:0 0 0 .5px rgba(255,255,255,.22)}
+.scr .no.glow{box-shadow:0 1px 0 0 var(--lumi),0 2px 5px var(--lumi)}
+.scr .pl{position:absolute;left:50%;top:15px;transform:translateX(-50%);height:13px;padding:0 7px;border-radius:7px;background:#000;color:#eee;font:500 6px/13px var(--font);white-space:nowrap;box-shadow:0 1px 0 0 var(--lumi),0 2px 6px rgba(231,198,140,.6)}
+.scr .me2{position:absolute;left:50%;top:10px;width:46px;height:1.5px;margin-left:-23px;background:var(--lumi);box-shadow:0 0 5px var(--lumi)}
+.scr .pn{position:absolute;top:14px;width:58%;height:66%;border-radius:6px;background:var(--isl);box-shadow:0 0 0 .5px rgba(255,255,255,.12),0 6px 16px rgba(0,0,0,.5)}
+.scr .pn::before{content:"";position:absolute;left:50%;top:0;width:30%;margin-left:-15%;height:1px;background:var(--lumi);box-shadow:0 0 4px var(--lumi);opacity:.6}
+.scr .pn::after{content:"";position:absolute;left:8%;right:8%;top:22%;height:30%;background:repeating-linear-gradient(180deg,rgba(255,255,255,.12) 0 1px,transparent 1px 7px)}
+.scr .pn.hang{top:0;border-radius:0 0 6px 6px}
+.scr .cur{position:absolute;right:22%;bottom:26%;width:0;height:0;border-left:4px solid #fff;border-top:3px solid transparent;border-bottom:3px solid transparent;transform:rotate(-30deg)}
+.base{height:4px;border-radius:0 0 4px 4px;background:#2a2c33;margin:0 -4%}
+.slab{flex:none;width:44px;height:5px;border-radius:2px;background:#2a2c33;margin-bottom:2px}
+
+/* ---------- Abschnitt 4: Icons ---------- */
+.icons{display:flex;gap:28px;flex-wrap:wrap;align-items:flex-end}
+.icons .c{text-align:center;font-size:11px;color:var(--t3)}
+.icons svg{display:block;margin:0 auto 6px}
+.mbs{display:grid;grid-template-columns:repeat(4,auto);gap:10px 22px;align-items:center;justify-content:start;margin-top:20px}
+.mbs .bar2{height:24px;padding:0 10px;border-radius:6px;display:flex;align-items:center;gap:10px;font-size:11px}
+.bar2.d{background:#1b1d24;color:#E9EAEE}.bar2.l{background:#E6E8EE;color:#16181D}
+.mbi .b{fill:none;stroke:currentColor;stroke-width:1.2;opacity:.55}
+.mbi .e{fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round}
+.mbi .e2{fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;opacity:.3}
+.d .mbi.has .e{stroke:var(--lumi)}.l .mbi.has .e{stroke:var(--lumi-ink)}
+.d .mbi.err .e{stroke:var(--warn)}.l .mbi.err .e{stroke:#B4584D}
+.mbs small{color:var(--t3);font-size:11px}
+
+/* ---------- Abschnitt 5 ---------- */
+.three{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:24px}
+.three p{color:var(--t2);margin-bottom:8px}
+.three h3{margin-bottom:6px}
+.risk h3{color:var(--warn)}
+.cmp{margin-top:20px;color:var(--t2)}
+.cmp li{margin:4px 0 4px 18px}
+
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+@media (max-width:820px){.nn,.three{grid-template-columns:1fr}.tiles,.scn{grid-template-columns:1fr 1fr}}
+</style>
+</head>
+<body>
+<main>
+<h1>Lichtsaum 1b – offen, ohne Notch, Icons</h1>
+<p class="lead">Weiterentwicklung des gewählten Lichtsaums. Geschlossen bleibt alles wie gehabt: in Ruhe nichts, bei Anlass leuchtet die Unterkante der Notch. Neu ist, was beim Öffnen aus dieser Kante wird, wie Lumi auf Bildschirmen ohne Notch erscheint und wie die Icons dazu passen.</p>
+
+<h2>1 · Übergang geschlossen → offen</h2>
+<div class="bar">
+  <div class="seg" role="group" aria-label="Erkennungszeichen offen" id="vseg"></div>
+  <span class="sp"></span>
+  <button class="btn pri" id="tog" aria-pressed="false">Öffnen</button>
+  <button class="btn" id="loop" aria-pressed="false">Automatisch abspielen</button>
+</div>
+<div class="bar"><div class="seg" role="group" aria-label="Zustand" id="sseg"></div></div>
+<div class="scroll"><div id="big"></div></div>
+<p class="note" id="vtext" style="margin-top:12px"></p>
+
+<h2>2 · Offenes Panel in den Zuständen</h2>
+<p class="note" style="margin-bottom:12px">Ausschnitt des oberen Panelrands, Variante wie oben gewählt. Der Zustand steht zusätzlich als Text in der Statuszeile, Farbe ist nur Information: Lumi-Licht, Korall nur bei Fehler.</p>
+<div class="tiles" id="tiles"></div>
+
+<h2>3 · Bildschirme ohne Notch</h2>
+<p class="note" style="margin-bottom:12px">Keine nachgebaute Notch. Ohne Notch ist in Ruhe nichts zu sehen; bei Anlass erscheint kurz eine Pille oben mittig auf dem Bildschirm, an dem gerade gearbeitet wird. Geöffnet hängt das Panel als schwebende Fläche unter der Menüleiste, mit derselben Naht. Das Menüleisten-Symbol ist auf jedem Bildschirm der verlässliche Zweitzugang.</p>
+<div class="nn">
+  <div class="set" role="group" aria-label="Einstellungen">
+    <h3>Wo erscheint Lumi?</h3>
+    <small class="note">Einstellungen › Darstellung</small>
+    <div class="grp">Bildschirm</div><div id="o-where"></div>
+    <div class="grp">Ohne Notch bei Anlass</div><div id="o-mode"></div>
+  </div>
+  <div>
+    <div class="bar" style="margin-top:0"><div class="seg" role="group" aria-label="Aufbau" id="kseg"></div></div>
+    <div class="scn" id="scn"></div>
+    <p class="note" id="ktext" style="margin-top:10px"></p>
+  </div>
+</div>
+
+<h2>4 · App-Icon und Menüleisten-Symbol</h2>
+<div class="icons" id="icons"></div>
+<div class="mbs" id="mbs"></div>
+<p class="note" style="margin-top:12px">Das App-Icon zeigt die Notch als Zunge mit leuchtender Unterkante und einem Hauch Lampenschein darunter. Das Menüleisten-Symbol ist ein Template-Symbol in Systemfarbe; nur die Kante färbt sich bei Anlass, im Fokus füllt sie sich.</p>
+
+<h2>5 · Einschätzung</h2>
+<div class="three">
+  <div><h3>Begründung</h3>
+    <p><b>Die Naht ist kein neues Zeichen, sondern dieselbe Linie am selben Ort:</b> Beim Öffnen wächst das Panel unter der Kante weg, das Licht bleibt stehen und dimmt. Dazu Lumi-Licht an wenigen festen Stellen und die Wortmarke klein im Notch-Streifen – so erkennt man Lumi offen, geschlossen und im Screenshot.</p></div>
+  <div class="risk"><h3>Risiko</h3>
+    <p>Eine 2 pt Linie mit 28 % Deckkraft kann übersehen werden, und Licht als Marke ist austauschbar (Siri, Gemini leuchten auch). Auf Bildschirmen ohne Notch kann die kurze Pille verpasst werden; deshalb bleibt das Menüleisten-Symbol Pflicht.</p></div>
+  <div><h3>Nutzertest muss klären</h3>
+    <p>1. Erkennen Nutzer Notch-Kante und offenes Panel als dasselbe Wesen (Naht gegen Kopflinie gegen Lampenschein)?</p>
+    <p>2. Wird die Naht im Ruhezustand bemerkt, ohne zu stören?</p>
+    <p>3. Wo soll Lumi bei zwei Bildschirmen erscheinen, und wird die Pille im Clamshell-Betrieb gesehen? (am echten Gerät, siehe HANDTEST)</p></div>
+</div>
+<ul class="cmp note">
+  <li>Zweiter Design-Agent: brachte die „Naht“ als stärkste Gegenidee, dazu Lampenschein, Lichtcaret und Tageslinie sowie die leuchtende Menüleisten-Kante für Bildschirme ohne Notch.</li>
+  <li>Übernommen: Naht (Empfehlung), Lampenschein als Vergleich, Menüleisten-Kante als Einstellung. Verworfen: Lichtcaret (verwechselbar mit dem Textcursor), Tageslinie (verschmilzt mit dem Kalender; später als Zusatz denkbar).</li>
+  <li>Kritik am bisherigen Mini-Notch-Zeichen im Panelkopf: es bildet die Hardware ab, statt das Licht fortzusetzen, und liest sich eher als „MacBook“ als als „Lumi“. Es entfällt.</li>
+</ul>
+</main>
+
+<script>
+const STATES=[['rest','Ruhe','Lumi ist bereit.'],['think','denkt','Lumi denkt nach …'],['listen','hört zu','Ich höre zu …'],['has','hat etwas','Design-Review mit Jana in 10 Min.'],['done','fertig','Antwort ist da.'],['error','Fehler','Kalender gerade nicht erreichbar.'],['focus','Fokus','Fokus · noch 18 Min.']];
+const VARS=[['naht','Naht','Die Kante bleibt beim Öffnen genau dort stehen, wo sie geschlossen leuchtet: 188 pt breit, 30 pt unter der Oberkante. Das Panel wächst unter ihr weg, die Linie dimmt auf 28 % und trägt alle Zustände weiter. Empfehlung.'],
+ ['kopf','Kopflinie','Das Licht fließt von der Kante nach unten und spannt sich als dünne Linie unter den Panelkopf, mit scharfer Vorderkante links und weichem Auslauf nach rechts (Vorschlag aus der Recherche).'],
+ ['lampe','Lampenschein','Die Notch wird zur Lampe: ein sehr schwacher Lichtkegel fällt ins Panel. Zustände über Wandern, Atmen und Neigen (Gegenidee des zweiten Agenten).']];
+let V='naht',S='rest';
+
+function panel(){return `<div class="isl"><div class="pnl">
+  <span class="wm">Lumi</span>
+  <div class="hd"><div><h3>Guten Morgen</h3><small>Donnerstag, 11. Dezember</small></div><span class="sp"></span><span class="pill">Fokus starten</span></div>
+  <div class="stt"></div>
+  <div class="bd"><div class="ccap">Heute</div>
+   <div class="row"><span class="tm">09:30</span><span>Team-Standup</span><span class="m">Arbeit</span></div>
+   <div class="row"><span class="tm">11:00</span><span>Design-Review mit Jana</span><span class="m">in 10 Min.</span></div>
+   <div class="row"><span class="tm">Offen</span><span>Rechnung an Kunde senden</span><span class="m">Aufgabe</span></div>
+   <div class="me">Was steht heute noch an?</div>
+   <div class="who">Lumi</div><div class="ans">Zwei Termine und eine offene Aufgabe. Das Review um 11 Uhr ist als Nächstes dran.</div></div>
+  <div class="fld">Frag Lumi …<span class="send" aria-hidden="true"><svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M6 10V2M2.5 5.5 6 2l3.5 3.5"/></svg></span></div>
+ </div></div>
+ <div class="mk"><i></i><b></b><u></u><s></s></div>`}
+function stage(open,cls=''){
+  return `<div class="stage ${cls}" data-v="${V}" data-s="${S}" data-open="${open}"><div class="mbar"><b>Lumi</b><span>Ablage</span><span>Bearbeiten</span><span class="sp"></span><span>Do 11. Dez.</span><span>10:50</span></div>${panel()}</div>`}
+function setStt(root,s){root.querySelectorAll('.stt').forEach(e=>e.textContent=STATES.find(x=>x[0]===s)[2])}
+
+const big=document.getElementById('big');
+big.innerHTML=stage(0);const st=big.firstChild;setStt(big,S);
+function seg(el,items,cur,on){el.innerHTML=items.map(([k,l])=>`<button data-k="${k}" aria-pressed="${k===cur}">${l}${k==='naht'?' <span class="star">★</span>':''}</button>`).join('');
+  el.querySelectorAll('button').forEach(b=>b.onclick=()=>{el.querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x===b));on(b.dataset.k)})}
+const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+let timers=[];
+function setOpen(o){
+  timers.forEach(clearTimeout);timers=[];
+  document.getElementById('tog').textContent=o?'Schließen':'Öffnen';
+  if(!o||reduce){st.dataset.open=o?1:0;delete st.dataset.phase;return}
+  st.dataset.phase='lift';
+  timers.push(setTimeout(()=>{st.dataset.open=1},140));
+  timers.push(setTimeout(()=>{delete st.dataset.phase},760));
+}
+document.getElementById('tog').onclick=()=>setOpen(st.dataset.open!=='1');
+let loopT=null;const lb=document.getElementById('loop');
+lb.onclick=()=>{if(loopT){clearInterval(loopT);loopT=null;lb.setAttribute('aria-pressed','false');return}
+  lb.setAttribute('aria-pressed','true');setOpen(st.dataset.open!=='1');loopT=setInterval(()=>setOpen(st.dataset.open!=='1'),3200)};
+function renderTiles(){
+  document.getElementById('tiles').innerHTML=STATES.filter(s=>s[0]!=='rest').map(([k,l,t])=>
+   `<div class="tile"><div class="mini">${stage(1,'instant').replace(`data-s="${S}"`,`data-s="${k}"`)}</div><b>${l}</b><small>${t}</small></div>`).join('');
+  document.querySelectorAll('#tiles .stage').forEach(e=>setStt(e,e.dataset.s));
+}
+seg(document.getElementById('vseg'),VARS,V,k=>{V=k;st.dataset.v=k;document.getElementById('vtext').textContent=VARS.find(x=>x[0]===k)[2];renderTiles()});
+seg(document.getElementById('sseg'),STATES,S,k=>{S=k;st.dataset.s=k;setStt(big,k)});
+document.getElementById('vtext').textContent=VARS[0][2];
+renderTiles();
+
+/* ---------- ohne Notch ---------- */
+const WHERE=[['active','Wo ich gerade arbeite','Bildschirm mit Mauszeiger bzw. aktivem Fenster (Standard)'],['builtin','Nur am eingebauten Bildschirm','Bei zugeklapptem Mac: am Hauptbildschirm'],['all','Auf allen Bildschirmen','Hinweise erscheinen überall gleichzeitig']];
+const MODE=[['pill','Kurze Pille oben mittig','Erscheint 4 s und verschwindet (Standard)'],['edge','Leuchtende Menüleisten-Kante','200 pt der Unterkante leuchten, ohne Form'],['icon','Nur Menüleisten-Symbol','Am ruhigsten, leicht zu übersehen']];
+const SCN=[['ext','Externer Monitor'],['old','Älterer Mac'],['clam','Clamshell'],['two','Zwei Bildschirme']];
+const KTXT={ext:'Studio Display ohne Notch, MacBook steht daneben, gearbeitet wird am Monitor.',old:'MacBook Air von 2019 ohne Notch: dieselbe Logik wie am externen Monitor.',clam:'Deckel zu, nur der externe Monitor läuft. Kein eingebauter Bildschirm, also gilt „ohne Notch“ – auch bei „Nur am eingebauten“.',two:'MacBook mit Notch links, Monitor rechts; der Mauszeiger steht rechts. Die Einstellung „Bildschirm“ entscheidet, wo Lumi erscheint.'};
+let W='active',M='pill',K='ext';
+function radios(id,items,cur,on){const el=document.getElementById(id);
+  el.innerHTML=items.map(([k,l,h])=>`<button class="opt" role="radio" data-k="${k}" aria-checked="${k===cur}"><i></i><span>${l}<small>${h}</small></span></button>`).join('');
+  el.querySelectorAll('.opt').forEach(b=>b.onclick=()=>{el.querySelectorAll('.opt').forEach(x=>x.setAttribute('aria-checked',x===b));on(b.dataset.k)})}
+const MI=`<svg class="mi" viewBox="0 0 16 16"><path d="M3 2H13V6Q13 9 10 9H6Q3 9 3 6Z" fill="none" stroke="currentColor" stroke-width="1.3" opacity=".6"/><path class="e" d="M4.5 12.5H11.5" stroke-width="2" stroke-linecap="round"/></svg>`;
+function scr(notch,phase,on,extra=''){
+  const ev=on&&phase==='event',op=on&&phase==='open';
+  let x='';
+  if(notch){x+=`<div class="no ${ev?'glow':''}"></div>`;if(op)x+=`<div class="pn hang" style="left:21%"></div>`}
+  else{
+    if(ev&&M==='pill')x+=`<div class="pl">Review in 10 Min.</div>`;
+    if(ev&&M==='edge')x+=`<div class="me2"></div>`;
+    if(op)x+=`<div class="pn" style="${M==='icon'?'right:3%':'left:21%'}"></div>`;
+  }
+  const mi=MI.replace('class="mi"',`class="mi ${ev?"on":""}"`);
+  return `<div class="scr ${extra}"><div class="mb"><span></span><span>Lumi</span><span class="sp"></span>${mi}<span>10:50</span></div>${x}${K==='two'&&!notch?'<i class="cur"></i>':''}</div>`;
+}
+function scene(phase){
+  if(K==='two'){
+    const onB=W!=='active',onE=W!=='builtin';
+    return `<div class="desk2"><div style="flex:.8">${scr(true,phase,onB,'lap')}<div class="base"></div></div>${scr(false,phase,onE)}</div>`}
+  if(K==='old')return `<div>${scr(false,phase,true)}<div class="base"></div></div>`;
+  if(K==='clam')return `<div class="desk2"><span class="slab" title="MacBook zugeklappt"></span>${scr(false,phase,true)}</div>`;
+  return `<div class="desk2">${scr(false,phase,true)}</div>`;
+}
+function renderScn(){
+  const lab={rest:['Ruhe','Nichts zu sehen, nur das Menüleisten-Symbol.'],event:['Anlass',M==='pill'?'Kurze Pille, dann wieder weg.':M==='edge'?'Die Menüleisten-Kante leuchtet kurz.':'Nur die Kante des Symbols färbt sich.'],open:['Offen',M==='icon'?'Panel klappt am Symbol auf.':'Panel hängt mittig unter der Menüleiste, mit Naht.']};
+  document.getElementById('scn').innerHTML=['rest','event','open'].map(p=>`<div class="fr">${scene(p)}<b>${lab[p][0]}</b><small>${lab[p][1]}</small></div>`).join('');
+  document.getElementById('ktext').textContent=KTXT[K];
+}
+radios('o-where',WHERE,W,k=>{W=k;renderScn()});
+radios('o-mode',MODE,M,k=>{M=k;renderScn()});
+seg(document.getElementById('kseg'),SCN,K,k=>{K=k;renderScn()});
+renderScn();
+
+/* ---------- Icons ---------- */
+const APP=`<svg viewBox="0 0 100 100"><defs><linearGradient id="ib" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1F2126"/><stop offset="1" stop-color="#07080A"/></linearGradient>
+ <radialGradient id="il" cx=".5" cy="0" r=".8"><stop offset="0" stop-color="#E7C68C" stop-opacity=".35"/><stop offset="1" stop-color="#E7C68C" stop-opacity="0"/></radialGradient>
+ <filter id="ifl" x="-20%" y="-200%" width="140%" height="500%"><feGaussianBlur stdDeviation="1.6"/></filter></defs>
+ <rect x="2" y="2" width="96" height="96" rx="23" fill="url(#ib)"/><rect x="2.5" y="2.5" width="95" height="95" rx="22.5" fill="none" stroke="#fff" stroke-opacity=".08"/>
+ <ellipse cx="50" cy="30" rx="34" ry="34" fill="url(#il)"/>
+ <path d="M28 2H72V20Q72 28 64 28H36Q28 28 28 20Z" fill="#000"/>
+ <path d="M33 28.5H67" stroke="#E7C68C" stroke-width="3" stroke-linecap="round" filter="url(#ifl)"/><path d="M33 28.5H67" stroke="#E7C68C" stroke-width="1.6" stroke-linecap="round"/></svg>`;
+document.getElementById('icons').innerHTML=[128,64,32,16].map(n=>`<div class="c">${APP.replace('<svg ',`<svg width="${n}" height="${n}" `)}${n} pt</div>`).join('')+
+ `<div class="c" style="background:#E6E8EE;border-radius:12px;padding:10px">${APP.replace('<svg ','<svg width="64" height="64" ')}<span style="color:#4A4F59">auf Hell</span></div>`;
+const MBI=(c,fill)=>`<svg class="mbi ${c}" width="${fill?64:16}" height="${fill?64:16}" viewBox="0 0 16 16"><path class="b" d="M3 2H13V6Q13 9 10 9H6Q3 9 3 6Z"/>${c==='foc'?'<path class="e2" d="M4.5 12.5H11.5"/><path class="e" d="M4.5 12.5H8.5" style="stroke:var(--lumi)"/>':'<path class="e" d="M4.5 12.5H11.5"/>'}</svg>`;
+const MS=[['','Ruhe'],['has','hat etwas'],['err','Fehler'],['foc','Fokus läuft']];
+document.getElementById('mbs').innerHTML=MS.map(([c,l])=>`<div><div class="bar2 d">${MBI(c)}<span>10:50</span></div></div>`).join('')+
+ MS.map(([c,l])=>`<div><div class="bar2 l">${MBI(c)}<span>10:50</span></div></div>`).join('')+
+ MS.map(([c,l])=>`<div><div class="bar2 d" style="height:auto;padding:8px">${MBI(c,1)}</div><small>${l}, 4-fach</small></div>`).join('');
+</script>
+</body>
+</html>

@@ -44,6 +44,16 @@ main.one figure{display:none}main.one figure.on{display:flex}
   <button data-i="13" aria-pressed="false">Heute 3b Zeitleiste</button>
   <button data-i="14" aria-pressed="false">Heute 4b Eine Sache</button>
   <button data-i="15" aria-pressed="false">Heute 3c Zeitleiste ruhiger</button>
+  <button data-i="16" aria-pressed="false">Maskottchen neu</button>
+  <button data-i="17" aria-pressed="false">Maskottchen 1 Lichtsaum</button>
+  <button data-i="18" aria-pressed="false">Maskottchen 2 Kiesel</button>
+  <button data-i="19" aria-pressed="false">Maskottchen 3 Lichtring</button>
+  <button data-i="20" aria-pressed="false">Maskottchen 4 Takt</button>
+  <button data-i="21" aria-pressed="false">Maskottchen 5 Glimmer</button>
+  <button data-i="22" aria-pressed="false">Maskottchen 1b Lichtsaum offen</button>
+  <button data-i="23" aria-pressed="false">Maskottchen 1c Saum zu, Schein offen</button>
+  <button data-i="24" aria-pressed="false">Maskottchen 1d Helles Design</button>
+  <button data-i="25" aria-pressed="false">Einstellungen Licht und Theme</button>
   <span class="sp"></span>
   <button id="grid" aria-pressed="false">Alle vier nebeneinander</button>
 </header>
@@ -65,6 +75,16 @@ main.one figure{display:none}main.one figure.on{display:flex}
   <figure><figcaption>Heute 3b · Zeitleiste (voller Tag)</figcaption><iframe src="heute-3b-zeitleiste.html" title="Heute-Konzept 3b"></iframe></figure>
   <figure><figcaption>Heute 4b · Eine Sache (voller Tag)</figcaption><iframe src="heute-4b-eins.html" title="Heute-Konzept 4b"></iframe></figure>
   <figure><figcaption>Heute 3c · Zeitleiste, ruhiger</figcaption><iframe src="heute-3c-zeitleiste.html" title="Heute-Konzept 3c"></iframe></figure>
+  <figure><figcaption>Maskottchen neu · fünf Richtungen</figcaption><iframe src="maskottchen-neu.html" title="Maskottchen neu"></iframe></figure>
+  <figure><figcaption>Maskottchen 1 · Lichtsaum</figcaption><iframe src="maskottchen-1-lichtsaum.html" title="Maskottchen Lichtsaum"></iframe></figure>
+  <figure><figcaption>Maskottchen 2 · Kiesel</figcaption><iframe src="maskottchen-2-kiesel.html" title="Maskottchen Kiesel"></iframe></figure>
+  <figure><figcaption>Maskottchen 3 · Lichtring (Empfehlung)</figcaption><iframe src="maskottchen-3-lichtring.html" title="Maskottchen Lichtring"></iframe></figure>
+  <figure><figcaption>Maskottchen 4 · Takt</figcaption><iframe src="maskottchen-4-takt.html" title="Maskottchen Takt"></iframe></figure>
+  <figure><figcaption>Maskottchen 5 · Glimmer</figcaption><iframe src="maskottchen-5-glimmer.html" title="Maskottchen Glimmer"></iframe></figure>
+  <figure><figcaption>Maskottchen 1b · Lichtsaum: offen, ohne Notch, Icons</figcaption><iframe src="maskottchen-1b-lichtsaum.html" title="Maskottchen Lichtsaum 1b"></iframe></figure>
+  <figure><figcaption>Maskottchen 1c · zu: Lichtsaum, offen: Lampenschein</figcaption><iframe src="maskottchen-1c-lampenschein.html" title="Maskottchen Lampenschein 1c"></iframe></figure>
+  <figure><figcaption>Maskottchen 1d · helles Design (Referenz dunkel aus 1c)</figcaption><iframe src="maskottchen-1d-hell.html" title="Maskottchen helles Design 1d"></iframe></figure>
+  <figure><figcaption>Einstellungen · Theme „Mitternacht“ und Lichtfarben</figcaption><iframe src="einstellungen-licht-theme.html" title="Einstellungen Licht und Theme"></iframe></figure>
   <figure><figcaption>Kalender · Übersicht (3 Varianten, oben umschalten)</figcaption><iframe src="kalender-uebersicht.html" title="Kalender-Übersicht"></iframe></figure>
   <figure><figcaption>Kalender · Übersicht: Anzeige wählen (Termine, Aufgaben, Geburtstage, Kalender)</figcaption><iframe src="kalender-anzeige.html" title="Kalender – Anzeige wählen"></iframe></figure>
 </main>
@@ -85,7 +105,17 @@ const txt=[
  "Heute 4 – Eine Sache: das Nächste groß mit Fokus-Knopf, der nächste Termin darunter, alles andere einen Klick entfernt.",
  "Heute 3b – Zeitleiste, voller Tag um 11:20: Briefing nur am Morgen (Schalter „Briefing schon gehört“), Fokus als leiser Textknopf an der Jetzt-Linie.",
  "Heute 4b – Eine Sache, voller Tag um 11:20: Briefing nur am Morgen, Fokus leise, Aufgaben / Termine / Überfällig öffnen volle Listen.",
- "Heute 3c – Zeitleiste, ruhiger: eine Kopfzeile, Vergangenes und Überfälliges je als eine leise Zeile, Meta nur bei Jetzt und Als Nächstes, Dauer und Mitschreiben beim Darüberfahren."
+ "Heute 3c – Zeitleiste, ruhiger: eine Kopfzeile, Vergangenes und Überfälliges je als eine leise Zeile, Meta nur bei Jetzt und Als Nächstes, Dauer und Mitschreiben beim Darüberfahren.",
+ "Maskottchen neu – fünf erwachsene Richtungen (Lichtsaum, Kiesel, Lichtring, Takt, Glimmer) mit Notch-Ruhezustand, sieben Zuständen, App-Icon und Empfehlung. Recherche: docs/design-team/E-maskottchen-markt.md",
+ "Lichtsaum im Einsatz: Notch bleibt in Ruhe leer, bei Anlass leuchtet die Unterkante.",
+ "Kiesel im Einsatz: reduzierte Figur, schaut nur bei Anlass aus der Notch.",
+ "Lichtring im Einsatz (Empfehlung): warmer Ring, Notch wird bei Anlass rechts breiter.",
+ "Takt im Einsatz: drei Lichtpunkte, Zustand über Rhythmus.",
+ "Glimmer im Einsatz: Lichtpunkt in kleinem Ohr neben der Notch, Bewegung zeigt Absicht.",
+ "Lichtsaum 1b: Übergang geschlossen → offen mit drei Erkennungszeichen (Naht als Empfehlung, Kopflinie, Lampenschein), Zustände im offenen Panel, Bildschirme ohne Notch mit Einstellung „Wo erscheint Lumi?“, App- und Menüleisten-Icon.",
+ "1c – Notch zu: Lichtsaum, Notch offen: Lampenschein. vier ruhige Lichtfarben statt Gold (Mondweiß als Empfehlung), drei Lösungen für das helle Design (Halbschatten als Empfehlung, Linie, Kontur), hell und dunkel nebeneinander mit Übergang und Zuständen, Pille, Menüleisten-Symbol und App-Icon.",
+ "1d – helles Design: drei sichtbare, ruhige Lösungen (Innenglimmen als Empfehlung, Perlsaum, Kopftönung) neben der dunklen Referenz aus 1c: Notch zu, Übergang, Zustände, Pille und Menüleisten-Symbol.",
+ "Einstellungen: neues dunkles Theme „Mitternacht“ aus dem Desktop-Nachtblau (Tokens mit Kontrastprüfung) und Gruppe „Licht“ mit Voreinstellungen für dunkles und helles Design, eigenem Farbkreis, Sichtbarkeits-Hinweis und Live-Vorschau."
 ];
 const m=document.getElementById('m'),bs=[...document.querySelectorAll('button[data-i]')],fs=[...m.children],g=document.getElementById('grid'),info=document.getElementById('info');
 let cur=0;

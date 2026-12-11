@@ -1,0 +1,373 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Lumi – Maskottchen 2 „Kiesel“ im Einsatz</title>
+<style>
+/* Tokens aus 5-ruhig-flow.html; einzige neue Farbe: Lumi-Licht als Akzent des Zeichens */
+:root{
+  --isl:#050506; --s1:#101114; --s2:#17181C; --s3:#202228;
+  --text:#F4F1EA; --t2:#B4B8C0; --t3:#8E939C;
+  --accent:#7EA6E8; --warn:#D9958B; --hair:rgba(255,255,255,.08);
+  --lumi:#E7C68C; --lumi-ink:#9A6B22;
+  --d1:180ms; --d2:320ms; --d3:520ms; --ease:cubic-bezier(.22,.7,.2,1);
+  --font:-apple-system,"SF Pro Text","SF Pro",system-ui,"Segoe UI",sans-serif;
+}
+*{box-sizing:border-box;margin:0}
+body{background:#0b0c0f;color:var(--text);font:400 13px/20px var(--font);-webkit-font-smoothing:antialiased;padding:40px 24px 80px}
+.wrap{max-width:900px;margin:0 auto}
+h1{font:600 22px/30px var(--font)}
+h2{font:600 17px/24px var(--font);margin:44px 0 4px}
+h3{font:600 11px/16px var(--font);letter-spacing:.4px;text-transform:uppercase;color:var(--t3);margin:0 0 8px}
+p{color:var(--t2);max-width:700px}
+.mut{color:var(--t3)}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:6px}
+.sec{background:var(--s1);border-radius:16px;box-shadow:0 0 0 1px var(--hair);padding:24px;margin-top:14px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.pill{height:30px;padding:0 13px;border-radius:999px;background:var(--s2);color:var(--t2);font-size:12px;transition:background var(--d1) var(--ease),color var(--d1) var(--ease)}
+.pill:hover{background:var(--s3);color:var(--text)}
+.pill[aria-pressed=true]{background:var(--text);color:#0B0C0E;font-weight:600}
+.sp{flex:1}
+svg *{transform-box:fill-box;transform-origin:center}
+
+/* ---------- Desktop + Notch, 1 CSS-px = 1 pt ---------- */
+.desk{position:relative;height:104px;border-radius:12px;overflow:hidden;margin-top:14px;transition:height var(--d2) var(--ease)}
+.desk.light{background:linear-gradient(170deg,#e4e9f3,#e9e7f1 55%,#eee9ee)}
+.desk.dark{background:linear-gradient(170deg,#0c0f17,#12141d 55%,#0e0f16)}
+.desk.zoom{height:186px}
+.zoomer{position:absolute;inset:0 0 auto 0;height:104px;transform-origin:50% 0;transition:transform var(--d3) var(--ease)}
+.desk.zoom .zoomer{transform:scale(2)}
+.mb{position:absolute;inset:0 0 auto 0;height:32px;display:flex;align-items:center;gap:16px;padding:0 14px;font-size:12px}
+.light .mb{color:#1b1d22;background:rgba(255,255,255,.42)}
+.dark .mb{color:rgba(255,255,255,.86);background:rgba(0,0,0,.22)}
+.mb b{font-weight:600}
+.mb .sp{flex:1}
+.mb svg{display:block}
+.notch{position:absolute;top:0;left:50%;height:32px;width:200px;margin-left:-100px;background:#000;border-radius:0 0 10px 10px;
+  transition:margin-left var(--d2) var(--ease),width var(--d2) var(--ease)}
+.notch .cam{position:absolute;right:97px;top:11px;width:6px;height:6px;border-radius:50%;background:#16181d}
+.notch .slot{position:absolute;left:2px;top:2px;width:28px;height:28px;display:flex;align-items:center;opacity:0;transform:translateX(14px) scale(.8);
+  transition:opacity var(--d2) var(--ease),transform var(--d2) var(--ease)}
+.notch .slot svg{width:28px;height:28px;flex:none;overflow:visible}
+.notch .lbl{font:600 10.5px/1 var(--font);color:var(--t2);white-space:nowrap;margin-left:2px;opacity:0;display:none}
+.notch .edge{position:absolute;left:0;right:0;bottom:0;height:1.5px;border-radius:0 0 10px 10px;background:var(--lumi);opacity:0;transition:opacity var(--d2) var(--ease)}
+.notch.open{margin-left:-130px;width:230px}
+.notch.open .slot{opacity:1;transform:none}
+/* Variante A: Kurztext im Ohr */
+.v1 .notch.open.hasl{margin-left:-166px;width:266px}
+.v1 .notch.hasl .lbl{display:block;opacity:1}
+/* Variante B: Lichtrand */
+.v2 .notch.open .edge{opacity:.75}
+.v2 .notch.open[data-warn] .edge{background:var(--warn)}
+.v2 .notch.open .slot svg{filter:drop-shadow(0 0 3px rgba(231,198,140,.45))}
+.deskcap{position:absolute;right:12px;bottom:8px;font-size:11px;z-index:2}
+.light .deskcap{color:#4A4F59}.dark .deskcap{color:var(--t3)}
+
+/* ---------- Szenen ---------- */
+.scenes{display:flex;flex-wrap:wrap;gap:6px;margin-top:14px}
+.scene-text{margin-top:14px;min-height:62px}
+.scene-text b{display:block;font:600 15px/22px var(--font)}
+.scene-text p{margin-top:2px}
+.tag{display:inline-block;font-size:11px;color:var(--t3);margin-top:4px}
+
+/* ---------- Kiesel-Animationen (aus maskottchen-neu.html) ---------- */
+@keyframes breathe{50%{transform:scale(1.03)}}
+@keyframes fade{50%{opacity:.7}}
+@keyframes shake{0%,100%{transform:none}3%{transform:translateX(-2px)}6%{transform:translateX(2px)}9%{transform:translateX(-1px)}12%{transform:none}}
+.kiesel .k-body{transform-origin:50% 100%;animation:breathe 6s ease-in-out infinite}
+.kiesel .k-look{transition:transform var(--d2) var(--ease)}
+.kiesel .k-eyes{animation:blink 7s infinite}
+.kiesel .k-eye{transition:transform var(--d2) var(--ease)}
+.kiesel .k-dot{opacity:0;fill:var(--lumi)}
+.kiesel .k-ring{opacity:0}
+@keyframes blink{0%,94%,100%{transform:none}96.5%{transform:scaleY(.12)}}
+.kiesel[data-s=think] .k-look{transform:translate(2px,-2.5px)}
+.kiesel[data-s=think] .k-body{animation:tilt 3.2s ease-in-out infinite}
+@keyframes tilt{0%,100%{transform:rotate(-3deg)}50%{transform:rotate(3deg)}}
+.kiesel[data-s=listen] .k-body{transform:scale(1.06) translateY(-1px);animation:none}
+.kiesel[data-s=listen] .k-eye{transform:scale(1.25)}
+.kiesel[data-s=listen] .k-ring{opacity:.35;animation:fade 2.6s ease-in-out infinite}
+.kiesel[data-s=has] .k-look{transform:translate(3px,-1px)}
+.kiesel[data-s=has] .k-dot{opacity:1;animation:pop 4s var(--ease) infinite}
+.kiesel[data-s=has] .k-body{animation:hop 4s var(--ease) infinite}
+@keyframes pop{0%{transform:scale(0)}10%{transform:scale(1.3)}20%,100%{transform:scale(1)}}
+@keyframes hop{0%,100%{transform:none}8%{transform:translateY(-2px)}16%{transform:none}}
+.kiesel[data-s=done] .k-body{animation:nod 3.5s var(--ease) infinite}
+.kiesel[data-s=done] .k-eyes{animation:shut 3.5s var(--ease) infinite}
+@keyframes nod{0%,100%{transform:none}8%{transform:scale(1.06,.9)}18%{transform:scale(.97,1.04)}26%{transform:none}}
+@keyframes shut{0%,4%,40%,100%{transform:none}10%,30%{transform:scaleY(.15)}}
+.kiesel[data-s=error] .k-body{animation:shake 3.5s var(--ease) infinite}
+.kiesel[data-s=error] .k-eye{transform:scaleY(.35)}
+.kiesel[data-s=error] .k-dot{opacity:1;fill:var(--warn)}
+.kiesel[data-s=focus] .k-eye{transform:scaleY(.12)}
+.kiesel[data-s=focus] .k-eyes{animation:none}
+.kiesel[data-s=focus] .k-body{opacity:.55;animation:breathe 9s ease-in-out infinite}
+.kiesel[data-s=night] .k-eye{transform:scaleY(.12)}
+.kiesel[data-s=night] .k-eyes{animation:none}
+.kiesel[data-s=night] .k-body{opacity:.45;transform:translateY(1px);animation:breathe 9s ease-in-out infinite}
+
+/* ---------- Geöffnete Notch (Ruhig Flow) ---------- */
+.openwrap{--o-isl:#050506;--o-s2:#17181C;--o-text:#F4F1EA;--o-t2:#B4B8C0;--o-t3:#8E939C;--o-hair:rgba(255,255,255,.08);--o-accent:#7EA6E8;--o-warn:#D9958B;
+  margin-top:14px;border-radius:14px;padding:0 24px 0;background:linear-gradient(170deg,#0c0f17,#12141d)}
+.openwrap.light{--o-isl:#FBFBFC;--o-s2:#F0F1F4;--o-text:#16181D;--o-t2:#4A4F59;--o-t3:#636874;--o-hair:rgba(0,0,0,.08);--o-accent:#2F5FB8;--o-warn:#B4584D;
+  background:linear-gradient(170deg,#e4e9f3,#e9e7f1 55%,#eee9ee)}
+.island{position:relative;width:min(640px,100%);margin:0 auto;background:var(--o-isl);color:var(--o-text);border-radius:0 0 26px 26px;padding:18px 24px 18px;
+  box-shadow:0 0 0 1px var(--o-hair),0 24px 60px rgba(0,0,0,.35)}
+.hd{display:flex;align-items:center;gap:12px;height:44px}
+.hd .pearl{position:relative;width:44px;height:44px;display:grid;place-items:center;flex:none}
+.hd .pearl svg{width:38px;height:38px;overflow:visible}
+.light-on .hd .pearl svg{filter:drop-shadow(0 0 1px rgba(0,0,0,.4))}
+.hd b{font:600 17px/22px var(--font);display:block}
+.hd small{color:var(--o-t3);font-size:12px}
+.hd .sp{flex:1}
+.hd .chip{height:28px;padding:0 12px;border-radius:999px;background:var(--o-s2);color:var(--o-t2);font-size:12px;display:inline-flex;align-items:center}
+.o-h3{font:600 11px/16px var(--font);letter-spacing:.4px;text-transform:uppercase;color:var(--o-t3);margin:20px 0 6px}
+.ev{display:grid;grid-template-columns:52px 1fr auto;align-items:center;gap:10px;height:40px;border-bottom:1px solid var(--o-hair);font-size:13px;color:var(--o-text)}
+.ev:last-child{border-bottom:0}
+.ev time{color:var(--o-t3);font-variant-numeric:tabular-nums}
+.ev em{font-style:normal;font-size:12px;color:var(--o-t3)}
+.ev.hot em{color:var(--o-accent)}
+.ev.hot span{font-weight:600}
+.ev.done span{text-decoration:line-through;color:var(--o-t3)}
+.chat{margin-top:16px;height:44px;border-radius:999px;background:var(--o-s2);display:flex;align-items:center;padding:0 8px 0 18px;gap:10px;color:var(--o-t3);font-size:13px}
+.chat span{flex:1;transition:color var(--d1) var(--ease)}
+.chat.err span{color:var(--o-warn)}
+.chat i{width:30px;height:30px;border-radius:50%;background:var(--o-isl);display:grid;place-items:center;font-style:normal;color:var(--o-t2);font-size:13px}
+.legend{margin-top:12px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+.legend p{font-size:12px}
+
+/* ---------- Icon ---------- */
+.icons{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:20px;margin-top:14px}
+.dockbox{border-radius:14px;height:150px;position:relative;overflow:hidden;background:linear-gradient(170deg,#1c2233,#12141d)}
+.dock2{position:absolute;left:50%;bottom:16px;transform:translateX(-50%);display:flex;gap:10px;padding:9px 11px;border-radius:22px;background:rgba(255,255,255,.07);box-shadow:inset 0 0 0 1px rgba(255,255,255,.08);align-items:flex-end}
+.dock2 i{width:48px;height:48px;border-radius:12px;background:linear-gradient(160deg,rgba(255,255,255,.16),rgba(255,255,255,.05))}
+.dock2 svg{display:block;width:60px;height:60px;margin-top:-6px;filter:drop-shadow(0 4px 8px rgba(0,0,0,.45))}
+.mbs{display:grid;gap:10px}
+.mbs div{border-radius:10px;height:68px;display:flex;align-items:center;justify-content:space-between;padding:0 18px;font-size:12px}
+.mbs .l{background:#e8eaf0;color:#1b1d22}
+.mbs .d{background:#1a1c23;color:rgba(255,255,255,.86)}
+.mbs .ic{display:flex;gap:18px;align-items:center}
+.mbs .z{width:64px;height:64px}
+
+/* ---------- Bewertung ---------- */
+.eval{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:24px;margin-top:14px}
+.eval ul{padding-left:16px;color:var(--t2)}
+.eval li{margin:6px 0}
+.risk h3{color:var(--warn)}
+.varbtns{display:grid;gap:8px;margin-top:4px}
+.varbtns button{text-align:left;padding:10px 12px;border-radius:12px;background:var(--s2);color:var(--t2);font-size:12px;line-height:17px;transition:background var(--d1) var(--ease)}
+.varbtns button:hover{background:var(--s3)}
+.varbtns button[aria-pressed=true]{box-shadow:inset 0 0 0 1px var(--lumi);color:var(--text)}
+.varbtns b{display:block;color:var(--text);font-weight:600}
+
+@media (max-width:760px){.icons,.eval,.legend{grid-template-columns:1fr}}
+@media (prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation:none!important;transition-duration:.01ms!important}
+}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+  <linearGradient id="peb" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#E9EBEF"/><stop offset="1" stop-color="#9CA2AD"/></linearGradient>
+</defs></svg>
+
+<div class="wrap">
+  <h1>Richtung 2 „Kiesel“ – im Einsatz</h1>
+  <p style="margin-top:6px">Ein grauer Kiesel mit zwei Punkt-Augen. Er schaut nur bei Anlass aus einer 30 pt breiten Erweiterung links der Notch und zieht sich danach zurück. Charakter entsteht allein über Haltung und Blick; die einzige Farbe ist das Lumi-Licht (Punkt) und die Warnfarbe.</p>
+
+  <h2>1 · Die geschlossene Notch im Alltag</h2>
+  <p>Echte Größen: Notch 200 × 32 pt, 1 px = 1 pt. Wähle eine Situation oder lass sie automatisch durchlaufen.</p>
+  <div class="sec" id="stage">
+    <div class="row">
+      <button class="pill" id="bTheme" aria-pressed="false">Heller Desktop</button>
+      <button class="pill" id="bZoom" aria-pressed="false">Lupe 2×</button>
+      <span class="sp"></span>
+      <button class="pill" id="bAuto" aria-pressed="false">▶ Automatisch abspielen</button>
+    </div>
+    <div class="desk dark" id="desk">
+      <div class="zoomer">
+        <div class="mb"><b>&#63743;</b><b>Notizen</b><span>Ablage</span><span>Bearbeiten</span><span class="sp"></span><span id="mbIcon"></span><span>Do. 11. Dez.&nbsp; 09:41</span></div>
+        <div class="notch" id="notch"><div class="slot" id="slot"></div><div class="cam"></div><div class="edge"></div></div>
+      </div>
+      <span class="deskcap" id="deskcap"></span>
+    </div>
+    <div class="scenes" id="scenes" role="group" aria-label="Szenen"></div>
+    <div class="scene-text" aria-live="polite"><b id="sTitle"></b><p id="sText"></p><span class="tag" id="sTag"></span></div>
+  </div>
+
+  <h2>2 · Dieselbe Figur in der geöffneten Notch</h2>
+  <p>Im Panel braucht es kein Ohr: Der Kiesel sitzt dauerhaft links in der Kopfzeile (38 pt) und spiegelt den gewählten Zustand. Beim Öffnen wandert er aus dem Ohr dorthin; beim Schließen zurück oder ganz weg.</p>
+  <div class="openwrap" id="openwrap">
+    <div class="island" id="island">
+      <div class="hd">
+        <div class="pearl"><svg class="kiesel" id="openK" data-s="rest" viewBox="0 0 40 40" aria-hidden="true"></svg></div>
+        <div><b>Guten Morgen</b><small>Donnerstag, 11. Dezember</small></div>
+        <span class="sp"></span><span class="chip">Fokus</span><span class="chip">Einstellungen</span>
+      </div>
+      <div class="o-h3">Heute</div>
+      <div id="evs"></div>
+      <div class="chat" id="chat"><span id="chatT">Frag Lumi etwas …</span><i>&#127908;</i></div>
+    </div>
+  </div>
+  <div class="legend">
+    <p><b style="color:var(--text)">Sitz</b><br>Kopfzeile links, vertikal zur Titelzeile mittig. 6 pt Luft zum Text.</p>
+    <p><b style="color:var(--text)">Aussehen</b><br>Grauer Verlauf, helle Kante oben, zwei dunkle Punkte. Keine Rahmen, keine Karte dahinter.</p>
+    <p><b style="color:var(--text)">Hell/Dunkel</b><br>Auf hellem Panel bekommt er einen 1 pt dunklen Schatten, damit der graue Körper nicht verschwimmt.</p>
+  </div>
+
+  <h2>3 · App-Icon und Menüleiste</h2>
+  <p>Dock: der Kiesel auf dunklem Grund mit Lumi-Licht. Menüleiste: einfarbige Template-Variante in 16 pt mit ausgeschnittenen Augen.</p>
+  <div class="icons">
+    <div class="dockbox"><div class="dock2"><i></i><i></i><span id="dockIcon"></span><i></i><i></i></div></div>
+    <div class="mbs">
+      <div class="l"><span>Hell · 16 pt</span><span class="ic"><span id="tpl1"></span><span id="tplz1"></span></span></div>
+      <div class="d"><span>Dunkel · 16 pt</span><span class="ic"><span id="tpl2"></span><span id="tplz2"></span></span></div>
+    </div>
+  </div>
+
+  <h2>4 · Einschätzung</h2>
+  <div class="sec">
+    <div class="eval">
+      <div><h3>Was ist gut</h3><ul>
+        <li>Nichts in Ruhe: keine Dauerpräsenz, keine Ablenkung beim Arbeiten.</li>
+        <li>Der Blick trägt die Aussage (grübelnd, aufmerksam, nickend) ohne Farbe oder Zubehör.</li>
+        <li>Wärme ohne Kostüm; Wiedererkennung zwischen Notch, Panel und Icon.</li>
+      </ul></div>
+      <div class="risk"><h3>Risiko</h3><ul>
+        <li>Bei 28 pt sind Blickwechsel nur knapp lesbar, besonders „denkt“ gegen „hat etwas“.</li>
+        <li>Bleibt eine Figur mit Gesicht: für manche „Blob mit Augen“.</li>
+        <li>Das Ohr verbreitert die Notch um 30 pt; bei vollen Menüleisten kann es Symbole verdecken.</li>
+      </ul></div>
+      <div><h3>Was ich noch drehen würde</h3>
+        <div class="varbtns" id="vars"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+const $=s=>document.querySelector(s);
+const PEB='M7 25c0-8 6-14 14-14s12 6 12 13c0 6-5 9-13 9S7 31 7 25z';
+function kiesel(eye){
+  return `<circle class="k-ring" cx="20" cy="22" r="15" fill="none" stroke="#E9EBEF" stroke-width=".8"/>
+ <g class="k-body"><path d="${PEB}" fill="url(#peb)"/>
+ <path d="M12.5 18c2-3 5-4 8-4" stroke="#fff" stroke-opacity=".7" stroke-width="1.3" fill="none" stroke-linecap="round"/>
+ <g class="k-look"><g class="k-eyes"><circle class="k-eye" cx="17.5" cy="23" r="${eye}" fill="#1A1C21"/><circle class="k-eye" cx="24.5" cy="23" r="${eye}" fill="#1A1C21"/></g></g></g>
+ <circle class="k-dot" cx="35" cy="12" r="2.4"/>`;
+}
+const SCENES=[
+ {id:'rest',  name:'Ruhe', s:'rest', ear:false,
+  t:'Alles ruhig',  x:'Nichts zu sehen. Die Notch ist exakt die Hardware, kein Ohr, kein Zeichen. Lumi wartet.', tag:'Ohr: zu · Zeichen: keines',
+  chat:'Frag Lumi etwas …'},
+ {id:'think', name:'Lumi denkt', s:'think', ear:true,
+  t:'Lumi denkt', x:'Die Antwort auf deine Frage wird geschrieben. Der Kiesel schaut nach oben rechts und wiegt sich leicht. Sobald der Text da ist, zieht er sich zurück.', tag:'Ohr: auf · Blick nach oben · Wiegen 3 s',
+  chat:'Lumi denkt …'},
+ {id:'listen', name:'Hört zu', s:'listen', ear:true,
+  t:'Lumi hört zu', x:'Du sprichst. Der Kiesel richtet sich auf, die Augen werden größer, ein feiner Ring atmet um ihn.', tag:'Ohr: auf · Augen 125 % · Ring atmet',
+  chat:'Ich höre zu …'},
+ {id:'has', name:'Hat etwas', s:'has', ear:true, label:'10 Min',
+  t:'Lumi hat etwas für dich', x:'„Zahnarzt in 10 Minuten.“ Der Kiesel hüpft einmal, schaut zur Notch und zeigt einen Lumi-Licht-Punkt. Ein Klick öffnet den Termin.', tag:'Ohr: auf · kleiner Hüpfer · Punkt in Lumi-Licht',
+  chat:'Zahnarzt in 10 Minuten'},
+ {id:'done', name:'Fertig', s:'done', ear:true, label:'Fertig', autoClose:3200,
+  t:'Aufgabe erledigt', x:'„Angebot schreiben“ ist abgehakt. Der Kiesel nickt und blinzelt langsam, nach drei Sekunden verschwindet er wieder.', tag:'Ohr: auf, schließt nach 3 s · Nicken',
+  chat:'Aufgabe erledigt'},
+ {id:'error', name:'Fehler', s:'error', ear:true, label:'Offline', warn:true,
+  t:'Keine Verbindung', x:'Das Modell ist nicht erreichbar. Der Kiesel schüttelt sich kurz, die Augen werden schmal, der Punkt wird zur Warnfarbe. Das Briefing funktioniert weiter ohne Netz.', tag:'Ohr: auf · Schütteln · Punkt in Warnfarbe',
+  chat:'Keine Verbindung', err:true},
+ {id:'focus', name:'Fokus', s:'focus', ear:true, label:'24:10', timer:true,
+  t:'Fokus läuft', x:'Der Kiesel hat die Augen zu und ist gedämpft. Das Ohr bleibt als stille Anzeige offen, bis der Timer endet. Er stört nicht.', tag:'Ohr: bleibt auf · Augen zu · 55 % Deckkraft',
+  chat:'Fokus – noch 24 Minuten'},
+ {id:'night', name:'Nacht', s:'night', ear:true, label:'', autoClose:3600,
+  t:'Nacht: Lumi schläft', x:'Beim Feierabend legt sich der Kiesel kurz schlafen und verschwindet dann. Nachts bleibt die Notch komplett still, bis du sie öffnest.', tag:'Ohr: kurz auf, dann zu · Augen zu · 45 %',
+  chat:'Gute Nacht'}
+];
+const EVS=[['09:30','Team-Abstimmung','Kalender'],['11:00','Zahnarzt','Termin'],['14:00','Angebot schreiben','Aufgabe'],['18:30','Laufen gehen','Gewohnheit']];
+
+let cur=0,eyeR=1.5,timerId=null,closeId=null,autoId=null,secs=24*60+10;
+const notch=$('#notch'),slot=$('#slot'),desk=$('#desk');
+
+function renderKiesel(){
+  slot.innerHTML=`<svg class="kiesel" data-s="rest" viewBox="0 0 40 40" aria-hidden="true">${kiesel(eyeR)}</svg><span class="lbl" id="lbl"></span>`;
+  $('#openK').innerHTML=kiesel(eyeR);
+}
+const fmt=n=>String(Math.floor(n/60)).padStart(2,'0')+':'+String(n%60).padStart(2,'0');
+function setScene(i){
+  cur=i;const sc=SCENES[i];
+  clearInterval(timerId);clearTimeout(closeId);
+  slot.firstChild.dataset.s=sc.s;$('#openK').dataset.s=sc.s;
+  const lbl=$('#lbl');lbl.textContent=sc.label||'';
+  notch.classList.toggle('open',sc.ear);
+  notch.classList.toggle('hasl',!!sc.label);
+  if(sc.warn)notch.setAttribute('data-warn','');else notch.removeAttribute('data-warn');
+  if(sc.timer){secs=24*60+10;timerId=setInterval(()=>{secs=Math.max(0,secs-1);lbl.textContent=fmt(secs)},1000)}
+  if(sc.autoClose)closeId=setTimeout(()=>{notch.classList.remove('open','hasl')},sc.autoClose);
+  $('#sTitle').textContent=sc.t;$('#sText').textContent=sc.x;$('#sTag').textContent=sc.tag;
+  $('#deskcap').textContent=sc.ear?'Ohr offen · '+(notch.classList.contains('hasl')&&document.body.classList.contains('v1')?'66':'30')+' pt':'Notch 200 × 32 pt';
+  document.querySelectorAll('#scenes .pill').forEach((b,k)=>b.setAttribute('aria-pressed',k===i));
+  $('#chatT').textContent=sc.chat;$('#chat').classList.toggle('err',!!sc.err);
+  $('#evs').innerHTML=EVS.map((e,k)=>`<div class="ev${sc.id==='has'&&k===1?' hot':''}${sc.id==='done'&&k===2?' done':''}"><time>${e[0]}</time><span>${e[1]}</span><em>${sc.id==='has'&&k===1?'in 10 Min':e[2]}</em></div>`).join('');
+}
+SCENES.forEach((s,i)=>{const b=document.createElement('button');b.className='pill';b.textContent=(i+1)+' · '+s.name;b.onclick=()=>{stopAuto();setScene(i)};$('#scenes').append(b)});
+
+/* Auto-Wiedergabe */
+function stopAuto(){clearInterval(autoId);autoId=null;$('#bAuto').setAttribute('aria-pressed','false');$('#bAuto').textContent='▶ Automatisch abspielen'}
+$('#bAuto').onclick=()=>{
+  if(autoId){stopAuto();return}
+  $('#bAuto').setAttribute('aria-pressed','true');$('#bAuto').textContent='❚❚ Anhalten';
+  setScene((cur+1)%SCENES.length);
+  autoId=setInterval(()=>setScene((cur+1)%SCENES.length),4800);
+};
+/* Hell/Dunkel + Lupe */
+$('#bTheme').onclick=e=>{
+  const light=desk.classList.toggle('light');desk.classList.toggle('dark',!light);
+  e.target.setAttribute('aria-pressed',light);e.target.textContent=light?'Dunkler Desktop':'Heller Desktop';
+  $('#openwrap').classList.toggle('light',light);$('#openwrap').classList.toggle('light-on',light);
+  mbIcons();
+};
+$('#bZoom').onclick=e=>{const z=desk.classList.toggle('zoom');e.target.setAttribute('aria-pressed',z)};
+
+/* Verbesserungs-Varianten */
+const VARS=[
+ ['v0','Original','Wie in der Übersicht: 30 pt Ohr, 24 pt Kiesel, nur Haltung und Blick.'],
+ ['v1','A · Kurztext im Ohr','Bei „hat etwas“, „fertig“, „Fehler“ und Fokus steht ein Wort neben dem Kiesel („10 Min“, „Offline“, „24:10“). Das Ohr wird 66 pt breit, dafür muss niemand raten oder öffnen.'],
+ ['v2','B · Lichtrand','Eine 1,5 pt Kante in Lumi-Licht (bei Fehler Warnfarbe) unter dem Ohr und ein leises Leuchten am Kiesel. Der Zustand ist auch aus dem Augenwinkel erkennbar, wenn der Blick zu klein ist.'],
+ ['v3','C · Größere Augen','Augen von 1,5 auf 2,1 Einheiten: der Blick bleibt bei 28 pt lesbar. Kostet etwas Gelassenheit, gewinnt Lesbarkeit.']
+];
+VARS.forEach(([id,n,d])=>{
+  const b=document.createElement('button');b.dataset.v=id;b.setAttribute('aria-pressed',id==='v0');b.innerHTML=`<b>${n}</b>${d}`;
+  b.onclick=()=>{
+    document.body.classList.remove('v1','v2','v3');if(id!=='v0')document.body.classList.add(id);
+    document.querySelectorAll('#vars button').forEach(x=>x.setAttribute('aria-pressed',x===b));
+    eyeR=id==='v3'?2.1:1.5;
+    const keep=cur;renderKiesel();setScene(keep);
+    if(id!=='v0')$('#stage').scrollIntoView({behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth',block:'center'});
+  };
+  $('#vars').append(b);
+});
+
+/* Icons */
+function appIcon(size){
+  return `<svg width="${size}" height="${size}" viewBox="0 0 64 64" aria-hidden="true"><defs><linearGradient id="ib" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#232838"/><stop offset="1" stop-color="#0D0E12"/></linearGradient></defs>
+  <rect width="64" height="64" rx="14" fill="url(#ib)"/><rect x=".5" y=".5" width="63" height="63" rx="13.5" fill="none" stroke="#fff" stroke-opacity=".1"/>
+  <g transform="translate(6 6) scale(1.3)"><path d="${PEB}" fill="url(#peb)"/><path d="M12.5 18c2-3 5-4 8-4" stroke="#fff" stroke-opacity=".7" stroke-width="1.3" fill="none" stroke-linecap="round"/>
+  <circle cx="17.5" cy="23" r="1.6" fill="#1A1C21"/><circle cx="24.5" cy="23" r="1.6" fill="#1A1C21"/><circle cx="35" cy="12" r="2.4" fill="#E7C68C"/></g></svg>`;
+}
+function tpl(size,bg,fg){
+  return `<svg width="${size}" height="${size}" viewBox="0 0 40 40" aria-hidden="true"><path d="${PEB}" fill="${fg}"/><circle cx="17.5" cy="23" r="2" fill="${bg}"/><circle cx="24.5" cy="23" r="2" fill="${bg}"/></svg>`;
+}
+function mbIcons(){
+  const light=desk.classList.contains('light');
+  $('#mbIcon').innerHTML=tpl(16,light?'#e8eaf0':'#1a1c23',light?'#1b1d22':'#f1f2f4');
+}
+$('#dockIcon').innerHTML=appIcon(60);
+$('#tpl1').innerHTML=tpl(16,'#e8eaf0','#1b1d22');$('#tplz1').innerHTML=tpl(64,'#e8eaf0','#1b1d22');
+$('#tpl2').innerHTML=tpl(16,'#1a1c23','#f1f2f4');$('#tplz2').innerHTML=tpl(64,'#1a1c23','#f1f2f4');
+$('#tplz1').firstChild.classList.add('z');$('#tplz2').firstChild.classList.add('z');
+
+/* Start */
+renderKiesel();mbIcons();setScene(0);
+</script>
+</body>
+</html>

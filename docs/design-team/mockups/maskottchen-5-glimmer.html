@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Lumi · Maskottchen 5 – Glimmer</title>
+<style>
+:root{--isl:#050506;--s1:#101114;--s2:#17181C;--s3:#202228;--text:#F4F1EA;--t2:#B4B8C0;--t3:#8E939C;--accent:#7EA6E8;--lumi:#E7C68C;--warn:#D9958B;--hair:rgba(255,255,255,.08);--ease:cubic-bezier(.22,.7,.2,1);--font:-apple-system,"SF Pro Text","SF Pro",system-ui,"Segoe UI",sans-serif}
+*{box-sizing:border-box;margin:0}
+body{background:#0B0C0E;color:var(--text);font:14px/1.5 var(--font);padding:32px 24px 56px;-webkit-font-smoothing:antialiased}
+.wrap{max-width:1040px;margin:0 auto}
+h1{font:600 24px/1.2 var(--font);letter-spacing:-.01em}
+h2{font:600 11px/1 var(--font);letter-spacing:.09em;text-transform:uppercase;color:var(--t3);margin:40px 0 14px}
+.lead{color:var(--t2);max-width:640px;margin-top:8px}
+.bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:18px}
+button{font:500 13px var(--font);color:var(--t2);background:var(--s2);border:1px solid var(--hair);border-radius:999px;padding:7px 14px;cursor:pointer;transition:background .2s var(--ease),color .2s var(--ease)}
+button:hover{background:var(--s3);color:var(--text)}
+button[aria-pressed=true]{background:var(--s3);color:var(--lumi);border-color:rgba(231,198,140,.35)}
+button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.sp{flex:1}
+
+/* Desktop + Menüleiste */
+.desk{position:relative;border-radius:14px;overflow:hidden;height:210px;border:1px solid var(--hair);transition:background .4s}
+.desk.dark{background:radial-gradient(120% 140% at 30% 0,#2B3350,#14161F 70%);--mb:rgba(20,22,28,.55);--mt:#E9EAEE}
+.desk.light{background:radial-gradient(120% 140% at 30% 0,#DCE6F5,#B9C6DC 70%);--mb:rgba(240,243,248,.6);--mt:#1B1D22}
+.menubar{position:absolute;inset:0 0 auto 0;height:32px;background:var(--mb);backdrop-filter:blur(14px);display:flex;align-items:center;justify-content:space-between;padding:0 14px;font:500 12px var(--font);color:var(--mt)}
+.menubar span{opacity:.85;margin-right:14px}
+.notchrow{position:absolute;top:0;left:50%;transform:translateX(-50%);display:flex;align-items:flex-start;height:32px}
+.notch{width:200px;height:32px;background:#000;border-radius:0 0 12px 12px}
+.ear{height:32px;background:#000;display:flex;align-items:center;transition:width .5s var(--ease),opacity .5s var(--ease);overflow:hidden;color:var(--lumi);font:500 12px var(--font);font-variant-numeric:tabular-nums;white-space:nowrap}
+.ear.l{width:24px;border-radius:0 0 0 10px;justify-content:center;margin-right:-1px}
+.ear.r{width:0;border-radius:0 0 10px 0;padding:0;margin-left:-1px}
+.ear.r.on{width:52px;padding-left:4px}
+.v-hide #nr[data-s=idle] .ear.l{width:0;opacity:0}
+.caption{position:absolute;left:0;right:0;bottom:16px;text-align:center;color:var(--mt);font:500 14px var(--font);padding:0 24px}
+.caption small{display:block;font:400 12px var(--font);opacity:.75;margin-top:2px}
+
+/* Glimmer (Form und Zustände aus der Übersicht) */
+.glyph{display:block;overflow:visible}
+.glyph .m-halo{fill:url(#glo)}
+.glyph .m-pos{animation:float 8s ease-in-out infinite}
+.glyph .m-halo{animation:fade 6s ease-in-out infinite;transform-origin:20px 20px}
+.glyph .m-orb{transform-origin:20px 20px;transform-box:view-box}
+@keyframes fade{0%,100%{opacity:.7}50%{opacity:1}}
+@keyframes float{0%,100%{transform:translate(0,0)}33%{transform:translate(1.5px,-1px)}66%{transform:translate(-1px,1px)}}
+.glyph[data-s=think] .m-orb{animation:orbit 1.6s linear infinite}
+.glyph[data-s=think] .m-halo{transform:scale(.75)}
+@keyframes orbit{0%,100%{transform:translate(5px,0)}25%{transform:translate(0,5px)}50%{transform:translate(-5px,0)}75%{transform:translate(0,-5px)}}
+.glyph[data-s=listen] .m-orb{transform:scale(1.4);animation:voice2 .9s ease-in-out infinite}
+@keyframes voice2{0%,100%{transform:scale(1.3)}40%{transform:scale(1.55)}70%{transform:scale(1.4)}}
+.glyph[data-s=has] .m-pos{transform:translate(8px,0);animation:none}
+.glyph[data-s=has] .m-orb{animation:hop 4s var(--ease) infinite}
+@keyframes hop{0%,100%{transform:none}8%{transform:translateY(-4px)}16%{transform:none}24%{transform:translateY(-2px)}32%{transform:none}}
+.glyph[data-s=has] .m-core{fill:#fff}
+.glyph[data-s=has] .m-halo{transform:scale(1.25);animation:none}
+.glyph[data-s=done] .m-orb{animation:jump 3.5s var(--ease) infinite}
+@keyframes jump{0%,100%{transform:none}10%{transform:translateY(-7px) scale(1.2)}22%{transform:none}}
+.glyph[data-s=error] .m-pos{transform:translate(0,5px);animation:none}
+.glyph[data-s=error] .m-halo{fill:url(#gloW);animation:none}
+.glyph[data-s=error] .m-orb{animation:shake 3.5s var(--ease) infinite}
+@keyframes shake{0%,30%,100%{transform:none}4%,12%{transform:translateX(-2px)}8%,16%{transform:translateX(2px)}}
+.glyph[data-s=focus] .m-pos{transform:translate(0,7px);opacity:.4;animation:none}
+.glyph[data-s=focus] .m-halo{animation:fade 10s ease-in-out infinite}
+.glyph[data-s=night] .m-pos{opacity:.28;animation:none}
+.glyph[data-s=night] .m-halo{transform:scale(.6);animation:fade 12s ease-in-out infinite}
+.glyph[data-s=night] .m-core{fill:#CBB58C}
+/* Verbesserungsvarianten */
+.trail{display:none}
+.v-trail .glyph[data-s=think] .trail{display:block;transform-origin:20px 20px;animation:spin 1.6s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.v-core .glyph .m-core{r:3.2px}
+.still *{animation:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before{animation:none!important;transition:none!important}}
+
+/* Szenen */
+.scenes{display:flex;gap:6px;flex-wrap:wrap;margin:14px 0 0}
+.note{margin-top:12px;color:var(--t2);max-width:720px;min-height:42px}
+
+/* Geöffnete Notch, Ruhig (Flow) */
+.stagebg{background:radial-gradient(120% 140% at 30% 0,#2B3350,#14161F 70%);border-radius:14px;padding:28px 24px;display:grid;grid-template-columns:minmax(0,auto) 1fr;gap:28px;align-items:start;border:1px solid var(--hair)}
+.open{width:420px;max-width:100%;background:var(--isl);border-radius:0 0 26px 26px;padding:14px 18px 14px;box-shadow:0 18px 40px rgba(0,0,0,.45);position:relative}
+.head{display:flex;align-items:center;gap:10px;height:30px}
+.head .g{width:28px;height:28px;flex:none}
+.head b{font:600 15px var(--font)}
+.head .st{margin-left:auto;font:500 12px var(--font);color:var(--t3)}
+.cap{font:600 10.5px var(--font);letter-spacing:.09em;text-transform:uppercase;color:var(--t3);margin:16px 0 6px}
+.row{display:flex;align-items:center;gap:10px;padding:8px 0;border-top:1px solid var(--hair)}
+.row:first-of-type{border-top:0}
+.row .tm{width:46px;color:var(--t3);font-variant-numeric:tabular-nums;font-size:12px}
+.row .tt{flex:1;color:var(--text)}
+.row .tg{font-size:12px;color:var(--t3)}
+.row.next .tt{color:var(--lumi)}
+.chat{display:flex;align-items:center;gap:10px;background:var(--s2);border-radius:999px;padding:9px 14px;margin-top:14px;color:var(--t3)}
+.chat .g{width:18px;height:18px;flex:none}
+.chat i{margin-left:auto;font-style:normal;color:var(--t3);font-size:12px}
+.pin{color:var(--t2);font-size:13px;display:grid;gap:14px}
+.pin b{color:var(--text);font-weight:600}
+.dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--lumi);margin-right:8px}
+
+/* Icons */
+.icons{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.card{background:var(--s1);border:1px solid var(--hair);border-radius:14px;padding:18px}
+.dock{display:flex;gap:10px;align-items:flex-end;background:rgba(255,255,255,.08);border-radius:18px;padding:8px 12px;width:max-content;margin-top:10px}
+.dock i{display:block;width:48px;height:48px;border-radius:12px;background:#2A2D36}
+.dock i:nth-child(2){background:#3A4157}
+.mb{display:flex;align-items:center;gap:14px;margin-top:10px;height:28px;padding:0 12px;border-radius:8px;width:max-content;font:500 12px var(--font)}
+.mb.d{background:#1B1D22;color:#E9EAEE}.mb.l{background:#E4E7EE;color:#1B1D22}
+.mb svg{width:16px;height:16px}
+.fine{color:var(--t3);font-size:12px;margin-top:10px}
+
+/* Bewertung */
+.eval{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+.eval h3{font:600 14px var(--font);margin-bottom:6px}
+.eval p,.eval li{color:var(--t2);font-size:13px}
+.eval ul{padding-left:16px;display:grid;gap:6px}
+@media (max-width:860px){.stagebg,.icons,.eval{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+<radialGradient id="glo"><stop offset="0" stop-color="#FFF4DC"/><stop offset=".35" stop-color="#E7C68C" stop-opacity=".85"/><stop offset="1" stop-color="#E7C68C" stop-opacity="0"/></radialGradient>
+<radialGradient id="gloW"><stop offset="0" stop-color="#FBE3DE"/><stop offset=".35" stop-color="#D9958B" stop-opacity=".85"/><stop offset="1" stop-color="#D9958B" stop-opacity="0"/></radialGradient>
+<linearGradient id="icobg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1F2126"/><stop offset="1" stop-color="#07080A"/></linearGradient>
+</defs></svg>
+
+<div class="wrap" id="app">
+<h1>Glimmer – ein Licht, das Absicht zeigt</h1>
+<p class="lead">Kein Gesicht, kein Körper: ein Lichtpunkt im 24-pt-Ohr links der Notch. Seine Bewegung sagt, was Lumi gerade tut. Akzent „Lumi-Licht“ #E7C68C, Warnung #D9958B.</p>
+
+<h2>1 · Im Einsatz: geschlossene Notch</h2>
+<div class="bar">
+  <button id="bDark" aria-pressed="true">Dunkler Desktop</button>
+  <button id="bLight" aria-pressed="false">Heller Desktop</button>
+  <span class="sp"></span>
+  <button id="bAuto" aria-pressed="false">Automatisch abspielen</button>
+</div>
+<div class="desk dark" id="desk" style="margin-top:14px">
+  <div class="menubar"><div><span></span><span><b>Lumi</b></span><span>Ablage</span><span>Bearbeiten</span></div><div><span>Do. 11. Dez.</span><span>09:41</span></div>
+  <div class="notchrow" id="nr"><div class="ear l" id="earL"></div><div class="notch" aria-label="Notch"></div><div class="ear r" id="earR"></div></div></div>
+  <div class="caption" id="cap"></div>
+</div>
+<div class="scenes" id="scenes" role="group" aria-label="Szenen"></div>
+<p class="note" id="note" aria-live="polite"></p>
+
+<h2>3 · Geöffnete Notch (Ruhig · Flow)</h2>
+<div class="stagebg">
+  <div class="open" id="open">
+    <div class="head"><svg class="glyph g" id="gHead" viewBox="0 0 40 40" data-s="idle"></svg><b>Guten Morgen</b><span class="st" id="stTxt">Bereit</span></div>
+    <div class="cap">Heute</div>
+    <div class="row"><span class="tm">09:30</span><span class="tt">Daily mit dem Team</span><span class="tg">Kalender</span></div>
+    <div class="row next"><span class="tm">11:00</span><span class="tt">Angebot Müller fertigstellen</span><span class="tg">in 10 Min</span></div>
+    <div class="row"><span class="tm">14:00</span><span class="tt">Fokus: Konzept schreiben</span><span class="tg">90 Min</span></div>
+    <div class="chat"><svg class="glyph g" id="gChat" viewBox="0 0 40 40" data-s="idle"></svg>Frag Lumi …<i>⌘ ⏎</i></div>
+  </div>
+  <div class="pin">
+    <div><b><span class="dot"></span>Kopfzeile, links, 28 pt.</b><br>Hier wohnt das Zeichen weiter, ohne dass es in die Notch-Mitte rückt. Es zeigt denselben Zustand wie das Ohr.</div>
+    <div><b>Chat-Zeile, 18 pt.</b><br>Beim Antworten kreist der Punkt, beim Hören wächst er. Kein zweites Symbol, kein Tipp-Indikator.</div>
+    <div>Umschalten der Szene oben wirkt auch hier.</div>
+  </div>
+</div>
+
+<h2>4 · App-Icon</h2>
+<div class="icons">
+  <div class="card"><b>Im Dock</b><div class="dock"><i></i><span id="icDock"></span><i></i></div><p class="fine">Schwarzes Quadrat wie die Notch, ein warmer Punkt in der Mitte. Beim Sprung im Dock hüpft nur der Punkt.</p></div>
+  <div class="card"><b>In der Menüleiste (16 pt)</b>
+    <div class="mb d"><span>Lumi</span><svg viewBox="0 0 16 16" aria-label="Lumi, dunkel"><circle cx="8" cy="8" r="5.4" fill="#E7C68C" opacity=".28"/><circle cx="8" cy="8" r="3.2" fill="#E7C68C" opacity=".6"/><circle cx="8" cy="8" r="1.7" fill="#FFF6E6"/></svg></div>
+    <div class="mb l"><span>Lumi</span><svg viewBox="0 0 16 16" aria-label="Lumi, hell"><circle cx="8" cy="8" r="5.4" fill="#1B1D22" opacity=".2"/><circle cx="8" cy="8" r="3.2" fill="#1B1D22" opacity=".5"/><circle cx="8" cy="8" r="1.7" fill="#1B1D22"/></svg></div>
+    <p class="fine">Auf hellem Hintergrund wird die Vorlage einfarbig dunkel (Template-Bild); der Halo bleibt als zwei Stufen lesbar.</p></div>
+</div>
+
+<h2>5 · Einschätzung</h2>
+<div class="eval">
+  <div class="card"><h3>Was gut ist</h3><ul><li>Kein Gesicht, kein Kostüm: wirkt erwachsen, ohne kalt zu sein.</li><li>Zustände lesen sich über Bewegung: kreist = denkt, wächst = hört, hüpft = fertig.</li><li>Ein Akzent, eine Warnfarbe, nichts Buntes.</li></ul></div>
+  <div class="card"><h3>Risiko</h3><ul><li>Dauerhaftes Ohr widerspricht „nur mit Grund sichtbar“.</li><li>Dauerbewegung (Schweben) kann am Rand des Blickfelds ablenken.</li><li>Orbs gibt es überall; Wiedererkennung hängt an Farbe und Position.</li></ul></div>
+  <div class="card"><h3>Was ich noch drehe (umschaltbar oben)</h3><ul id="vars"></ul></div>
+</div>
+</div>
+
+<script>
+const GL='<defs></defs><g class="trail"><path d="M25 20A5 5 0 0 0 20 15" fill="none" stroke="#E7C68C" stroke-opacity=".45" stroke-width="1.4" stroke-linecap="round"/></g><g class="m-pos"><g class="m-orb"><circle class="m-halo" cx="20" cy="20" r="10"/><circle class="m-core" cx="20" cy="20" r="2.4" fill="#FFF6E6"/></g></g>';
+const $=id=>document.getElementById(id);
+['gHead','gChat'].forEach(i=>$(i).innerHTML=GL);
+$('earL').innerHTML='<svg class="glyph" id="gEar" width="24" height="24" viewBox="0 0 40 40" data-s="idle">'+GL+'</svg>';
+$('icDock').innerHTML='<svg class="still" width="48" height="48" viewBox="0 0 100 100" aria-label="Lumi-Icon"><rect x="2" y="2" width="96" height="96" rx="23" fill="url(#icobg)"/><rect x="2.5" y="2.5" width="95" height="95" rx="22.5" fill="none" stroke="#fff" stroke-opacity=".08"/><svg class="glyph" x="18" y="18" width="64" height="64" viewBox="0 0 40 40" data-s="idle">'+GL+'</svg></svg>';
+
+const S=[
+ {id:'idle',n:'Ruhe',c:'Alles ruhig',t:'Das Licht schwebt kaum merklich und atmet langsam. Es sagt nur: Lumi ist da.',st:'Bereit'},
+ {id:'think',n:'Lumi denkt',c:'Antwort wird geschrieben',t:'Der Punkt kreist eng um seine Mitte, schmaler Halo. Hört auf, sobald die Antwort steht – mit Anfang und Ende, kein Spinner.',st:'Denkt nach'},
+ {id:'listen',n:'Hört zu',c:'Sprache aktiv',t:'Der Punkt wächst und pulsiert mit der Stimme. Er kommt dem Menschen entgegen, statt zu kreisen.',st:'Hört zu'},
+ {id:'has',n:'Hat etwas für dich',c:'Termin in 10 Min',t:'Der Punkt rückt zur Notch, wird weiß und hüpft zweimal kurz. Rechts steht die Information.',st:'Termin in 10 Min',r:'10 Min'},
+ {id:'done',n:'Fertig',c:'Aufgabe erledigt',t:'Ein einziger Sprung, dann wieder Ruhe. Kein Konfetti, keine Farbe.',st:'Erledigt'},
+ {id:'error',n:'Fehler',c:'Keine Verbindung',t:'Der Punkt sinkt und wird warm-rot (#D9958B), ein kurzes Zittern. Dazu immer Text, nie Farbe allein.',st:'Keine Verbindung'},
+ {id:'focus',n:'Fokus läuft',c:'Fokus · 24:12',t:'Der Punkt setzt sich ab und dimmt auf 40 %. Rechts läuft still der Timer.',st:'Fokus',r:'24:12'},
+ {id:'night',n:'Nacht',c:'Lumi schläft',t:'Fast aus: kleiner, gedämpfter, sehr langsames Atmen. Weckt nur bei echtem Anlass.',st:'Schläft'}
+];
+let cur=0,timer=null;
+function set(i){
+  cur=i;const s=S[i];
+  document.querySelectorAll('.glyph[data-s]').forEach(g=>{if(!g.classList.contains('still'))g.dataset.s=s.id});
+  $('nr').dataset.s=s.id;$('desk').dataset.s=s.id;
+  const r=$('earR');r.textContent=s.r||'';r.classList.toggle('on',!!s.r);
+  $('cap').innerHTML=s.c+'<small>'+s.n+'</small>';
+  $('note').textContent=s.t;$('stTxt').textContent=s.st;
+  document.querySelectorAll('#scenes button').forEach((b,j)=>b.setAttribute('aria-pressed',j===i));
+}
+S.forEach((s,i)=>{const b=document.createElement('button');b.textContent=(i+1)+' '+s.n;b.onclick=()=>{stop();set(i)};$('scenes').appendChild(b)});
+function stop(){clearInterval(timer);timer=null;$('bAuto').setAttribute('aria-pressed','false');$('bAuto').textContent='Automatisch abspielen'}
+$('bAuto').onclick=()=>{if(timer)return stop();$('bAuto').setAttribute('aria-pressed','true');$('bAuto').textContent='Anhalten';timer=setInterval(()=>set((cur+1)%S.length),4200)};
+function tone(d){$('desk').className='desk '+d;$('bDark').setAttribute('aria-pressed',d==='dark');$('bLight').setAttribute('aria-pressed',d==='light')}
+$('bDark').onclick=()=>tone('dark');$('bLight').onclick=()=>tone('light');
+
+const V=[
+ {k:'v-hide',n:'Ohr nur bei Anlass',d:'Im Ruhezustand klappt das Ohr ein. Erfüllt die Leitplanke „nur mit Grund sichtbar“; Preis: weniger Präsenz.'},
+ {k:'v-trail',n:'Lichtschweif beim Denken',d:'Ein kurzer Bogen zeigt die Drehrichtung. Hilft, „denkt“ nicht mit „lädt“ zu verwechseln.'},
+ {k:'v-core',n:'Größerer Kern (3,2)',d:'Hält das Zeichen bei 16 pt in der Menüleiste und auf kleinen Displays lesbar.'}
+];
+V.forEach(v=>{const li=document.createElement('li');li.innerHTML='<button aria-pressed="false">'+v.n+'</button><div style="margin-top:4px">'+v.d+'</div>';
+ li.firstChild.onclick=e=>{const on=$('app').classList.toggle(v.k);e.target.setAttribute('aria-pressed',on)};$('vars').appendChild(li)});
+set(0);
+</script>
+</body>
+</html>

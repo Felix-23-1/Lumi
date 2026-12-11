@@ -1,0 +1,349 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Lumi – Maskottchen Richtung 4: Takt</title>
+<style>
+/* Tokens aus 5-ruhig-flow.html; einzige neue Farbe: Lumi-Licht (#E7C68C) als Akzent des Zeichens */
+:root{
+  --isl:#050506; --s1:#101114; --s2:#17181C; --s3:#202228;
+  --text:#F4F1EA; --t2:#B4B8C0; --t3:#8E939C;
+  --accent:#7EA6E8; --warn:#D9958B; --hair:rgba(255,255,255,.08);
+  --lumi:#E7C68C; --tk:#EDEAE3;
+  --d1:180ms; --d2:320ms; --d3:520ms; --ease:cubic-bezier(.22,.7,.2,1);
+  --font:-apple-system,"SF Pro Text","SF Pro",system-ui,"Segoe UI",sans-serif;
+}
+*{box-sizing:border-box;margin:0}
+body{background:#0b0c0f;color:var(--text);font:400 13px/20px var(--font);-webkit-font-smoothing:antialiased;padding:40px 32px 80px}
+.wrap{max-width:1120px;margin:0 auto}
+h1{font:600 22px/30px var(--font)}
+h2{font:600 17px/24px var(--font);margin:44px 0 4px}
+h3{font:600 11px/16px var(--font);letter-spacing:.4px;text-transform:uppercase;color:var(--t3);margin:0 0 10px}
+p{color:var(--t2);max-width:760px}
+small,.mut{color:var(--t3)}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:6px}
+.sec{background:var(--s1);border-radius:16px;box-shadow:0 0 0 1px var(--hair);padding:24px;margin-top:14px}
+.row{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.sp{flex:1}
+.chip{height:32px;padding:0 14px;border-radius:999px;background:var(--s2);color:var(--t2);transition:background var(--d1) var(--ease),color var(--d1) var(--ease)}
+.chip:hover{background:var(--s3);color:var(--text)}
+.chip[aria-pressed=true],.chip[aria-selected=true]{background:var(--text);color:#0B0C0E;font-weight:600}
+.chip.go{background:var(--accent);color:#0B0C0E;font-weight:600}
+.lbl{color:var(--t3);font-size:12px;margin-right:2px}
+
+/* ---------- Zeichen Takt (Form, Zustände und Farben aus der Übersicht) ---------- */
+.takt{display:block;overflow:visible}
+.takt .t{fill:var(--tk);opacity:.15;transform-box:fill-box;transform-origin:center}
+.takt[data-s=idle] .t2{opacity:.5;animation:fade 6s ease-in-out infinite}
+.takt[data-s=think] .t1{opacity:.3}.takt[data-s=think] .t2{opacity:.6}.takt[data-s=think] .t3{opacity:1}
+.takt[data-s=think] .t{animation:seq 1.2s ease-in-out infinite}
+.takt[data-s=think] .t2{animation-delay:.2s}.takt[data-s=think] .t3{animation-delay:.4s}
+.takt[data-s=listen] .t{opacity:1}
+.takt[data-s=listen] .t1{transform:scaleY(1.6);animation:lvl .7s ease-in-out infinite alternate}
+.takt[data-s=listen] .t2{transform:scaleY(2.4);animation:lvl .9s ease-in-out infinite alternate-reverse}
+.takt[data-s=listen] .t3{transform:scaleY(1.2);animation:lvl .6s ease-in-out infinite alternate}
+.takt[data-s=has] .t3{fill:var(--lumi);opacity:1;animation:pop 1.2s var(--ease) 2,glim 4s ease-in-out 2.4s infinite}
+.takt[data-s=done] .t{opacity:.9;animation:run 2.4s var(--ease) 1 forwards}
+.takt[data-s=done] .t2{animation-delay:.12s}.takt[data-s=done] .t3{animation-delay:.24s}
+.takt[data-s=error] .t{fill:var(--warn);opacity:.9;animation:twice 3.5s 1 forwards}
+.takt[data-s=focus] .t1{fill:var(--lumi);opacity:.7;animation:fade2 8s ease-in-out infinite}
+.takt[data-s=night] .t2{opacity:.12;animation:nfade 9s ease-in-out infinite}
+@keyframes fade{0%,100%{opacity:.3}50%{opacity:.6}}
+@keyframes fade2{0%,100%{opacity:.5}50%{opacity:.85}}
+@keyframes nfade{0%,100%{opacity:.07}50%{opacity:.22}}
+@keyframes seq{0%,100%{opacity:.25}35%{opacity:1}}
+@keyframes lvl{from{transform:scaleY(1)}to{transform:scaleY(2.6)}}
+@keyframes pop{0%{opacity:.2;transform:scale(.6)}30%{opacity:1;transform:scale(1.5)}60%,100%{opacity:1;transform:scale(1)}}
+@keyframes glim{0%,100%{opacity:.6}50%{opacity:1}}
+@keyframes run{0%{opacity:.15}8%{opacity:1}40%,100%{opacity:.15}}
+@keyframes twice{0%,8%,16%{opacity:1}4%,12%{opacity:.15}24%,100%{opacity:.5}}
+/* Variante Zählpunkte: Fokus zeigt den Fortschritt als gefüllte Punkte, ohne Animation */
+[data-var=count] .takt[data-s=focus] .t{animation:none;fill:var(--lumi)}
+[data-var=count] .takt[data-s=focus] .t1{opacity:1}
+[data-var=count] .takt[data-s=focus] .t2{opacity:.5}
+[data-var=count] .takt[data-s=focus] .t3{fill:var(--tk);opacity:.15}
+/* Bewegung reduzieren: gleiche Muster, nur statisch (Helligkeit/Höhe bleiben je Zustand verschieden) */
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition-duration:1ms!important}}
+.rm *,.rm *::before,.rm *::after{animation:none!important;transition-duration:1ms!important}
+
+/* ---------- Bildschirmausschnitt ---------- */
+.screen{position:relative;border-radius:14px;overflow:hidden;height:250px;box-shadow:0 0 0 1px var(--hair),0 18px 50px rgba(0,0,0,.5);
+  background:radial-gradient(700px 300px at 22% 0%,rgba(74,92,142,.4),transparent 62%),radial-gradient(600px 300px at 85% 100%,rgba(70,54,102,.34),transparent 62%),linear-gradient(170deg,#0c0f17,#12141d 55%,#0e0f16)}
+.screen.light{background:radial-gradient(700px 300px at 22% 0%,rgba(140,168,230,.6),transparent 62%),radial-gradient(600px 300px at 85% 100%,rgba(214,186,230,.55),transparent 62%),linear-gradient(170deg,#e4e9f3,#e9e7f1 55%,#eee9ee)}
+.mb{position:absolute;inset:0 0 auto 0;height:32px;display:flex;align-items:center;gap:18px;padding:0 16px;font:400 12.5px var(--font);color:rgba(255,255,255,.86);background:rgba(0,0,0,.24)}
+.light .mb{color:#1b1d22;background:rgba(255,255,255,.45)}
+.mb b{font-weight:600}
+.mbmark{display:block}
+.mbmark .t{fill:currentColor;opacity:.75}
+.mbmark[data-k=has] .t3{fill:var(--lumi);opacity:1}
+.mbmark[data-k=error] .t{fill:var(--warn);opacity:1}
+.light .mbmark[data-k=has] .t3{fill:#9A6B22}
+.light .mbmark[data-k=error] .t{fill:#B4584D}
+.isle{position:absolute;top:0;left:calc(50% - 100px);width:calc(200px + var(--ear,0px));height:32px;background:#000;border-radius:0 0 12px 12px;box-shadow:0 0 0 1px var(--hair);overflow:hidden;
+  transition:width var(--d2) var(--ease)}
+.isle .mark{position:absolute;right:calc(var(--ear,0px)/2 - 12px - var(--lw,0px)/2);top:4px;opacity:0;transition:opacity var(--d2) var(--ease)}
+.isle.on .mark{opacity:1}
+.isle .lab{position:absolute;right:8px;top:0;height:32px;line-height:32px;font:500 11px var(--font);color:var(--t2);white-space:nowrap;opacity:0;transition:opacity var(--d2) var(--ease);font-variant-numeric:tabular-nums}
+[data-var=label] .isle.on .lab{opacity:1}
+.lupe{position:absolute;right:14px;bottom:12px;width:170px;padding:12px 14px;border-radius:12px;background:#000;box-shadow:0 0 0 1px var(--hair);text-align:center}
+.lupe small{display:block;margin-top:2px;font-size:11px}
+.lupe .takt{margin:0 auto}
+.deskcap{position:absolute;left:14px;bottom:10px;font-size:11px;color:rgba(255,255,255,.55)}
+.light .deskcap{color:rgba(0,0,0,.5)}
+.cap{margin-top:14px;display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:24px;align-items:start}
+.cap h4{font:600 15px/22px var(--font)}
+.cap .mono{font:12px/18px ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--t3);margin-top:6px}
+.steps{display:flex;flex-wrap:wrap;gap:6px;margin:16px 0 0}
+.steps .chip{height:30px;padding:0 12px;font-size:12px}
+.steps .n{color:var(--t3);margin-right:6px}
+.steps .chip[aria-selected=true] .n{color:#555}
+
+/* ---------- Geöffnete Notch (Ruhig Flow) ---------- */
+.two{display:grid;grid-template-columns:minmax(0,560px) minmax(0,1fr);gap:28px;align-items:start}
+.stagebg{border-radius:14px;padding:0 24px 24px;display:flex;justify-content:center;
+  background:radial-gradient(600px 260px at 20% 0%,rgba(74,92,142,.4),transparent 62%),linear-gradient(170deg,#0c0f17,#12141d 55%,#0e0f16)}
+.stagebg.light{background:radial-gradient(600px 260px at 20% 0%,rgba(140,168,230,.6),transparent 62%),linear-gradient(170deg,#e4e9f3,#e9e7f1 55%,#eee9ee)}
+.openn{position:relative;width:100%;max-width:520px;background:var(--isl);border-radius:0 0 26px 26px;box-shadow:0 0 0 1px var(--hair),0 24px 60px rgba(0,0,0,.45);padding:16px 22px 20px;color:var(--text)}
+.light .openn{--isl:#FBFBFC;--s1:#fff;--s2:#F0F1F4;--s3:#E4E6EB;--text:#16181D;--t2:#4A4F59;--t3:#636874;--warn:#B4584D;--lumi:#9A6B22;--tk:#16181D;--hair:rgba(0,0,0,.08);--accent:#2F5FB8}
+.hd{display:flex;align-items:center;gap:12px;height:44px}
+.hd .markbox{position:relative;width:38px;height:38px;display:grid;place-items:center;border-radius:50%;flex:none}
+.hd h5{font:600 17px/22px var(--font)}
+.hd small{display:block;font-size:12px;line-height:16px}
+.pill{height:28px;padding:0 12px;border-radius:999px;background:var(--s2);color:var(--t2);font-size:12px}
+.kbd{color:var(--t3);margin-left:6px}
+.xb{width:28px;height:28px;border-radius:50%;background:var(--s2);color:var(--t2);display:grid;place-items:center}
+.lead{font:600 20px/28px var(--font);margin-top:14px}
+.sub{color:var(--t2);margin-top:2px}
+.cols{display:grid;grid-template-columns:1fr 1fr;gap:20px;margin-top:16px}
+.item{display:flex;align-items:center;gap:10px;min-height:36px;border-top:1px solid var(--hair)}
+.item:first-of-type{border-top:0}
+.tm{width:42px;color:var(--t3);font-variant-numeric:tabular-nums}
+.warnt{color:var(--warn);font-size:12px;margin-left:auto;display:flex;align-items:center;gap:6px}
+.warnt i{width:6px;height:6px;border-radius:50%;background:var(--warn)}
+.circ{width:16px;height:16px;border-radius:50%;box-shadow:inset 0 0 0 1.5px var(--t3);flex:none}
+.chat{margin-top:18px;height:46px;border-radius:23px;background:var(--s2);display:flex;align-items:center;gap:10px;padding:0 8px 0 12px;color:var(--t3)}
+.chat .txt{flex:1;transition:color var(--d2) var(--ease)}
+.chat .txt.act{color:var(--t2)}
+.chat .send{width:30px;height:30px;border-radius:50%;background:var(--text);color:var(--isl);display:grid;place-items:center}
+.badge{position:absolute;width:20px;height:20px;border-radius:50%;background:var(--lumi);color:#0B0C0E;font:600 11px/20px var(--font);text-align:center;opacity:0;pointer-events:none;transition:opacity var(--d1) var(--ease)}
+.marks .badge{opacity:1}
+.legend li{margin:6px 0;color:var(--t2)}
+.legend{padding-left:0;list-style:none}
+.legend b{color:var(--text)}
+
+/* ---------- Icon ---------- */
+.icons{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:24px}
+.dockbox{border-radius:14px;height:150px;position:relative;overflow:hidden;background:radial-gradient(600px 200px at 30% 0%,rgba(74,92,142,.4),transparent 62%),linear-gradient(170deg,#0c0f17,#14161f)}
+.dock{position:absolute;left:50%;bottom:16px;transform:translateX(-50%);display:flex;gap:10px;padding:8px 10px;border-radius:22px;background:rgba(255,255,255,.08);box-shadow:inset 0 0 0 1px rgba(255,255,255,.12);align-items:flex-end}
+.dock i{width:52px;height:52px;border-radius:13px;background:linear-gradient(160deg,rgba(255,255,255,.18),rgba(255,255,255,.05))}
+.dock .me{position:relative}
+.dock .me::after{content:"";position:absolute;left:50%;bottom:-6px;width:4px;height:4px;border-radius:50%;background:rgba(255,255,255,.7);transform:translateX(-50%)}
+.ladder{display:flex;align-items:flex-end;gap:18px;flex-wrap:wrap}
+.ladder figure{text-align:center}
+.ladder figcaption{color:var(--t3);font-size:11px;margin-top:4px}
+.mbstrip{margin-top:16px;display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.strip{height:32px;border-radius:8px;display:flex;align-items:center;gap:16px;padding:0 12px;font:400 12.5px var(--font)}
+.strip.d{background:#1a1c22;color:rgba(255,255,255,.86)}
+.strip.l{background:#e9e9ee;color:#1b1d22}
+.strip .sp{flex:1}
+
+/* ---------- Bewertung ---------- */
+.eval{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px}
+.eval ul{padding-left:18px;color:var(--t2)}
+.eval li{margin:6px 0}
+.idea{padding:12px 0;border-top:1px solid var(--hair)}
+.idea:first-of-type{border-top:0}
+.idea b{display:block;margin-bottom:2px}
+.idea button{margin-top:6px;height:28px;font-size:12px}
+@media (max-width:900px){.two,.icons,.cap,.eval{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div class="wrap" id="root" data-var="std">
+<h1>Lumi · Richtung 4 „Takt“</h1>
+<p style="margin-top:6px">Drei Lichtpunkte wie eine Hardware-LED. Der Zustand zeigt sich über Muster und Rhythmus, fast ohne Farbe: neutrales Weiß, dazu das Lumi-Licht (#E7C68C) für „hat etwas für dich“ und „Fokus“, ein gedämpftes Rosé nur für Fehler. Kein Gesicht, kein Zubehör, nichts in der Ruhe.</p>
+
+<h2>1 · In echt: Notch am Mac</h2>
+<p>Bildschirmausschnitt, 1 px = 1 pt. Die Notch ist 200 × 32 pt schwarz und wächst nur bei Anlass nach rechts.</p>
+<div class="sec">
+  <div class="row" style="margin-bottom:14px">
+    <span class="lbl">Desktop</span>
+    <button class="chip" data-th="dark" aria-pressed="true">Dunkel</button>
+    <button class="chip" data-th="light" aria-pressed="false">Hell</button>
+    <span class="lbl" style="margin-left:12px">Variante</span>
+    <button class="chip" data-var="std" aria-pressed="true">Standard</button>
+    <button class="chip" data-var="pulse" aria-pressed="false">Ruhe-Puls</button>
+    <button class="chip" data-var="label" aria-pressed="false">Mit Kurztext</button>
+    <button class="chip" data-var="count" aria-pressed="false">Zählpunkte</button>
+    <span class="sp"></span>
+    <button class="chip" id="rmBtn" aria-pressed="false">Bewegung reduzieren</button>
+  </div>
+  <div class="screen" id="screen">
+    <div class="mb"><b></b><b>Lumi</b><span>Ablage</span><span>Bearbeiten</span><span>Fenster</span><span class="sp"></span>
+      <svg class="mbmark" id="mbmark" width="18" height="5" viewBox="5 17.5 30 5" role="img" aria-label="Lumi in der Menüleiste"><rect class="t t1" x="7" y="17.5" width="5" height="5" rx="2.5"/><rect class="t t2" x="17.5" y="17.5" width="5" height="5" rx="2.5"/><rect class="t t3" x="28" y="17.5" width="5" height="5" rx="2.5"/></svg>
+      <span>Do 11. Dez.</span><span>09:41</span></div>
+    <div class="isle" id="isle"><svg class="takt mark" id="mark" width="24" height="24" viewBox="0 0 40 40" data-s="idle" aria-hidden="true"><rect class="t t1" x="7" y="17.5" width="5" height="5" rx="2.5"/><rect class="t t2" x="17.5" y="17.5" width="5" height="5" rx="2.5"/><rect class="t t3" x="28" y="17.5" width="5" height="5" rx="2.5"/></svg><span class="lab" id="lab"></span></div>
+    <div class="lupe" aria-hidden="true"><svg class="takt" id="lupe" width="120" height="120" viewBox="0 0 40 40" data-s="idle"><rect class="t t1" x="7" y="17.5" width="5" height="5" rx="2.5"/><rect class="t t2" x="17.5" y="17.5" width="5" height="5" rx="2.5"/><rect class="t t3" x="28" y="17.5" width="5" height="5" rx="2.5"/></svg><small>Lupe 5 ×, dieselbe Animation</small></div>
+    <small class="deskcap" id="deskcap">dunkler Desktop · 1 px = 1 pt</small>
+  </div>
+  <div class="steps" id="steps" role="tablist" aria-label="Szenen"></div>
+  <div class="row" style="margin-top:12px"><button class="chip go" id="auto" aria-pressed="false">Automatisch abspielen</button><small id="varnote"></small></div>
+  <div class="cap" aria-live="polite">
+    <div><h4 id="capT"></h4><p id="capP" style="margin-top:4px"></p></div>
+    <div><h3>Muster, nicht Farbe</h3><p id="capM" style="margin:0"></p><div class="mono" id="capX"></div></div>
+  </div>
+</div>
+
+<h2>2 · Geöffnete Notch (Ruhig Flow)</h2>
+<p>Das Zeichen ersetzt die frühere Perle: links in der Kopfzeile (38 pt) und klein in der Chat-Zeile (22 pt). Es erklärt nur den Zustand, die Persönlichkeit steckt im Text.</p>
+<div class="sec">
+  <div class="row" style="margin-bottom:14px">
+    <span class="lbl">Zustand</span>
+    <button class="chip" data-os="idle" aria-pressed="true">Ruhe</button>
+    <button class="chip" data-os="think" aria-pressed="false">Denkt</button>
+    <button class="chip" data-os="listen" aria-pressed="false">Hört zu</button>
+    <button class="chip" data-os="has" aria-pressed="false">Hat etwas</button>
+    <span class="sp"></span>
+    <button class="chip" id="markBtn" aria-pressed="false">Wo sitzt das Zeichen?</button>
+  </div>
+  <div class="two">
+    <div class="stagebg" id="stagebg"><div class="openn" id="openn">
+      <div class="hd"><span class="markbox"><svg class="takt" id="hdMark" width="38" height="38" viewBox="0 0 40 40" data-s="idle" aria-hidden="true"><rect class="t t1" x="7" y="17.5" width="5" height="5" rx="2.5"/><rect class="t t2" x="17.5" y="17.5" width="5" height="5" rx="2.5"/><rect class="t t3" x="28" y="17.5" width="5" height="5" rx="2.5"/></svg></span>
+        <div><h5>Heute</h5><small id="hdSub">Donnerstag, 11. Dezember</small></div><span class="sp"></span>
+        <button class="pill">Suchen <span class="kbd">⌘K</span></button>
+        <button class="xb" aria-label="Schließen"><svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M2 8l4-4 4 4"/></svg></button></div>
+      <div class="lead">Guten Morgen.</div>
+      <p class="sub">Drei Termine und vier offene Aufgaben. Als Nächstes: Zahnarzt um 11:00.</p>
+      <div class="cols">
+        <div><h3>Termine</h3>
+          <div class="item"><span class="tm">09:30</span>Standup</div>
+          <div class="item"><span class="tm">11:00</span>Zahnarzt</div>
+          <div class="item"><span class="tm">14:00</span>Design-Review<span class="warnt"><i></i>Überschneidung</span></div></div>
+        <div><h3>Aufgaben</h3>
+          <div class="item"><span class="circ"></span>Steuererklärung<span class="warnt"><i></i>überfällig</span></div>
+          <div class="item"><span class="circ"></span>Zahnarzt anrufen</div>
+          <div class="item"><span class="circ"></span>Bericht schreiben</div></div>
+      </div>
+      <div class="chat"><svg class="takt" id="chMark" width="22" height="22" viewBox="0 0 40 40" data-s="idle" aria-hidden="true"><rect class="t t1" x="7" y="17.5" width="5" height="5" rx="2.5"/><rect class="t t2" x="17.5" y="17.5" width="5" height="5" rx="2.5"/><rect class="t t3" x="28" y="17.5" width="5" height="5" rx="2.5"/></svg><span class="txt" id="chTxt">Frag Lumi …</span><span class="send"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 19V5M6 11l6-6 6 6"/></svg></span></div>
+      <span class="badge" style="left:-8px;top:16px">1</span><span class="badge" style="left:12px;bottom:12px">2</span>
+    </div></div>
+    <div><h3>So liest es sich</h3>
+      <ul class="legend"><li><b>1 · Kopfzeile:</b> 38 pt, nimmt den Platz der Perle ein. Die Punkte sind 4 pt groß und gut erkennbar. Daneben steht der Zustand als Text.</li>
+      <li><b>2 · Chat-Zeile:</b> 22 pt, zeigt den Zustand der Antwort („denkt“, „hört zu“). Beim Senden läuft die Denk-Folge, dann Ruhe.</li>
+      <li><b>Sonst nirgends.</b> Keine Punkte in Listen, Karten oder Rändern: Ein Zeichen, zwei Orte.</li>
+      <li><b>Hell/Dunkel:</b> Punkte folgen dem Text; das Lumi-Licht wird auf Hell zu #9A6B22, damit es lesbar bleibt.</li></ul></div>
+  </div>
+</div>
+
+<h2>3 · App-Icon</h2>
+<p>Dock-Ausschnitt und Menüleiste. In der Menüleiste ist das Zeichen ein statisches Template-Bild (3 pt Punkte, folgt dem Text); nur „hat etwas“ und „Fehler“ färben einen Punkt ein.</p>
+<div class="sec icons">
+  <div>
+    <div class="dockbox"><div class="dock"><i></i><i></i><i></i><div class="me" id="dockme"></div><i></i><i></i></div></div>
+    <div class="mbstrip">
+      <div class="strip d"><b></b><b>Lumi</b><span>Ablage</span><span class="sp"></span><svg class="mbmark" id="mbD" width="18" height="5" viewBox="5 17.5 30 5" aria-hidden="true"><rect class="t t1" x="7" y="17.5" width="5" height="5" rx="2.5"/><rect class="t t2" x="17.5" y="17.5" width="5" height="5" rx="2.5"/><rect class="t t3" x="28" y="17.5" width="5" height="5" rx="2.5"/></svg><span>09:41</span></div>
+      <div class="strip l"><b></b><b>Lumi</b><span>Ablage</span><span class="sp"></span><svg class="mbmark" id="mbL" width="18" height="5" viewBox="5 17.5 30 5" aria-hidden="true"><rect class="t t1" x="7" y="17.5" width="5" height="5" rx="2.5"/><rect class="t t2" x="17.5" y="17.5" width="5" height="5" rx="2.5"/><rect class="t t3" x="28" y="17.5" width="5" height="5" rx="2.5"/></svg><span>09:41</span></div>
+    </div>
+    <small style="display:block;margin-top:8px">Menüleiste 16 pt, links dunkel, rechts hell. Der Punkt ändert sich mit der Szene oben.</small>
+  </div>
+  <div><h3>Größen</h3><div class="ladder" id="ladder"></div>
+    <p style="margin-top:14px">Drei Punkte, der rechte im Lumi-Licht: Das Icon behauptet kein Wesen, bleibt auch bei 16 pt lesbar und passt zum Zeichen in der Notch.</p></div>
+</div>
+
+<h2>4 · Einschätzung</h2>
+<div class="sec eval">
+  <div><h3>Was ist gut</h3><ul>
+    <li>Erfüllt alle Leitplanken: nichts in der Ruhe, ein Signal je Zustand, mit Ende, ohne Zubehör.</li>
+    <li>Ein Rhythmus pro Zustand: Folge = denkt, Pegel = hört zu, einmal hell = erledigt, zweimal zucken = Fehler.</li>
+    <li>Ein Akzent, ein Warnton. Passt zu Linear/Claude-Linie und zum Flow-Design.</li>
+    <li>Gleiche Form für Notch, Icon und Menüleiste; in 3 pt Größe noch lesbar.</li>
+    <li>Reduzierte Bewegung bleibt unterscheidbar: Höhe, Helligkeit und Farbe tragen weiter.</li></ul></div>
+  <div><h3>Das Risiko</h3><ul>
+    <li>Am kühlsten der fünf Richtungen: kein Begleiter-Gefühl, Wärme nur über Rhythmus und Text.</li>
+    <li>Nähe zum Tipp-Indikator im Chat („denkt“ sieht aus wie „tippt“) und zu Lade-Anzeigen.</li>
+    <li>Bei 3 pt wird Feinheit wie die Denk-Verzögerung im Augenwinkel kaum bemerkt. Es braucht den Kurztext oder das Öffnen.</li>
+    <li>Nothing-Kritik: ein Signal, das niemand ansieht, bleibt Dekoration.</li></ul></div>
+  <div><h3>Was ich noch drehe</h3>
+    <div class="idea"><b>Ruhe-Puls</b>Ein einzelner Punkt atmet im Ruhezustand. Mehr Lebendigkeit, aber gegen die Leitplanke „nichts in der Ruhe“.<br><button class="chip" data-show="pulse">In der Bühne zeigen</button></div>
+    <div class="idea"><b>Mit Kurztext</b>Das Ohr wächst um ein Wort („10 Min“, „Offline“, 24:10). Zustand nicht nur über Muster lesbar, der größte Gewinn für Verständlichkeit.<br><button class="chip" data-show="label">In der Bühne zeigen</button></div>
+    <div class="idea"><b>Zählpunkte im Fokus</b>Die Punkte zeigen den Fortschritt (1/3, 2/3, 3/3) statt zu atmen: Der Timer wird ohne Ziffern ablesbar.<br><button class="chip" data-show="count">In der Bühne zeigen</button></div>
+  </div>
+</div>
+</div>
+
+<script>
+(()=>{
+const $=(s,r=document)=>r.querySelector(s), $$=(s,r=document)=>[...r.querySelectorAll(s)];
+const root=$('#root'), isle=$('#isle'), screen=$('#screen');
+const S={sc:0,th:'dark',var:'std',rm:false,auto:null,retract:null,sec:1450};
+/* ear: Breite der Erweiterung rechts; earL: mit Kurztext; lbl: Kurztext (nur Variante) */
+const SC=[
+ {id:'idle',n:'Ruhe',s:'idle',ear:0,earL:0,t:'Ruhe: Die Notch bleibt schwarz',p:'Nichts erscheint. Keine Figur, kein Licht, kein Hinweis. Lumi ist da, aber es gibt nichts zu sagen.',m:'Keine Punkte. Auf Wunsch (Variante „Ruhe-Puls“) atmet der mittlere Punkt.',x:'● ○ ○  →  ○ ○ ○'},
+ {id:'think',n:'Lumi denkt',s:'think',ear:36,earL:36,lbl:'',t:'Lumi denkt: die Antwort kommt',p:'Du hast gefragt. Drei Punkte leuchten nacheinander auf, von links nach rechts, solange das Modell arbeitet. Danach verschwinden sie.',m:'Lauflicht, 1,2 s je Runde. Ohne Bewegung: der rechte Punkt hell, der mittlere halb, der linke dunkel.',x:'◐ ○ ○ → ○ ◐ ○ → ○ ○ ●'},
+ {id:'listen',n:'Hört zu',s:'listen',ear:36,earL:62,lbl:'Hört zu',t:'Lumi hört zu: Sprache läuft',p:'Die Punkte werden zu drei Pegelbalken, die mit der Stimme wippen. So sieht man, dass das Mikrofon läuft.',m:'Drei Balken in verschiedener Höhe, alle hell. Ohne Bewegung: mitte hoch, links mittel, rechts niedrig.',x:'▂ ▆ ▃  →  ▃ ▄ ▇'},
+ {id:'has',n:'Hat etwas für dich',s:'has',ear:36,earL:76,lbl:'10 Min',t:'Lumi hat etwas für dich: „Termin in 10 Min“',p:'Der rechte Punkt blüht zweimal auf und glimmt dann ruhig weiter im Lumi-Licht. Keine Ablenkung, aber nicht zu übersehen. Beim Öffnen steht der Termin im Text.',m:'Ein einzelner Punkt in Gold, die anderen bleiben dunkel. Das Einzige, das Farbe trägt.',x:'○ ○ ●(Gold)'},
+ {id:'done',n:'Fertig',s:'done',ear:36,earL:76,lbl:'Erledigt',retract:5200,t:'Fertig: Aufgabe erledigt',p:'Ein kurzes Lauflicht, alle drei hell, dann erlischt es und die Notch zieht sich zurück. Kein Konfetti, keine Feier, nur ein Haken in Licht.',m:'Alle drei Punkte leuchten nacheinander einmal auf (je 120 ms versetzt), dann Ruhe.',x:'● ● ●  →  ○ ○ ○'},
+ {id:'error',n:'Fehler',s:'error',ear:36,earL:70,lbl:'Offline',t:'Fehler: keine Verbindung',p:'Alle drei Punkte zucken einmal doppelt auf, in gedämpftem Rosé, und bleiben als schwaches Glühen stehen, bis es wieder klappt. Der Text beim Öffnen nennt die Ursache.',m:'Zweimal gemeinsam blinken, dann halbhell stehen. Zusätzlich Farbe: einzige Warnfarbe.',x:'● ● ●  ● ● ●  →  ◐ ◐ ◐'},
+ {id:'focus',n:'Fokus läuft',s:'focus',ear:36,earL:62,lbl:'24:10',t:'Fokus läuft: Timer',p:'Ein einzelner Punkt links im Lumi-Licht atmet sehr langsam. Während des Fokus meldet sich sonst nichts außer Fehlern.',m:'Linker Punkt in Gold, 8 s Atemzug. Variante „Zählpunkte“: Punkte füllen sich mit dem Fortschritt.',x:'● ○ ○  (Zählpunkte: ● ◐ ○)'},
+ {id:'night',n:'Nacht / schläft',s:'night',ear:36,earL:36,lbl:'',t:'Nacht: Lumi schläft',p:'Nach Feierabend atmet nur noch der mittlere Punkt, sehr schwach und sehr langsam (9 s). Auf Wunsch verschwindet auch er; Fehler dürfen trotzdem leuchten.',m:'Mittlerer Punkt bei 7 bis 22 Prozent Helligkeit.',x:'○ · ○  (kaum sichtbar)'}
+];
+const mk=$('#mark'), lupe=$('#lupe'), mbs=[$('#mbmark'),$('#mbD'),$('#mbL')], lab=$('#lab');
+const setS=(el,s)=>{el.removeAttribute('data-s');void el.getBoundingClientRect();el.setAttribute('data-s',s)};
+const fmt=n=>String(Math.floor(n/60)).padStart(2,'0')+':'+String(n%60).padStart(2,'0');
+function render(){
+  const c=SC[S.sc];
+  clearTimeout(S.retract);
+  let ear=S.var==='label'?c.earL:c.ear;
+  if(c.id==='idle'&&S.var==='pulse'){ear=36}
+  const showSign=ear>0;
+  const state=(c.id==='idle'&&S.var==='pulse')?'idle':c.s;
+  isle.style.setProperty('--ear',ear+'px');
+  isle.style.setProperty('--lw',(S.var==='label'&&c.lbl?(ear-36):0)+'px');
+  isle.classList.toggle('on',showSign);
+  lab.textContent=c.id==='focus'?fmt(S.sec):(c.lbl||'');
+  setS(mk,state); setS(lupe,showSign?state:'off');
+  mbs.forEach(m=>m.dataset.k=c.id==='has'?'has':c.id==='error'?'error':'');
+  $('#capT').textContent=c.t; $('#capP').textContent=c.p; $('#capM').textContent=c.m; $('#capX').textContent=c.x;
+  $$('.steps .chip').forEach((b,i)=>b.setAttribute('aria-selected',i===S.sc));
+  if(c.retract) S.retract=setTimeout(()=>{isle.classList.remove('on');isle.style.setProperty('--ear','0px');setS(lupe,'off')},c.retract);
+}
+$('#steps').innerHTML=SC.map((c,i)=>`<button class="chip" role="tab" data-i="${i}"><span class="n">${i+1}</span>${c.n}</button>`).join('');
+$('#steps').addEventListener('click',e=>{const b=e.target.closest('[data-i]');if(!b)return;stopAuto();S.sc=+b.dataset.i;render()});
+const vnote={std:'Standard: nichts in der Ruhe, Ohr rechts wächst um 36 pt.',pulse:'Ruhe-Puls: ein Punkt atmet auch in der Ruhe (Ohr bleibt offen).',label:'Mit Kurztext: das Ohr wächst um ein Wort, Zustand nicht nur über Muster lesbar.',count:'Zählpunkte: im Fokus füllen sich die Punkte mit dem Fortschritt (Szene 7).'};
+function setVar(v){S.var=v;root.dataset.var=v;$$('[data-var]').forEach(b=>b.tagName==='BUTTON'&&b.setAttribute('aria-pressed',b.dataset.var===v));$('#varnote').textContent=vnote[v];render()}
+$$('button[data-var]').forEach(b=>b.onclick=()=>setVar(b.dataset.var));
+$$('[data-show]').forEach(b=>b.onclick=()=>{setVar(b.dataset.show);S.sc=b.dataset.show==='count'?6:b.dataset.show==='pulse'?0:3;render();screen.scrollIntoView({behavior:S.rm?'auto':'smooth',block:'center'})});
+function setTh(t){S.th=t;$$('.screen,.stagebg').forEach(e=>e.classList.toggle('light',t==='light'));$('#openn').parentElement.classList.toggle('light',t==='light');$('#deskcap').textContent=(t==='light'?'heller':'dunkler')+' Desktop · 1 px = 1 pt';$$('[data-th]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.th===t))}
+$$('[data-th]').forEach(b=>b.onclick=()=>setTh(b.dataset.th));
+function stopAuto(){clearInterval(S.auto);S.auto=null;$('#auto').setAttribute('aria-pressed','false');$('#auto').textContent='Automatisch abspielen'}
+$('#auto').onclick=()=>{
+  if(S.auto){stopAuto();return}
+  $('#auto').setAttribute('aria-pressed','true');$('#auto').textContent='Anhalten';
+  S.sc=0;render();
+  S.auto=setInterval(()=>{S.sc=(S.sc+1)%SC.length;render()},6500);
+};
+$('#rmBtn').onclick=e=>{S.rm=!S.rm;root.classList.toggle('rm',S.rm);e.currentTarget.setAttribute('aria-pressed',S.rm)};
+setInterval(()=>{if(SC[S.sc].id==='focus'&&!S.rm){S.sec=S.sec>0?S.sec-1:1450;lab.textContent=fmt(S.sec)}},1000);
+
+/* geöffnete Notch */
+const OS={idle:['Donnerstag, 11. Dezember','Frag Lumi …'],think:['Lumi denkt …','Einen Moment, ich sehe nach …'],listen:['Lumi hört zu','Ich höre zu …'],has:['Termin in 10 Min','Zahnarzt um 11:00, soll ich dich erinnern?']};
+function setOs(s){
+  const hd=$('#hdMark'),ch=$('#chMark');
+  setS(hd,s);setS(ch,s==='has'?'idle':s);
+  $('#hdSub').textContent=OS[s][0];$('#chTxt').textContent=OS[s][1];$('#chTxt').classList.toggle('act',s!=='idle');
+  $$('[data-os]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.os===s));
+}
+$$('[data-os]').forEach(b=>b.onclick=()=>setOs(b.dataset.os));
+$('#markBtn').onclick=e=>{const on=e.currentTarget.getAttribute('aria-pressed')!=='true';e.currentTarget.setAttribute('aria-pressed',on);$('#openn').classList.toggle('marks',on)};
+
+/* Icon in Größen */
+const icon=px=>`<svg width="${px}" height="${px}" viewBox="0 0 100 100" aria-hidden="true"><defs><linearGradient id="ib" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#23262d"/><stop offset="1" stop-color="#0b0c0f"/></linearGradient></defs><rect x="2" y="2" width="96" height="96" rx="23" fill="url(#ib)"/><rect x="2.5" y="2.5" width="95" height="95" rx="22.5" fill="none" stroke="#fff" stroke-opacity=".1"/><rect x="14" y="43" width="14" height="14" rx="7" fill="#EDEAE3" opacity=".5"/><rect x="43" y="43" width="14" height="14" rx="7" fill="#EDEAE3" opacity=".8"/><rect x="72" y="43" width="14" height="14" rx="7" fill="#E7C68C"/></svg>`;
+$('#dockme').innerHTML=icon(52);
+$('#ladder').innerHTML=[128,64,32,16].map(n=>`<figure>${icon(n)}<figcaption>${n} pt</figcaption></figure>`).join('');
+setVar('std');setTh('dark');setOs('idle');
+})();
+</script>
+</body>
+</html>

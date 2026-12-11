@@ -1,0 +1,333 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Lumi – Lampenschein 1d: helles Design</title>
+<style>
+/* Tokens aus 5-ruhig-flow.html. Dunkles Design = Referenz aus 1c (abgenommen), unverändert übernommen. */
+:root{
+  --text:#F4F1EA; --t2:#B4B8C0; --t3:#8E939C; --s1:#101114; --s2:#17181C; --s3:#202228;
+  --accent:#7EA6E8; --hair:rgba(255,255,255,.08);
+  --c-rgb:233,228,216;               /* Mondweiß */
+  --p-rgb:95,127,181;                /* Perl hell #5F7FB5 aus Ruhig Flow */
+  --wd-rgb:217,149,139; --wl-rgb:180,88,77;
+  --d1:180ms; --d2:320ms; --d3:520ms;
+  --ease:cubic-bezier(.22,.7,.2,1); --spring:cubic-bezier(.34,1.14,.5,1);
+  --font:-apple-system,"SF Pro Text","SF Pro",system-ui,"Segoe UI",sans-serif;
+}
+*{box-sizing:border-box;margin:0}
+body{background:#0b0c0f;color:var(--text);font:400 13px/20px var(--font);-webkit-font-smoothing:antialiased;padding:40px 24px 80px}
+main{max-width:940px;margin:0 auto}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+b{font-weight:600}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:6px}
+h1{font:600 24px/32px var(--font)}
+h2{font:600 11px/16px var(--font);letter-spacing:.5px;text-transform:uppercase;color:var(--t3);margin:52px 0 12px}
+h3{font:600 15px/22px var(--font)}
+.lead{color:var(--t2);max-width:700px;margin-top:6px}
+.note{color:var(--t3);font-size:12px;max-width:780px}
+.bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:12px 0}
+.sp{flex:1}
+.seg{display:inline-flex;flex-wrap:wrap;background:var(--s2);border-radius:999px;padding:3px}
+.seg button,.btn{height:28px;padding:0 12px;border-radius:999px;font-weight:600;font-size:12px;color:var(--t2);transition:background var(--d1) var(--ease),color var(--d1) var(--ease)}
+.seg button[aria-pressed=true]{background:var(--s3);color:var(--text)}
+.btn{background:var(--s2)}.btn:hover{background:var(--s3);color:var(--text)}
+.btn.pri{background:var(--accent);color:#0B0C0E}
+.vbox{background:var(--s1);border-radius:14px;padding:14px 16px;box-shadow:0 0 0 1px var(--hair);margin-top:8px}
+.vbox b{font-size:14px}
+.vbox p{color:var(--t2);margin-top:4px;max-width:760px}
+.pair{display:grid;grid-template-columns:repeat(2,440px);gap:16px;justify-content:start}
+.scroll{overflow-x:auto}
+.cap{font-size:12px;color:var(--t3);margin-top:6px}
+
+/* ---------- Bühne ---------- */
+.st{--lc:var(--c-rgb);--la:.30;position:relative;width:440px;height:340px;overflow:hidden;border-radius:14px;
+  background:radial-gradient(360px 200px at 20% 40%,rgba(74,92,142,.5),transparent 65%),linear-gradient(170deg,#0c0f17,#12141d)}
+.st[data-th=light]{--lc:var(--p-rgb);--la:.26;background:radial-gradient(360px 200px at 20% 40%,rgba(140,168,230,.6),transparent 65%),linear-gradient(170deg,#e4e9f3,#ece8f0)}
+.mb{position:absolute;inset:0 0 auto 0;height:32px;display:flex;align-items:center;gap:14px;padding:0 12px;font:500 12px/1 var(--font);color:#E9EAEE;background:rgba(8,9,12,.5)}
+.st[data-th=light] .mb{color:#16181D;background:rgba(255,255,255,.45)}
+.isl{position:absolute;left:50%;top:0;width:200px;height:32px;transform:translateX(-50%);background:#000;border-radius:0 0 10px 10px;overflow:hidden;
+  transition:width var(--d3) var(--spring),height var(--d3) var(--spring),border-radius var(--d3) var(--ease),background-color var(--d2) var(--ease)}
+.st[data-open="1"] .isl{width:400px;height:300px;border-radius:0 0 22px 22px;background:#050506;box-shadow:0 0 0 1px var(--hair),0 20px 50px rgba(0,0,0,.45)}
+.st[data-th=light][data-open="1"] .isl{background:#FBFBFC;box-shadow:0 0 0 1px rgba(0,0,0,.08),0 20px 50px rgba(20,30,60,.18)}
+.hw{position:absolute;left:50%;top:0;width:200px;height:32px;margin-left:-100px;background:#000;border-radius:0 0 10px 10px;z-index:3}
+.hw::after{content:"";position:absolute;left:97px;top:13px;width:6px;height:6px;border-radius:50%;background:#16181d}
+.pnl{position:absolute;left:50%;top:0;width:400px;height:300px;margin-left:-200px;opacity:0;transition:opacity 120ms linear;color:#F4F1EA}
+.st[data-th=light] .pnl{color:#16181D}
+.st[data-open="1"] .pnl{opacity:1;transition:opacity var(--d2) var(--ease) 140ms}
+.pnl .hd{position:absolute;left:22px;right:22px;top:46px;display:flex;align-items:flex-start}
+.pnl h3{font-size:15px;line-height:20px}
+.pnl small{display:block;font-size:11px;line-height:15px;opacity:.6}
+.pnl .pill{margin-left:auto;height:24px;padding:0 10px;border-radius:999px;background:rgba(127,127,127,.14);font:600 11px/24px var(--font);opacity:.85}
+.pnl .stt{position:absolute;left:22px;top:96px;font-size:12px;opacity:.75}
+.st[data-s=error] .pnl .stt{color:rgb(var(--wd-rgb));opacity:1}
+.st[data-th=light][data-s=error] .pnl .stt{color:rgb(var(--wl-rgb))}
+.pnl .rows{position:absolute;left:22px;right:22px;top:128px}
+.pnl .row{display:flex;gap:12px;height:30px;align-items:center;font-size:12px;box-shadow:0 1px 0 rgba(127,127,127,.14)}
+.pnl .row span:first-child{width:38px;opacity:.55}
+.pnl .fld{position:absolute;left:22px;right:22px;bottom:16px;height:34px;border-radius:17px;background:rgba(127,127,127,.12);font-size:12px;line-height:34px;padding:0 14px;opacity:.8}
+.pnl .fld i{position:absolute;right:4px;top:4px;width:26px;height:26px;border-radius:50%;background:var(--accent)}
+.st[data-th=light] .pnl .fld i{background:#2F5FB8}
+
+/* ---------- Referenz dunkel (aus 1c): Lichtsaum als Hinterlicht ---------- */
+.edge{--e:var(--c-rgb);position:absolute;left:50%;top:0;width:200px;height:32px;margin-left:-100px;border-radius:0 0 10px 10px;z-index:2;opacity:0;pointer-events:none;
+  box-shadow:0 4px 14px rgba(var(--e),.42),0 1px 4px rgba(var(--e),.55);transition:opacity var(--d2) var(--ease)}
+.edge::after{content:"";position:absolute;right:-11px;bottom:5px;width:5px;height:5px;border-radius:50%;background:rgb(var(--e));box-shadow:0 0 6px rgba(var(--e),.8);opacity:0}
+.edge::before{content:"";position:absolute;left:4px;right:4px;bottom:-5px;height:8px;border-radius:50%;filter:blur(3px);background:linear-gradient(90deg,transparent 0 30%,rgba(var(--e),.9) 48%,transparent 52% 100%);background-size:300% 100%;opacity:0}
+.st:not([data-s=rest]) .edge,.st[data-phase=lift] .edge{opacity:1}
+.st[data-open="1"][data-s=rest] .edge{opacity:.55}
+.st[data-s=think] .edge{opacity:.5}
+.st[data-s=think] .edge::before{opacity:1;background-position:50% 0;animation:run 1.6s var(--ease) infinite}
+@keyframes run{from{background-position:100% 0}to{background-position:0 0}}
+.st[data-s=listen] .edge{animation:breath 1.1s ease-in-out infinite}
+@keyframes breath{0%,100%{opacity:.45}40%{opacity:1}70%{opacity:.7}}
+.st[data-s=has] .edge::after{opacity:1}
+.st[data-s=done] .edge{animation:once 3.5s var(--ease) infinite}
+@keyframes once{0%{opacity:.3}10%{opacity:1}45%,100%{opacity:.45}}
+.st[data-s=error] .edge{--e:var(--wd-rgb);animation:once 3.5s var(--ease) infinite,shake 3.5s var(--ease) infinite}
+@keyframes shake{0%,100%{transform:none}3%{transform:translateX(-2px)}6%{transform:translateX(2px)}9%{transform:translateX(-1px)}12%{transform:none}}
+.st[data-s=focus] .edge{box-shadow:0 4px 14px rgba(var(--e),.14)}
+.st[data-s=focus] .edge::before{opacity:1;right:60%;background:rgba(var(--e),.75);background-size:auto;animation:none}
+.lamp{position:absolute;left:50%;top:32px;width:290px;height:150px;margin-left:-145px;z-index:2;opacity:0;pointer-events:none;
+  background:radial-gradient(ellipse at 50% 0,rgba(var(--lc),var(--la)),transparent 70%);transition:opacity var(--d3) var(--ease) 140ms,transform var(--d3) var(--ease)}
+.st[data-open="1"] .lamp{opacity:1}
+.st[data-s=error] .lamp{--lc:var(--wd-rgb)}
+.st[data-th=light][data-s=error] .lamp{--lc:var(--wl-rgb)}
+.st[data-s=think] .lamp{animation:sway 2.4s ease-in-out infinite}
+@keyframes sway{0%,100%{transform:translateX(-28px)}50%{transform:translateX(28px)}}
+.st[data-s=listen] .lamp{animation:pulse 1.1s ease-in-out infinite}
+@keyframes pulse{0%,100%{opacity:.55}40%{opacity:1}70%{opacity:.75}}
+.st[data-s=has] .lamp{transform:translateX(46px) scaleX(.85)}
+.st[data-s=done] .lamp,.st[data-s=error] .lamp{animation:bright 3.5s var(--ease) infinite}
+@keyframes bright{0%{opacity:.6}10%{opacity:1;transform:scale(1.08)}45%,100%{opacity:.8;transform:none}}
+.st[data-s=focus] .lamp{transform:scaleX(.42)}
+
+/* ---------- Hell A: Innenglimmen – das Licht bleibt im Schwarz ---------- */
+.lip,.gl,.band{display:none}
+.st[data-th=light][data-lv=glimm] .edge{display:none}
+.st[data-th=light][data-lv=glimm] .lip{display:block;position:absolute;left:50%;top:26px;width:188px;height:6px;margin-left:-94px;background:#000;border-radius:0 0 7px 7px;z-index:3;transition:top var(--d2) var(--ease)}
+.st[data-th=light][data-lv=glimm]:not([data-s=rest]) .lip,.st[data-th=light][data-lv=glimm][data-open="1"] .lip,.st[data-th=light][data-lv=glimm][data-phase=lift] .lip{top:32px}
+.st[data-th=light][data-lv=glimm] .lamp{top:38px}
+/* Leuchtlinie, gemeinsam für A und C */
+.st[data-th=light][data-lv=glimm] .gl,.st[data-th=light][data-lv=kopf] .gl{display:block}
+.gl{--g:var(--c-rgb);position:absolute;left:50%;top:34px;width:120px;height:1.5px;margin-left:-60px;z-index:5;opacity:0;transition:opacity var(--d2) var(--ease) 80ms}
+.gl i,.gl b,.gl s,.gl u{position:absolute;display:block}
+.gl i{inset:0;border-radius:2px;background:rgb(var(--g));box-shadow:0 0 4px rgba(var(--g),.9)}
+.gl b{left:0;top:0;width:40px;height:100%;background:linear-gradient(90deg,transparent,rgb(var(--g)));filter:drop-shadow(0 0 2px rgb(var(--g)));opacity:0}
+.gl s{right:-9px;top:-2px;width:5px;height:5px;border-radius:50%;background:rgb(var(--g));box-shadow:0 0 5px rgb(var(--g));opacity:0}
+.gl u{left:0;top:0;width:40%;height:100%;border-radius:2px;background:rgb(var(--g));box-shadow:0 0 4px rgb(var(--g));opacity:0}
+.st[data-th=light]:not([data-s=rest]) .gl,.st[data-th=light][data-open="1"] .gl,.st[data-th=light][data-phase=lift] .gl{opacity:1}
+.st[data-th=light][data-open="1"][data-s=rest] .gl i{opacity:.5}
+.st[data-th=light][data-s=think] .gl i{opacity:.25}
+.st[data-th=light][data-s=think] .gl b{opacity:1;transform:translateX(50px);animation:glrun 1.6s var(--ease) infinite}
+@keyframes glrun{0%{transform:translateX(-40px);opacity:0}15%,85%{opacity:1}100%{transform:translateX(150px);opacity:0}}
+.st[data-th=light][data-s=listen] .gl i{animation:breath 1.1s ease-in-out infinite}
+.st[data-th=light][data-s=has] .gl s{opacity:1}
+.st[data-th=light][data-s=done] .gl i{animation:once 3.5s var(--ease) infinite}
+.st[data-th=light][data-s=error] .gl{--g:var(--wd-rgb);animation:shake 3.5s var(--ease) infinite}
+.st[data-th=light][data-s=focus] .gl i{opacity:.22}
+.st[data-th=light][data-s=focus] .gl u{opacity:1}
+
+/* ---------- Hell B: Perlsaum – dasselbe Hinterlicht, Farbe statt Helligkeit ---------- */
+.st[data-th=light][data-lv=perl] .edge{--e:var(--p-rgb);box-shadow:0 3px 12px rgba(var(--e),.8),0 1px 3px rgba(var(--e),.95)}
+.st[data-th=light][data-lv=perl][data-s=error] .edge{--e:var(--wl-rgb)}
+.st[data-th=light][data-lv=perl][data-s=focus] .edge{box-shadow:0 3px 12px rgba(var(--e),.2)}
+
+/* ---------- Hell C: Kopftönung – Kontaktschatten, Perl-Haarlinie, getönter Panelkopf ---------- */
+.st[data-th=light][data-lv=kopf] .edge{--e:22,24,29;box-shadow:0 4px 12px rgba(var(--e),.26)}
+.st[data-th=light][data-lv=kopf] .edge::before,.st[data-th=light][data-lv=kopf] .edge::after{display:none}
+.st[data-th=light][data-lv=kopf] .gl{--g:var(--p-rgb);top:36px;width:150px;margin-left:-75px}
+.st[data-th=light][data-lv=kopf][data-s=error] .gl{--g:var(--wl-rgb)}
+.st[data-th=light][data-lv=kopf] .lamp{display:none}
+.st[data-th=light][data-lv=kopf] .band{display:block;position:absolute;left:50%;top:0;width:400px;height:140px;margin-left:-200px;z-index:1;opacity:0;overflow:hidden;border-radius:0;
+  --b:var(--p-rgb);background:linear-gradient(180deg,rgba(var(--b),.2),rgba(var(--b),0));transition:opacity var(--d3) var(--ease) 140ms,transform var(--d3) var(--ease)}
+.band::before{content:"";position:absolute;left:50%;top:0;width:220px;height:130px;margin-left:-110px;background:radial-gradient(ellipse at 50% 0,rgba(var(--b),.3),transparent 70%);transition:transform var(--d3) var(--ease)}
+.st[data-th=light][data-lv=kopf][data-open="1"] .band{opacity:1}
+.st[data-th=light][data-lv=kopf][data-s=error] .band{--b:var(--wl-rgb);animation:bright 3.5s var(--ease) infinite}
+.st[data-th=light][data-lv=kopf][data-s=think] .band::before{animation:sway 2.4s ease-in-out infinite}
+.st[data-th=light][data-lv=kopf][data-s=listen] .band{animation:pulse 1.1s ease-in-out infinite}
+.st[data-th=light][data-lv=kopf][data-s=has] .band::before{transform:translateX(110px)}
+.st[data-th=light][data-lv=kopf][data-s=done] .band{animation:bright 3.5s var(--ease) infinite}
+.st[data-th=light][data-lv=kopf][data-s=focus] .band::before{transform:scaleX(.4)}
+
+.instant,.instant *{transition:none!important}
+
+/* ---------- Kacheln ---------- */
+.tiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.tile{background:var(--s1);border-radius:12px;padding:8px 8px 10px;box-shadow:0 0 0 1px var(--hair)}
+.tw{display:grid;grid-template-columns:1fr 1fr;gap:4px}
+.mini{height:104px;overflow:hidden;border-radius:7px;position:relative}
+.mini .st{transform:scale(.33);transform-origin:0 0;position:absolute;left:0;top:0}
+.cmini{height:46px;overflow:hidden;border-radius:7px;position:relative}
+.cmini .st{position:absolute;left:50%;top:0;margin-left:-220px;transform:scale(.62);transform-origin:220px 0}
+.tile b{display:block;font-size:12px;margin-top:8px}
+.tile small{display:block;color:var(--t3);font-size:11px;line-height:15px}
+.closed4{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.closed4 .cz{height:70px;overflow:hidden;border-radius:10px;position:relative}
+.closed4 .cz .st{position:absolute;left:50%;top:0;margin-left:-220px;transform-origin:220px 0}
+
+/* ---------- Pille, Menüleiste ---------- */
+.four{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.dk{position:relative;height:96px;border-radius:12px;overflow:hidden;background:linear-gradient(170deg,#0c0f17,#12141d)}
+.dk.l{background:linear-gradient(170deg,#e4e9f3,#ece8f0)}
+.dk .mb{height:24px;font-size:11px}
+.dk.l .mb{color:#16181D;background:rgba(255,255,255,.45)}
+.pl{position:absolute;left:50%;top:32px;transform:translateX(-50%);height:28px;padding:0 16px;border-radius:14px;background:#050506;color:#F4F1EA;font:500 12px/28px var(--font);white-space:nowrap}
+.pl::after{content:"";position:absolute;pointer-events:none}
+.pl.ref::after{left:10px;right:10px;bottom:-7px;height:10px;border-radius:50%;filter:blur(3px);background:radial-gradient(ellipse at 50% 0,rgba(var(--c-rgb),.6),transparent 70%)}
+.pl.glimm{padding-bottom:4px;height:32px;border-radius:14px 14px 16px 16px}
+.pl.glimm::after{left:34px;right:34px;bottom:4px;height:1.5px;border-radius:2px;background:rgb(var(--c-rgb));box-shadow:0 0 4px rgb(var(--c-rgb))}
+.pl.perl{box-shadow:0 3px 12px rgba(var(--p-rgb),.6),0 1px 3px rgba(var(--p-rgb),.75)}
+.pl.kopf{box-shadow:0 4px 12px rgba(22,24,29,.26)}
+.pl.kopf::after{left:28px;right:28px;bottom:-5px;height:1.5px;border-radius:2px;background:rgb(var(--p-rgb))}
+.mbs{display:grid;grid-template-columns:repeat(3,auto);gap:10px 22px;justify-content:start;align-items:end;margin-top:16px}
+.bb{height:24px;padding:0 10px;border-radius:6px;display:flex;align-items:center;gap:10px;font-size:11px;background:#1b1d24;color:#E9EAEE}
+.bb.l{background:#E6E8EE;color:#16181D}
+.zz{padding:8px;border-radius:10px;display:inline-block;background:#E6E8EE;color:#16181D}
+.zz.d{background:#1b1d24;color:#E9EAEE}
+.zz .mi{width:56px;height:56px}
+.mbs small{display:block;color:var(--t3);font-size:11px;margin-top:4px}
+.mi{width:16px;height:16px;display:block}
+.mi .b{fill:none;stroke:currentColor;stroke-width:1.2;opacity:.55}
+.mi .f{fill:currentColor}
+.mi .e{fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round}
+.mi .k{fill:none;stroke-width:1.6;stroke-linecap:round}
+.mi .dt{fill:currentColor}
+
+.three{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:24px}
+.three p{color:var(--t2);margin-bottom:8px}
+.three h3{margin-bottom:6px}
+.risk h3{color:rgb(var(--wd-rgb))}
+.cmp{margin-top:18px}
+.cmp li{margin:4px 0 4px 18px}
+
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+@media (max-width:920px){.tiles,.closed4{grid-template-columns:1fr 1fr}.three,.four{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<main>
+<h1>Lampenschein 1d – helles Design</h1>
+<p class="lead">Das dunkle Design ist abgenommen und steht hier unverändert als Referenz: Notch zu zeigt den Lichtsaum als Hinterlicht, Notch offen den Lampenschein, Farbe Mondweiß. Für das helle Design gibt es drei neue Lösungen, die klar sichtbar sind und trotzdem ruhig bleiben.</p>
+
+<h2>Lösung fürs helle Design</h2>
+<div class="bar"><div class="seg" role="group" aria-label="Lösung hell" id="lvseg"></div></div>
+<div class="vbox"><b id="vname"></b><p id="vtext"></p></div>
+
+<h2>1 · Notch zu: Ruhe und Anlass</h2>
+<div class="closed4" id="closed"></div>
+<p class="note" style="margin-top:8px">Originalgröße. Links die dunkle Referenz, rechts die gewählte helle Lösung, jeweils auf passendem Desktop.</p>
+
+<h2>2 · Übergang zu → offen</h2>
+<div class="bar">
+  <div class="seg" role="group" aria-label="Zustand" id="sseg"></div>
+  <span class="sp"></span>
+  <button class="btn pri" id="tog">Öffnen</button>
+  <button class="btn" id="loop" aria-pressed="false">Automatisch abspielen</button>
+</div>
+<div class="scroll"><div class="pair" id="pair"></div></div>
+<p class="note" style="margin-top:10px">Ausschnitt in Originalgröße, Panel auf 400 pt gekürzt. Die Notch bleibt im hellen Design oben schwarze Hardware.</p>
+
+<h2>3 · Zustände</h2>
+<h3 style="margin-bottom:10px">Zu</h3>
+<div class="tiles" id="ctiles"></div>
+<h3 style="margin:22px 0 10px">Offen</h3>
+<div class="tiles" id="tiles"></div>
+<p class="note" style="margin-top:10px">Je Kachel links dunkel (Referenz), rechts hell. Fertig und Fehler wiederholen sich nur zur Ansicht. Fehler bleibt dezent in der Warnfarbe; die Statuszeile nennt den Zustand zusätzlich als Text. Mit „Bewegung reduzieren“ bleibt je Zustand ein festes Bild.</p>
+
+<h2>4 · Ohne Notch und Menüleiste</h2>
+<div class="four" id="pills"></div>
+<div class="mbs" id="mbs"></div>
+<p class="note" style="margin-top:8px">Das App-Icon bleibt wie in 1c (dunkles Squircle mit Mondweiß-Kante); macOS zeigt es in beiden Designs gleich.</p>
+
+<h2>5 · Empfehlung</h2>
+<div class="three">
+  <div><h3>Innenglimmen ★</h3>
+    <p>Mondweiß auf Schwarz hat in Hell und Dunkel exakt denselben Kontrast, weil die Notch immer schwarz ist. Damit ist es buchstäblich dasselbe Licht in derselben Farbe, und es ist auf hellem Desktop klar sichtbar, ohne eine neue Farbe einzuführen. Offen kommt nur ein leiser Perl-Kegel dazu.</p></div>
+  <div class="risk"><h3>Risiko</h3>
+    <p>Bei Anlass wird die schwarze Fläche 6 pt tiefer als die Hardware-Notch. Ob das am echten Mac ruhig wirkt und keine Menüs verdeckt, muss am Gerät geprüft werden (HANDTEST). Ausweichlösung ist der Perlsaum: kein Umbau der Form, aber eine zweite Lichtfarbe.</p></div>
+  <div><h3>Nutzertest muss klären</h3>
+    <p>1. Erkennen Nutzer Hell und Dunkel als dasselbe Zeichen?</p>
+    <p>2. Wird das Innenglimmen auf hellem Desktop bei Anlass bemerkt, ohne zu stören?</p>
+    <p>3. Stört die tiefere schwarze Lippe, oder liest sie sich als Teil der Notch? Auch mit farbigen hellen Themen prüfen.</p></div>
+</div>
+<ul class="cmp note">
+  <li>Zweiter Design-Agent: schlug Perlsaum, Innenglimmen, Kontaktschatten plus Haarlinie und eine „Laterne“ (einzelner Punkt) vor und hielt das Innenglimmen für am stärksten.</li>
+  <li>Übernommen: Innenglimmen (Empfehlung), Perlsaum, Kontaktschatten mit Haarlinie, ergänzt um den getönten Panelkopf zur Kopftönung. Verworfen: Laterne, weil ein einzelner Punkt an der Notch wie die Kamera- oder Mikrofon-Anzeige wirkt.</li>
+</ul>
+</main>
+
+<script>
+const LVS=[['glimm','Innenglimmen','Das Licht bleibt im Schwarz. Bei Anlass schiebt sich eine 6 pt tiefe schwarze Lippe unter die Notch, darin glimmt eine 120 pt lange Mondweiß-Linie. Offen bleibt die Linie in der schwarzen Zunge, darunter fällt ein leiser Kegel in Perl (#5F7FB5, 26 %).',true],
+ ['perl','Perlsaum','Dasselbe Hinterlicht wie im Dunkeln, aber in Perl #5F7FB5 statt Mondweiß: auf hellem Grund sichtbar durch Farbe statt Helligkeit. Offen ein Kegel in Perl. Kein Umbau der Form, aber eine zweite Lichtfarbe.'],
+ ['kopf','Kopftönung','Bei Anlass ein weicher Kontaktschatten unter der Notch und eine 150 pt Perl-Haarlinie. Offen kein Lichtkegel, sondern ein in Perl getönter Verlauf im Panelkopf, in dem die Zustände wandern.']];
+const STATES=[['rest','Ruhe','Lumi ist bereit.'],['think','denkt','Lumi denkt nach …'],['listen','hört zu','Ich höre zu …'],['has','hat etwas','Review mit Jana in 10 Min.'],['done','fertig','Antwort ist da.'],['error','Fehler','Kalender nicht erreichbar.'],['focus','Fokus','Fokus · noch 18 Min.']];
+let LV='glimm',S='rest';
+const sttText=s=>STATES.find(x=>x[0]===s)[2];
+function seg(el,items,cur,on){el.innerHTML=items.map(it=>[it[0],it[1],it[it.length-1]===true]).map(([k,l,rec])=>`<button data-k="${k}" aria-pressed="${k===cur}">${l}${rec?' ★':''}</button>`).join('');
+  el.querySelectorAll('button').forEach(b=>b.onclick=()=>{el.querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x===b));on(b.dataset.k)})}
+function stage(th,s,open,cls=''){
+  return `<div class="st ${cls}" data-th="${th}" data-lv="${th==='light'?LV:'ref'}" data-s="${s}" data-open="${open}">
+   <div class="mb"><b>Lumi</b><span>Ablage</span><span style="flex:1"></span><span>10:50</span></div>
+   <div class="isl"><div class="pnl">
+    <div class="hd"><div><h3>Guten Morgen</h3><small>Donnerstag, 11. Dezember</small></div><span class="pill">Fokus starten</span></div>
+    <div class="stt">${sttText(s)}</div>
+    <div class="rows"><div class="row"><span>09:30</span><span>Team-Standup</span></div><div class="row"><span>11:00</span><span>Design-Review mit Jana</span></div><div class="row"><span>Offen</span><span>Rechnung senden</span></div></div>
+    <div class="fld">Frag Lumi …<i></i></div></div></div>
+   <div class="band"></div><div class="hw"></div><div class="lip"></div><div class="lamp"></div><div class="edge"></div><div class="gl"><i></i><b></b><s></s><u></u></div></div>`}
+
+/* Bühne */
+const pair=document.getElementById('pair');
+pair.innerHTML=`<div>${stage('dark',S,0)}<div class="cap">Dunkel · Referenz aus 1c</div></div><div>${stage('light',S,0)}<div class="cap" id="lcap"></div></div>`;
+const sts=[...pair.querySelectorAll('.st')];
+const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+let timers=[],isOpen=false;
+function setOpen(o){isOpen=o;timers.forEach(clearTimeout);timers=[];document.getElementById('tog').textContent=o?'Schließen':'Öffnen';
+  sts.forEach(st=>{
+    if(!o||reduce){st.dataset.open=o?1:0;delete st.dataset.phase;return}
+    st.dataset.phase='lift';
+    timers.push(setTimeout(()=>{st.dataset.open=1},140),setTimeout(()=>{delete st.dataset.phase},760));
+  })}
+document.getElementById('tog').onclick=()=>setOpen(!isOpen);
+let loopT=null;const lb=document.getElementById('loop');
+lb.onclick=()=>{if(loopT){clearInterval(loopT);loopT=null;lb.setAttribute('aria-pressed','false');return}
+  lb.setAttribute('aria-pressed','true');setOpen(!isOpen);loopT=setInterval(()=>setOpen(!isOpen),3200)};
+seg(document.getElementById('sseg'),STATES,S,k=>{S=k;sts.forEach(st=>{st.dataset.s=k;st.querySelector('.stt').textContent=sttText(k)})});
+
+/* Menüleisten-Symbole */
+const T='M3 2H13V6Q13 9 10 9H6Q3 9 3 6Z';
+function MI(kind,s){
+  const err=s==='err',has=s==='has';
+  if(kind==='glimm'){ // Ruhe: Umriss; Anlass: gefüllte Zunge mit ausgesparter Linie
+    if(s==='rest')return `<svg class="mi" viewBox="0 0 16 16"><path class="b" d="${T}"/></svg>`;
+    return `<svg class="mi" viewBox="0 0 16 16"><path class="f" d="M3 2H13V8Q13 11 10 11H6Q3 11 3 8Z"/><path class="k" d="M5.5 8.6H${has?'9.5':'10.5'}" style="stroke:${err?'rgb(var(--wd-rgb))':'#E6E8EE'}"/>${has?'<circle cx="13.8" cy="12.8" r="1.4" class="dt"/>':''}</svg>`}
+  const col=kind==='ref'?'currentColor':'rgb(var(--p-rgb))';
+  const ec=err?(kind==='ref'?'rgb(var(--wd-rgb))':'rgb(var(--wl-rgb))'):(s==='rest'?'currentColor':col);
+  return `<svg class="mi" viewBox="0 0 16 16"><path class="b" d="${T}"/><path class="e" d="M3.5 12.5H${has?'10':'12.5'}" style="stroke:${ec}"/>${has?`<circle cx="13.6" cy="12.5" r="1.4" style="fill:${col}"/>`:''}</svg>`}
+
+function render(){
+  const lv=LVS.find(x=>x[0]===LV);
+  document.getElementById('vname').textContent=lv[1]+(lv[3]===true?' ★ Empfehlung':'');
+  document.getElementById('vtext').textContent=lv[2];
+  document.getElementById('lcap').textContent='Hell · '+lv[1];
+  sts[1].dataset.lv=LV;
+  document.getElementById('closed').innerHTML=[['dark','rest','Dunkel · Ruhe'],['dark','has','Dunkel · Anlass'],['light','rest','Hell · Ruhe'],['light','has','Hell · Anlass']].map(([th,s,l])=>
+    `<div><div class="cz">${stage(th,s,0,'instant')}</div><div class="cap">${l}</div></div>`).join('');
+  const six=STATES.filter(s=>s[0]!=='rest');
+  document.getElementById('ctiles').innerHTML=six.map(([k,l])=>`<div class="tile"><div class="tw"><div class="cmini">${stage('dark',k,0,'instant')}</div><div class="cmini">${stage('light',k,0,'instant')}</div></div><b>${l}</b></div>`).join('');
+  document.getElementById('tiles').innerHTML=six.map(([k,l,t])=>`<div class="tile"><div class="tw"><div class="mini">${stage('dark',k,1,'instant')}</div><div class="mini">${stage('light',k,1,'instant')}</div></div><b>${l}</b><small>${t}</small></div>`).join('');
+  document.getElementById('pills').innerHTML=
+    `<div><div class="dk"><div class="mb"><b>Lumi</b><span style="flex:1"></span><span>10:50</span></div><div class="pl ref">Review mit Jana in 10 Min.</div></div><div class="cap">Dunkel · Referenz: Pille bei Anlass</div></div>
+     <div><div class="dk l"><div class="mb"><b>Lumi</b><span style="flex:1"></span><span>10:50</span></div><div class="pl ${LV}">Review mit Jana in 10 Min.</div></div><div class="cap">Hell · ${lv[1]}: Pille bei Anlass, 4 s</div></div>`;
+  const MS=[['rest','Ruhe'],['has','hat etwas'],['err','Fehler']];
+  document.getElementById('mbs').innerHTML=
+    MS.map(([s])=>`<div class="bb">${MI('ref',s)}<span>10:50</span></div>`).join('')+
+    MS.map(([s])=>`<div class="bb l">${MI(LV,s)}<span>10:50</span></div>`).join('')+
+    MS.map(([s,l])=>`<div><span class="zz">${MI(LV,s)}</span><small>Hell · ${l}, 3,5-fach</small></div>`).join('');
+}
+seg(document.getElementById('lvseg'),LVS,LV,k=>{LV=k;render()});
+render();
+</script>
+</body>
+</html>

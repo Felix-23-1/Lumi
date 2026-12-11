@@ -1,0 +1,384 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Lumi – Maskottchen neu: fünf Richtungen</title>
+<style>
+/* Tokens aus 5-ruhig-flow.html; einzige neue Farbe: Lumi-Licht als Akzent des Zeichens */
+:root{
+  --isl:#050506; --s1:#101114; --s2:#17181C; --s3:#202228;
+  --text:#F4F1EA; --t2:#B4B8C0; --t3:#8E939C;
+  --accent:#7EA6E8; --warn:#D9958B; --hair:rgba(255,255,255,.08);
+  --lumi:#E7C68C; --lumi-ink:#9A6B22;
+  --d1:180ms; --d2:320ms; --d3:520ms; --ease:cubic-bezier(.22,.7,.2,1);
+  --font:-apple-system,"SF Pro Text","SF Pro",system-ui,"Segoe UI",sans-serif;
+}
+*{box-sizing:border-box;margin:0}
+body{background:#0b0c0f;color:var(--text);font:400 13px/20px var(--font);-webkit-font-smoothing:antialiased;padding:40px 32px 80px}
+.wrap{max-width:1120px;margin:0 auto}
+h1{font:600 22px/30px var(--font)}
+h2{font:600 17px/24px var(--font);margin:40px 0 4px}
+h3{font:600 11px/16px var(--font);letter-spacing:.4px;text-transform:uppercase;color:var(--t3);margin:0 0 10px}
+p{color:var(--t2);max-width:760px}
+small,.mut{color:var(--t3)}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:6px}
+.lead{margin-top:6px}
+.before{margin-top:20px;display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:24px;align-items:center}
+.before img{width:100%;border-radius:12px;box-shadow:0 0 0 1px var(--hair)}
+.before ul{color:var(--t2);padding-left:18px}
+.before li{margin:4px 0}
+.sec{background:var(--s1);border-radius:16px;box-shadow:0 0 0 1px var(--hair);padding:24px}
+
+/* Tabs */
+.tabs{display:flex;flex-wrap:wrap;gap:8px;margin:16px 0}
+.tab{height:32px;padding:0 14px;border-radius:999px;background:var(--s2);color:var(--t2);transition:background var(--d1) var(--ease),color var(--d1) var(--ease)}
+.tab:hover{background:var(--s3);color:var(--text)}
+.tab[aria-selected=true]{background:var(--text);color:#0B0C0E;font-weight:600}
+.sp{flex:1}
+.pill{height:28px;padding:0 12px;border-radius:999px;background:var(--s2);color:var(--t2);font-size:12px}
+.pill:hover{background:var(--s3);color:var(--text)}
+.pill[aria-pressed=true]{color:var(--text);box-shadow:inset 0 0 0 1px var(--t3)}
+
+/* Panel */
+.panel{display:none}.panel.on{display:block}
+.ptitle{display:flex;align-items:baseline;gap:12px;margin-bottom:16px}
+.ptitle b{font:600 17px/24px var(--font)}
+.top{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:24px}
+.big{background:var(--isl);border-radius:14px;height:300px;display:grid;place-items:center;position:relative;overflow:hidden}
+.big .cap{position:absolute;left:14px;bottom:10px;font-size:12px;color:var(--t3)}
+.big svg.glyph{width:190px;height:190px}
+.big svg.edge{width:480px;max-width:94%}
+.picker{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}
+
+/* Desktop mit Notch, 1 CSS-px = 1 pt */
+.desk{position:relative;height:96px;border-radius:12px;overflow:hidden;margin-bottom:12px}
+.desk.light{background:linear-gradient(170deg,#e4e9f3,#e9e7f1 55%,#eee9ee)}
+.desk.dark{background:linear-gradient(170deg,#0c0f17,#12141d 55%,#0e0f16)}
+.mb{position:absolute;inset:0 0 auto 0;height:32px;display:flex;align-items:center;gap:16px;padding:0 14px;font-size:12px}
+.light .mb{color:#1b1d22;background:rgba(255,255,255,.42)}
+.dark .mb{color:rgba(255,255,255,.86);background:rgba(0,0,0,.22)}
+.mb b{font-weight:600}
+.notch{position:absolute;top:0;height:32px;background:#000;border-radius:0 0 10px 10px;transition:left var(--d2) var(--ease),width var(--d2) var(--ease)}
+.notch .cam{position:absolute;top:11px;width:6px;height:6px;border-radius:50%;background:#16181d}
+.notch .slot{position:absolute;top:4px;width:24px;height:24px;transition:opacity var(--d2) var(--ease)}
+.notch .slot svg{width:24px;height:24px;display:block}
+.desk svg.edge{position:absolute;top:-2px;width:240px}
+.deskcap{position:absolute;right:12px;bottom:8px;font-size:11px}
+.light .deskcap{color:#4A4F59}.dark .deskcap{color:var(--t3)}
+.note{font-size:12px;color:var(--t2);margin-top:4px}
+
+/* Zustände */
+.states{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:8px;margin-top:24px}
+.tile{background:var(--isl);border-radius:12px;padding:14px 6px 10px;text-align:center;box-shadow:0 0 0 1px var(--hair)}
+.tile .stg{height:64px;display:grid;place-items:center}
+.tile svg.glyph{width:56px;height:56px}
+.tile svg.edge{width:100%;max-width:150px}
+.tile b{display:block;font-weight:600;font-size:12px;margin-top:6px}
+.tile small{display:block;font-size:11px;line-height:15px;margin-top:2px}
+
+.bottom{display:grid;grid-template-columns:auto minmax(0,1fr);gap:32px;margin-top:24px;align-items:start}
+.icons{display:flex;align-items:flex-end;gap:16px}
+.icons div{text-align:center;font-size:11px;color:var(--t3)}
+.icons svg{display:block;margin:0 auto 4px}
+.why p{margin-bottom:8px}
+.risk{color:var(--warn)}
+.risk b{font-weight:600}
+
+.big:has(svg.edge),.tile:has(svg.edge),.c:has(svg.edge){background:linear-gradient(170deg,#1b2030,#12141d)}
+/* Vergleich */
+.cmp{display:grid;grid-template-columns:120px repeat(7,minmax(0,1fr));gap:6px;align-items:center;margin-top:12px}
+.cmp .h{font-size:11px;color:var(--t3);text-align:center}
+.cmp .rn{font-size:12px;color:var(--t2)}
+.cmp .c{background:var(--isl);border-radius:8px;height:44px;display:grid;place-items:center}
+.cmp svg.glyph{width:28px;height:28px}
+.cmp svg.edge{width:92%}
+.rec{border-left:2px solid var(--lumi);padding:4px 0 4px 16px;margin-top:12px}
+.rec p{margin:8px 0}
+.rec ol{color:var(--t2);padding-left:18px;max-width:760px}
+.rec li{margin:4px 0}
+.sw{display:inline-block;width:10px;height:10px;border-radius:50%;vertical-align:-1px;margin-right:4px}
+
+/* ---------- Gemeinsam für SVG-Teile ---------- */
+svg *{transform-box:fill-box;transform-origin:center}
+@keyframes breathe{50%{transform:scale(1.03)}}
+@keyframes fade{50%{opacity:.7}}
+
+/* ---------- 1 Lichtsaum ---------- */
+.saum .s-glow,.saum .s-line,.saum .s-comet,.saum .s-dot,.saum .s-prog{opacity:0}
+.saum .s-glow{stroke:var(--lumi)}
+.saum .s-line{stroke:var(--lumi)}
+.light .saum .s-line{stroke:var(--lumi-ink)}
+.saum[data-s=think] .s-comet{opacity:1;animation:comet 1.8s var(--ease) infinite}
+@keyframes comet{from{stroke-dashoffset:100}to{stroke-dashoffset:0}}
+.saum[data-s=listen] .s-glow{opacity:.75;animation:voice 1.1s ease-in-out infinite}
+.saum[data-s=listen] .s-line{opacity:.6}
+@keyframes voice{0%,100%{opacity:.35;stroke-width:2}30%{opacity:.9;stroke-width:4}55%{opacity:.5;stroke-width:2.6}75%{opacity:.85;stroke-width:3.6}}
+.saum[data-s=has] .s-dot{opacity:1;animation:flare 4s var(--ease) infinite}
+@keyframes flare{0%{transform:scale(.4);opacity:0}8%{transform:scale(1.6);opacity:1}20%,100%{transform:scale(1);opacity:.9}}
+.saum[data-s=done] .s-glow{opacity:.6;animation:once 3.5s var(--ease) infinite}
+.saum[data-s=done] .s-line{opacity:.3;animation:once 3.5s var(--ease) infinite}
+@keyframes once{0%{opacity:0}12%{opacity:1}45%,100%{opacity:0}}
+.saum[data-s=error] .s-glow,.saum[data-s=error] .s-line{stroke:var(--warn);opacity:.8;animation:once 3.5s var(--ease) infinite}
+.saum[data-s=error] .s-body{animation:shake 3.5s var(--ease) infinite}
+.saum[data-s=focus] .s-prog{opacity:.55;animation:prog 14s linear infinite}
+@keyframes prog{from{stroke-dasharray:0 100}to{stroke-dasharray:100 0}}
+@keyframes shake{0%,100%{transform:none}3%{transform:translateX(-2px)}6%{transform:translateX(2px)}9%{transform:translateX(-1px)}12%{transform:none}}
+
+/* ---------- 2 Kiesel ---------- */
+.kiesel .k-body{transform-origin:50% 100%;animation:breathe 6s ease-in-out infinite}
+.kiesel .k-look{transition:transform var(--d2) var(--ease)}
+.kiesel .k-eyes{animation:blink 7s infinite}
+.kiesel .k-eye{transition:transform var(--d2) var(--ease)}
+.kiesel .k-dot{opacity:0;fill:var(--lumi)}
+@keyframes blink{0%,94%,100%{transform:none}96.5%{transform:scaleY(.12)}}
+.kiesel[data-s=think] .k-look{transform:translate(2px,-2.5px)}
+.kiesel[data-s=think] .k-body{animation:tilt 3.2s ease-in-out infinite}
+@keyframes tilt{0%,100%{transform:rotate(-3deg)}50%{transform:rotate(3deg)}}
+.kiesel[data-s=listen] .k-body{transform:scale(1.06) translateY(-1px);animation:none}
+.kiesel[data-s=listen] .k-eye{transform:scale(1.25)}
+.kiesel[data-s=listen] .k-ring{opacity:.35;animation:fade 2.6s ease-in-out infinite}
+.kiesel .k-ring{opacity:0}
+.kiesel[data-s=has] .k-look{transform:translate(3px,-1px)}
+.kiesel[data-s=has] .k-dot{opacity:1;animation:pop 4s var(--ease) infinite}
+.kiesel[data-s=has] .k-body{animation:hop 4s var(--ease) infinite}
+@keyframes pop{0%{transform:scale(0)}10%{transform:scale(1.3)}20%,100%{transform:scale(1)}}
+@keyframes hop{0%,100%{transform:none}8%{transform:translateY(-2px)}16%{transform:none}}
+.kiesel[data-s=done] .k-body{animation:nod 3.5s var(--ease) infinite}
+.kiesel[data-s=done] .k-eyes{animation:shut 3.5s var(--ease) infinite}
+@keyframes nod{0%,100%{transform:none}8%{transform:scale(1.06,.9)}18%{transform:scale(.97,1.04)}26%{transform:none}}
+@keyframes shut{0%,4%,40%,100%{transform:none}10%,30%{transform:scaleY(.15)}}
+.kiesel[data-s=error] .k-body{animation:shake 3.5s var(--ease) infinite}
+.kiesel[data-s=error] .k-eye{transform:scaleY(.35)}
+.kiesel[data-s=error] .k-dot{opacity:1;fill:var(--warn)}
+.kiesel[data-s=focus] .k-eye{transform:scaleY(.12)}
+.kiesel[data-s=focus] .k-eyes{animation:none}
+.kiesel[data-s=focus] .k-body{opacity:.55;animation:breathe 9s ease-in-out infinite}
+
+/* ---------- 3 Lichtring ---------- */
+.ring .r-ring{stroke:var(--lumi);stroke-dasharray:80 20;transition:stroke-dasharray var(--d3) var(--ease)}
+.ring .r-spin{transform:rotate(0)}
+.ring .r-track,.ring .r-wave,.ring .r-dot{opacity:0}
+.ring[data-s=idle] .r-ring{animation:fade 6s ease-in-out infinite}
+.ring[data-s=think] .r-ring{stroke-dasharray:55 45}
+.ring[data-s=think] .r-spin{transform:rotate(140deg);animation:spin 1.6s cubic-bezier(.55,.1,.35,.95) infinite}
+@keyframes spin{from{transform:rotate(0)}to{transform:rotate(360deg)}}
+.ring[data-s=listen] .r-wave{opacity:.3;transform:scale(1.3);animation:wave 1.8s var(--ease) infinite}
+@keyframes wave{from{transform:scale(1);opacity:.7}to{transform:scale(1.65);opacity:0}}
+.ring[data-s=has] .r-dot{opacity:1;animation:pop 4s var(--ease) infinite}
+.ring[data-s=done] .r-ring{stroke-dasharray:100 0;animation:close 3.5s var(--ease) infinite}
+.ring[data-s=done] .r-wave{animation:wave1 3.5s var(--ease) infinite}
+@keyframes close{0%{stroke-dasharray:80 20}20%,80%{stroke-dasharray:100 0}100%{stroke-dasharray:80 20}}
+@keyframes wave1{0%,18%{transform:scale(1);opacity:0}20%{opacity:.7}45%,100%{transform:scale(1.6);opacity:0}}
+.ring[data-s=error] .r-ring{stroke:var(--warn);stroke-dasharray:62 38}
+.ring[data-s=error] .r-spin{animation:shake 3.5s var(--ease) infinite}
+.ring[data-s=focus] .r-track{opacity:1}
+.ring[data-s=focus] .r-ring{stroke-width:2.4;stroke-dasharray:62 38;animation:prog 14s linear infinite}
+.ring[data-s=focus] .r-spin{transform:rotate(-70deg)}
+
+/* ---------- 4 Takt ---------- */
+.takt .t{fill:#EDEAE3;opacity:.15}
+.takt[data-s=idle] .t2{opacity:.5;animation:fade 6s ease-in-out infinite}
+.takt[data-s=think] .t1{opacity:.3}.takt[data-s=think] .t2{opacity:.6}.takt[data-s=think] .t3{opacity:1}
+.takt[data-s=think] .t{animation:seq 1.2s ease-in-out infinite}
+.takt[data-s=think] .t2{animation-delay:.2s}.takt[data-s=think] .t3{animation-delay:.4s}
+@keyframes seq{0%,100%{opacity:.25}35%{opacity:1}}
+.takt[data-s=listen] .t{opacity:1}
+.takt[data-s=listen] .t1{transform:scaleY(1.6);animation:lvl .7s ease-in-out infinite alternate}
+.takt[data-s=listen] .t2{transform:scaleY(2.4);animation:lvl .9s ease-in-out infinite alternate-reverse}
+.takt[data-s=listen] .t3{transform:scaleY(1.2);animation:lvl .6s ease-in-out infinite alternate}
+@keyframes lvl{from{transform:scaleY(1)}to{transform:scaleY(2.6)}}
+.takt[data-s=has] .t3{fill:var(--lumi);opacity:1;animation:pop 4s var(--ease) infinite}
+.takt[data-s=done] .t{opacity:.9;animation:run 3.5s var(--ease) infinite}
+.takt[data-s=done] .t2{animation-delay:.12s}.takt[data-s=done] .t3{animation-delay:.24s}
+@keyframes run{0%{opacity:.15}8%{opacity:1}40%,100%{opacity:.15}}
+.takt[data-s=error] .t{fill:var(--warn);opacity:.9;animation:twice 3.5s infinite}
+@keyframes twice{0%,8%,16%{opacity:1}4%,12%{opacity:.15}24%,100%{opacity:.5}}
+.takt[data-s=focus] .t1{fill:var(--lumi);opacity:.7;animation:fade 8s ease-in-out infinite}
+
+/* ---------- 5 Glimmer ---------- */
+.glim .m-halo{fill:url(#glo)}
+.glim .m-pos{animation:float 8s ease-in-out infinite}
+.glim .m-halo{animation:fade 6s ease-in-out infinite}
+@keyframes float{0%,100%{transform:translate(0,0)}33%{transform:translate(1.5px,-1px)}66%{transform:translate(-1px,1px)}}
+.glim[data-s=think] .m-orb{animation:orbit 1.6s linear infinite}
+.glim[data-s=think] .m-orb{transform:translate(5px,0)}
+.glim[data-s=think] .m-halo{transform:scale(.75)}
+@keyframes orbit{0%,100%{transform:translate(5px,0)}25%{transform:translate(0,5px)}50%{transform:translate(-5px,0)}75%{transform:translate(0,-5px)}}
+.glim[data-s=listen] .m-orb{transform:scale(1.4);animation:voice2 .9s ease-in-out infinite}
+@keyframes voice2{0%,100%{transform:scale(1.3)}40%{transform:scale(1.55)}70%{transform:scale(1.4)}}
+.glim[data-s=has] .m-pos{transform:translate(8px,0);animation:none}
+.glim[data-s=has] .m-orb{animation:hop 4s var(--ease) infinite}
+.glim[data-s=has] .m-core{fill:#fff}
+.glim[data-s=has] .m-halo{transform:scale(1.25);animation:none}
+.glim[data-s=done] .m-orb{animation:jump 3.5s var(--ease) infinite}
+@keyframes jump{0%,100%{transform:none}10%{transform:translateY(-7px) scale(1.2)}22%{transform:none}}
+.glim[data-s=error] .m-pos{transform:translate(0,5px);animation:none}
+.glim[data-s=error] .m-halo{fill:url(#gloW);animation:none}
+.glim[data-s=error] .m-orb{animation:shake 3.5s var(--ease) infinite}
+.glim[data-s=focus] .m-pos{transform:translate(0,7px);opacity:.4;animation:none}
+.glim[data-s=focus] .m-halo{animation:fade 10s ease-in-out infinite}
+
+/* Icons sind still */
+.still *{animation:none!important}
+body.calm *,body.calm *::before{animation:none!important;transition:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before{animation:none!important;transition:none!important}}
+@media (max-width:860px){.top,.before,.bottom{grid-template-columns:1fr}.states{grid-template-columns:repeat(4,1fr)}}
+</style>
+</head>
+<body>
+<!-- Gemeinsame Verläufe; nicht display:none, sonst verschwinden die Füllungen -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <linearGradient id="peb" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#E9EBEF"/><stop offset="1" stop-color="#9CA2AD"/></linearGradient>
+    <radialGradient id="glo"><stop offset="0" stop-color="#FFF4DC"/><stop offset=".35" stop-color="#E7C68C" stop-opacity=".85"/><stop offset="1" stop-color="#E7C68C" stop-opacity="0"/></radialGradient>
+    <radialGradient id="gloW"><stop offset="0" stop-color="#FBE3DE"/><stop offset=".35" stop-color="#D9958B" stop-opacity=".85"/><stop offset="1" stop-color="#D9958B" stop-opacity="0"/></radialGradient>
+    <linearGradient id="icobg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1F2126"/><stop offset="1" stop-color="#07080A"/></linearGradient>
+    <filter id="soft" x="-20%" y="-50%" width="140%" height="200%"><feGaussianBlur stdDeviation="2"/></filter>
+  </defs>
+</svg>
+
+<div class="wrap">
+  <h1>Lumi – Maskottchen neu</h1>
+  <p class="lead">Fünf erwachsene Richtungen für das Zeichen in der Notch. Grundlage: Markt-Recherche <code>E-maskottchen-markt.md</code> und Design „Ruhig (Flow)“. Keine Mützen, kein Konfetti, keine Stimmungsfarben. Farbe ist nur Information: <span class="sw" style="background:var(--lumi)"></span>Lumi-Licht als eigener Akzent, <span class="sw" style="background:var(--warn)"></span>Warnfarbe nur bei Fehler, sonst neutral.</p>
+
+  <h2>Vorher</h2>
+  <div class="before">
+    <img src="bilder/maskottchen-ist/shell-mascot-moods.png" alt="Heutiges Maskottchen: farbiger Glas-Blob mit Strich-Augen in sieben Stimmungen und Farben">
+    <ul>
+      <li>Gesicht plus Zubehör (Mützen, Kopfhörer, Tasse, Konfetti) liest sich als Spielzeug.</li>
+      <li>Sieben Farben für sieben Stimmungen: wirkt wie ein Haustier, nicht wie ein Werkzeug.</li>
+      <li>Sitzt dauerhaft neben bzw. unter der Notch, auch ohne Anlass.</li>
+      <li>Alte Zustände werden neu verteilt: alert → hat etwas für dich, happy → fertig, sleepy → Fokus, love entfällt.</li>
+    </ul>
+  </div>
+
+  <h2>Fünf Richtungen</h2>
+  <div class="tabs" role="tablist" id="tabs"></div>
+  <div class="sec" id="panels"></div>
+
+  <h2>Alle Richtungen im Vergleich</h2>
+  <p>Gleiche Zustände in Notch-Größe nebeneinander. Einmalige Zustände (hat etwas, fertig, Fehler) wiederholen sich hier nur zur Ansicht; in der App laufen sie einmal und enden.</p>
+  <div class="cmp" id="cmp"></div>
+  <p style="margin-top:12px"><button class="pill" id="calm" aria-pressed="false">Bewegung anhalten</button> <small>Zeigt, wie jeder Zustand ohne Bewegung aussieht (wie bei „Bewegung reduzieren“).</small></p>
+
+  <h2>Empfehlung</h2>
+  <div class="rec">
+    <p><b>Lichtring (3) als Zeichen, mit dem Ruheverhalten des Lichtsaums (1).</b> In Ruhe bleibt die Notch exakt 200 × 32 pt schwarz, es sitzt nichts daneben. Hat Lumi einen Anlass, wächst die Notch rechts um 30 pt und der Ring erscheint darin; danach zieht sie sich wieder zurück.</p>
+    <ol>
+      <li><b>Erwachsen ohne kalt zu sein:</b> keine Figur, aber ein eigenes, warmes Licht. Der Ring „atmet“, dreht, schließt sich – Persönlichkeit über Bewegung, wie es die Recherche nahelegt.</li>
+      <li><b>Ein Zeichen für alles:</b> derselbe Ring ist App-Icon, Notch-Status, Fokus-Timer und Absender im Chat. Das ergibt die stärkste Wiedererkennung der fünf Richtungen.</li>
+      <li><b>Klein lesbar:</b> die Zustände unterscheiden sich über Form (offen, geschlossen, Punkt in der Öffnung, Fortschritt), nicht nur über Farbe oder Bewegung.</li>
+      <li><b>Passt zu Flow:</b> neutral plus ein Akzent; Lumi-Licht grenzt das Zeichen vom blauen Bedien-Akzent ab, ohne laut zu werden.</li>
+    </ol>
+    <p>Der Kiesel (2) bleibt als Option für Nutzer, die mehr Charakter wollen, aber nur im geöffneten Panel. Dazu ein Schalter „Präsenz in der Notch: aus · nur Hinweise · lebendig“, Standard „nur Hinweise“. Vor der Umsetzung Ring gegen Kiesel mit 5–8 Wissensarbeitern testen.</p>
+  </div>
+</div>
+
+<script>
+const STATES=[
+ ['idle','Ruhe','in Ruhe'],['think','denkt','Modell arbeitet'],['listen','hört zu','Diktat läuft'],
+ ['has','hat etwas','Hinweis wartet'],['done','fertig','Antwort da'],['error','Fehler','etwas ging schief'],['focus','Fokus / schläft','Timer läuft']];
+
+const NOTCH='M0 0H200V22Q200 32 190 32H10Q0 32 0 22Z';
+const EDGE='M0 12V22Q0 32 10 32H190Q200 32 200 22V12';
+const saumSvg=`<g class="s-body">
+ <path class="s-glow" d="${EDGE}" fill="none" stroke-width="3" filter="url(#soft)"/>
+ <path class="s-line" d="${EDGE}" fill="none" stroke-width="1.2"/>
+ <path class="s-comet" d="${EDGE}" pathLength="100" fill="none" stroke="#E7C68C" stroke-width="2.4" stroke-dasharray="12 88" stroke-linecap="round" filter="url(#soft)"/>
+ <path class="s-prog" d="${EDGE}" pathLength="100" fill="none" stroke="#F4F1EA" stroke-width="1.2"/>
+ <path d="${NOTCH}" fill="#000"/><circle cx="100" cy="14" r="3" fill="#16181d"/>
+ <circle class="s-dot" cx="207" cy="30" r="2.6" fill="#E7C68C"/></g>`;
+const kieselSvg=`<circle class="k-ring" cx="20" cy="22" r="15" fill="none" stroke="#E9EBEF" stroke-width=".8"/>
+ <g class="k-body"><path d="M7 25c0-8 6-14 14-14s12 6 12 13c0 6-5 9-13 9S7 31 7 25z" fill="url(#peb)"/>
+ <path d="M12.5 18c2-3 5-4 8-4" stroke="#fff" stroke-opacity=".7" stroke-width="1.3" fill="none" stroke-linecap="round"/>
+ <g class="k-look"><g class="k-eyes"><circle class="k-eye" cx="17.5" cy="23" r="1.5" fill="#1A1C21"/><circle class="k-eye" cx="24.5" cy="23" r="1.5" fill="#1A1C21"/></g></g></g>
+ <circle class="k-dot" cx="35" cy="12" r="2.4"/>`;
+const ringSvg=`<circle class="r-track" cx="20" cy="20" r="11" fill="none" stroke="#fff" stroke-opacity=".14" stroke-width="2.4"/>
+ <circle class="r-wave" cx="20" cy="20" r="11" fill="none" stroke="#E7C68C" stroke-width="1.2"/>
+ <g class="r-spin"><circle class="r-ring" cx="20" cy="20" r="11" fill="none" stroke-width="3.2" stroke-linecap="round" pathLength="100" transform="rotate(-20 20 20)"/>
+ <circle class="r-dot" cx="26.2" cy="10.9" r="2.1" fill="#E7C68C"/></g>`;
+const taktSvg=`<rect class="t t1" x="7" y="17.5" width="5" height="5" rx="2.5"/><rect class="t t2" x="17.5" y="17.5" width="5" height="5" rx="2.5"/><rect class="t t3" x="28" y="17.5" width="5" height="5" rx="2.5"/>`;
+const glimSvg=`<g class="m-pos"><g class="m-orb"><circle class="m-halo" cx="20" cy="20" r="10"/><circle class="m-core" cx="20" cy="20" r="2.4" fill="#FFF6E6"/></g></g>`;
+
+const D=[
+ {id:'saum',name:'1 Lichtsaum',kind:'Abstrakt · die Notch selbst',edge:true,
+  rest:'Ruhe: nichts. Die Notch bleibt exakt 200 × 32 pt schwarz. Bei Anlass leuchtet ihre Unterkante, die Breite ändert sich nie.',
+  why:['Lumi verschwindet, bis es etwas zu sagen hat, und spricht dann über einen Lichtsaum, der aus der Hardware selbst kommt – wie Siri aus der Dynamic Island.','Das ist die direkteste Antwort auf „sitzt komisch neben der Notch“, weil nichts mehr daneben sitzt.'],
+  risk:'Kaum Wiedererkennung und wenig Wärme; auf hellem Desktop braucht der Saum eine dunklere Kante, sonst geht er unter.'},
+ {id:'kiesel',name:'2 Kiesel',kind:'Reduzierte Figur',svg:kieselSvg,ear:30,side:'l',
+  rest:'Ruhe: nichts. Bei Anlass wächst die Notch links um 30 pt, der Kiesel schaut heraus und zieht sich danach wieder zurück.',
+  why:['Ein flacher, neutral-grauer Kiesel mit zwei Punkten statt Augenstrichen: Charakter entsteht nur über Haltung und Blickrichtung, nie über Farbe oder Zubehör.','So bleibt der Charme, den Bestandsnutzer mögen, ohne Kindchenschema und Kostüm.'],
+  risk:'Bleibt eine Figur mit Gesicht – für manche immer noch „Blob mit Augen“, und der Blick ist bei 24 pt nur knapp lesbar.'},
+ {id:'ring',name:'3 Lichtring',kind:'Zeichen mit einer Farbe',svg:ringSvg,ear:30,side:'r',
+  rest:'Ruhe: nichts. Bei Anlass wächst die Notch rechts um 30 pt mit dem Ring; im Fokus bleibt sie als Timer offen.',
+  why:['Ein offener Ring in warmem Licht ist Marke, App-Icon und Statusanzeige zugleich: die Öffnung dreht beim Denken, schließt sich bei „fertig“ und wird im Fokus zum Timer.','Ein einzelnes Zeichen mit eigener Farbe trägt eine Marke wie Claudes Stern, ganz ohne Figur.'],
+  risk:'Ringe erinnern an Lade-Spinner; „denkt“ muss mit Anfang und Ende drehen, sonst liest es sich als „lädt“.'},
+ {id:'takt',name:'4 Takt',kind:'Abstrakt · Rhythmus statt Farbe',svg:taktSvg,ear:36,side:'r',
+  rest:'Ruhe: nichts. Bei Anlass wächst die Notch rechts um 36 pt mit drei Lichtpunkten, wie eine Hardware-LED.',
+  why:['Drei Lichtpunkte sagen den Zustand über Muster und Rhythmus, fast ganz ohne Farbe – das ruhigste Signal, das trotzdem lesbar ist.','Es passt nahtlos zur stillen Flow-Welt und bleibt auch bei 3 pt Punktgröße unterscheidbar.'],
+  risk:'Am kühlsten von allen und nah am Tipp-Indikator im Chat; ein Begleiter-Gefühl entsteht kaum.'},
+ {id:'glim',name:'5 Glimmer',kind:'Wesen ohne Gesicht',svg:glimSvg,ear:24,side:'l',restVisible:true,
+  rest:'Ruhe: ein 24 pt kleines Ohr links mit gedämpftem Licht – die einzige Richtung mit dauerhafter, aber stiller Präsenz.',
+  why:['Kein Gesicht, kein Körper, aber ein Wesen: ein Lichtpunkt, dessen Bewegung Absicht zeigt – er kreist beim Denken, kommt beim Zuhören näher und setzt sich im Fokus ab.','Die dauerhafte Präsenz sagt „Lumi ist erreichbar“, ohne eine Figur auf den Schreibtisch zu stellen.'],
+  risk:'Dauerhafte Sichtbarkeit widerspricht der Leitplanke „nur mit Grund sichtbar“; ein schwebendes Licht lenkt ab, wenn die Bewegung nicht sehr sparsam ist.'}
+];
+
+function glyph(d,s,cls=''){
+  return d.edge
+   ? `<svg class="edge saum ${cls}" data-s="${s}" viewBox="-20 -2 240 46" aria-hidden="true">${saumSvg}</svg>`
+   : `<svg class="glyph ${d.id} ${cls}" data-s="${s}" viewBox="0 0 40 40" aria-hidden="true">${d.svg}</svg>`;
+}
+function icon(d,px){
+  const inner=d.edge
+   ? `<path d="M30 8H70V16Q70 24 62 24H38Q30 24 30 16Z" fill="#000"/><path d="M30 14V16Q30 24 38 24H62Q70 24 70 16V14" fill="none" stroke="#E7C68C" stroke-width="2.2" filter="url(#soft)"/><path d="M30 14V16Q30 24 38 24H62Q70 24 70 16V14" fill="none" stroke="#E7C68C" stroke-width="1"/>`
+   : `<svg x="18" y="18" width="64" height="64" viewBox="0 0 40 40" class="${d.id}" data-s="${d.id==='takt'?'has':'idle'}">${d.svg}</svg>`;
+  return `<svg class="still" width="${px}" height="${px}" viewBox="0 0 100 100" aria-hidden="true"><rect x="2" y="2" width="96" height="96" rx="23" fill="url(#icobg)"/><rect x="2.5" y="2.5" width="95" height="95" rx="22.5" fill="none" stroke="#fff" stroke-opacity=".08"/>${inner}</svg>`;
+}
+function desk(d,tone,s){
+  const show=d.restVisible||s!=='idle';
+  const menu=`<div class="mb"><b>Lumi</b><span>Ablage</span><span>Bearbeiten</span><span class="sp"></span><span>Do 11. Dez. 9:41</span></div>`;
+  const cap=`<small class="deskcap">${tone==='light'?'heller':'dunkler'} Desktop · 1 px = 1 pt</small>`;
+  if(d.edge) return `<div class="desk ${tone}">${menu}<div style="position:absolute;left:calc(50% - 120px);top:0">${glyph(d,s)}</div>${cap}</div>`;
+  const ear=show?d.ear:0,left=`calc(50% - ${100+(d.side==="l"?ear:0)}px)`;
+  const slot=d.side==='l'?`left:${(d.ear-24)/2+2}px`:`right:${(d.ear-24)/2+2}px`;
+  return `<div class="desk ${tone}">${menu}<div class="notch" style="left:${left};width:${200+ear}px">
+    <i class="cam" style="left:${97+(d.side==='l'?ear:0)}px"></i>
+    <div class="slot" style="${slot};opacity:${show?1:0}">${glyph(d,s)}</div></div>${cap}</div>`;
+}
+const tabs=document.getElementById('tabs'),panels=document.getElementById('panels');
+D.forEach((d,i)=>{
+  const b=document.createElement('button');
+  b.className='tab';b.setAttribute('role','tab');b.textContent=d.name;b.setAttribute('aria-selected',i===2);
+  b.onclick=()=>{[...tabs.children].forEach((x,k)=>x.setAttribute('aria-selected',k===i));[...panels.children].forEach((p,k)=>p.classList.toggle('on',k===i))};
+  tabs.appendChild(b);
+  const p=document.createElement('div');p.className='panel'+(i===2?' on':'');p.setAttribute('role','tabpanel');
+  p.innerHTML=`<div class="ptitle"><b>${d.name}</b><span class="mut">${d.kind}</span></div>
+   <div class="top">
+    <div><h3>Form</h3><div class="big"><div class="bigg">${glyph(d,'idle')}</div><span class="cap">Zustand: Ruhe</span></div>
+     <div class="picker">${STATES.map(([k,l])=>`<button class="pill" data-k="${k}" aria-pressed="${k==='idle'}">${l}</button>`).join('')}</div></div>
+    <div><h3>Geschlossene Notch, 200 × 32 pt</h3><div class="desks">${desk(d,'light','idle')}${desk(d,'dark','idle')}</div><p class="note">${d.rest}</p></div>
+   </div>
+   <div class="states">${STATES.map(([k,l,h])=>`<div class="tile"><div class="stg">${glyph(d,k)}</div><b>${l}</b><small>${h}</small></div>`).join('')}</div>
+   <div class="bottom">
+    <div><h3>App-Icon</h3><div class="icons"><div>${icon(d,64)}64</div><div>${icon(d,32)}32</div><div>${icon(d,16)}16</div></div></div>
+    <div class="why"><h3>Begründung</h3><p>${d.why.join(' ')}</p><p class="risk"><b>Risiko:</b> ${d.risk}</p></div>
+   </div>`;
+  p.querySelectorAll('.picker button').forEach(btn=>btn.onclick=()=>{
+    const k=btn.dataset.k;
+    p.querySelectorAll('.picker button').forEach(x=>x.setAttribute('aria-pressed',x===btn));
+    p.querySelector('.bigg').innerHTML=glyph(d,k);
+    p.querySelector('.cap').textContent='Zustand: '+btn.textContent;
+    p.querySelector('.desks').innerHTML=desk(d,'light',k)+desk(d,'dark',k);
+  });
+  panels.appendChild(p);
+});
+const cmp=document.getElementById('cmp');
+cmp.innerHTML='<span></span>'+STATES.map(s=>`<span class="h">${s[1]}</span>`).join('')+
+  D.map(d=>`<span class="rn">${d.name}</span>`+STATES.map(s=>`<div class="c">${glyph(d,s[0])}</div>`).join('')).join('');
+const calm=document.getElementById('calm');
+calm.onclick=()=>calm.setAttribute('aria-pressed',document.body.classList.toggle('calm'));
+</script>
+</body>
+</html>

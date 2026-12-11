@@ -1,0 +1,338 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Lumi – Einstellungen: Theme „Mitternacht“ und Licht</title>
+<style>
+/* Seitenrahmen in Ruhig-Flow-Tokens; Vorschau und Einstellungen übernehmen die Tokens des gewählten Themes (per JS gesetzt). */
+:root{--bg:#0b0c0f;--s1:#101114;--s2:#17181C;--s3:#202228;--text:#F4F1EA;--t2:#B4B8C0;--t3:#8E939C;--accent:#7EA6E8;--hair:rgba(255,255,255,.08);
+  --d1:180ms;--d2:320ms;--d3:520ms;--ease:cubic-bezier(.22,.7,.2,1);--spring:cubic-bezier(.34,1.14,.5,1);
+  --font:-apple-system,"SF Pro Text","SF Pro",system-ui,"Segoe UI",sans-serif}
+*{box-sizing:border-box;margin:0}
+body{background:var(--bg);color:var(--text);font:400 13px/20px var(--font);-webkit-font-smoothing:antialiased;padding:40px 24px 80px}
+main{max-width:980px;margin:0 auto}
+button,input{font:inherit;color:inherit}
+button{background:none;border:0;cursor:pointer}
+b{font-weight:600}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:6px}
+h1{font:600 24px/32px var(--font)}
+h2{font:600 11px/16px var(--font);letter-spacing:.5px;text-transform:uppercase;color:var(--t3);margin:48px 0 12px}
+.lead{color:var(--t2);max-width:720px;margin-top:6px}
+.note{color:var(--t3);font-size:12px;max-width:800px}
+.bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:10px 0}
+.seg{display:inline-flex;background:var(--s2);border-radius:999px;padding:3px}
+.seg button{height:28px;padding:0 12px;border-radius:999px;font-weight:600;font-size:12px;color:var(--t2)}
+.seg button[aria-pressed=true]{background:var(--s3);color:var(--text)}
+.scroll{overflow-x:auto}
+
+/* ---------- Themed Bereich ---------- */
+.th{--isl:#050506;--ts1:#101114;--ts2:#17181C;--ts3:#202228;--ttext:#F4F1EA;--tt2:#B4B8C0;--tt3:#8E939C;--tacc:#7EA6E8;--ton:#0B0C0E;--twarn:#D9958B;
+  --gob:#2C1B1A;--got:#EFAEA4;--gtb:#16223A;--gtt:#A8C6F4;--glb:#221C33;--glt:#C3B2F0;--gnb:#1F1D19;--gnt:#D4C8AD;--thair:rgba(255,255,255,.08);--l-rgb:233,228,216}
+/* Desktop: dunkles Nachtblau mit weichem Schein oben links (das „Bild“) bzw. heller Desktop */
+.desk{position:relative;border-radius:14px;overflow:hidden;background:radial-gradient(520px 300px at 18% 20%,rgba(74,92,142,.5),transparent 65%),linear-gradient(170deg,#0c0f17,#12141d)}
+.desk.light{background:radial-gradient(520px 300px at 18% 20%,rgba(140,168,230,.6),transparent 65%),linear-gradient(170deg,#e4e9f3,#ece8f0)}
+.mbar{position:absolute;inset:0 0 auto 0;height:32px;display:flex;align-items:center;gap:16px;padding:0 14px;font:500 12px/1 var(--font);color:#E9EAEE;background:rgba(8,9,12,.5)}
+.desk.light .mbar{color:#16181D;background:rgba(255,255,255,.45)}
+.mbar .sp{flex:1}
+
+/* Große Vorschau */
+.big{width:760px;height:500px}
+.isl{position:absolute;left:50%;top:0;width:200px;height:32px;transform:translateX(-50%);background:#000;border-radius:0 0 10px 10px;overflow:hidden;
+  transition:width var(--d3) var(--spring),height var(--d3) var(--spring),border-radius var(--d3) var(--ease),background-color var(--d2) var(--ease)}
+.big[data-open="1"] .isl{width:640px;height:460px;border-radius:0 0 24px 24px;background:var(--isl);box-shadow:0 0 0 1px var(--thair),0 24px 60px rgba(0,0,0,.4)}
+.hw{position:absolute;left:50%;top:0;width:200px;height:32px;margin-left:-100px;background:#000;border-radius:0 0 10px 10px;z-index:4}
+.hw::after{content:"";position:absolute;left:97px;top:13px;width:6px;height:6px;border-radius:50%;background:#16181d}
+/* Saum als Hinterlicht (wie 1c/1d) */
+.saum{position:absolute;left:50%;top:0;width:200px;height:32px;margin-left:-100px;border-radius:0 0 10px 10px;z-index:3;opacity:0;
+  box-shadow:0 4px 14px rgba(var(--l-rgb),.45),0 1px 4px rgba(var(--l-rgb),.6);transition:opacity var(--d2) var(--ease),box-shadow var(--d2) var(--ease)}
+.light .saum,.saum.lt{box-shadow:0 3px 12px rgba(var(--l-rgb),.8),0 1px 3px rgba(var(--l-rgb),.95)}
+[data-s=event] .saum,[data-s=error] .saum,[data-open="1"] .saum{opacity:1}
+[data-open="1"][data-s=rest] .saum{opacity:.55}
+[data-s=error] .saum{--l-rgb:var(--w-rgb)!important;animation:shake 3.5s var(--ease) infinite}
+@keyframes shake{0%,100%{transform:none}3%{transform:translateX(-2px)}6%{transform:translateX(2px)}9%{transform:translateX(-1px)}12%{transform:none}}
+.lamp{position:absolute;left:50%;top:32px;width:380px;height:190px;margin-left:-190px;z-index:2;opacity:0;pointer-events:none;
+  background:radial-gradient(ellipse at 50% 0,rgba(var(--l-rgb),var(--la,.28)),transparent 70%);transition:opacity var(--d3) var(--ease) 140ms}
+.light .lamp{--la:.26}
+[data-open="1"] .lamp{opacity:1}
+[data-s=error] .lamp{--l-rgb:var(--w-rgb)!important}
+.pnl{position:absolute;left:50%;top:0;width:640px;height:460px;margin-left:-320px;opacity:0;color:var(--ttext);transition:opacity 120ms linear}
+.big[data-open="1"] .pnl{opacity:1;transition:opacity var(--d2) var(--ease) 140ms}
+.pnl .hd{position:absolute;left:28px;right:28px;top:46px;display:flex;align-items:flex-start}
+.pnl h3{font:600 17px/24px var(--font)}
+.pnl .hd small{display:block;font-size:12px;line-height:16px;color:var(--tt3)}
+.pnl .pill{margin-left:auto;height:28px;padding:0 12px;border-radius:999px;background:var(--ts2);color:var(--tt2);font:600 12px/28px var(--font)}
+.pnl .stt{position:absolute;left:28px;top:98px;font-size:12px;color:var(--tt2)}
+[data-s=error] .pnl .stt{color:var(--twarn)}
+.pnl .body{position:absolute;left:28px;right:28px;top:128px}
+.cc{font:600 11px/16px var(--font);letter-spacing:.5px;text-transform:uppercase;color:var(--tt3);margin-bottom:4px}
+.row{display:flex;gap:14px;height:34px;align-items:center;box-shadow:0 1px 0 var(--thair)}
+.row .tm{width:44px;color:var(--tt3);font-variant-numeric:tabular-nums}
+.chip{margin-left:auto;height:20px;padding:0 8px;border-radius:6px;font:600 11px/20px var(--font)}
+.chip.o{background:var(--gob);color:var(--got)}.chip.t{background:var(--gtb);color:var(--gtt)}.chip.l{background:var(--glb);color:var(--glt)}.chip.n{background:var(--gnb);color:var(--gnt)}
+.me{margin:16px 0 0 auto;width:max-content;background:var(--ts2);border-radius:14px;padding:6px 12px}
+.who{font-size:11px;color:var(--tt3);margin-top:8px}
+.ans{color:var(--tt2);max-width:80%}
+.fld{position:absolute;left:28px;right:28px;bottom:20px;height:40px;border-radius:20px;background:var(--ts2);color:var(--tt3);line-height:40px;padding:0 16px}
+.fld i{position:absolute;right:6px;top:6px;width:28px;height:28px;border-radius:50%;background:var(--tacc)}
+
+/* Tokens */
+.split{display:grid;grid-template-columns:760px minmax(0,1fr);gap:20px;align-items:start}
+table{border-collapse:collapse;font-size:12px;width:100%}
+td{padding:3px 6px;border-bottom:1px solid var(--hair)}
+td:first-child{color:var(--t3)}
+.dot{display:inline-block;width:12px;height:12px;border-radius:4px;vertical-align:-2px;margin-right:6px;box-shadow:0 0 0 1px var(--hair)}
+.ok{color:#9FC98F}.bad{color:#E8A096}
+pre{background:var(--s1);border-radius:12px;padding:14px 16px;overflow-x:auto;font:12px/18px ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--t2);box-shadow:0 0 0 1px var(--hair)}
+
+/* ---------- Einstellungen (in Theme-Farben) ---------- */
+.set{width:640px;background:var(--isl);color:var(--ttext);border-radius:0 0 24px 24px;padding:20px 24px 24px;box-shadow:0 0 0 1px var(--thair)}
+.set .top{display:flex;align-items:baseline;gap:8px;margin-bottom:14px}
+.set .top b{font-size:17px}
+.set .top span{color:var(--tt3);font-size:12px}
+.card{background:var(--ts1);border-radius:14px;padding:14px 16px;margin-bottom:12px;box-shadow:0 0 0 1px var(--thair)}
+.sh{display:flex;align-items:center;gap:8px;font-weight:600;margin-bottom:10px}
+.sh svg{width:16px;height:16px;fill:none;stroke:var(--tacc);stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+.sw7{display:grid;grid-template-columns:repeat(auto-fill,minmax(80px,1fr));gap:10px 8px}
+.tsw{display:flex;flex-direction:column;align-items:center;gap:6px;font-size:11px;color:var(--tt2)}
+.tsw .m{position:relative;width:70px;height:50px;border-radius:13px;padding:3px;box-shadow:inset 0 0 0 2px transparent}
+.tsw[aria-pressed=true] .m{box-shadow:inset 0 0 0 2px var(--tacc)}
+.tsw[aria-pressed=true]{color:var(--ttext);font-weight:600}
+.tsw .in{width:100%;height:100%;border-radius:10px;padding:7px;display:flex;flex-direction:column;gap:3px;box-shadow:inset 0 0 0 1px var(--thair)}
+.tsw .in i{display:block;height:6px;border-radius:2px}
+.tsw .in em{display:block;width:8px;height:8px;border-radius:50%}
+.tsw .ck{position:absolute;right:-3px;bottom:-3px;width:16px;height:16px;border-radius:50%;background:var(--tacc);color:var(--ton);font:700 9px/16px var(--font);text-align:center;display:none}
+.tsw[aria-pressed=true] .ck{display:block}
+.tsw .new{position:absolute;left:-4px;top:-6px;font:600 9px/14px var(--font);padding:0 5px;border-radius:7px;background:var(--ts3);color:var(--tt2)}
+.tog{display:flex;align-items:center;gap:10px;margin-top:12px}
+.tog .k{width:32px;height:18px;border-radius:9px;background:var(--ts3);position:relative}
+.tog .k::after{content:"";position:absolute;left:2px;top:2px;width:14px;height:14px;border-radius:50%;background:var(--tt2)}
+.hint{font-size:11px;line-height:15px;color:var(--tt3);margin-top:6px}
+.lrow{display:grid;grid-template-columns:minmax(0,1fr) 210px;gap:16px;align-items:start;padding:10px 0}
+.lrow+.lrow{box-shadow:0 -1px 0 var(--thair)}
+.lrow .lab{font-weight:600;margin-bottom:8px}
+.lrow .lab small{font-weight:400;color:var(--tt3);margin-left:6px}
+.dots{display:flex;flex-wrap:wrap;gap:10px}
+.ld{display:flex;flex-direction:column;align-items:center;gap:4px;width:56px;font-size:10.5px;line-height:13px;color:var(--tt2);text-align:center}
+.ld .c{width:28px;height:28px;border-radius:50%;box-shadow:inset 0 0 0 1px rgba(127,127,127,.35);position:relative}
+.ld[aria-pressed=true] .c{box-shadow:0 0 0 2px var(--ts1),0 0 0 4px var(--tacc)}
+.ld[aria-pressed=true]{color:var(--ttext);font-weight:600}
+.ld .c.own{background:conic-gradient(from 0deg,#d98,#dc8,#9c8,#8cd,#98d,#c8c,#d98)}
+.warnline{display:none;margin-top:8px;font-size:11px;line-height:15px;color:var(--twarn);align-items:center;gap:8px;flex-wrap:wrap}
+.warnline.on{display:flex}
+.warnline button{height:22px;padding:0 9px;border-radius:999px;background:var(--ts2);color:var(--ttext);font-size:11px;font-weight:600}
+.fixed{font-size:11px;color:var(--tt3);margin-top:8px}
+/* Mini-Vorschau je Design */
+.pv{border-radius:10px;overflow:hidden;position:relative;height:128px}
+.pv .mbar{height:22px;font-size:10px}
+.pv .n{position:absolute;left:50%;top:0;width:110px;height:22px;margin-left:-55px;background:#000;border-radius:0 0 7px 7px;z-index:3}
+.pv .sg{position:absolute;left:50%;top:0;width:110px;height:22px;margin-left:-55px;border-radius:0 0 7px 7px;z-index:2;
+  box-shadow:0 3px 10px rgba(var(--l-rgb),.5),0 1px 3px rgba(var(--l-rgb),.65)}
+.pv.light .sg{box-shadow:0 3px 10px rgba(var(--l-rgb),.8),0 1px 3px rgba(var(--l-rgb),.95)}
+.pv .op{position:absolute;left:50%;top:44px;width:180px;height:84px;margin-left:-90px;border-radius:12px 12px 0 0;overflow:hidden;background:#050506}
+.pv.light .op{background:#FBFBFC;box-shadow:0 0 0 1px rgba(0,0,0,.08)}
+.pv .op .n2{position:absolute;left:50%;top:0;width:70px;height:12px;margin-left:-35px;background:#000;border-radius:0 0 5px 5px}
+.pv .op .lp{position:absolute;left:50%;top:12px;width:150px;height:70px;margin-left:-75px;background:radial-gradient(ellipse at 50% 0,rgba(var(--l-rgb),.32),transparent 70%)}
+.pv.light .op .lp{background:radial-gradient(ellipse at 50% 0,rgba(var(--l-rgb),.28),transparent 70%)}
+.pv .op .ln{position:absolute;left:14px;right:40px;height:4px;border-radius:2px;background:rgba(127,127,127,.25)}
+.pv .tag{position:absolute;right:6px;bottom:4px;font-size:9.5px;color:#8E939C}
+.pv.light .tag{color:#636874}
+/* Farbkreis */
+.picker{display:none;margin-top:10px;background:var(--ts2);border-radius:12px;padding:12px;gap:14px;align-items:flex-start;box-shadow:0 0 0 1px var(--thair)}
+.picker.on{display:flex}
+.wheel{position:relative;width:160px;height:160px;flex:none;touch-action:none;cursor:crosshair}
+.wheel canvas{width:160px;height:160px;border-radius:50%;display:block}
+.wheel .hd2{position:absolute;width:14px;height:14px;margin:-7px 0 0 -7px;border-radius:50%;box-shadow:0 0 0 2px #fff,0 0 0 3px rgba(0,0,0,.5);pointer-events:none}
+.pctl{display:flex;flex-direction:column;gap:10px;min-width:0;flex:1}
+.pctl label{font-size:11px;color:var(--tt3)}
+.pctl input[type=range]{width:100%;accent-color:var(--tacc)}
+.pctl .hx{display:flex;gap:8px;align-items:center}
+.pctl input[type=text]{width:96px;height:28px;border-radius:8px;border:0;background:var(--ts3);color:var(--ttext);padding:0 8px;font:12px ui-monospace,Menlo,monospace}
+.pctl .sv{width:28px;height:28px;border-radius:8px;box-shadow:inset 0 0 0 1px rgba(127,127,127,.35)}
+.pctl button{height:28px;padding:0 12px;border-radius:999px;background:var(--ts3);color:var(--ttext);font-size:12px;font-weight:600;align-self:flex-start}
+
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+@media (max-width:1000px){.split{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<main>
+<h1>Einstellungen: Theme „Mitternacht“ und Licht</h1>
+<p class="lead">Zwei Wünsche des Besitzers: das Nachtblau des Desktop-Bilds als eigenes Theme und frei wählbare Lichtfarben – getrennt für das dunkle Design (Lichtsaum und Lampenschein, Standard Mondweiß) und das helle Design (Perlsaum, Standard Perl). Alles hier ist bedienbar; die Vorschau folgt sofort.</p>
+
+<h2>1 · Vorschau im gewählten Theme</h2>
+<div class="bar">
+  <div class="seg" role="group" aria-label="Zustand" id="pseg"></div>
+  <span class="note" id="pinfo"></span>
+</div>
+<div class="split">
+  <div class="scroll"><div class="th desk big" id="big" data-open="1" data-s="rest">
+    <div class="mbar"><b>Lumi</b><span>Ablage</span><span>Bearbeiten</span><span class="sp"></span><span>Do 11. Dez.</span><span>10:50</span></div>
+    <div class="isl"><div class="pnl">
+      <div class="hd"><div><h3>Guten Morgen</h3><small>Donnerstag, 11. Dezember</small></div><span class="pill">Fokus starten</span></div>
+      <div class="stt" id="stt"></div>
+      <div class="body"><div class="cc">Heute</div>
+        <div class="row"><span class="tm">09:30</span><span>Team-Standup</span><span class="chip t">Heute</span></div>
+        <div class="row"><span class="tm">11:00</span><span>Design-Review mit Jana</span><span class="chip t">in 10 Min.</span></div>
+        <div class="row"><span class="tm">Gestern</span><span>Rechnung an Kunde senden</span><span class="chip o">Überfällig</span></div>
+        <div class="row"><span class="tm">Fr</span><span>Angebot nachfassen</span><span class="chip l">Später</span></div>
+        <div class="me">Was steht heute noch an?</div>
+        <div class="who">Lumi</div><div class="ans">Das Review um 11 Uhr ist als Nächstes dran. Die Rechnung von gestern ist noch offen.</div></div>
+      <div class="fld">Frag Lumi …<i></i></div></div></div>
+    <div class="hw"></div><div class="lamp"></div><div class="saum"></div>
+  </div></div>
+  <div>
+    <div style="font-weight:600;margin-bottom:6px" id="tname"></div>
+    <table id="tok"></table>
+    <p class="note" style="margin-top:8px">Kontrast nach WCAG 2, live berechnet. Ziel: Text, t2, t3 auf isl und s1 ≥ 4,5; Akzent auf isl ≥ 3.</p>
+  </div>
+</div>
+
+<h2>2 · Einstellungen › Allgemein</h2>
+<div class="scroll"><div class="th set" id="set">
+  <div class="top"><b>Einstellungen</b><span>Allgemein</span></div>
+  <div class="card">
+    <div class="sh"><svg viewBox="0 0 16 16"><path d="M8 1.5a6.5 6.5 0 1 0 0 13c1 0 1.4-.7 1.1-1.5-.4-1 .2-1.8 1.2-1.8h1.4A2.8 2.8 0 0 0 14.5 8 6.5 6.5 0 0 0 8 1.5Z"/><circle cx="5" cy="7" r=".8"/><circle cx="8" cy="4.6" r=".8"/><circle cx="11" cy="7" r=".8"/></svg>Darstellung</div>
+    <div class="sw7" id="themes" role="group" aria-label="Thema"></div>
+    <div class="tog"><span class="k"></span><span>Innenfläche als Karte</span></div>
+    <div class="hint">Zeigt die Seite als helle Karte im farbigen Rahmen der Insel. Beim Wechsel des Themas gilt dessen Vorschlag.</div>
+  </div>
+  <div class="card">
+    <div class="sh"><svg viewBox="0 0 16 16"><path d="M3.5 3h9v3.5a2.5 2.5 0 0 1-2.5 2.5H6A2.5 2.5 0 0 1 3.5 6.5Z"/><path d="M5 12h6"/></svg>Licht</div>
+    <div class="hint" style="margin:-4px 0 6px">Farbe des Saums an der Notch und des Scheins im Panel. Fehler zeigt Lumi immer in der Warnfarbe des Themes; das ist nicht einstellbar.</div>
+    <div id="lrows"></div>
+  </div>
+</div></div>
+<p class="note" style="margin-top:10px">Die Theme-Reihe ist die bestehende <code>ThemeSwatchRow</code> mit dem neuen Muster „Mitternacht“ (markiert „Neu“). Die Gruppe „Licht“ ist neu. Welches Design gerade gilt, entscheidet das Theme (dunkel oder hell); beide Einstellungen bleiben gespeichert.</p>
+
+<h2>3 · Theme-Tokens „Mitternacht“ für ThemePalette.swift</h2>
+<pre id="swift"></pre>
+</main>
+
+<script>
+/* ---------- Themes (Werte aus ThemePalette.swift, Ruhig aus 5-ruhig-flow.html) ---------- */
+const TH=[
+ {id:'ruhig',name:'Ruhig dunkel',dark:true,isl:'#050506',s1:'#101114',s2:'#17181C',s3:'#202228',text:'#F4F1EA',t2:'#B4B8C0',t3:'#8E939C',accent:'#7EA6E8',on:'#0B0C0E',warn:'#D9958B',g:['#2C1B1A','#EFAEA4','#16223A','#A8C6F4','#221C33','#C3B2F0','#1F1D19','#D4C8AD'],glow:'#7EA6E8'},
+ {id:'pfirsich',name:'Pfirsich',dark:false,isl:'#FFEFE4',s1:'#FFF8F3',s2:'#FFDCC8',s3:'#FCC9AE',text:'#3A2219',t2:'#5E3A2A',t3:'#7A4632',accent:'#B0452A',on:'#FFFFFF',warn:'#A12F2A',g:['#FFC9C2','#8A2420','#FFCBA4','#83360F','#E0D0F7','#523889','#F5E3C2','#65491F'],glow:'#FF9E6E'},
+ {id:'salbei',name:'Salbei',dark:false,isl:'#EFF2E4',s1:'#FAFBF3',s2:'#DFE8CF',s3:'#CEDCB9',text:'#1F2A1B',t2:'#42503A',t3:'#56644B',accent:'#3F6A3F',on:'#FFFFFF',warn:'#94432C',g:['#F5D3C4','#7F3420','#CBE2BD','#2F5530','#D5DDF0','#3A4A7B','#F0E2C0','#5F4D24'],glow:'#9FC98F'},
+ {id:'flieder',name:'Fliederwolke',dark:false,isl:'#F3EFFC',s1:'#FCFBFF',s2:'#E4DCF6',s3:'#D3C7EF',text:'#251D3D',t2:'#4A4068',t3:'#615683',accent:'#6A4FB6',on:'#FFFFFF',warn:'#A63A55',g:['#F8D6E0','#8C2B47','#DCD0F7','#4C3596','#D7EFFF','#24507E','#EEE8DA','#5E5136'],glow:'#B9A3F2'},
+ {id:'rose',name:'Rosenerde',dark:false,isl:'#F8EBE8',s1:'#FFF9F8',s2:'#F0D8D3',s3:'#E6C4BD',text:'#351E1D',t2:'#5C3B38',t3:'#74504B',accent:'#943F3D',on:'#FFFFFF',warn:'#9E2F2A',g:['#F6CFC6','#8A2A1E','#EFCFD6','#843347','#DADFF0','#3A4A7C','#EFE2CE','#5F4A28'],glow:'#E6A2A0'},
+ {id:'pflaume',name:'Pflaumenabend',dark:true,isl:'#2B1E2A',s1:'#352634',s2:'#42303F',s3:'#503C4D',text:'#F6ECF2',t2:'#D7C4CF',t3:'#B9A2B1',accent:'#E7A6C8',on:'#2B1E2A',warn:'#FFADA3',g:['#5A2E3A','#FFC7CC','#5E3556','#FFCDEB','#2F3F5E','#BFD8FF','#4A3D36','#EBD9C2'],glow:'#F2A9CF'},
+ {id:'mitternacht',name:'Mitternacht',dark:true,isNew:true,isl:'#0D1120',s1:'#141A2B',s2:'#1B2236',s3:'#252D45',text:'#EEF1F8',t2:'#B4BCD1',t3:'#8F99B3',accent:'#8DB0F2',on:'#0B0E18',warn:'#E8A096',g:['#2E1E27','#F2B3AA','#16274A','#AFCAF7','#251F40','#C9BAF4','#22222C','#D6CDB6'],glow:'#6F8BD0'}];
+/* ---------- Licht-Voreinstellungen ---------- */
+const PRE={dark:[['mond','Mondweiß','#E9E4D8'],['kerze','Kerzenlicht','#D8C7A8'],['kuehl','Kühles Weiß','#E4E9F0'],['perl','Perl','#A9BCDD'],['salbei','Salbei','#9FC98F'],['flieder','Flieder','#B9A3F2']],
+           light:[['perl','Perl','#5F7FB5'],['graphit','Graphit','#4A4F59'],['salbei','Salbei','#3F6A3F'],['flieder','Flieder','#6A4FB6'],['kerze','Kerzenlicht','#8A7350']]};
+const LIGHT={dark:{id:'mond',hex:'#E9E4D8'},light:{id:'perl',hex:'#5F7FB5'}};
+let T=TH.find(t=>t.id==='mitternacht');
+
+/* ---------- Farbmathematik ---------- */
+const rgb=h=>{h=h.replace('#','');return [0,2,4].map(i=>parseInt(h.slice(i,i+2),16))};
+const hex=a=>'#'+a.map(v=>Math.round(Math.max(0,Math.min(255,v))).toString(16).padStart(2,'0')).join('').toUpperCase();
+const lum=h=>{const c=rgb(h).map(v=>{v/=255;return v<=.03928?v/12.92:((v+.055)/1.055)**2.4});return .2126*c[0]+.7152*c[1]+.0722*c[2]};
+const cr=(a,b)=>{const x=lum(a),y=lum(b);return (Math.max(x,y)+.05)/(Math.min(x,y)+.05)};
+function rgb2hsv([r,g,b]){r/=255;g/=255;b/=255;const mx=Math.max(r,g,b),mn=Math.min(r,g,b),d=mx-mn;let h=0;
+  if(d){h=mx===r?((g-b)/d)%6:mx===g?(b-r)/d+2:(r-g)/d+4;h*=60;if(h<0)h+=360}return [h,mx?d/mx:0,mx]}
+function hsv2rgb(h,s,v){const f=n=>{const k=(n+h/60)%6;return v-v*s*Math.max(0,Math.min(k,4-k,1))};return [f(5),f(3),f(1)].map(x=>x*255)}
+// Grenzwerte: Saum leuchtet auf Schwarz (dunkel) bzw. auf hellem Grund (hell)
+const VIS={dark:{bg:'#000000',min:4,msg:'Auf Dunkel kaum sichtbar.'},light:{bg:'#FBFBFC',min:2.5,msg:'Auf Hell kaum sichtbar.'}};
+function issues(mode,h){const out=[];if(cr(h,VIS[mode].bg)<VIS[mode].min)out.push(VIS[mode].msg);
+  const [hu,s]=rgb2hsv(rgb(h)),[wh]=rgb2hsv(rgb(T.warn));const dh=Math.min(Math.abs(hu-wh),360-Math.abs(hu-wh));
+  if(s>.25&&dh<22)out.push('Liegt nah an der Warnfarbe – Fehler wären schwer zu unterscheiden.');return out}
+function fixVis(mode,h){let [hu,s,v]=rgb2hsv(rgb(h));for(let i=0;i<60&&cr(hex(hsv2rgb(hu,s,v)),VIS[mode].bg)<VIS[mode].min+.2;i++){
+  if(mode==='dark'){v=Math.min(1,v+.03);if(v>=1)s=Math.max(0,s-.04)}else{v=Math.max(0,v-.03)}}return hex(hsv2rgb(hu,s,v))}
+
+/* ---------- Theme anwenden ---------- */
+function applyTheme(el){const g=T.g,s=el.style,set=(k,v)=>s.setProperty(k,v);
+  set('--isl',T.isl);set('--ts1',T.s1);set('--ts2',T.s2);set('--ts3',T.s3);set('--ttext',T.text);set('--tt2',T.t2);set('--tt3',T.t3);
+  set('--tacc',T.accent);set('--ton',T.on);set('--twarn',T.warn);set('--w-rgb',rgb(T.warn).join(','));
+  ['--gob','--got','--gtb','--gtt','--glb','--glt','--gnb','--gnt'].forEach((k,i)=>set(k,g[i]));
+  set('--thair',T.dark?'rgba(255,255,255,.08)':'rgba(0,0,0,.08)');
+  set('--l-rgb',rgb(LIGHT[T.dark?'dark':'light'].hex).join(','))}
+const big=document.getElementById('big'),set=document.getElementById('set');
+const PS=[['rest','Ruhe (zu)',0],['event','Anlass (zu)',0],['open','Offen',1],['error','Fehler (offen)',1]];
+let P='open';
+function renderBig(){const p=PS.find(x=>x[0]===P);big.dataset.open=p[2];big.dataset.s=P==='open'?'rest':P;
+  big.classList.toggle('light',!T.dark);applyTheme(big);
+  document.getElementById('stt').textContent=P==='error'?'Kalender nicht erreichbar.':'Lumi ist bereit.';
+  const L=LIGHT[T.dark?'dark':'light'];
+  document.getElementById('pinfo').textContent=`${T.name} · ${T.dark?'dunkles':'helles'} Design · Licht ${L.id==='own'?'Eigene':PRE[T.dark?'dark':'light'].find(x=>x[0]===L.id)[1]} ${L.hex}`}
+const pseg=document.getElementById('pseg');
+pseg.innerHTML=PS.map(([k,l])=>`<button data-k="${k}" aria-pressed="${k===P}">${l}</button>`).join('');
+pseg.querySelectorAll('button').forEach(b=>b.onclick=()=>{pseg.querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x===b));P=b.dataset.k;renderBig()});
+
+function renderTokens(){const M=TH.find(t=>t.id==='mitternacht');
+  document.getElementById('tname').textContent='Mitternacht – Tokens und Kontrast';
+  const r=(k,v,c)=>`<tr><td>${k}</td><td><span class="dot" style="background:${v}"></span>${v}</td><td>${c||''}</td></tr>`;
+  const chk=(a,b,min)=>{const v=cr(a,b);return `<span class="${v>=min?'ok':'bad'}">${v.toFixed(1)}</span>`};
+  document.getElementById('tok').innerHTML=
+    r('isl',M.isl)+r('s1',M.s1)+r('s2',M.s2)+r('s3',M.s3)+
+    ['text','t2','t3'].map(k=>r(k,M[k],`isl ${chk(M[k],M.isl,4.5)} · s1 ${chk(M[k],M.s1,4.5)}`)).join('')+
+    r('accent',M.accent,`isl ${chk(M.accent,M.isl,3)}`)+r('onAccent',M.on,`auf accent ${chk(M.on,M.accent,4.5)}`)+r('warn',M.warn,`isl ${chk(M.warn,M.isl,4.5)}`)+
+    [0,2,4,6].map(i=>r('group '+(i/2+1),M.g[i],`Text ${M.g[i+1]} ${chk(M.g[i+1],M.g[i],4.5)}`)).join('')+r('glow',M.glow);
+  const h=x=>'0x'+x.slice(1).toUpperCase();
+  document.getElementById('swift').textContent=
+`static let mitternacht = light(
+  "mitternacht", "Mitternacht", inset: false, dark: true,
+  isl: ${h(M.isl)}, s1: ${h(M.s1)}, s2: ${h(M.s2)}, s3: ${h(M.s3)}, text: ${h(M.text)}, t2: ${h(M.t2)}, t3: ${h(M.t3)},
+  accent: ${h(M.accent)}, onAccent: ${h(M.on)}, warn: ${h(M.warn)},
+  groups: (${M.g.map(h).join(', ')}), glow: ${h(M.glow)})
+// und in ThemePalette.all ergänzen: [.ruhig, .pfirsich, .salbei, .flieder, .rose, .pflaume, .mitternacht]`}
+
+/* ---------- Einstellungen ---------- */
+function renderThemes(){const el=document.getElementById('themes');
+  el.innerHTML=TH.map(t=>`<button class="tsw" data-k="${t.id}" aria-pressed="${t.id===T.id}" aria-label="Thema ${t.name}"><span class="m"><span class="in" style="background:${t.isl}"><i style="width:30px;background:${t.g[0]}"></i><i style="width:22px;background:${t.g[2]}"></i><em style="background:${t.accent}"></em></span><span class="ck">✓</span>${t.isNew?'<span class="new">Neu</span>':''}</span>${t.name}</button>`).join('');
+  el.querySelectorAll('.tsw').forEach(b=>b.onclick=()=>{T=TH.find(t=>t.id===b.dataset.k);renderAll()})}
+let openPicker=null; // 'dark' | 'light' | null
+function lrow(mode){const L=LIGHT[mode],pre=PRE[mode],iss=issues(mode,L.hex);
+  return `<div class="lrow" data-mode="${mode}"><div>
+    <div class="lab">${mode==='dark'?'Dunkles Design':'Helles Design'}<small>${mode==='dark'?'Lichtsaum und Lampenschein':'Perlsaum und Schein'}${(mode==='dark')===T.dark?' · gilt gerade':''}</small></div>
+    <div class="dots">${pre.map(([k,l,h],i)=>`<button class="ld" data-k="${k}" aria-pressed="${L.id===k}"><span class="c" style="background:${h}"></span>${l}${i===0?'<br><span style="opacity:.6">Standard</span>':''}</button>`).join('')}
+      <button class="ld" data-k="own" aria-pressed="${L.id==='own'}"><span class="c own" ${L.id==='own'?`style="background:${L.hex}"`:''}></span>Eigene</button></div>
+    <div class="warnline ${iss.length?'on':''}"><span>${iss.join(' ')}</span>${cr(L.hex,VIS[mode].bg)<VIS[mode].min?'<button data-fix>Sichtbar machen</button>':''}</div>
+    <div class="picker ${openPicker===mode?'on':''}"><div class="wheel"><canvas width="320" height="320"></canvas><span class="hd2"></span></div>
+      <div class="pctl"><label>Helligkeit</label><input type="range" min="0" max="100" class="val" aria-label="Helligkeit">
+        <div class="hx"><span class="sv" style="background:${L.hex}"></span><input type="text" class="hex" value="${L.hex}" aria-label="Hex-Wert" maxlength="7"></div>
+        <button data-reset>Zurücksetzen</button></div></div>
+    ${mode==='light'?'<button class="fixed" data-demo style="text-decoration:underline">Beispiel: schwache Farbe ausprobieren</button>':''}
+  </div>
+  <div class="pv ${mode==='light'?'light desk':'desk'}" style="--l-rgb:${rgb(L.hex).join(',')}"><div class="mbar"><b>Lumi</b><span class="sp"></span><span>10:50</span></div>
+    <div class="sg"></div><div class="n"></div><div class="op"><div class="lp"></div><div class="n2"></div><div class="ln" style="top:30px"></div><div class="ln" style="top:42px;right:70px"></div><div class="ln" style="top:54px"></div></div>
+    <span class="tag">zu: Saum · offen: Schein</span></div></div>`}
+function renderLight(){const el=document.getElementById('lrows');el.innerHTML=lrow('dark')+lrow('light');
+  el.querySelectorAll('.lrow').forEach(row=>{const mode=row.dataset.mode;
+    row.querySelectorAll('.ld').forEach(b=>b.onclick=()=>{const k=b.dataset.k;
+      if(k==='own'){openPicker=openPicker===mode?null:mode;if(LIGHT[mode].id!=='own')LIGHT[mode]={id:'own',hex:LIGHT[mode].hex}}
+      else{LIGHT[mode]={id:k,hex:PRE[mode].find(x=>x[0]===k)[2]};openPicker=null}renderAll()});
+    const fx=row.querySelector('[data-fix]');if(fx)fx.onclick=()=>{LIGHT[mode]={id:'own',hex:fixVis(mode,LIGHT[mode].hex)};renderAll()};
+    const dm=row.querySelector('[data-demo]');if(dm)dm.onclick=()=>{LIGHT.light={id:'own',hex:'#E4E9F0'};openPicker='light';renderAll()};
+    if(openPicker===mode)initPicker(row,mode)})}
+function initPicker(row,mode){
+  const cv=row.querySelector('canvas'),ctx=cv.getContext('2d'),hd=row.querySelector('.hd2'),val=row.querySelector('.val'),hx=row.querySelector('.hex'),sv=row.querySelector('.sv');
+  let [h,s,v]=rgb2hsv(rgb(LIGHT[mode].hex));val.value=Math.round(v*100);
+  function draw(){const R=160,img=ctx.createImageData(320,320);
+    for(let y=0;y<320;y++)for(let x=0;x<320;x++){const dx=x-R,dy=y-R,d=Math.hypot(dx,dy);const i=(y*320+x)*4;
+      if(d>R){img.data[i+3]=0;continue}const c=hsv2rgb((Math.atan2(dy,dx)*180/Math.PI+360)%360,d/R,v);
+      img.data[i]=c[0];img.data[i+1]=c[1];img.data[i+2]=c[2];img.data[i+3]=255}
+    ctx.putImageData(img,0,0);place()}
+  function place(){const a=h*Math.PI/180;hd.style.left=(80+Math.cos(a)*s*80)+'px';hd.style.top=(80+Math.sin(a)*s*80)+'px';hd.style.background=hex(hsv2rgb(h,s,v))}
+  // live: Vorschau und Hinweis sofort, ohne die Zeile neu zu bauen
+  function commit(){const c=hex(hsv2rgb(h,s,v));LIGHT[mode]={id:'own',hex:c};hx.value=c;sv.style.background=c;
+    row.querySelector('.pv').style.setProperty('--l-rgb',rgb(c).join(','));row.querySelector('.ld[data-k=own] .c').style.background=c;
+    const iss=issues(mode,c),wl=row.querySelector('.warnline');wl.classList.toggle('on',iss.length>0);
+    wl.innerHTML=`<span>${iss.join(' ')}</span>${cr(c,VIS[mode].bg)<VIS[mode].min?'<button data-fix>Sichtbar machen</button>':''}`;
+    const fx=wl.querySelector('[data-fix]');if(fx)fx.onclick=()=>{LIGHT[mode]={id:'own',hex:fixVis(mode,c)};renderAll()};
+    applyTheme(big);applyTheme(set);renderBig()}
+  function pick(e){const r=cv.getBoundingClientRect(),dx=e.clientX-r.left-80,dy=e.clientY-r.top-80;
+    h=(Math.atan2(dy,dx)*180/Math.PI+360)%360;s=Math.min(1,Math.hypot(dx,dy)/80);place();commit()}
+  const wh=row.querySelector('.wheel');
+  wh.onpointerdown=e=>{wh.setPointerCapture(e.pointerId);pick(e);wh.onpointermove=pick};
+  wh.onpointerup=()=>{wh.onpointermove=null};
+  val.oninput=()=>{v=val.value/100;draw();commit()};
+  hx.onchange=()=>{const m=/^#?([0-9a-f]{6})$/i.exec(hx.value.trim());if(!m){hx.value=LIGHT[mode].hex;return}[h,s,v]=rgb2hsv(rgb('#'+m[1]));val.value=Math.round(v*100);draw();commit()};
+  row.querySelector('[data-reset]').onclick=()=>{const d=PRE[mode][0];LIGHT[mode]={id:d[0],hex:d[2]};openPicker=null;renderAll()};
+  draw()}
+function renderAll(){applyTheme(set);renderThemes();renderLight();renderBig()}
+renderTokens();renderAll();
+</script>
+</body>
+</html>

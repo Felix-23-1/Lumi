@@ -267,6 +267,15 @@ enum MascotChecks {
         .padding(14)
         .background(Color(shellHex: 0x0E0E10)))
       },
+      // Glühbirne im hellen und im dunklen Thema (dunkel zuletzt: setzt die Palette für folgende Bilder zurück).
+      SnapshotSpec("mascot-bulb-pfirsich", size: CGSize(width: 180, height: 120)) {
+        Theme.palette = .pfirsich
+        return AnyView(cell("Idee", ctx: MascotContext(bulbStart: 99.6)).padding(20).background(ThemePalette.pfirsich.island))
+      },
+      SnapshotSpec("mascot-bulb-ruhig", size: CGSize(width: 180, height: 120)) {
+        Theme.palette = .ruhig
+        return AnyView(cell("Idee", ctx: MascotContext(bulbStart: 99.6)).padding(20).background(ThemePalette.ruhig.island))
+      },
       SnapshotSpec("mascot-confetti", size: CGSize(width: 760, height: 470)) {
         celebrationIsland(.confetti, advance: 0.45)
       },

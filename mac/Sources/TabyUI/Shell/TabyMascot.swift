@@ -1123,14 +1123,22 @@ struct MascotPainter {
     var b = ctx
     b.translateBy(x: 50, y: -16)
     b.scaleBy(x: v, y: v)
-    b.fill(Path(ellipseIn: CGRect(x: -17, y: -17, width: 34, height: 34)), with: .color(Color(shellHex: 0xFFD54A).opacity(0.22)))
-    b.fill(Path(ellipseIn: CGRect(x: -7.5, y: -9, width: 15, height: 15)), with: .color(Color(shellHex: 0xFFE07A)))
+    // Ruhiges warmes Weiß statt Gold; im hellen Thema mit Kontur und Schein im Akzent, sonst verschwindet sie.
+    let dark = Theme.palette.dark
+    let warm = Color(shellHex: 0xFFF1CF)
+    let line = dark ? warm.opacity(0.75) : Theme.palette.t3
+    let halo = dark ? warm.opacity(0.14) : Theme.palette.accent.opacity(0.12)
+    let glass = Path(ellipseIn: CGRect(x: -7.5, y: -9, width: 15, height: 15))
+    b.fill(Path(ellipseIn: CGRect(x: -17, y: -17, width: 34, height: 34)),
+           with: .radialGradient(Gradient(colors: [halo, halo.opacity(0)]), center: .zero, startRadius: 4, endRadius: 17))
+    b.fill(glass, with: .color(dark ? warm : Color(shellHex: 0xFFFBF2)))
+    if !dark { b.stroke(glass, with: .color(line), lineWidth: 1.2) }
     b.fill(Path(roundedRect: CGRect(x: -3.5, y: 5, width: 7, height: 5), cornerRadius: 1.5), with: .color(Color(shellHex: 0x9AA0AD)))
     var rays = Path()
     rays.move(to: CGPoint(x: -12, y: -4)); rays.addLine(to: CGPoint(x: -15, y: -6))
     rays.move(to: CGPoint(x: 12, y: -4)); rays.addLine(to: CGPoint(x: 15, y: -6))
     rays.move(to: CGPoint(x: 0, y: -14)); rays.addLine(to: CGPoint(x: 0, y: -18))
-    b.stroke(rays, with: .color(Color(shellHex: 0xFFE07A)), style: StrokeStyle(lineWidth: 2, lineCap: .round))
+    b.stroke(rays, with: .color(line), style: StrokeStyle(lineWidth: 1.6, lineCap: .round))
   }
 
   /// Tasse in der linken Hand mit Dampf (Fokus-Pause).

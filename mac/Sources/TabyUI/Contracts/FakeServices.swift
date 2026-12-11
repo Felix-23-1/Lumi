@@ -173,6 +173,8 @@ public final class FakeServices: TabyServices {
     if let v = patch.voiceChatShortcut { s.voiceChatShortcut = v }
     if let v = patch.theme { s.theme = v }
     if let v = patch.insetCard { s.insetCard = v }
+    if let v = patch.lightDark { s.lightDark = v }
+    if let v = patch.lightLight { s.lightLight = v }
     if let v = patch.autoSplit { s.autoSplit = v }
     if let v = patch.tabPairs { s.tabPairs = v }
     if let v = patch.meetingNotes { s.meetingNotes = v }

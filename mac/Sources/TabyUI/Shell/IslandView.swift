@@ -34,6 +34,7 @@ private struct IslandThemeHost<Content: View>: View {
   var body: some View {
     let s = store.appState?.settings
     return content().lumiTheme(ThemePalette.activate(s), insetCard: s?.insetCard ?? false)
+      .environment(\.lumiSettings, s)
   }
 }
 
@@ -60,7 +61,12 @@ struct IslandView: View {
     let ear = IslandMetrics.earRadius(mode)
     let shape = IslandShape(width: size.width, height: size.height,
                             bottomRadius: IslandMetrics.bottomRadius(mode), ear: ear)
+    let light = LumiLightState.of(mood: store.mood, listening: store.appState?.listening != nil || model.listening,
+                                  focus: store.appState?.focus != nil)
     ZStack(alignment: .top) {
+      if mode == .closed || mode == .peek {
+        LumiSaum(shape: shape, state: light, settings: store.appState?.settings)
+      }
       shape.fill(fill)
         .shadow(color: .black.opacity(mode == .closed ? 0 : 0.45), radius: 18, y: 8)
       ZStack(alignment: .top) {
@@ -95,12 +101,14 @@ struct IslandView: View {
       .overlay {
         if store.dropTargeted { DropOverlay().transition(.opacity) }
       }
+      .overlay(alignment: .top) {
+        if mode == .open { LumiLamp(state: light, settings: store.appState?.settings).padding(.top, store.geometry.notchHeight) }
+      }
       .overlay { if mode == .open { PaletteOverlay(store: store) } }
       .clipShape(shape)
     }
     .frame(width: size.width + 2 * ear, height: size.height, alignment: .top)
     .scaleEffect(mode == .open ? store.openScale : 1, anchor: .top)
-    .overlay(alignment: .top) { MascotEffectsOverlay(store: store) }
     .contentShape(shape)
     .onTapGesture {
       if store.mode != .open && store.mode != .capture { store.click() }
@@ -174,22 +182,16 @@ private struct ClosedWings: View {
   var body: some View {
     let g = store.geometry
     let peek = store.mode == .peek
-    let wing = (peek ? IslandMetrics.peekWing : IslandMetrics.closedWing) + (store.bumped ? IslandMetrics.bumpWidth / 2 : 0)
+    let wing = store.closedBare ? 0 : (peek ? IslandMetrics.peekWing : IslandMetrics.closedWing) + (store.bumped ? IslandMetrics.bumpWidth / 2 : 0)
     let lines = store.tickerLines
     let controls = peek ? store.peekActions : nil
     // Die Flügel bleiben in Notch-Höhe; Laufband und Bedienzeile liegen darunter, mittig unter der Notch.
     let rows = (lines.isEmpty ? 0 : IslandMetrics.tickerHeight) + (controls == nil ? 0 : IslandMetrics.tickerHeight)
     let h = store.targetSize.height - rows
-    let mascot = min(h + (peek ? 2 : -1), peek ? 44 : 36)
-    // Rechter Flügel zeigt bei offener Freigabe schon das orange „!“; das Abzeichen am Maskottchen
-    // entfällt dann, sonst stünde es doppelt da.
-    let wingAttention = store.appState?.listening == nil && !model.agentRequests.isEmpty
     VStack(spacing: 0) {
       HStack(spacing: 0) {
-        TabyMascot(mood: store.mood, size: mascot, lowPower: !peek, badge: !wingAttention, play: store.mascotPlay, still: !peek)
-          .matchedGeometryEffect(id: "mascot", in: ns)
-          .mascotInteractions(store)
-          .offset(y: 1)
+        // Links sitzt keine Figur mehr: Lumi ist der Saum an der Notch (LumiLight.swift).
+        Color.clear
           .frame(width: wing, height: h)
         Spacer(minLength: g.notchWidth)
         indicatorSlot(peek: peek)
@@ -361,7 +363,7 @@ private struct GreetingCard: View {
     VStack(spacing: 0) {
       Color.clear.frame(height: store.geometry.notchHeight - 6)
       HStack(spacing: 16) {
-        TabyMascot(mood: .happy, size: 66, waving: true, glow: true, badge: false)
+        LumiMark(state: .done, size: 66)
           .matchedGeometryEffect(id: "mascot", in: ns)
         VStack(alignment: .leading, spacing: 3) {
           Text(store.greetingText)
@@ -391,7 +393,7 @@ private struct CaptureCard: View {
     VStack(spacing: 0) {
       Color.clear.frame(height: IslandMetrics.bandHeight(store.geometry))
       HStack(alignment: .center, spacing: 14) {
-        TabyMascot(mood: store.mood, size: 44, glow: true)
+        LumiMark(state: LumiLightState.of(mood: store.mood, listening: store.model.listening, focus: store.appState?.focus != nil), size: 44)
           .matchedGeometryEffect(id: "mascot", in: ns)
           .frame(width: 52)
         Group {
@@ -443,7 +445,7 @@ private struct FlashCard: View {
     VStack(spacing: 0) {
       Color.clear.frame(height: store.geometry.notchHeight - 4)
       HStack(spacing: 14) {
-        TabyMascot(mood: store.mood, size: 58, glow: true)
+        LumiMark(state: LumiLightState.of(mood: store.mood, listening: store.model.listening, focus: store.appState?.focus != nil), size: 58)
           .matchedGeometryEffect(id: "mascot", in: ns)
         VStack(alignment: .leading, spacing: 3) {
           Text(note?.title ?? "Lumi")
@@ -728,12 +730,8 @@ private struct OpenBoard: View {
   }
 
   private func figure(still: Bool, low: Bool) -> some View {
-    TabyMascot(mood: store.mood, size: 32, glow: !low, lowPower: low, badge: !low, play: store.mascotPlay,
-               still: still, gazeFrame: store.islandScreenRect)
+    LumiMark(state: LumiLightState.of(mood: store.mood, listening: store.model.listening, focus: store.appState?.focus != nil), size: 32)
       .frame(width: 38, height: 38)
-      .contentShape(Rectangle())
-      .onTapGesture { store.mascotTapped() }
-      .mascotInteractions(store, drag: true)
       .padding(.leading, 13).padding(.top, 17)
   }
 

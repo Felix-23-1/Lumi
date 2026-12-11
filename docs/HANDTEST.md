@@ -692,3 +692,13 @@ Nur mit Tailscale auf Mac und Ubuntu-VM und einem echten Hermes prüfbar. Anleit
 4. Ausgaben: Klick auf .html öffnet den Browser, auf .sh/.app nur den Finder; Rechtsklick „Im Finder zeigen“ / „Pfad kopieren“.
    „Änderungen +N −M“ springt zur ersten Änderung und klappt sie auf.
 5. Ältere Claude-Code-Version ohne `--include-partial-messages`: Lauf scheitert sofort mit „unknown option“ → melden.
+
+## Lumi als Licht statt Figur, Theme „Mitternacht“, Lichtfarbe (2026-12-11)
+Konzept: `docs/design-team/mockups/maskottchen-1c-lampenschein.html`, `maskottchen-1d-hell.html` (Perlsaum), `einstellungen-licht-theme.html`.
+1. Ruhe (keine Aufgaben, kein Timer, kein Laufband): neben der Notch ist nichts, die Insel ist so breit wie die Notch.
+2. Anlass (Agent fragt, Erinnerung, Antwort fertig, Fehler): weicher Saum an der Unterkante, keine Linie. Zuhören atmet, Denken schimmert. Fehler in Korall.
+3. Helles Thema (Pfirsich, Salbei …): Saum in Perl auf hellem Desktop gut sichtbar, aber nicht schmutzig? Auf dunklem Desktop mit hellem Thema ebenfalls ansehen.
+4. Offen: schwacher Lampenschein von der Notch ins Fenster, ohne harte Kanten, verdeckt keine Bedienung, Klicks gehen durch.
+5. Einstellungen › Allgemein › Licht: Voreinstellung wählen, „Eigene“ öffnet den Farbkreis des Systems, Wert bleibt nach Neustart. „Sichtbar machen“ bei sehr dunkler/heller Farbe.
+6. Theme „Mitternacht“ wählen: Fenster, Karten, Gruppen-Chips lesbar.
+7. Externer Monitor ohne Notch: unverändert wie bisher (Flügel bleiben). Eigene Pille ohne Notch ist noch nicht gebaut.

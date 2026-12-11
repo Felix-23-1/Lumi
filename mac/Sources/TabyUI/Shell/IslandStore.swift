@@ -180,6 +180,8 @@ final class IslandStore: ObservableObject {
   /// Zwischengespeicherte zeitabhängige Anzeige (berechnet in `refreshDerived`, je Takt bzw. bei Zustandswechsel):
   /// Zeilen des Laufbands unter der Notch (leer = kein Band), nächster Konferenzbeitritt, Bedienknöpfe der Peek-Ansicht.
   @Published private(set) var tickerLines: [TickerLine] = []
+  /// Uhrzeit des letzten Takts (Lesen ruft die Uhr nicht erneut ab).
+  private var derivedNow = Date.distantPast
   @Published private(set) var meetingJoin: MeetingJoin?
   @Published private(set) var peekActions: PeekActions?
 
@@ -214,7 +216,15 @@ final class IslandStore: ObservableObject {
     IslandMetrics.size(mode: machine.mode, geometry: geometry, contentHeight: contentHeight, bumped: bumped,
                        captureHeight: captureHeight, contentCap: contentCap, ticker: !tickerLines.isEmpty,
                        peekControls: machine.mode == .peek && peekActions != nil, split: splitActive,
-                       side: sidePaneTab != nil, contentFloor: contentFloor)
+                       side: sidePaneTab != nil, contentFloor: contentFloor, bare: closedBare)
+  }
+
+  /// Geschlossen in Ruhe: nichts anzuzeigen, also keine Flügel neben der Notch (nur mit echter Notch).
+  var closedBare: Bool {
+    guard machine.mode == .closed, geometry.hasNotch, !bumped, tickerLines.isEmpty,
+          appState?.listening == nil, !VoiceChat.shared.active else { return false }
+    return StatusRules.indicator(state: appState, agentPending: !model.agentRequests.isEmpty,
+                                 isThinking: model.isThinking, now: derivedNow) == .calm
   }
 
   /// Die Insel ist geteilt: offen, ein zweiter Reiter gewählt und gerade kein Tagesstart, Rückblick oder Meeting.
@@ -601,6 +611,7 @@ final class IslandStore: ObservableObject {
   /// Veröffentlicht nur geänderte Werte. Die Uhr wird hier und nur hier gelesen.
   private func refreshDerived(_ s: AppState?) {
     let now = wallClock()
+    derivedNow = now
     let join = StatusRules.meetingJoin(state: s, now: now)
     let lines = StatusRules.tickerLines(state: s, today: localClock().date, now: now, join: join)
     let peek = StatusRules.peekActions(state: s, join: join)

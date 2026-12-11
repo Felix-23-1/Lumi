@@ -27,15 +27,40 @@ enum ThemeChecks {
 
   @MainActor static var cases: [CheckCase] {
     [
-      CheckCase("Themes: sechs Themen mit Namen, jedes Token gesetzt, unbekannt = Ruhig") {
-        try expectEqual(ThemePalette.all.map(\.id), ["ruhig", "pfirsich", "salbei", "flieder", "rose", "pflaume"])
+      CheckCase("Themes: sieben Themen mit Namen, jedes Token gesetzt, unbekannt = Ruhig") {
+        try expectEqual(ThemePalette.all.map(\.id), ["ruhig", "pfirsich", "salbei", "flieder", "rose", "pflaume", "mitternacht"])
         try expectEqual(ThemePalette.all.map(\.name),
-                        ["Ruhig dunkel", "Pfirsich", "Salbei", "Fliederwolke", "Rosenerde", "Pflaumenabend"])
+                        ["Ruhig dunkel", "Pfirsich", "Salbei", "Fliederwolke", "Rosenerde", "Pflaumenabend", "Mitternacht"])
         for p in ThemePalette.all {
           for (name, c) in tokens(p) { try expect(rgba(c).count == 4, "\(p.id).\(name) ist eine sRGB-Farbe") }
         }
         try expectEqual(ThemePalette.named("gibt-es-nicht").id, "ruhig")
         try expectEqual(ThemePalette.named("").id, "ruhig")
+      },
+      CheckCase("Licht: Zustand aus Stimmung, Farbe aus Einstellung, Sichtbarkeit") {
+        try expectEqual(LumiLightState.of(mood: .idle, listening: false, focus: false), .rest)
+        try expectEqual(LumiLightState.of(mood: .thinking, listening: false, focus: false), .thinking)
+        try expectEqual(LumiLightState.of(mood: .idle, listening: true, focus: true), .listening)
+        try expectEqual(LumiLightState.of(mood: .alert, listening: false, focus: false), .has)
+        try expectEqual(LumiLightState.of(mood: .love, listening: false, focus: false), .done)
+        try expectEqual(LumiLightState.of(mood: .error, listening: true, focus: false), .error, "Fehler hat Vorrang")
+        try expectEqual(LumiLightState.of(mood: .idle, listening: false, focus: true), .focus)
+        try expectEqual(LumiLightState.of(mood: .sleepy, listening: false, focus: false), .sleep)
+        try expectEqual(LumiLightState.rest.level, 0, "Ruhe: nichts neben der Notch")
+        try expectEqual(LumiLightColor.parse("#e9e4d8"), 0xE9E4D8)
+        try expectEqual(LumiLightColor.parse("xyz123"), nil)
+        try expectEqual(LumiLightColor.hex("", dark: true), 0xE9E4D8, "Standard dunkel Mondweiß")
+        try expectEqual(LumiLightColor.hex("kaputt", dark: false), 0x5F7FB5, "Standard hell Perl")
+        try expectEqual(LumiLightColor.hex("9FC98F", dark: true), 0x9FC98F)
+        for p in LumiLightColor.darkPresets { try expect(LumiLightColor.visible(LumiLightColor.parse(p.hex)!, dark: true), "\(p.id) dunkel sichtbar") }
+        for p in LumiLightColor.lightPresets { try expect(LumiLightColor.visible(LumiLightColor.parse(p.hex)!, dark: false), "\(p.id) hell sichtbar") }
+        try expect(!LumiLightColor.visible(0x202020, dark: true), "Fast Schwarz auf Dunkel unsichtbar")
+        try expect(LumiLightColor.visible(LumiLightColor.makeVisible(0x202020, dark: true), dark: true), "Sichtbar machen hilft (dunkel)")
+        try expect(LumiLightColor.visible(LumiLightColor.makeVisible(0xF4F4F4, dark: false), dark: false), "Sichtbar machen hilft (hell)")
+        var s = TabySettings.defaults
+        try expectEqual(s.lightDark, "")
+        s.lightLight = "3F6A3F"
+        try expectEqual(LumiLightColor.hex(s.lightLight, dark: false), 0x3F6A3F)
       },
       CheckCase("Themes: Fließtext-Kontrast mindestens 4,5:1 (Text und t2 auf Karte, Insel und Rahmen; Balken)") {
         for p in ThemePalette.all {
@@ -89,7 +114,7 @@ enum ThemeChecks {
         try expectEqual(s.theme, "ruhig")
         try expect(!s.insetCard, "Standard: Karte aus")
         for (id, inset) in [("pfirsich", true), ("salbei", true), ("flieder", true), ("rose", true),
-                            ("pflaume", false), ("ruhig", false)] {
+                            ("pflaume", false), ("mitternacht", false), ("ruhig", false)] {
           ThemePalette.select(id, in: &s)
           try expectEqual(s.theme, id)
           try expectEqual(s.insetCard, inset, "\(id): Karte")

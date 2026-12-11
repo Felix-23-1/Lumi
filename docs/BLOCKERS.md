@@ -169,3 +169,8 @@ Der Owner hat kein Microsoft-Konto zum Testen. Anmeldung, Outlook-Kalender und T
   ist bewusst NICHT gesetzt (Sicherheit).
 - Ungeprüft am echten Mac: echter Schlüsselbund, Übernahme der Alt-Einträge, echter Update-Ablauf.
   Geprüft nur mit Speicher-Backend (`MemoryKeychainBackend`). Siehe `docs/HANDTEST.md`.
+
+## Lumi als Licht (2026-12-11)
+- Saum, Lampenschein und Perlsaum nur per Snapshot geprüft; Wirkung auf echtem Display (Deckkraft, heller Desktop) offen → HANDTEST.
+- Nicht gebaut: Pille für Bildschirme ohne Notch, Einstellung „Wo erscheint Lumi?“, neues App- und Menüleisten-Icon (mockups/maskottchen-1b-lichtsaum.html).
+- Die alte Figur (`TabyMascot`) ist nur ausgehängt, nicht gelöscht; Einlagen, Streicheln und Konfetti sind damit aus.

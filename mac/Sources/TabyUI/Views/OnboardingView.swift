@@ -306,7 +306,7 @@ public struct OnboardingView: View {
 
   private var setupPage: some View {
     VStack(spacing: 14) {
-      TabyMascot(mood: .happy, size: 84, waving: true, glow: true)
+      LumiMark(state: .done, size: 84)
       Text("Hallo! Ich bin Lumi.").font(.system(size: 26)).tracking(-0.2).foregroundStyle(Theme.text)
       Text("Dein Assistent in der Notch: Aufgaben, Termine und Notizen. Ein letzter Schritt, damit macOS dich nicht ständig nach Freigaben fragt:")
         .font(.system(size: 13)).foregroundStyle(Theme.secondary).multilineTextAlignment(.center)
@@ -474,7 +474,7 @@ public struct OnboardingView: View {
   private var donePage: some View {
     VStack(spacing: 10) {
       // Normale Lumi-Gestalt (wie im Chat), nicht die rosa Liebes-Stimmung mit Schimmer.
-      TabyMascot(mood: .idle, size: 64)
+      LumiMark(state: .rest, size: 64)
       HStack(spacing: 8) {
         Text("Alles bereit!").font(.system(size: 26)).tracking(-0.2).foregroundStyle(Theme.text)
         Button { go(.howTo) } label: { Image(systemName: "questionmark.circle").font(.system(size: 16)).foregroundStyle(Theme.tertiary) }

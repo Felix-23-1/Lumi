@@ -1,2 +1,3 @@
-Neu: Eigene Reiter-Gruppen in der Notch – anlegen, benennen und auflösen. In Einstellungen → Notch ordnest du Reiter jetzt per Ziehen, auch in andere Gruppen; Gruppennamen schreibst du direkt um.
-Kalender: Übersicht hängt nicht mehr, und in der Notch stehen die Aufgaben des gewählten Tags direkt unter dem Monat.
+Neu: Die Notch-Seitenleiste zeigt bei Mail und Nachrichten eine Zahl statt eines Punkts, wenn etwas auf eine Antwort wartet. Der Punkt steht jetzt neben dem Symbol.
+Geteilte Ansicht: Das Plus am Rand und das X an der Naht sind weg. Zweite Seite öffnest und änderst du nur noch über den Knopf oben.
+Kalender-Übersicht hängt nicht mehr; Aufgaben des Tags stehen direkt unter dem Monat.

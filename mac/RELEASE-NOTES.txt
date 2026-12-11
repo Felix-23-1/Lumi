@@ -1,3 +1,4 @@
-Neu: Die Notch-Seitenleiste zeigt bei Mail und Nachrichten eine Zahl statt eines Punkts, wenn etwas auf eine Antwort wartet. Der Punkt steht jetzt neben dem Symbol.
-Geteilte Ansicht: Das Plus am Rand und das X an der Naht sind weg. Zweite Seite öffnest und änderst du nur noch über den Knopf oben.
-Kalender-Übersicht hängt nicht mehr; Aufgaben des Tags stehen direkt unter dem Monat.
+Neu: Lumi ist jetzt Licht statt Figur. Ein weicher Saum an der Notch zeigt, wenn etwas ansteht; geöffnet fällt ein leiser Lampenschein ins Fenster. Die Lichtfarbe stellst du unter Einstellungen › Allgemein › Licht ein.
+Neues dunkles Theme „Mitternacht“.
+Seitenleiste: Mail und Nachrichten zeigen eine Zahl, der Punkt steht neben dem Symbol.
+Geteilte Ansicht steuerst du nur noch über den Knopf oben.

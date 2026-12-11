@@ -9,11 +9,16 @@ Apple Intelligence. Native macOS-App in Swift/SwiftUI.
 
 - **Notch:** geschlossen links Lumi, in der Mitte rollen Wetter, Mod-Texte und
   ungelesene Nachrichten durch, rechts die Zahl offener Aufgaben. Ein Klick
-  öffnet die Insel mit allen Reitern.
+  öffnet die Insel mit allen Reitern. Mail und Nachrichten zeigen offene Antworten
+  als Zahl an der Seitenleiste. Zwei Reiter nebeneinander stellst du über den Knopf
+  oben in der Insel ein.
 - **Aufgaben und Fokus:** Dauer, „Jetzt beginnen“ mit automatischem Nachrücken der
   übrigen Aufgaben, Pause, Stand (Offen / In Bearbeitung / Info fehlt), Kennzeichen,
-  Ansicht-Menü zum Gruppieren und Filtern.
-- **Notizen:** kleiner Markdown-Editor, Notizen an Aufgaben und Terminen.
+  Ansicht-Menü zum Gruppieren und Filtern. Eigene Gruppen legst du in
+  Einstellungen → Notch an, benennst sie und ziehst Reiter hinein.
+- **Notizen:** kleiner Markdown-Editor, Notizen an Aufgaben und Terminen. Zu einem
+  Termin hakst du an, welche Notizen du mitnehmen willst; die Notizliste lässt sich
+  einklappen.
 - **Meetings:** Agenda vorab, lokales Mitschreiben (nur Text, mit Zustimmung aller),
   Aufgaben-Vorschläge mit Zitat, Zusammenfassung danach.
 - **Erklären:** Text markieren, Ctrl+Option+E, Lumi erklärt und liest vor – oder schreibt per „Antwort entwerfen“ einen Antwortentwurf.
@@ -21,7 +26,11 @@ Apple Intelligence. Native macOS-App in Swift/SwiftUI.
 - **Umzug:** Einstellungen → Sicherungen → „Alles exportieren“ / „Aus Datei importieren“ bringt Notizen, Aufgaben und Termine auf einen anderen Mac.
 - **Tagesplan, Habits:** Aufgaben mit fester Uhrzeit oder automatisch einplanen.
 - **Kalender und Erinnerungen:** Apple Kalender/Erinnerungen, ICS- und
-  Notion-Kalender; Konflikte prüft Lumi selbst, nicht das Modell.
+  Notion-Kalender; Konflikte prüft Lumi selbst, nicht das Modell. Die Monatsübersicht
+  zeigt wählbar Termine, Aufgaben des Tages, freie Zeit und einzelne Kalender.
+- **Obsidian:** Lumi durchsucht deinen Vault und legt auf Wunsch Notizen dort ab.
+  Mit „Obsidian als Gedächtnis“ speichert Lumi kurze Gesprächs-Zusammenfassungen
+  im Ordner Gespräche.
 - **Notion:** mehrere Quellen (Tickets, To-dos, Weekly) mit Abhaken zurück nach Notion.
 - **Verbindungen:** iMessage, Slack (eigene Slack-App), Element/Matrix
   (verschlüsselt, Bestätigung per Emoji-Vergleich) und Apple Mail.

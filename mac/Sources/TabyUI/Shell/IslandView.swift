@@ -708,7 +708,6 @@ private struct OpenBoard: View {
   /// Reiter, über dem gerade ein gezogener Reiter schwebt (Hervorhebung).
   @State private var dropTarget: TabyTab?
   /// Verschiebung des Griffs beim Ziehen (folgt dem Zeiger mit Widerstand, federt zurück).
-  @State private var handleDrag: CGFloat = 0
   /// Zeiger über der Seitenspalte bzw. Reiter unter dem Zeiger.
   @State private var hoverSidebar = false
   @State private var hoverTab: TabyTab?
@@ -1138,7 +1137,6 @@ private struct OpenBoard: View {
       }
     }
     .frame(maxWidth: .infinity)
-    .overlay(alignment: .topLeading) { if kind == .tab && store.splitAllowed && store.splitActive { seamHandle(height: h, top: top) } }
     .onPreferenceChange(ContentHeightKey.self) { v in
       MainActor.assumeIsolated { store.setContentHeight(v) }
     }
@@ -1224,35 +1222,6 @@ private struct OpenBoard: View {
       .help("\(kind.title): wartet auf dich")
       .accessibilityLabel("\(kind.title)-Agent wartet, \(tab.title) öffnen")
       .transition(.scale(scale: 0.2, anchor: .top).combined(with: .opacity))
-  }
-
-  /// Griff an der Naht, nur geteilt (Teilung ändern/aufheben). Einzeln kein Plus am Rand: es lag über Knöpfen; aufteilen geht oben.
-  private func seamHandle(height: CGFloat, top: CGFloat) -> some View {
-    let x = store.splitActive ? paneW + IslandMetrics.splitGap / 2 - 13 : paneW - 34
-    return splitMenu {
-      Image(systemName: store.splitActive ? "xmark" : "plus")
-        .font(.system(size: 11, weight: .bold))
-        .foregroundStyle(Theme.text)
-        .frame(width: 26, height: 26)
-        .background(Circle().fill(Theme.palette.knob))
-        .overlay(Circle().strokeBorder(Theme.hairline, lineWidth: 1))
-    }
-    .offset(x: x + handleDrag, y: top + height / 2 - 13)
-    // Ziehen: nach links zieht die zweite Fläche auf, nach rechts hebt die Teilung auf (ab 40 pt, sonst federt der Griff zurück).
-    .simultaneousGesture(
-      DragGesture(minimumDistance: 14)
-        .onChanged { v in
-          let w = v.translation.width
-          handleDrag = (store.splitActive ? max(0, w) : min(0, w)) * 0.6
-        }
-        .onEnded { v in
-          let w = v.translation.width
-          if store.splitActive, w > 40 { store.setSplit(nil) }
-          else if !store.splitActive, w < -40, let p = store.defaultPartner(for: store.tab) { store.setSplit(p) }
-          withAnimation(Theme.spring) { handleDrag = 0 }
-        }
-    )
-    .help(store.splitActive ? "Teilung ändern oder aufheben" : "Zweiten Reiter daneben aufziehen")
   }
 
   /// Aktuellen Reiter in einem eigenen Fenster öffnen (mehr Platz, frei größenverstellbar).

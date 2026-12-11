@@ -45,3 +45,8 @@ else
   printf '{"commit":"%s","build":%s,"date":"%s","sha256":"%s","signature":"%s"}\n' "$VERSION" "$BUILD" "$(date '+%Y-%m-%dT%H:%M')" "$SHA" "$SIG" > "$OUT/version.json"
 fi
 echo "download/ aktualisiert ($VERSION)"
+# Download-Link in der README nennt die Build-Nummer und das Datum (committen zusammen mit download/).
+README="$(cd .. && pwd)/README.md"
+DAY="$(date '+%d.%m.%Y')"
+perl -pi -e "s/aktuelle Version: Build \\d+, [0-9.]+\\)/aktuelle Version: Build $BUILD, $DAY)/" "$README"
+grep -q "aktuelle Version: Build $BUILD, $DAY" "$README" || echo "Hinweis: Download-Link in README nicht gefunden – bitte Build-Nummer von Hand eintragen." >&2

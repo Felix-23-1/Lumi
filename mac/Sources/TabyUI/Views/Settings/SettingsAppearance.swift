@@ -22,6 +22,25 @@ extension SettingsView {
     .tabyCard()
   }
 
+  /// Gruppe „Licht“: Farbe des Saums an der Notch und des Scheins im offenen Fenster, je Design.
+  var lightSection: some View {
+    VStack(alignment: .leading, spacing: 12) {
+      SectionHeader(symbol: "lightbulb", title: "Licht")
+      LumiLightPicker(title: "Dunkles Design", dark: true, stored: form.lightDark) { v in
+        form.lightDark = v
+        applyAppearance()
+      }
+      LumiLightPicker(title: "Helles Design", dark: false, stored: form.lightLight) { v in
+        form.lightLight = v
+        applyAppearance()
+      }
+      Text("Lumi leuchtet als Saum an der Notch und als Schein im offenen Fenster. Fehler bleiben immer in der Warnfarbe.")
+        .font(.system(size: 11)).foregroundStyle(Theme.tertiary)
+        .fixedSize(horizontal: false, vertical: true)
+    }
+    .tabyCard()
+  }
+
   /// Sofort speichern; die Insel baut sich im neuen Thema neu auf und öffnet wieder diese Seite.
   private func applyAppearance() {
     SettingsPage.requested = page
@@ -29,7 +48,7 @@ extension SettingsView {
   }
 }
 
-/// Sechs Farbmuster mit Namen; das gewählte trägt einen Akzentring und einen Haken. Pfeiltasten wechseln.
+/// Farbmuster mit Namen (eins je Thema); das gewählte trägt einen Akzentring und einen Haken. Pfeiltasten wechseln.
 struct ThemeSwatchRow: View {
   let selected: String
   let choose: (String) -> Void
@@ -93,5 +112,93 @@ struct ThemeSwatchRow: View {
     }
     .frame(maxWidth: .infinity)
     .contentShape(Rectangle())
+  }
+}
+
+/// Lichtfarbe eines Designs: Voreinstellungen als runde Muster, „Eigene“ über den Farbkreis des Systems,
+/// Live-Vorschau (Mini-Notch mit Saum) und Hinweis, wenn die Farbe auf dem Grund kaum zu sehen ist.
+struct LumiLightPicker: View {
+  let title: String
+  let dark: Bool
+  /// Gespeichert: "RRGGBB" oder "" (= erste Voreinstellung).
+  let stored: String
+  let choose: (String) -> Void
+  @Environment(\.tabySnapshot) private var snapshot
+
+  var body: some View {
+    let hex = LumiLightColor.hex(stored, dark: dark)
+    let presets = LumiLightColor.presets(dark: dark)
+    let custom = !presets.contains { LumiLightColor.parse($0.hex) == hex }
+    VStack(alignment: .leading, spacing: 8) {
+      HStack(spacing: 12) {
+        Text(title).font(.system(size: 12, weight: .semibold)).foregroundStyle(Theme.text)
+        Spacer(minLength: 8)
+        preview(Color(shellHex: hex))
+      }
+      HStack(spacing: 8) {
+        ForEach(presets, id: \.id) { p in
+          let on = LumiLightColor.parse(p.hex) == hex
+          Button { choose(p.hex) } label: { dot(Color(shellHex: LumiLightColor.parse(p.hex) ?? 0), on: on) }
+            .buttonStyle(.plain)
+            .help(p.name)
+            .accessibilityLabel("Licht \(p.name)")
+            .accessibilityAddTraits(on ? .isSelected : [])
+        }
+        customWell(hex: hex, on: custom)
+        Spacer(minLength: 0)
+        if !stored.isEmpty {
+          Button("Zurücksetzen") { choose("") }.buttonStyle(RuhigLinkStyle(muted: true))
+        }
+      }
+      if !LumiLightColor.visible(hex, dark: dark) {
+        HStack(spacing: 8) {
+          Text(dark ? "Auf Dunkel kaum sichtbar" : "Auf Hell kaum sichtbar")
+            .font(.system(size: 11)).foregroundStyle(Theme.secondary)
+          Button("Sichtbar machen") { choose(String(format: "%06X", LumiLightColor.makeVisible(hex, dark: dark))) }
+            .buttonStyle(RuhigLinkStyle())
+        }
+      }
+    }
+  }
+
+  /// Systemfarbkreis (NSColorPanel) für eine eigene Farbe; in Snapshots nur ein Muster.
+  @ViewBuilder private func customWell(hex: UInt32, on: Bool) -> some View {
+    if snapshot {
+      dot(Color(shellHex: hex), on: on)
+    } else {
+      ColorPicker("Eigene", selection: Binding(
+        get: { Color(shellHex: hex) },
+        set: { c in if let s = LumiLightColor.string(c) { choose(s) } }), supportsOpacity: false)
+        .labelsHidden()
+        .help("Eigene Farbe")
+        .accessibilityLabel("Eigene Lichtfarbe")
+        .overlay(alignment: .bottomTrailing) {
+          if on { Circle().fill(Theme.accent).frame(width: 7, height: 7).offset(x: 2, y: 2) }
+        }
+    }
+  }
+
+  private func dot(_ c: Color, on: Bool) -> some View {
+    Circle().fill(c)
+      .overlay(Circle().strokeBorder(Theme.hairline, lineWidth: 1))
+      .frame(width: 20, height: 20)
+      .padding(3)
+      .overlay(Circle().strokeBorder(on ? Theme.accent : .clear, lineWidth: 2))
+  }
+
+  /// Mini-Notch mit Saum auf dem Grund des Designs.
+  private func preview(_ c: Color) -> some View {
+    let notch = UnevenRoundedRectangle(bottomLeadingRadius: 6, bottomTrailingRadius: 6)
+    return ZStack(alignment: .top) {
+      RoundedRectangle(cornerRadius: 8, style: .continuous)
+        .fill(dark ? Color(shellHex: 0x12141D) : Color(shellHex: 0xECEFF5))
+      notch.fill(Color.black)
+        .shadow(color: c.opacity(0.42), radius: 7, y: 4)
+        .shadow(color: c.opacity(0.55), radius: 2, y: 1)
+        .frame(width: 54, height: 12)
+    }
+    .frame(width: 96, height: 30)
+    .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+    .accessibilityHidden(true)
   }
 }

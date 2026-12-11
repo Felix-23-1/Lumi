@@ -486,25 +486,12 @@ struct EmptyState: View {
 
 // MARK: - Eingabe
 
-/// Kleine Lumi-Kugel (flach, blau, zwei weiße Striche) als Marke in Eingabefeldern; die große Figur ist `TabyMascot`.
+/// Kleine Lumi-Marke in Eingabefeldern und Antworten: die Mini-Notch mit Saum (LumiLight.swift).
 struct LumiOrb: View {
   var size: CGFloat = 18
 
   var body: some View {
-    let rgb = MascotSkin.bodyRGB(.idle)
-    let top = MascotSkin.color(MascotSkin.mix(rgb, (0, 0, 0), 0.06))
-    let bottom = MascotSkin.color(MascotSkin.mix(rgb, (1, 1, 1), 0.26))
-    Circle()
-      .fill(LinearGradient(colors: [top, bottom], startPoint: .top, endPoint: .bottom))
-      .frame(width: size, height: size)
-      .overlay {
-        HStack(spacing: size * 0.2) {
-          Capsule().fill(MascotSkin.eye).frame(width: size * 0.1, height: size * 0.28)
-          Capsule().fill(MascotSkin.eye).frame(width: size * 0.1, height: size * 0.28)
-        }
-        .offset(x: size * 0.08, y: -size * 0.1)
-      }
-      .accessibilityHidden(true)
+    LumiMark(state: .done, size: size).accessibilityHidden(true)
   }
 }
 

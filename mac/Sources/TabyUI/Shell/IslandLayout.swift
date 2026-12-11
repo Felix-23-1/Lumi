@@ -127,11 +127,14 @@ enum IslandMetrics {
   static func size(mode: IslandMode, geometry g: NotchGeometry, contentHeight: CGFloat,
                    bumped: Bool = false, captureHeight: CGFloat = 120,
                    contentCap: CGFloat = TabLayout.maxContentHeight, ticker: Bool = false,
-                   peekControls: Bool = false, split: Bool = false, side: Bool = false, contentFloor: CGFloat = 0) -> CGSize {
+                   peekControls: Bool = false, split: Bool = false, side: Bool = false, contentFloor: CGFloat = 0,
+                   bare: Bool = false) -> CGSize {
     let nh = g.notchHeight
     let tickerExtra = ticker ? tickerHeight : 0
     switch mode {
     case .closed:
+      // Ruhe: nur die Notch, nichts daneben (Lumi ist dann aus).
+      if bare { return CGSize(width: g.notchWidth, height: nh + tickerExtra) }
       return CGSize(width: g.notchWidth + 2 * closedWing + (bumped ? bumpWidth : 0), height: nh + tickerExtra)
     case .peek:
       // Bedienzeile (Musik, Beitreten) liegt unter dem Laufband.

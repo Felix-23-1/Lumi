@@ -402,9 +402,7 @@ struct ChatView: View {
         Color.clear.frame(width: 32, height: 32)
           .background(GeometryReader { g in Color.clear.preference(key: LumiPillFrameKey.self, value: g.frame(in: .named("lumiIsland"))) })
       } else {
-        TabyMascot(mood: chat.thinking ? .thinking : .idle, size: 32,
-                   lowPower: true, badge: false,
-                   still: ChatView.mascotStill(snapshot: snapshot, idleStill: idleStill, thinking: chat.thinking, listening: listeningNow))
+        LumiMark(state: chat.thinking ? .thinking : listeningNow ? .listening : .rest, size: 32)
       }
       ZStack(alignment: .leading) {
         if chat.input.isEmpty && !(listeningNow && !model.transcript.isEmpty) {

@@ -36,7 +36,7 @@ struct ThemePalette: Equatable {
   /// Kachel der geteilten Insel (oben, unten, Rand) und runder Griff an der Naht.
   let tileTop, tileBottom, tileStroke, knob: Color
 
-  static let all: [ThemePalette] = [.ruhig, .pfirsich, .salbei, .flieder, .rose, .pflaume]
+  static let all: [ThemePalette] = [.ruhig, .pfirsich, .salbei, .flieder, .rose, .pflaume, .mitternacht]
 
   /// Unbekannte oder leere Kennung: Ruhig dunkel.
   static func named(_ id: String) -> ThemePalette { all.first { $0.id == id } ?? .ruhig }
@@ -106,6 +106,13 @@ struct ThemePalette: Equatable {
     isl: 0x2B1E2A, s1: 0x352634, s2: 0x42303F, s3: 0x503C4D, text: 0xF6ECF2, t2: 0xD7C4CF, t3: 0xB9A2B1,
     accent: 0xE7A6C8, onAccent: 0x2B1E2A, warn: 0xFFADA3,
     groups: (0x5A2E3A, 0xFFC7CC, 0x5E3556, 0xFFCDEB, 0x2F3F5E, 0xBFD8FF, 0x4A3D36, 0xEBD9C2), glow: 0xF2A9CF)
+
+  /// Nachtblau des Desktop-Bilds aus mockups/einstellungen-licht-theme.html.
+  static let mitternacht = light(
+    "mitternacht", "Mitternacht", inset: false, dark: true,
+    isl: 0x0D1120, s1: 0x141A2B, s2: 0x1B2236, s3: 0x252D45, text: 0xEEF1F8, t2: 0xB4BCD1, t3: 0x8F99B3,
+    accent: 0x8DB0F2, onAccent: 0x0B0E18, warn: 0xE8A096,
+    groups: (0x2E1E27, 0xF2B3AA, 0x16274A, 0xAFCAF7, 0x251F40, 0xC9BAF4, 0x22222C, 0xD6CDB6), glow: 0x6F8BD0)
 
   /// Thema aus den Mockup-Tokens; Rahmen = s2, Karte = s1 (pfirsich-skizze.html).
   private static func light(_ id: String, _ name: String, inset: Bool, dark: Bool = false,

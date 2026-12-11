@@ -691,6 +691,8 @@ enum SettingsLogic {
       twoPanes: new.twoPanes != old.twoPanes ? new.twoPanes : nil,
       autoSplit: new.autoSplit != old.autoSplit ? new.autoSplit : nil,
       tabPairs: new.tabPairs != old.tabPairs ? new.tabPairs : nil,
+      lightDark: new.lightDark != old.lightDark ? new.lightDark : nil,
+      lightLight: new.lightLight != old.lightLight ? new.lightLight : nil,
       workHours: new.workHours != old.workHours ? new.workHours : nil,
       taskCategories: new.taskCategories != old.taskCategories ? new.taskCategories : nil,
       hiddenTickerKinds: new.hiddenTickerKinds != old.hiddenTickerKinds ? new.hiddenTickerKinds : nil,

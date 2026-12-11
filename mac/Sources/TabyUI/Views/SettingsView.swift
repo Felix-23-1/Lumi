@@ -299,6 +299,7 @@ struct SettingsView: View {
       switch page {
       case .general:
         appearanceSection
+        lightSection
         generalSection
         LicenseSection(trialStartedOn: $form.connections.trialStartedOn)
         BackupsCard(retentionDays: $form.backupRetentionDays)

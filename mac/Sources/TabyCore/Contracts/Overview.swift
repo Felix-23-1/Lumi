@@ -150,6 +150,9 @@ public struct TabySettings: Codable, Equatable, Sendable {
   public var overviewHidden: [String]
   /// Namen der Reiter-Gruppen in der Notch: "<Gruppe>=<Name>". 0–3 umbenennbar, ab 5 eigene Gruppen (4 = System).
   public var tabGroupNames: [String]
+  /// Farbe des Lumi-Lichts (Saum an der Notch, Schein im Panel) im dunklen bzw. hellen Design: Hex "RRGGBB"; "" = Standard.
+  public var lightDark: String
+  public var lightLight: String
   /// Arbeitszeiten je Wochentag, Index 0 = Montag … 6 = Sonntag: "HH:mm-HH:mm" oder "" (frei).
   /// Standard Mo–Fr 08:00-17:00. Auswertung in `WorkWeek`.
   public var workHours: [String]
@@ -169,7 +172,7 @@ public struct TabySettings: Codable, Equatable, Sendable {
   public var vaultMemory: Bool
   /// Tastenkürzel für den Gesprächsmodus von überall ("" = aus).
   public var voiceChatShortcut: String
-  /// Farb-Theme der Insel: "ruhig" (dunkel, Standard), "pfirsich", "salbei", "flieder", "rose", "pflaume".
+  /// Farb-Theme der Insel: "ruhig" (dunkel, Standard), "pfirsich", "salbei", "flieder", "rose", "pflaume", "mitternacht".
   public var theme: String
   /// Innenfläche als helle Karte im farbigen Inselrahmen (Skizze); beim Theme-Wechsel auf dessen Vorschlag gesetzt.
   public var insetCard: Bool
@@ -285,6 +288,7 @@ public struct TabySettings: Codable, Equatable, Sendable {
               meetingNotes: [String] = [],
               overviewHidden: [String] = ["doneTasks"],
               tabGroupNames: [String] = [],
+              lightDark: String = "", lightLight: String = "",
               workHours: [String] = TabySettings.defaultWorkHours,
               taskCategories: [TaskCategoryDef] = TaskCategoryDef.builtIn,
               hiddenTickerKinds: [String] = [],
@@ -366,6 +370,8 @@ public struct TabySettings: Codable, Equatable, Sendable {
     self.meetingNotes = meetingNotes
     self.overviewHidden = overviewHidden
     self.tabGroupNames = tabGroupNames
+    self.lightDark = lightDark
+    self.lightLight = lightLight
     self.workHours = workHours
     self.taskCategories = taskCategories
     self.hiddenTickerKinds = hiddenTickerKinds
@@ -468,6 +474,8 @@ public struct SettingsPatch: Equatable, Sendable {
   public var meetingNotes: [String]?
   public var overviewHidden: [String]?
   public var tabGroupNames: [String]?
+  public var lightDark: String?
+  public var lightLight: String?
   public var workHours: [String]?
   public var taskCategories: [TaskCategoryDef]?
   public var hiddenTickerKinds: [String]?
@@ -546,6 +554,7 @@ public struct SettingsPatch: Equatable, Sendable {
               tabOrder: [String]? = nil,
               hiddenTabs: [String]? = nil, twoPanes: Bool? = nil, autoSplit: Bool? = nil, tabPairs: [String]? = nil,
               meetingNotes: [String]? = nil, overviewHidden: [String]? = nil, tabGroupNames: [String]? = nil,
+              lightDark: String? = nil, lightLight: String? = nil,
               workHours: [String]? = nil,
               taskCategories: [TaskCategoryDef]? = nil,
               hiddenTickerKinds: [String]? = nil,
@@ -626,6 +635,8 @@ public struct SettingsPatch: Equatable, Sendable {
     self.meetingNotes = meetingNotes
     self.overviewHidden = overviewHidden
     self.tabGroupNames = tabGroupNames
+    self.lightDark = lightDark
+    self.lightLight = lightLight
     self.workHours = workHours
     self.taskCategories = taskCategories
     self.hiddenTickerKinds = hiddenTickerKinds

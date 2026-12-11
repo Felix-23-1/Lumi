@@ -671,7 +671,10 @@ enum OpenBoardTabs {
   static func unreadCount(_ t: TabyTab, state: AppState?) -> Int {
     guard let s = state else { return 0 }
     switch t {
-    case .mail: return s.settings.mailEnabled ? (s.mail?.unread ?? 0) : 0
+    case .mail:
+      guard s.settings.mailEnabled else { return 0 }
+      let replies = s.inbox.filter { $0.channel == "Mail" && $0.kind == .needsReply }.count
+      return max(s.mail?.unread ?? 0, replies)
     case .messages:
       let replies = s.inbox.filter { $0.channel != "Mail" && $0.kind == .needsReply }.count
       let unread = s.messengerConversations.filter { !$0.muted }.reduce(0) { $0 + $1.unread }

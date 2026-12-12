@@ -44,7 +44,9 @@ enum TodayTimelineChecks {
     TodayTimeline.build(overview: o, settings: settings, now: now, briefingDoneOn: done)
   }
 
-  @MainActor static var cases: [CheckCase] {
+  @MainActor static var cases: [CheckCase] { baseCases + nextUpCases }
+
+  @MainActor private static var baseCases: [CheckCase] {
     [
       CheckCase("Heute 3c: Termine und Aufgaben mit Uhrzeit stehen nach Zeit gemischt, die Jetzt-Linie dazwischen") {
         let m = build(fullDay)
@@ -145,6 +147,39 @@ enum TodayTimelineChecks {
     ]
   }
 
+  @MainActor static var nextUpCases: [CheckCase] {
+    let tasks = fullDay.overdueTasks + fullDay.todayTasks
+    return [
+      CheckCase("Als Nächstes: Vorschlag aus den Aufgaben, keiner bei laufendem Fokus oder ohne offene Aufgabe") {
+        var s = AppState(); s.tasks = tasks; s.settings = settings
+        let pick = NextUpLogic.pick(s, now: noon)
+        try expectEqual(pick?.task.id, "t2", "älteste Überfälligkeit zuerst")
+        let n = NextUpLogic.note(pick!)
+        try expect(NextUpLogic.isNextUp(n), "Karte erkennbar")
+        try expectEqual(n.taskId, "t2")
+        try expect(!n.overrun, "keine Zeit-um-Karte")
+        s.focus = FocusSession(id: "f", taskId: "t4", title: "x", startedAt: "\(monday)T11:20:00",
+                               endsAt: "\(monday)T11:45:00", minutes: 25)
+        try expect(NextUpLogic.pick(s, now: noon) == nil, "Fokus läuft")
+        s.focus = nil; s.tasks = tasks.map { var t = $0; t.done = true; return t }
+        try expect(NextUpLogic.pick(s, now: noon) == nil, "nichts offen")
+      },
+      CheckCase("Als Nächstes: „Fertig“ nach dem Fokus zeigt sofort den nächsten Vorschlag") {
+        let (store, model, fake, _) = await MainActor.run { ShellChecks.makeStore() }
+        let ids = await MainActor.run { () -> [String] in
+          let open = fake.current.tasks.filter { !$0.done }.map(\.id)
+          fake.emit(.flash(TabyNotification(title: "Zeit um: x", body: "y", taskId: open[0], overrun: true)))
+          store.completeFlashTask()
+          return open
+        }
+        try await Task.sleep(nanoseconds: 400_000_000)
+        let note = await MainActor.run { model.flash }
+        try expect(NextUpLogic.isNextUp(note), "Vorschlag statt Stille")
+        try expect(note?.taskId != nil && note?.taskId != ids[0], "nicht die gerade erledigte Aufgabe")
+      },
+    ]
+  }
+
   // MARK: Vorschauen
 
   @MainActor private static func page(_ name: String, height: CGFloat, now: String = noon, overdueOpen: Bool = false,
@@ -161,6 +196,12 @@ enum TodayTimelineChecks {
       return AnyView(view.frame(maxHeight: .infinity, alignment: .top).environmentObject(model).tabyNow(now)
         .tabyContentCap(capped ? TabLayout.maxContentHeight : 4000).environment(\.tabySnapshot, true))
     }
+  }
+
+  /// Heute mit Vorschlag „Als Nächstes“ in einem Thema (jedes Bild beginnt wieder in Ruhig, siehe ViewSnapshots.all).
+  @MainActor private static func themedPage(_ name: String, _ palette: ThemePalette) -> SnapshotSpec {
+    let inner = page(name, height: 1000) { $0.current.overview = fullDay; $0.current.tasks = fullDay.overdueTasks + fullDay.todayTasks }
+    return SnapshotSpec(name, size: inner.size) { Theme.palette = palette; return AnyView(inner.make().background(Theme.palette.island)) }
   }
 
   @MainActor static var snapshots: [SnapshotSpec] {
@@ -180,6 +221,8 @@ enum TodayTimelineChecks {
       },
       // So hoch wie die Insel (380): Kopf fest, der Ablauf scrollt darunter.
       page("view-today-3c-island", height: 380, capped: true) { $0.current.overview = fullDay },
+      themedPage("view-today-nextup-pfirsich", .pfirsich),
+      themedPage("view-today-nextup-mitternacht", .mitternacht),
       page("view-today-3c-empty", height: 460) { _ in },
       page("view-today-3c-freeday", height: 460, now: "2026-11-28T10:00") { _ in },
     ]

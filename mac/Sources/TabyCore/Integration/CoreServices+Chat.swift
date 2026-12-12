@@ -60,12 +60,10 @@ extension CoreServices {
       if PrivacyGate.needsConsent(settings, model: settings.llmModel) {
         throw LlmError(.unknown, PrivacyGate.consentCode)
       }
-      let reply = ChatMessage(
-        role: .assistant,
-        content: settings.localOnly
-          ? "Nur-lokal-Modus – kein Modell verfügbar. Mit Apple Intelligence geht es auch ohne Internet."
-          : "Kein Modell konfiguriert. Du kannst Aufgaben, Notizen und Termine auch direkt in den Reitern bearbeiten, oder in den Einstellungen einen Modell-Zugang eintragen."
-      )
+      let hint = settings.localOnly
+        ? "Nur-lokal-Modus – kein Modell verfügbar. Mit Apple Intelligence geht es auch ohne Internet."
+        : "Kein Modell konfiguriert. Du kannst Aufgaben, Notizen und Termine auch direkt in den Reitern bearbeiten, oder in den Einstellungen einen Modell-Zugang eintragen."
+      let reply = ChatMessage(role: .assistant, content: await offlineAnswer(text) ?? hint + "\n\n" + OfflineAnswers.unknownHint)
       appendMessages([user, reply])
       emit(.stateChanged)
       return [user, reply]
@@ -169,6 +167,13 @@ extension CoreServices {
       }
       return try await AgentLoop.run(deps, history: history, userText: text, onPartial: partial)
     } catch let e as LlmError {
+      // Modell scheitert: Standardfragen trotzdem aus Code beantworten (der Nutzer-Turn ist schon gespeichert).
+      if e.code != .cancelled, let answer = await offlineAnswer(text) {
+        let reply = ChatMessage(role: .assistant, content: answer)
+        appendMessages([reply])
+        emit(.stateChanged)
+        return [user, reply]
+      }
       throw e
     } catch {
       throw LlmError(.unknown, "Unbekannter Fehler beim Aufruf des Modells.")

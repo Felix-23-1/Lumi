@@ -99,6 +99,7 @@ struct TodayView: View {
         VStack(alignment: .leading, spacing: 0) {
           notices
           if tl.showsBriefing { briefingRow.padding(.top, 14).transition(Theme.rowTransition) }
+          if let pick = NextUpLogic.pick(state, now: now) { nextUpRow(pick).padding(.top, 14).transition(Theme.rowTransition) }
           if !tl.overdue.isEmpty { overdueBlock(tl.overdue).padding(.top, 14) }
           if let meeting {
             MeetingCardView(meeting: meeting, saved: nil, onSaved: { _ in }, onDone: { self.meeting = nil },
@@ -186,6 +187,24 @@ struct TodayView: View {
       Button("Gelesen") { markBriefingDone() }
         .buttonStyle(RuhigLinkStyle(muted: true))
         .accessibilityLabel("Briefing als gelesen markieren")
+    }
+  }
+
+  /// „Als Nächstes“: ein ruhiger Vorschlag, ein Tipp startet den Fokus.
+  private func nextUpRow(_ pick: WhatNowPick) -> some View {
+    RuhigRow(minHeight: 42, spacing: 9) {
+      Image(systemName: "arrow.right.circle").font(.system(size: 13)).foregroundStyle(Theme.accent)
+      HStack(spacing: 5) {
+        Text("Als Nächstes").fontWeight(.semibold).foregroundColor(Theme.text).fixedSize()
+        Text(pick.task.title).foregroundColor(Theme.text).lineLimit(1).truncationMode(.tail)
+        Text("· \(pick.reason)").foregroundColor(Theme.secondary).lineLimit(1).fixedSize()
+      }
+      .font(.system(size: 13))
+      .frame(maxWidth: .infinity, alignment: .leading)
+      Button("Starten") { startFocus(pick.task.id) }
+        .buttonStyle(RuhigLinkStyle())
+        .help("Startet den Fokus mit dieser Aufgabe")
+        .accessibilityLabel("Fokus mit \(pick.task.title) starten")
     }
   }
 

@@ -478,6 +478,14 @@ private struct FlashCard: View {
                 .help("Lumi erinnert in 2 Stunden wieder")
             }
           }
+        } else if NextUpLogic.isNextUp(note) {
+          HStack(spacing: 6) {
+            Button("Starten") { store.workOnFlashTask() }
+              .buttonStyle(PillButtonStyle(kind: .primary, compact: true))
+              .help("Startet den Fokus mit dieser Aufgabe")
+            Button("Später") { store.dismissMailFlash() }
+              .buttonStyle(PillButtonStyle(kind: .secondary, compact: true))
+          }
         } else if note?.taskId != nil {
           VStack(alignment: .trailing, spacing: 6) {
             Button("Ich arbeite daran") { store.workOnFlashTask() }

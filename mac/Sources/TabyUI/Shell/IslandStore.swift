@@ -310,8 +310,19 @@ final class IslandStore: ObservableObject {
   /// Aufgaben-Karte: „Erledigt“ (⌘⏎ oder Knopf) schließt die Karte und hakt die Aufgabe ab.
   func completeFlashTask() {
     guard let id = machine.flash?.taskId else { return }
+    let afterFocus = machine.flash?.overrun == true
     apply { $0.dismissFlash() }
-    Task { _ = await model.services.completeTask(id) }
+    Task {
+      _ = await model.services.completeTask(id)
+      // Fokus-Schleife: nach „Fertig“ gleich der nächste Vorschlag statt Stille.
+      if afterFocus { await model.refresh(); suggestNext() }
+    }
+  }
+
+  /// Zeigt „Als Nächstes“ als Karte, wenn es einen Vorschlag gibt und kein Fokus läuft.
+  func suggestNext() {
+    guard let s = model.state, let pick = NextUpLogic.pick(s, now: LocalTime.format(wallClock())) else { return }
+    model.showFlash(NextUpLogic.note(pick))
   }
 
   /// Aufgaben-Karte: „Ich arbeite daran“ startet den Fokus mit der Aufgabe und schließt die Karte.
@@ -689,7 +700,10 @@ final class IslandStore: ObservableObject {
       .sink { [weak self] serial in
         guard let self, serial != self.seenFlashSerial else { return }
         self.seenFlashSerial = serial
-        guard let n = self.model.flash else { return }
+        guard var n = self.model.flash else { return }
+        // Pause vorbei: gleich sagen, was als Nächstes dran ist.
+        if n.title == "Pause vorbei", let s = self.model.state,
+           let pick = NextUpLogic.pick(s, now: LocalTime.format(self.wallClock())) { n = NextUpLogic.note(pick) }
         self.activity()
         VoiceAnnounce.say("\(n.title). \(n.body)")
         self.apply { $0.showFlash(n, now: self.now()) }

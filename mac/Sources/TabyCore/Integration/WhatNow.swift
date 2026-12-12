@@ -4,13 +4,13 @@
 import Foundation
 
 /// Reine Auswahl, getrennt vom Dienst, damit die Reihenfolge prüfbar ist.
-enum WhatNowLogic {
+public enum WhatNowLogic {
   /// Fest terminierte Aufgaben, deren Uhrzeit in diesen Minuten beginnt, gehen vor.
   static let soonMinutes = 30
 
   /// Reihenfolge: überfällig (älteste Fälligkeit zuerst), fest terminiert in den nächsten 30 Min,
   /// priorisiert (gemerkte Reihenfolge), heute fällig, sonst die kürzeste (dann älteste) offene.
-  static func pick(tasks: [TabyTask], now: String, priority: [String], defaultMinutes: Int) -> WhatNowPick? {
+  public static func pick(tasks: [TabyTask], now: String, priority: [String], defaultMinutes: Int) -> WhatNowPick? {
     let today = LocalTime.datePart(now)
     let nowMinutes = AutoPlanner.toMinutes(now) ?? 0
     let open = tasks.filter { !$0.done }

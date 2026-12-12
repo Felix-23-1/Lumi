@@ -171,7 +171,9 @@ public struct DetachedAgentsView: View {
     let folder = AgentChatLogic.newTaskFolder(selected, global: AgentRunLogic.currentFolder(directory))
     return VStack(alignment: .leading, spacing: 6) {
       HStack(spacing: 10) {
-        LumiOrb(size: 32)
+        if selected != nil {
+          LumiFigure(mood: running ? .thinking : chat.error != nil ? .error : .idle, size: 32, time: snapshot ? 0 : nil)
+        }
         if snapshot {
           Text(chat.draft.isEmpty ? (reply ? "Antwort an Claude …" : "Neue Aufgabe …") : chat.draft)
             .font(.system(size: 14))

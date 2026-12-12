@@ -172,3 +172,27 @@ extension EnvironmentValues {
     set { self[LumiSettingsKey.self] = newValue }
   }
 }
+
+/// Die Figur – nur im Chat und im Agentenfenster. Körper in der Lichtfarbe des Themas, bei Fehler in der Warnfarbe.
+struct LumiFigure: View {
+  var mood: MascotMood = .idle
+  var size: CGFloat = 32
+  var waving = false
+  /// Feste Zeit (Snapshots); nil = lebt.
+  var time: Double? = nil
+  @Environment(\.lumiSettings) private var settings
+
+  static func tint(mood: MascotMood, settings: TabySettings?, dark: Bool) -> MascotSkin.RGB {
+    let warn = LumiLightColor.string(Theme.palette.warn).flatMap(LumiLightColor.parse)
+    let hex = mood == .error && warn != nil
+      ? warn!
+      : LumiLightColor.hex(dark ? settings?.lightDark ?? "" : settings?.lightLight ?? "", dark: dark)
+    return (Double((hex >> 16) & 255) / 255, Double((hex >> 8) & 255) / 255, Double(hex & 255) / 255)
+  }
+
+  var body: some View {
+    var m = TabyMascot(mood: mood, size: size, waving: waving, time: time, badge: false)
+    m.tint = Self.tint(mood: mood, settings: settings, dark: Theme.palette.dark)
+    return m
+  }
+}

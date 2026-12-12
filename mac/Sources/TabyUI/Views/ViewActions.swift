@@ -230,6 +230,8 @@ final class ChatController: ObservableObject {
   @Published private(set) var pendingUserText: String?
   /// Live-Teil der laufenden Antwort (gebündelt aus dem Strom), bis die fertigen Nachrichten da sind.
   @Published private(set) var partialText: String?
+  /// Was Lumi gerade tut („Lumi schaut in deinen Kalender …“), bis die Antwort da ist.
+  @Published private(set) var step: String?
   private var task: Task<Void, Never>?
 
   init(thinking: Bool = false, error: String? = nil, pendingUserText: String? = nil, consentRetry: String? = nil) {
@@ -273,19 +275,32 @@ final class ChatController: ObservableObject {
     submit(text, model)
   }
 
+  /// Zuletzt gesendeter Text, für „Nochmal versuchen“.
+  private var lastText: String?
+  var canRetry: Bool { lastText != nil && !thinking }
+
+  func retry(_ model: AppModel) {
+    guard let text = lastText, !thinking else { return }
+    submit(text, model)
+  }
+
   private func submit(_ text: String, _ model: AppModel, speak: Bool = false) {
+    lastText = text
     error = nil
     notices = []
     consentRetry = nil
     pendingUserText = text
+    step = nil
     setThinking(true, model)
     let files = model.takeDroppedFiles()
     task = Task { [weak self] in
       do {
         if files.isEmpty {
-          _ = try await model.services.chatSendStreaming(text) { [weak self] partial in
+          _ = try await model.services.chatSendStreaming(text, onPartial: { [weak self] partial in
             self?.showPartial(partial)
-          }
+          }, onStep: { [weak self] line in
+            self?.step = line
+          })
         } else {
           // Bilder gehen zusammen in einer Nachricht ab (Pfade durch Zeilenumbruch getrennt), der Rest einzeln.
           let images = files.filter(ImageEncoder.isImage)
@@ -356,6 +371,7 @@ final class ChatController: ObservableObject {
   private func done(_ model: AppModel) {
     pendingUserText = nil
     partialText = nil
+    step = nil
     setThinking(false, model)
   }
 

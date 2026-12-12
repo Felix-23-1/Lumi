@@ -83,6 +83,13 @@ enum AgentLoopChecks {
   }
 
   static let suite = CheckSuite("AgentLoop", [
+    CheckCase("Statussatz: Werkzeugname wird zu einem deutschen Satz, Erweiterungen vor Stichworten") {
+      try expectEqual(ChatStep.sentence(tool: "add_task"), "Lumi legt die Aufgabe an …")
+      try expectEqual(ChatStep.sentence(tool: "list_events"), "Lumi schaut in deinen Kalender …")
+      try expectEqual(ChatStep.sentence(tool: "read_mail"), "Lumi schaut in deine Mails …")
+      try expectEqual(ChatStep.sentence(tool: "mcp_gmail_list_mail"), "Lumi nutzt eine Erweiterung …")
+      try expectEqual(ChatStep.sentence(tool: "zzz"), "Lumi arbeitet daran …")
+    },
     // Schleife
     CheckCase("führt einen Werkzeugaufruf aus und liefert danach die Modellantwort") {
       let executed = Box<[(String, String)]>([])

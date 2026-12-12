@@ -746,7 +746,11 @@ private struct OpenBoard: View {
   }
 
   private func figure(still: Bool, low: Bool) -> some View {
-    LumiMark(state: LumiLightState.of(mood: store.mood, listening: store.model.listening, focus: store.appState?.focus != nil), size: 32)
+    // Die Figur in der Chat-Pille; im leeren Chat begrüßt sie groß im Verlauf, hier bleibt dann nichts.
+    let chatEmpty = (store.appState?.messages.isEmpty ?? true) && !model.isThinking
+    return LumiFigure(mood: model.isThinking ? .thinking : store.mood == .error ? .error : .idle, size: 32,
+                      time: snapshot ? 0 : nil)
+      .opacity(chatEmpty ? 0 : 1)
       .frame(width: 38, height: 38)
       .padding(.leading, 13).padding(.top, 17)
   }

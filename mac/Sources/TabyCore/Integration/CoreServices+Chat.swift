@@ -37,17 +37,23 @@ extension CoreServices {
   }
 
   public func chatSendStreaming(_ text: String, onPartial: @escaping @MainActor (String) -> Void) async throws -> [ChatMessage] {
+    try await chatSendStreaming(text, onPartial: onPartial, onStep: { _ in })
+  }
+
+  public func chatSendStreaming(_ text: String, onPartial: @escaping @MainActor (String) -> Void,
+                                onStep: @escaping @MainActor (String) -> Void) async throws -> [ChatMessage] {
     if let msgs = await hermesCommand(text, onPartial: onPartial) { return msgs }
     if let call = skillCall(text) { return try await runSkill(call.id, input: call.input, onPartial: onPartial) }
     messenger.noteIslandUse()
-    return try await chatTurn(text, systemNote: nil, onPartial: onPartial)
+    return try await chatTurn(text, systemNote: nil, onPartial: onPartial, onStep: onStep)
   }
 
   /// Ein Nutzer-Turn. `systemNote` geht nur in den Systemprompt, nicht in den Verlauf.
   /// `toolFilter` schränkt die Werkzeuge ein (Skills); nil = alle.
   func chatTurn(_ text: String, systemNote: String?, toolFilter: ((String) -> Bool)? = nil,
                 images: [EncodedImage] = [], fromTelegram: Bool = false, telegramUnlocked: Bool = false,
-                onPartial: (@MainActor (String) -> Void)? = nil) async throws -> [ChatMessage] {
+                onPartial: (@MainActor (String) -> Void)? = nil,
+                onStep: (@MainActor (String) -> Void)? = nil) async throws -> [ChatMessage] {
     guard !chatInFlight else {
       throw LlmError(.unknown, "Es läuft noch eine Anfrage. Bitte kurz warten oder abbrechen.")
     }
@@ -155,7 +161,13 @@ extension CoreServices {
       // Jede Nachricht sofort speichern: bricht die Schleife später ab (Fehler,
       // Abbruch), bleiben bereits ausgeführte Werkzeuge im Verlauf sichtbar –
       // sonst würde der Nutzer es nochmal versuchen und Duplikate erzeugen.
-      onMessage: { [store] m in _ = try? store.messages.add(m) },
+      onMessage: { [store] m in
+        _ = try? store.messages.add(m)
+        if let onStep, let tool = m.toolCalls?.first?.function.name {
+          let line = ChatStep.sentence(tool: tool)
+          Task { @MainActor in onStep(line) }
+        }
+      },
       getMemories: { [store] in (try? store.memories.list()) ?? [] }, workSettings: s)
     deps.conversationNotes = conversationNotesForPrompt()
     // Werkzeuge können gelaufen sein – in jedem Fall neu abgleichen.

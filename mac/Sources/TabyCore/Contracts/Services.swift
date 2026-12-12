@@ -412,6 +412,9 @@ public protocol TabyServices: AnyObject {
   /// Wie `chatSend`, meldet die Antwort aber schon während sie entsteht (gesamter bisheriger Text).
   /// Standard: ohne Teiltexte über `chatSend`.
   func chatSendStreaming(_ text: String, onPartial: @escaping @MainActor (String) -> Void) async throws -> [ChatMessage]
+  /// Wie `chatSendStreaming`, meldet zusätzlich vor jedem Werkzeug einen Statussatz („Lumi schaut in deinen Kalender …“).
+  func chatSendStreaming(_ text: String, onPartial: @escaping @MainActor (String) -> Void,
+                         onStep: @escaping @MainActor (String) -> Void) async throws -> [ChatMessage]
   /// Wählt nach festen Regeln die nächste Aufgabe (überfällig > fest terminiert > Priorität > kürzeste) und
   /// startet dafür den Fokus. Liefert die gewählte Aufgabe und den Grund.
   func whatNow() async -> ToolResult<WhatNowPick>
@@ -946,6 +949,11 @@ extension TabyServices {
 
   public func chatSendStreaming(_ text: String, onPartial: @escaping @MainActor (String) -> Void) async throws -> [ChatMessage] {
     try await chatSend(text)
+  }
+
+  public func chatSendStreaming(_ text: String, onPartial: @escaping @MainActor (String) -> Void,
+                                onStep: @escaping @MainActor (String) -> Void) async throws -> [ChatMessage] {
+    try await chatSendStreaming(text, onPartial: onPartial)
   }
 }
 

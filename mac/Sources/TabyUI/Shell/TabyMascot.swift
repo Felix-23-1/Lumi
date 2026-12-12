@@ -598,6 +598,8 @@ public struct TabyMascot: View {
   public let still: Bool
   /// Feste Zusatzszenen (Vorschau/Snapshots); nil = aus der Umgebung der Insel.
   var context: MascotContext? = nil
+  /// Körperfarbe statt Stimmungsfarbe (Lichtfarbe des Themas, siehe `LumiFigure`); nil = Stimmungsfarbe.
+  var tint: MascotSkin.RGB? = nil
 
   @Environment(\.mascotClock) private var clock
   @Environment(\.mascotContextProvider) private var provider
@@ -686,7 +688,7 @@ public struct TabyMascot: View {
                                             context: reduceMotion ? base.withoutMicro : base), size: size)
     let final = animated(scene, now: now, hoverStart: base.hoverStart, following: look != nil)
     // Große Darstellung (offene Insel, Onboarding): weiche Verläufe statt Canvas-Weichzeichner.
-    MascotCanvas(scene: final, size: size, badge: badge && running == nil, soft: !lowPower, glow: glow)
+    MascotCanvas(scene: final, size: size, badge: badge && running == nil, soft: !lowPower, glow: glow, tint: tint)
   }
 }
 
@@ -696,6 +698,7 @@ private struct MascotCanvas: View {
   let badge: Bool
   var soft = false
   var glow = false
+  var tint: MascotSkin.RGB? = nil
 
   /// Zeichenfläche ragt 30 Einheiten über jeden Rand (Abzeichen, Partikel).
   private static let pad: CGFloat = 30
@@ -706,7 +709,7 @@ private struct MascotCanvas: View {
     Canvas { ctx, _ in
       ctx.scaleBy(x: k, y: k)
       ctx.translateBy(x: Self.pad, y: Self.pad)
-      MascotPainter(pose: scene.pose, mood: scene.mood, badge: badge, scene: scene, soft: soft, size: size, glow: glow).paint(&ctx)
+      MascotPainter(pose: scene.pose, mood: scene.mood, badge: badge, scene: scene, soft: soft, size: size, glow: glow, tint: tint).paint(&ctx)
     }
     .frame(width: full, height: full)
     .frame(width: size, height: size)
@@ -725,6 +728,9 @@ struct MascotPainter {
   var size: CGFloat = 100
   /// Unterlicht stärker (sonst nur ein leises Echo).
   var glow = false
+  /// Lichtfarbe statt Stimmungsfarbe (Körper, Abzeichen, Schimmer); helle Farbe bekommt dunkle Augen.
+  var tint: MascotSkin.RGB? = nil
+  private var skin: Color { tint.map { MascotSkin.color($0) } ?? mood.skin }
 
   // Glasperle: leicht abgeflachte Kugel mit radialem Verlauf, Tönung, Randlicht und einem
   // kleinen Glanzpunkt; unten ein Schimmer in der Stimmungsfarbe auf der Standfläche.
@@ -786,7 +792,7 @@ struct MascotPainter {
   /// Schimmer auf der Standfläche (bleibt am Boden, wird beim Hüpfen schwächer).
   private func underlight(_ ctx: inout GraphicsContext) {
     let a = (glow ? 0.35 : 0.14) * Double(min(1, max(0.3, 1 + pose.dy / 40)))
-    let tint = MascotSkin.color(MascotSkin.rgb(mood))
+    let tint = skin
     var u = ctx
     u.translateBy(x: 50 + pose.dx * 0.5, y: 88)
     u.scaleBy(x: 1, y: 0.2)
@@ -797,7 +803,7 @@ struct MascotPainter {
 
   private func drawBody(_ c: inout GraphicsContext) {
     // Flache Kugel nach Referenz: oben satt, nach unten heller (weicher Schein von unten), kein Glanzpunkt.
-    let body = MascotSkin.bodyRGB(mood)
+    let body = tint ?? MascotSkin.bodyRGB(mood)
     let g = Gradient(colors: [MascotSkin.color(MascotSkin.mix(body, (0, 0, 0), 0.06)),
                               MascotSkin.color(MascotSkin.mix(body, (1, 1, 1), 0.26))])
     c.fill(Self.bodyPath, with: .linearGradient(g, startPoint: CGPoint(x: 50, y: 36), endPoint: CGPoint(x: 50, y: 87)))
@@ -805,8 +811,11 @@ struct MascotPainter {
 
   // MARK: Gesicht
 
-  private var rgb: MascotSkin.RGB { MascotSkin.rgb(mood) }
-  private var ink: GraphicsContext.Shading { .color(MascotSkin.eye) }
+  private var rgb: MascotSkin.RGB { tint ?? MascotSkin.rgb(mood) }
+  private var ink: GraphicsContext.Shading {
+    if let tint, MascotSkin.lightness(of: tint) > 0.75 { return .color(Self.face) }
+    return .color(MascotSkin.eye)
+  }
   /// Geschlossene Notch: Randlicht und zweiter Lichtpunkt entfallen.
   var isCompact: Bool { size < MascotSkin.compactBelow }
   private var compact: Bool { isCompact }
@@ -930,7 +939,7 @@ struct MascotPainter {
   // MARK: Abzeichen + Partikel
 
   private func drawBadge(_ c: inout GraphicsContext, tau: Double) {
-    let color = mood.skin
+    let color = skin
     let center = mood == .thinking ? CGPoint(x: 88, y: 20) : CGPoint(x: 80, y: 24)
     var b = c
     b.translateBy(x: center.x, y: center.y)
@@ -978,14 +987,14 @@ struct MascotPainter {
         let s = CGFloat(max(0, sin(Double.pi * ph)))
         var t = ctx
         t.opacity = Double(s)
-        t.fill(sparkle(at: CGPoint(x: x, y: y), radius: 3 + 4 * s, inner: 1 + 0.8 * s), with: .color(mood.skin))
+        t.fill(sparkle(at: CGPoint(x: x, y: y), radius: 3 + 4 * s, inner: 1 + 0.8 * s), with: .color(skin))
       }
     case .sleepy:
       for i in 0..<2 {
         let ph = (pose.t / 2.4 + Double(i) / 2).truncatingRemainder(dividingBy: 1)
         let o = ph < 0.2 ? ph / 0.2 : 1 - (ph - 0.2) / 0.8
         let size = 11 + 7 * ph
-        let text = Text("z").font(.system(size: size, weight: .heavy, design: .rounded)).foregroundColor(mood.skin)
+        let text = Text("z").font(.system(size: size, weight: .heavy, design: .rounded)).foregroundColor(skin)
         var t = ctx
         t.opacity = o
         t.draw(text, at: CGPoint(x: 86 + 10 * ph, y: 26 - 26 * ph))
@@ -1022,11 +1031,11 @@ struct MascotPainter {
       c.stroke(band, with: .color(Self.face), style: StrokeStyle(lineWidth: 4, lineCap: .round))
       for x: CGFloat in [13, 79] {
         c.fill(Path(roundedRect: CGRect(x: x, y: 49, width: 10, height: 18), cornerRadius: 4), with: .color(Self.face))
-        c.fill(Path(ellipseIn: CGRect(x: x + 2.5, y: 56, width: 5, height: 5)), with: .color(mood.skin))
+        c.fill(Path(ellipseIn: CGRect(x: x + 2.5, y: 56, width: 5, height: 5)), with: .color(skin))
       }
     }
     if acc.nightcap {
-      cap(&c, color: mood.skin.opacity(0.9), pompom: .white, band: .white.opacity(0.85))
+      cap(&c, color: skin.opacity(0.9), pompom: .white, band: .white.opacity(0.85))
     }
     switch acc.hat {
     case .santa:

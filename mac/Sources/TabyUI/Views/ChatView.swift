@@ -78,10 +78,6 @@ struct ChatView: View {
       if let pending = model.state?.pendingConfirmations, !pending.isEmpty {
         ConfirmationCards(pending: pending)
       }
-      if let err = chat.error {
-        errorBar(err)
-          .transition(.move(edge: .bottom).combined(with: .opacity))
-      }
       if chat.consentRetry != nil { consentCard }
       if state.settings.localOnly && !state.appleIntelligenceAvailable { localOnlyCard }
       if model.droppedFiles.contains(where: ImageEncoder.isImage) { imageStrip }
@@ -100,32 +96,34 @@ struct ChatView: View {
     .animation(Theme.spring, value: display.count)
     .animation(Theme.spring, value: chat.thinking)
     .animation(Theme.spring, value: chat.error)
+    .animation(Theme.spring, value: chat.step)
     .background(alignment: .bottom) {
       ListenGlowView(listening: listeningNow, level: model.listenLevel, reduceMotion: reduceMotion, snapshot: snapshot)
     }
   }
 
-  /// Roter Balken: Text, Schließen und der Weg in die Einstellungen in einer Fläche.
-  private func errorBar(_ err: String) -> some View {
+  /// Fehler im Verlauf, dort wo die Antwort käme: ein Satz in Lumis Worten, Nochmal versuchen, Einstellungen, Schließen.
+  private func errorLine(_ err: String) -> some View {
     VStack(alignment: .leading, spacing: 8) {
       HStack(alignment: .firstTextBaseline, spacing: 8) {
-        Image(systemName: "exclamationmark.bubble.fill")
-          .font(.system(size: 12, weight: .semibold)).foregroundStyle(Theme.red)
         Text(err)
-          .font(.system(size: 12)).foregroundStyle(Theme.text.opacity(0.9))
+          .font(.system(size: 13)).foregroundStyle(Theme.text)
           .fixedSize(horizontal: false, vertical: true)
         Spacer(minLength: 0)
         Button { withAnimation(Theme.snappy) { chat.dismissError() } } label: { Image(systemName: "xmark") }
           .buttonStyle(RoundIconButtonStyle(size: 22))
           .accessibilityLabel("Hinweis schließen")
       }
-      Button("Einstellungen öffnen") { model.onOpenTab?(.settings) }
-        .buttonStyle(PillButtonStyle(kind: .secondary, compact: true))
+      HStack(spacing: 8) {
+        if chat.canRetry {
+          Button("Nochmal versuchen") { chat.retry(model) }
+            .buttonStyle(PillButtonStyle(kind: .primary, compact: true))
+        }
+        Button("Einstellungen öffnen") { model.onOpenTab?(.settings) }
+          .buttonStyle(PillButtonStyle(kind: .secondary, compact: true))
+      }
     }
-    .padding(.horizontal, 10)
-    .padding(.vertical, 8)
-    .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Theme.red.opacity(0.12)))
-    .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Theme.red.opacity(0.25), lineWidth: 1))
+    .padding(.trailing, 30)
   }
 
   /// Einwilligung für das Cloud-Modell: vor dem ersten Senden fragen, der Text wartet.
@@ -265,6 +263,13 @@ struct ChatView: View {
         VStack(alignment: .leading, spacing: 8) {
           if display.isEmpty && !chat.thinking {
             VStack(alignment: .leading, spacing: 6) {
+              // Die Figur begrüßt groß; ab der ersten Nachricht sitzt sie klein in der Eingabe.
+              HStack(spacing: 12) {
+                LumiFigure(mood: chat.error != nil ? .error : .idle, size: 56, waving: !snapshot, time: snapshot ? 0 : nil)
+                Text("Woran arbeiten wir?")
+                  .font(.system(size: 17, weight: .semibold)).foregroundStyle(Theme.text)
+              }
+              .padding(.bottom, 4)
               if ChatLogic.modelLabel(state.settings.llmModel) == "Kein Modell" {
                 Text("Lumi braucht einen KI-Zugang, z. B. OpenRouter oder Apple Intelligence.")
                   .font(.system(size: 12)).foregroundStyle(Theme.secondary)
@@ -296,7 +301,16 @@ struct ChatView: View {
               .transition(.asymmetric(insertion: .move(edge: .bottom).combined(with: .opacity), removal: .opacity))
           }
           if chat.thinking && chat.partialText == nil {
-            TypingDots().id("thinking").transition(.scale(scale: 0.6, anchor: .leading).combined(with: .opacity))
+            HStack(spacing: 8) {
+              TypingDots()
+              Text(chat.step ?? ChatStep.thinking)
+                .font(.system(size: 12)).foregroundStyle(Theme.secondary)
+                .contentTransition(.opacity)
+            }
+            .id("thinking").transition(.opacity)
+          }
+          if let err = chat.error {
+            errorLine(err).id("error").transition(.opacity)
           }
           Color.clear.frame(height: 1).id(Self.bottomId)
         }
@@ -349,18 +363,14 @@ struct ChatView: View {
           .frame(maxWidth: pageWidth * 0.7, alignment: .trailing)
       }
     } else {
-      // Lumi: Kugel (22) und Text ohne Sprechblase.
-      HStack(alignment: .top, spacing: 10) {
-        LumiOrb(size: 22)
-        Text(m.text)
-          .font(.system(size: 13))
-          .foregroundStyle(Theme.text)
-          .lineSpacing(2)
-          .textSelection(.enabled)
-          .fixedSize(horizontal: false, vertical: true)
-          .padding(.top, 2)
-      }
-      .padding(.trailing, 30)
+      // Lumi: Text ohne Sprechblase und ohne Figur – die Figur sitzt nur in der Eingabe.
+      Text(m.text)
+        .font(.system(size: 13))
+        .foregroundStyle(Theme.text)
+        .lineSpacing(2)
+        .textSelection(.enabled)
+        .fixedSize(horizontal: false, vertical: true)
+        .padding(.trailing, 30)
     }
   }
 
@@ -402,7 +412,10 @@ struct ChatView: View {
         Color.clear.frame(width: 32, height: 32)
           .background(GeometryReader { g in Color.clear.preference(key: LumiPillFrameKey.self, value: g.frame(in: .named("lumiIsland"))) })
       } else {
-        LumiMark(state: chat.thinking ? .thinking : listeningNow ? .listening : .rest, size: 32)
+        if !(display.isEmpty && !chat.thinking) {
+          LumiFigure(mood: chat.error != nil ? .error : chat.thinking ? .thinking : .idle, size: 32,
+                     time: snapshot ? 0 : nil)
+        }
       }
       ZStack(alignment: .leading) {
         if chat.input.isEmpty && !(listeningNow && !model.transcript.isEmpty) {

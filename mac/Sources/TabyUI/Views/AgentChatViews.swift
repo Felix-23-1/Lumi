@@ -158,9 +158,13 @@ struct AgentTranscript<Header: View>: View {
       header()
       if lines.isEmpty {
         VStack(alignment: .leading, spacing: 8) {
-          Text("Gib dem Agenten eine Aufgabe.")
-            .font(.system(size: 12))
-            .foregroundStyle(Theme.tertiary)
+          // Leer: die Figur begrüßt groß; sobald ein Lauf da ist, sitzt sie klein in der Eingabe.
+          HStack(spacing: 12) {
+            LumiFigure(size: 56, waving: !snapshot, time: snapshot ? 0 : nil)
+            Text("Gib dem Agenten eine Aufgabe.")
+              .font(.system(size: 15, weight: .semibold))
+              .foregroundStyle(Theme.text)
+          }
           AgentWorkspaceBar()
         }
       } else {
@@ -280,10 +284,9 @@ struct AgentMessageRow: View {
           .frame(maxWidth: pageWidth * 0.7, alignment: .trailing)
       }
     case .text:
-      HStack(alignment: .top, spacing: 10) {
-        LumiOrb(size: 22)
+      // Antworten ohne Figur – sie sitzt nur in der Eingabe.
+      HStack(alignment: .top, spacing: 0) {
         AgentMarkdownView(text: message.text, streaming: running && message.detail == AgentToolDetail.streamingMarker)
-          .padding(.top, 2)
         Spacer(minLength: 0)
       }
       .frame(maxWidth: 560 + 32, alignment: .leading)
@@ -361,7 +364,9 @@ struct AgentInputBar: View {
   var body: some View {
     VStack(alignment: .leading, spacing: 6) {
       HStack(spacing: 10) {
-        LumiOrb(size: 24)
+        if run != nil {
+          LumiFigure(mood: running ? .thinking : chat.error != nil ? .error : .idle, size: 24, time: snapshot ? 0 : nil)
+        }
         if snapshot {
           // Bilder zeigen den Text statt des nativen Feldes (das der Renderer nicht zeichnet).
           Text(chat.draft.isEmpty ? placeholder : chat.draft)

@@ -5,7 +5,7 @@ import Foundation
 
 enum PackageFourIntegrationChecks {
   @MainActor static var suite: CheckSuite {
-    CheckSuite("Integration Paket 4", BreakMemoryChecks.integration + MeetingPrepChecks.integration + ActionItemChecks.integration + MeetingListenChecks.integration + MeetingLoopChecks.integration + [
+    CheckSuite("Integration Paket 4", BreakMemoryChecks.integration + MeetingPrepChecks.integration + ActionItemChecks.integration + MeetingListenChecks.integration + MeetingLoopChecks.integration + PostponeLearningChecks.integration + [
       CheckCase("Termine von heute: 60 s Zwischenspeicher, nur für denselben Tag, Leeren wirkt sofort") {
         let t0 = try expectNotNil(LocalTime.parse("2026-10-17T08:00"))
         var c = TodayEventsCache()

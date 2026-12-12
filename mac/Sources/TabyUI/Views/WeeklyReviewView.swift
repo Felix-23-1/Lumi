@@ -6,9 +6,12 @@ import TabyCore
 
 struct WeeklyReviewView: View {
   let review: WeeklyReview
+  /// „‚Angebot‘ dauert bei dir meist 40 statt 25 Min.“ (gelernt aus Fokus-Sitzungen); nil = nichts Auffälliges.
+  var learned: String?
   @EnvironmentObject private var model: AppModel
   @State private var goals = ["", "", ""]
   @State private var busy = false
+  @State private var loadedLearned: String?
 
   var body: some View {
     VStack(alignment: .leading, spacing: 12) {
@@ -16,6 +19,11 @@ struct WeeklyReviewView: View {
       Text("seit \(GermanDate.short(review.weekStart)) · \(DurationText.hm(review.focusMinutes)) Fokus · \(review.tasksDone) erledigt · \(review.events) Termine")
         .font(.system(size: 13)).foregroundStyle(Theme.secondary)
         .fixedSize(horizontal: false, vertical: true)
+      if let sentence = learned ?? loadedLearned {
+        Text(sentence)
+          .font(.system(size: 13)).foregroundStyle(Theme.secondary)
+          .fixedSize(horizontal: false, vertical: true)
+      }
       CappedScroll(maxHeight: 270) {
         VStack(alignment: .leading, spacing: 14) {
           if !review.goals.isEmpty {
@@ -56,6 +64,7 @@ struct WeeklyReviewView: View {
     }
     .tabyCard(padding: 14)
     .tabyPage()
+    .onAppear { loadedLearned = (model.services as? CoreServices)?.learnedDurationSentence() }
   }
 
   private func answer(_ a: WeeklyReviewAnswer) {

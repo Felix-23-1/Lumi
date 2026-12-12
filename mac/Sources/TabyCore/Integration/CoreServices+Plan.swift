@@ -63,7 +63,7 @@ extension CoreServices {
     let plan = AutoPlanner.reorder(taskIds, tasks: tasks, events: await todaysEvents() + breakBusyEvents(),
                                    now: LocalTime.format(clock.now()), dayStart: w.start, dayEnd: w.end,
                                    blockMinutes: s.planBlockMinutes, bufferMinutes: s.bufferMinutes,
-                                   pinned: pinned)
+                                   pinned: pinned, learned: store.durationModel())
     do {
       try store.dayPlans.save(plan)
     } catch {

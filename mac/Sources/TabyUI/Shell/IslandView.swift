@@ -444,7 +444,7 @@ private struct FlashCard: View {
           Text(note?.title ?? "Lumi")
             .font(.system(size: 15, weight: .semibold))
             .foregroundStyle(Theme.ink)
-            .lineLimit(1)
+            .lineLimit(PostponeNudge.taskId(in: note) != nil ? 2 : 1)
           Text(note?.body ?? "")
             .font(.system(size: 12.5))
             .foregroundStyle(Theme.ink.opacity(0.62))
@@ -491,6 +491,30 @@ private struct FlashCard: View {
                 .help("Öffnet einen Entwurf; gesendet wird erst nach deiner Bestätigung")
               Button("Später") { store.dismissMailFlash() }
                 .buttonStyle(PillButtonStyle(kind: .secondary, compact: true))
+            }
+          }
+        } else if PostponeNudge.isUndo(note) {
+          Button("Rückgängig") { store.undoPostponeDrop() }
+            .buttonStyle(PillButtonStyle(kind: .secondary, compact: true))
+        } else if PostponeNudge.taskId(in: note) != nil {
+          VStack(alignment: .trailing, spacing: 6) {
+            HStack(spacing: 6) {
+              Button("Kleiner schneiden") { store.slicePostponed() }
+                .buttonStyle(PillButtonStyle(kind: .secondary, compact: true))
+                .fixedSize()
+              Button("Fest einplanen") { store.schedulePostponed() }
+                .buttonStyle(PillButtonStyle(kind: .primary, compact: true))
+                .fixedSize()
+                .help("Legt die Aufgabe in die nächste freie Lücke")
+            }
+            HStack(spacing: 6) {
+              Button("Nicht mehr fragen") { store.mutePostponed() }
+                .buttonStyle(PillButtonStyle(kind: .ghost, compact: true))
+                .fixedSize()
+              Button("Streichen") { store.dropPostponed() }
+                .buttonStyle(PillButtonStyle(kind: .secondary, compact: true))
+                .fixedSize()
+                .help("Löscht die Aufgabe; Rückgängig bleibt möglich")
             }
           }
         } else if NextUpLogic.isNextUp(note) {

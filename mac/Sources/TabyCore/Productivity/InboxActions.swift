@@ -38,7 +38,7 @@ public enum InboxActionRules {
   static let searchDays = 4
 
   /// Karte erkennt man an `taskId` (Verträge bleiben unverändert); alle Task-Knöpfe fallen dafür weg.
-  public static func isProposal(_ taskId: String?) -> Bool { taskId?.hasPrefix(marker) == true }
+  public static func isProposal(_ taskId: String?) -> Bool { taskId?.hasPrefix(marker) == true || PostponeNudge.isCard(taskId) }
 
   public static func proposal(in n: TabyNotification?) -> InboxProposal? {
     guard let id = n?.taskId, isProposal(id), let data = id.dropFirst(marker.count).data(using: .utf8) else { return nil }

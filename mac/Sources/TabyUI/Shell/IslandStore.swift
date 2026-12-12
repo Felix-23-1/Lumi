@@ -391,6 +391,55 @@ final class IslandStore: ObservableObject {
     }
   }
 
+  /// Verschiebe-Karte (H7): „Fest einplanen“ legt die Aufgabe in die nächste freie Lücke.
+  func schedulePostponed() {
+    guard let id = PostponeNudge.taskId(in: machine.flash), let core = model.services as? CoreServices else { return }
+    apply { $0.dismissFlash() }
+    Task {
+      let r = await core.schedulePostponedTask(id)
+      await model.refresh()
+      if let slot = r.value {
+        model.showFlash(TabyNotification(title: "Fest eingeplant", body: InboxActionRules.label(slot.start)))
+      } else {
+        model.showFlash(TabyNotification(title: "Nicht eingeplant", body: r.errorMessage ?? "Es ging nicht auf."))
+      }
+    }
+  }
+
+  /// Verschiebe-Karte: „Kleiner schneiden“ gibt dem Chat eine Vorlage (Lumi legt die Teile als Aufgaben an).
+  func slicePostponed() {
+    guard let id = PostponeNudge.taskId(in: machine.flash) else { return }
+    let title = model.state?.tasks.first { $0.id == id }?.title ?? "Aufgabe"
+    apply { $0.dismissFlash() }
+    open(tab: .chat)
+    ChatController.shared.ask(PostponeNudge.slicePrompt(title), model)
+  }
+
+  /// Verschiebe-Karte: „Streichen“ löscht (rückgängig machbar) und bestätigt mit „Rückgängig“.
+  func dropPostponed() {
+    guard let id = PostponeNudge.taskId(in: machine.flash) else { return }
+    let title = model.state?.tasks.first { $0.id == id }?.title ?? "Aufgabe"
+    apply { $0.dismissFlash() }
+    Task {
+      let r = await model.services.deleteTask(id)
+      await model.refresh()
+      model.showFlash(r.isOk ? PostponeNudge.droppedNote(title: title)
+                             : TabyNotification(title: "Nicht gestrichen", body: r.errorMessage ?? "Es ging nicht auf."))
+    }
+  }
+
+  func undoPostponeDrop() {
+    apply { $0.dismissFlash() }
+    Task { _ = await model.services.undoLast(); await model.refresh() }
+  }
+
+  /// Verschiebe-Karte: „Nicht mehr fragen“ gilt dauerhaft für diese Aufgabe (Kanal-Gedächtnis).
+  func mutePostponed() {
+    guard let id = PostponeNudge.taskId(in: machine.flash) else { return }
+    apply { $0.dismissFlash() }
+    (model.services as? CoreServices)?.muteSuggestion("postponed:\(id)")
+  }
+
   /// Mail-Erinnerung: „Später“ schließt die Karte; die nächste kommt nach 2 Stunden.
   func dismissMailFlash() { apply { $0.dismissFlash() } }
 

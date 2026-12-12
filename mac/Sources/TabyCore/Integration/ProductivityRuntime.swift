@@ -66,6 +66,7 @@ extension CoreServices {
       await self.telegramReminderTick(await self.reminderWindowEvents(), s)
     }
     overdueAskTick(flush: false)
+    postponeNudgeTick(flush: false)
     await networkWatchTick(flush: false)
     flushSuggestions()
     await notionTasksTickIfStale()
@@ -149,7 +150,7 @@ extension CoreServices {
     let plan = AutoPlanner.plan(tasks: tasks, events: await todaysEvents() + breakBusyEvents(), now: nowString, dayStart: w.start, dayEnd: w.end,
                                 blockMinutes: s.planBlockMinutes, bufferMinutes: s.bufferMinutes,
                                 priority: (try? store.taskPriority.list()) ?? [],
-                                pinned: (try? store.dayPlans.get(todayString))?.blocks ?? [])
+                                pinned: (try? store.dayPlans.get(todayString))?.blocks ?? [], learned: store.durationModel())
     do {
       try store.dayPlans.save(plan)
     } catch {
@@ -202,7 +203,7 @@ extension CoreServices {
     let tasks = (try? store.tasks.list()) ?? []
     let result = AutoPlanner.replan(plan, tasks: tasks, events: events + breakBusyEvents(), now: nowString,
                                     dayStart: w.start, dayEnd: w.end, blockMinutes: s.planBlockMinutes,
-                                    bufferMinutes: s.bufferMinutes)
+                                    bufferMinutes: s.bufferMinutes, learned: store.durationModel())
     guard result.plan != plan else { return }
     try? store.dayPlans.save(result.plan)
     if let first = result.moved.first {

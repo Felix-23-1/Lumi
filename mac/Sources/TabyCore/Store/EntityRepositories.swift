@@ -113,7 +113,10 @@ public final class TasksRepository: @unchecked Sendable {
     guard var t = try get(id) else { return nil }
     if let title { t.title = title }
     if case .set(let v) = notes { t.notes = v }
-    if case .set(let v) = due { t.due = v }
+    if case .set(let v) = due {
+      PostponeData.bump(db, id: id, from: t.due, to: v)  // Verschiebe-Zähler (H7)
+      t.due = v
+    }
     if case .set(let v) = category { t.category = v }
     if case .set(let v) = folderId { t.folderId = v }
     if case .set(let v) = recurrence { t.recurrence = v }

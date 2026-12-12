@@ -28,10 +28,11 @@ public enum AutoPlanner {
 
   /// Schätzt die Dauer aus dem Titel: "(45 min)", "45min", "1h", "1,5 h",
   /// "90 Minuten". Ohne Angabe gilt `d`. Ergebnis liegt zwischen 5 und 240.
-  public static func estimateMinutes(_ title: String, default d: Int) -> Int {
+  public static func estimateMinutes(_ title: String, default d: Int, learned: DurationModel? = nil) -> Int {
     let hours = firstNumber(title, pattern: #"(\d+(?:[.,]\d+)?)\s*(?:stunden|stunde|std\.?|h)(?!\p{L})"#)
     let minutes = firstNumber(title, pattern: #"(\d+)\s*(?:minuten|minutes|minute|min\.?)(?!\p{L})"#)
-    guard hours != nil || minutes != nil else { return clampEstimate(d) }
+    // Eine Angabe im Titel gilt zuerst, dann die gelernte Dauer (H7), zuletzt die Vorgabe.
+    guard hours != nil || minutes != nil else { return clampEstimate(learned?.estimate(title) ?? d) }
     let total = (hours ?? 0) * 60 + (minutes ?? 0)
     // Unsinnige Zahlen im Titel („99999999999999999999 h“) dürfen nicht überlaufen.
     guard total.isFinite else { return clampEstimate(240) }
@@ -63,13 +64,13 @@ public enum AutoPlanner {
   /// Festgesetzte Blöcke (`pinned`) offener Aufgaben bleiben stehen; der Rest wird um sie herum gepackt.
   public static func plan(tasks: [TabyTask], events: [CalendarEvent], now: String, dayStart: String = "08:00", dayEnd: String = "20:00",
                           blockMinutes: Int, bufferMinutes: Int, priority: [String] = [],
-                          pinned: [PlannedBlock] = []) -> DayPlan {
+                          pinned: [PlannedBlock] = [], learned: DurationModel? = nil) -> DayPlan {
     let today = LocalTime.datePart(now)
     let fixed = fixedBlocks(stored: pinned, tasks: tasks, now: now, blockMinutes: blockMinutes)
     let fixedIds = Set(fixed.map(\.taskId))
     let gaps = freeGaps(events: events + busy(fixed), now: now, dayStart: dayStart, dayEnd: dayEnd, bufferMinutes: bufferMinutes)
     let candidates = ordered(tasks, today: today, priority: priority).filter { !fixedIds.contains($0.id) }
-    let result = place(candidates, gaps: gaps, blockMinutes: blockMinutes, limit: maxBlocks - fixed.count)
+    let result = place(candidates, gaps: gaps, blockMinutes: blockMinutes, limit: maxBlocks - fixed.count, learned: learned)
     return DayPlan(date: today, blocks: sortedBlocks(fixed + result.blocks), unplanned: result.unplanned)
   }
 
@@ -78,7 +79,7 @@ public enum AutoPlanner {
   /// Festgesetzte Blöcke (`pinned`) bleiben auf ihrer Uhrzeit; nur der Rest wird neu gepackt.
   public static func reorder(_ order: [String], tasks: [TabyTask], events: [CalendarEvent], now: String,
                              dayStart: String = "08:00", dayEnd: String = "20:00", blockMinutes: Int, bufferMinutes: Int,
-                             pinned: [PlannedBlock] = []) -> DayPlan {
+                             pinned: [PlannedBlock] = [], learned: DurationModel? = nil) -> DayPlan {
     let today = LocalTime.datePart(now)
     // Nur festgesetzte Blöcke, deren Aufgabe noch in `order` steht (✕ nimmt auch sie heraus).
     let fixed = fixedBlocks(stored: pinned, tasks: tasks, now: now, blockMinutes: blockMinutes, onlyIds: Set(order))
@@ -86,7 +87,7 @@ public enum AutoPlanner {
     let byId = Dictionary(uniqueKeysWithValues: tasks.map { ($0.id, $0) })
     let candidates = order.compactMap { byId[$0] }.filter { !$0.done && !fixedIds.contains($0.id) }
     let gaps = freeGaps(events: events + busy(fixed), now: now, dayStart: dayStart, dayEnd: dayEnd, bufferMinutes: bufferMinutes)
-    let result = place(candidates, gaps: gaps, blockMinutes: blockMinutes, limit: maxBlocks - fixed.count)
+    let result = place(candidates, gaps: gaps, blockMinutes: blockMinutes, limit: maxBlocks - fixed.count, learned: learned)
     return DayPlan(date: today, blocks: sortedBlocks(fixed + result.blocks), unplanned: result.unplanned)
   }
 
@@ -125,7 +126,8 @@ public enum AutoPlanner {
   /// die Aufgaben der künftigen Blöcke neu in die Lücken gelegt (gleiche
   /// Reihenfolge). `moved` nennt die Blöcke auf neuer Position.
   public static func replan(_ plan: DayPlan, tasks: [TabyTask], events: [CalendarEvent], now: String,
-                            dayStart: String = "08:00", dayEnd: String, blockMinutes: Int, bufferMinutes: Int)
+                            dayStart: String = "08:00", dayEnd: String, blockMinutes: Int, bufferMinutes: Int,
+                            learned: DurationModel? = nil)
     -> (plan: DayPlan, moved: [PlannedBlock]) {
     let today = LocalTime.datePart(now)
     let taskById = tasks.reduce(into: [String: TabyTask]()) { $0[$1.id] = $1 }
@@ -155,7 +157,7 @@ public enum AutoPlanner {
     let gaps = freeGaps(events: events + keptBusy, now: now, dayStart: dayStart, dayEnd: dayEnd, bufferMinutes: bufferMinutes)
     let candidates = future.compactMap { block -> (task: TabyTask, minutes: Int)? in
       guard let task = taskById[block.taskId] else { return nil }
-      return (task: task, minutes: blockLength(block) ?? estimateMinutes(task.title, default: blockMinutes))
+      return (task: task, minutes: blockLength(block) ?? estimateMinutes(task.title, default: blockMinutes, learned: learned))
     }
     let result = placeSized(candidates, gaps: gaps, limit: maxBlocks - started.count - pinned.count)
     // Ein Block auf neuer Uhrzeit nennt den Termin, der ihn verdrängt hat.
@@ -272,9 +274,9 @@ public enum AutoPlanner {
   /// Legt die Aufgaben nacheinander in die erste Lücke, in die sie passen.
   /// Zwischen zwei Blöcken bleiben `breakMinutes` frei. Was nicht passt, oder
   /// über `limit` hinausgeht, landet in `unplanned`.
-  private static func place(_ candidates: [TabyTask], gaps: [Gap], blockMinutes: Int, limit: Int)
+  private static func place(_ candidates: [TabyTask], gaps: [Gap], blockMinutes: Int, limit: Int, learned: DurationModel? = nil)
     -> (blocks: [PlannedBlock], unplanned: [String]) {
-    placeSized(candidates.map { (task: $0, minutes: estimateMinutes($0.title, default: blockMinutes)) },
+    placeSized(candidates.map { (task: $0, minutes: estimateMinutes($0.title, default: blockMinutes, learned: learned)) },
                gaps: gaps, limit: limit)
   }
 

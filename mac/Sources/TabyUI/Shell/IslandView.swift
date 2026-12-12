@@ -363,8 +363,6 @@ private struct GreetingCard: View {
     VStack(spacing: 0) {
       Color.clear.frame(height: store.geometry.notchHeight - 6)
       HStack(spacing: 16) {
-        LumiMark(state: .done, size: 66)
-          .matchedGeometryEffect(id: "mascot", in: ns)
         VStack(alignment: .leading, spacing: 3) {
           Text(store.greetingText)
             .font(.system(size: 20, weight: .bold, design: .rounded))
@@ -393,9 +391,6 @@ private struct CaptureCard: View {
     VStack(spacing: 0) {
       Color.clear.frame(height: IslandMetrics.bandHeight(store.geometry))
       HStack(alignment: .center, spacing: 14) {
-        LumiMark(state: LumiLightState.of(mood: store.mood, listening: store.model.listening, focus: store.appState?.focus != nil), size: 44)
-          .matchedGeometryEffect(id: "mascot", in: ns)
-          .frame(width: 52)
         Group {
           if let card = store.contextCard {
             ContextCaptureView(context: card, onDone: { store.close() })
@@ -445,8 +440,6 @@ private struct FlashCard: View {
     VStack(spacing: 0) {
       Color.clear.frame(height: store.geometry.notchHeight - 4)
       HStack(spacing: 14) {
-        LumiMark(state: LumiLightState.of(mood: store.mood, listening: store.model.listening, focus: store.appState?.focus != nil), size: 58)
-          .matchedGeometryEffect(id: "mascot", in: ns)
         VStack(alignment: .leading, spacing: 3) {
           Text(note?.title ?? "Lumi")
             .font(.system(size: 15, weight: .semibold))

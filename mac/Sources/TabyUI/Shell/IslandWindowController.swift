@@ -278,7 +278,7 @@ public final class IslandWindowController {
       if event.modifierFlags.intersection(.deviceIndependentFlagsMask) == .command,
          event.keyCode == 36 || event.keyCode == 76 {
         let handled = MainActor.assumeIsolated { () -> Bool in
-          guard let self, self.store.machine.flash?.taskId != nil else { return false }
+          guard let self, let id = self.store.machine.flash?.taskId, !InboxActionRules.isProposal(id) else { return false }
           self.store.completeFlashTask()
           return true
         }

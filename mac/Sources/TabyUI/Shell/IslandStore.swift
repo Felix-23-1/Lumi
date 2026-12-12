@@ -309,7 +309,7 @@ final class IslandStore: ObservableObject {
 
   /// Aufgaben-Karte: „Erledigt“ (⌘⏎ oder Knopf) schließt die Karte und hakt die Aufgabe ab.
   func completeFlashTask() {
-    guard let id = machine.flash?.taskId else { return }
+    guard let id = machine.flash?.taskId, !InboxActionRules.isProposal(id) else { return }
     let afterFocus = machine.flash?.overrun == true
     apply { $0.dismissFlash() }
     Task {
@@ -364,6 +364,31 @@ final class IslandStore: ObservableObject {
     open(tab: .chat)
     // ask statt input+send: ein angefangener Chat-Entwurf bleibt stehen.
     ChatController.shared.ask(CoreServices.mailReviewPrompt, model)
+  }
+
+  /// Eingangs-Karte: „Anlegen“ legt den Termin (bei Konflikt zur Ausweichzeit) über den Kalender-Weg mit Konfliktprüfung an.
+  func acceptInboxProposal() {
+    guard let p = InboxActionRules.proposal(in: machine.flash), let event = InboxActionLogic.event(p) else { return }
+    apply { $0.dismissFlash() }
+    Task {
+      let r = await ViewActions.addEvent(model, event, allowConflict: false, today: LocalTime.formatDate(wallClock()))
+      switch r {
+      case .saved: break
+      case .conflict(let message, _, _): model.showFlash(TabyNotification(title: "Termin nicht angelegt", body: message))
+      case .failed(let message): model.showFlash(TabyNotification(title: "Termin nicht angelegt", body: message))
+      }
+    }
+  }
+
+  /// Eingangs-Karte: „Antwort entwerfen“ öffnet den Entwurf (Mail) bzw. die Nachrichten (Chat). Gesendet wird nichts.
+  func draftInboxReply() {
+    guard let p = InboxActionRules.proposal(in: machine.flash) else { return }
+    apply { $0.dismissFlash() }
+    if p.channel != "Mail" { open(tab: .messages) }
+    Task {
+      let r = await model.services.draftReply(p.itemId)
+      if !r.isOk { model.showFlash(TabyNotification(title: "Kein Entwurf", body: r.errorMessage ?? "Der Entwurf ging nicht auf.")) }
+    }
   }
 
   /// Mail-Erinnerung: „Später“ schließt die Karte; die nächste kommt nach 2 Stunden.

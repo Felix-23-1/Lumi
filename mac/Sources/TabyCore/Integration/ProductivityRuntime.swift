@@ -30,6 +30,9 @@ final class ProductivityRuntime {
   /// Ein Kanal für alle proaktiven Hinweise (lädt sein Gedächtnis beim ersten Gebrauch aus dem Speicher).
   var suggestions: SuggestionChannel?
   var pendingSuggestions: [Suggestion] = []
+  /// Mails, die schon auf Terminvorschläge geprüft wurden (nur im Speicher; „schon gefragt“ merkt der Kanal).
+  var scannedMails: Set<String> = []
+  var inboxActionRunning = false
   let focus: FocusEnvironment
   let speech = SpeechRecognizer()
 
@@ -54,6 +57,8 @@ extension CoreServices {
     // Eigener Takt: ein langsamer oder toter Mailserver darf den 30-s-Takt nicht anhalten.
     Task { await refreshMailIfStale() }
     mailReminderTick(flush: false)
+    // Eigener Takt: Mail-Inhalt und Chats lesen darf den 30-s-Takt nicht anhalten; die Karte kommt im nächsten Takt.
+    Task { await inboxActionTick() }
     // Eigener Takt: das Senden darf den 30-s-Takt nicht anhalten; Versuche werden vor dem Senden gemerkt.
     Task { @MainActor [weak self] in
       guard let self else { return }

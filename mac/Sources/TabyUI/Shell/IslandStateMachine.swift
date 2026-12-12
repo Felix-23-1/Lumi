@@ -154,7 +154,7 @@ struct IslandStateMachine: Equatable {
   /// (die Hülle lässt dann nur das Maskottchen reagieren).
   mutating func showFlash(_ n: TabyNotification, now: Double) {
     guard mode != .open, mode != .capture else {
-      if n.mailReminder { pendingMailFlash = n }  // Mail-Erinnerung wartet, bis die Insel zu ist
+      if n.mailReminder || InboxActionRules.isProposal(n.taskId) { pendingMailFlash = n }  // Mail-Erinnerung und Eingangs-Karte warten, bis die Insel zu ist
       return
     }
     flash = n

@@ -10,7 +10,7 @@ extension CoreServices {
 
   /// Wird im 30-s-Takt aufgerufen. Die erste Sichtung ungelesener Mails startet nur die Uhr
   /// (das Briefing nennt sie ohnehin); danach kommt alle 2 Stunden eine Erinnerung, solange Mails offen sind.
-  func mailReminderTick() {
+  func mailReminderTick(flush: Bool = true) {
     let s = settings
     guard s.mailEnabled, s.mailReminder, let overview = mailCache else {
       mailReminderLastAt = nil  // Mail oder Erinnerung aus: beim nächsten Mal wieder bei null anfangen
@@ -33,12 +33,17 @@ extension CoreServices {
     // Während Fokus oder Termin still: keine Karte, und die Uhr zählt nicht weiter (sie kommt im nächsten freien Takt).
     let focusRunning = ((try? store.focus.current()) ?? nil) != nil
     guard !SpeechGate.silenced(focusRunning: focusRunning, events: p4.todayEvents, now: LocalTime.format(now)) else { return }
+    guard !suggestionBlocked(key: "", muteKey: "mail") else { return }
     guard let last = mailReminderLastAt else { mailReminderLastAt = now; return }
     guard now.timeIntervalSince(last) >= TimeInterval(s.mailReminderHours) * 3600 else { return }
     mailReminderLastAt = now
     let count = unread == 1 ? "1 ungelesene Mail" : "\(unread) ungelesene Mails"
     let line = MailTriage.briefingLine(overview) ?? count
-    emit(.flash(TabyNotification(title: "Du hast \(count) offen", body: "\(line). Sollen wir sie durchgehen?",
-                                 mailReminder: true)))
+    let note = TabyNotification(title: "Du hast \(count) offen", body: "\(line). Sollen wir sie durchgehen?", mailReminder: true)
+    // Die Erinnerung wiederholt sich absichtlich (kein „schon gefragt“), lässt sich aber stumm schalten.
+    suggest(Suggestion(kind: .importantMail, key: "mail:\(LocalTime.format(now))", muteKey: "mail",
+                       createdAt: now, validUntil: now.addingTimeInterval(TimeInterval(s.mailReminderHours) * 3600)) { [weak self] in
+      self?.emit(.flash(note))
+    }, flush: flush)
   }
 }

@@ -27,6 +27,9 @@ final class ProductivityRuntime {
   var stateGeneration = 0
   /// Eingaben der letzten Umplanung; unverändert heißt: kein SQLite-Lesen, kein Umplanen.
   var lastReplanKey: Int?
+  /// Ein Kanal für alle proaktiven Hinweise (lädt sein Gedächtnis beim ersten Gebrauch aus dem Speicher).
+  var suggestions: SuggestionChannel?
+  var pendingSuggestions: [Suggestion] = []
   let focus: FocusEnvironment
   let speech = SpeechRecognizer()
 
@@ -47,18 +50,54 @@ extension CoreServices {
     await checkMeetings(events, s)
     runScheduledMods()
     await replanIfNeeded(events, s)
-    checkWeeklyReview(s)
+    checkWeeklyReview(s, flush: false)
     // Eigener Takt: ein langsamer oder toter Mailserver darf den 30-s-Takt nicht anhalten.
     Task { await refreshMailIfStale() }
-    mailReminderTick()
+    mailReminderTick(flush: false)
     // Eigener Takt: das Senden darf den 30-s-Takt nicht anhalten; Versuche werden vor dem Senden gemerkt.
     Task { @MainActor [weak self] in
       guard let self else { return }
       await self.telegramReminderTick(await self.reminderWindowEvents(), s)
     }
-    overdueAskTick()
-    await networkWatchTick()
+    overdueAskTick(flush: false)
+    await networkWatchTick(flush: false)
+    flushSuggestions()
     await notionTasksTickIfStale()
+  }
+
+  // MARK: Vorschlags-Kanal
+
+  /// Meldet einen Anlass an; `flush: false` sammelt ihn für den Takt-Abschluss, damit die Rangfolge gilt.
+  func suggest(_ s: Suggestion, flush: Bool = true) {
+    p4.pendingSuggestions.append(s)
+    if flush { flushSuggestions() }
+  }
+
+  /// Lässt den Kanal entscheiden und zeigt, was jetzt dran ist (auch Zurückgehaltenes aus früheren Takten).
+  func flushSuggestions() {
+    var channel = p4.suggestions ?? SuggestionChannel(memory: store.loadSuggestionMemory())
+    let before = channel.memory
+    let focusRunning = ((try? store.focus.current()) ?? nil) != nil
+    let silenced = SpeechGate.silenced(focusRunning: focusRunning, events: p4.todayEvents, now: nowString)
+    let pending = p4.pendingSuggestions
+    p4.pendingSuggestions = []
+    let out = channel.tick(new: pending, now: clock.now(), silenced: silenced, day: todayString)
+    p4.suggestions = channel
+    if channel.memory != before { store.saveSuggestionMemory(channel.memory) }
+    for s in out { s.deliver() }
+  }
+
+  /// „Nicht mehr fragen“: gilt dauerhaft, auch nach einem Neustart.
+  public func muteSuggestion(_ muteKey: String) {
+    var channel = p4.suggestions ?? SuggestionChannel(memory: store.loadSuggestionMemory())
+    channel.mute(muteKey)
+    p4.suggestions = channel
+    store.saveSuggestionMemory(channel.memory)
+  }
+
+  /// Ob ein Anlass schon gefragt oder stumm geschaltet ist (zum Auswählen des nächsten Kandidaten).
+  func suggestionBlocked(key: String, muteKey: String?) -> Bool {
+    (p4.suggestions?.memory ?? store.loadSuggestionMemory()).blocks(key: key, muteKey: muteKey)
   }
 
   /// Termine von heute; kurz zwischengespeichert (EKEventStoreChanged leert den Zwischenspeicher).
@@ -185,13 +224,21 @@ extension CoreServices {
       return
     }
     p4.handledMeetings.insert(MeetingCompanion.key(event) + "#" + phase.rawValue)
+    let start = LocalTime.parse(event.start) ?? clock.now()
+    let urgent = phase == .upcoming && start.timeIntervalSince(clock.now()) <= TimeInterval(SuggestionChannel.urgentLeadMinutes * 60)
     let brief = MeetingCompanion.brief(event: event, phase: phase, notes: (try? store.notes.list()) ?? [],
                                        tasks: (try? store.tasks.list()) ?? [],
                                        prepNoteId: prepNoteId(for: MeetingCompanion.key(event)),
                                        picked: MeetingNotes.ids(MeetingCompanion.key(event), in: s.meetingNotes))
-    p4.meeting = brief
-    emit(.meetingPrompt(brief))
-    emit(.stateChanged)
+    // Läuft schon ein anderer Termin oder Fokus, wartet die Karte (außer der Termin ist gleich); sie gilt nur bis Start bzw. 30 Min nach Ende.
+    let validUntil = phase == .upcoming ? start : clock.now().addingTimeInterval(30 * 60)
+    suggest(Suggestion(kind: phase == .upcoming ? .meetingSoon : .other, key: "meeting:\(brief.id)#\(phase.rawValue)",
+                       urgent: urgent, createdAt: clock.now(), validUntil: validUntil) { [weak self] in
+      guard let self, self.p4.meeting == nil else { return }
+      self.p4.meeting = brief
+      self.emit(.meetingPrompt(brief))
+      self.emit(.stateChanged)
+    }, flush: false)
   }
 
   /// Termin-Notiz (Agenda/Mitschrift) zu einem Termin-Schlüssel, nil wenn es noch keine gibt.
@@ -318,8 +365,8 @@ extension CoreServices {
 
   private var weekKey: String { WeeklyReviewBuilder.monday(of: todayString) }
 
-  private func checkWeeklyReview(_ s: TabySettings) {
-    guard s.weeklyReviewEnabled, !p4.weeklyPrompt,
+  func checkWeeklyReview(_ s: TabySettings, flush: Bool = true) {
+    guard s.weeklyReviewEnabled, !p4.weeklyPrompt, !suggestionBlocked(key: "", muteKey: "weekly"),
           WeeklyReviewBuilder.isDue(now: nowString, day: s.weeklyReviewDay, time: s.weeklyReviewTime) else { return }
     let record = try? store.weeklyReview.get(weekKey)
     switch record?.state {
@@ -328,9 +375,14 @@ extension CoreServices {
       if let until = record?.snoozeUntil, until > nowString { return }
     default: break
     }
-    p4.weeklyPrompt = true
-    emit(.weeklyReviewPrompt)
-    emit(.stateChanged)
+    // Wartet er im Kanal, ersetzt der gleiche Schlüssel die Meldung; Später/Überspringen regelt `weekly_review`.
+    suggest(Suggestion(kind: .weeklyReview, key: "weekly:\(weekKey)", muteKey: "weekly", createdAt: clock.now(),
+                       validUntil: clock.now().addingTimeInterval(24 * 3600)) { [weak self] in
+      guard let self, !self.p4.weeklyPrompt else { return }
+      self.p4.weeklyPrompt = true
+      self.emit(.weeklyReviewPrompt)
+      self.emit(.stateChanged)
+    }, flush: flush)
   }
 
   func buildWeeklyReview() async -> WeeklyReview {

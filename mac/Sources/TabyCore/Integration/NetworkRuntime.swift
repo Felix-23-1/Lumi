@@ -125,7 +125,7 @@ extension CoreServices {
 
   // MARK: Wächter
 
-  func networkWatchTick() async {
+  func networkWatchTick(flush: Bool = true) async {
     let s = settings
     guard s.networkToolsEnabled, s.networkWatch else { return }
     let now = clock.now()
@@ -148,7 +148,13 @@ extension CoreServices {
       }
     }
     let notes = network.watch.evaluate(online: online, newUnknown: newUnknown)
-    for n in notes { emit(.flash(n)) }
+    for n in notes {
+      var s = Suggestion(kind: .other, key: "net:\(n.title):\(nowString)", muteKey: "net", createdAt: now,
+                         validUntil: now.addingTimeInterval(3600)) { [weak self] in self?.emit(.flash(n)) }
+      s.throttled = false  // „weg“ und „wieder da“ gehören zusammen
+      suggest(s, flush: false)
+    }
+    if flush, !notes.isEmpty { flushSuggestions() }
     // Sonst baute jede Minute ohne Neuigkeit den ganzen Zustand neu (Kalender, SQLite, UI).
     if scanned || !notes.isEmpty { emit(.stateChanged) }
   }

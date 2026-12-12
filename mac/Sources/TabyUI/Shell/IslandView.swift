@@ -743,12 +743,14 @@ private struct OpenBoard: View {
     let dockedStill = ChatView.mascotStill(snapshot: snapshot, idleStill: store.mascotStill, thinking: model.isThinking, listening: model.listening)
     if reduceMotion {
       // Überblenden statt fliegen: oben links aus, in der Pille ein.
-      figure(still: store.mascotStill, low: false).opacity(1 - t).allowsHitTesting(t < 0.5)
+      figure(still: store.mascotStill, low: false).opacity(0).allowsHitTesting(false)
         .matchedGeometryEffect(id: "mascot", in: ns)
       figure(still: dockedStill, low: true).opacity(t).allowsHitTesting(t >= 0.5)
         .offset(x: c.x, y: c.y)
     } else {
+      // Oben links bleibt nur das Leuchten an der Notch; die runde Lumi erscheint erst in der Chat-Pille.
       figure(still: t > 0.5 ? dockedStill : store.mascotStill, low: t > 0.5)
+        .opacity(t)
         .matchedGeometryEffect(id: "mascot", in: ns)
         .modifier(LumiHop(t: t, dx: c.x, dy: c.y))
     }

@@ -23,6 +23,7 @@ struct TodayView: View {
   @State var meeting: MeetingBrief?
   @State var listenFirst = false
   @State var error: String?
+  @State private var planPicking = false
   /// Nur für Snapshots: fester Stand statt der gespeicherten Einstellung.
   private let snapshotBriefingDone: String?
 
@@ -56,7 +57,23 @@ struct TodayView: View {
                        key: licenseKey, publicKey: LicenseConfig.publicKey)
   }
 
-  var body: some View {
+  private var proposal: DayProposal.Today? {
+    DayProposal.today(tasks: state.tasks, events: overview.eventsToday, plan: state.plan, settings: state.settings,
+                      priority: state.taskPriority, now: now)
+  }
+
+  @ViewBuilder var body: some View {
+    if planPicking, let p = proposal {
+      PlanPickerView(tasks: state.tasks.filter { !$0.done }, plan: nil, events: overview.eventsToday,
+                     initialStep: .times, initialItems: PlanPickerLogic.items(from: p.blocks),
+                     notionSourceLinks: state.notionSourceLinks, notionSources: state.notionSources,
+                     notionTaskGroups: state.notionTaskGroups, onClose: { planPicking = false })
+    } else {
+      mainBody
+    }
+  }
+
+  @ViewBuilder private var mainBody: some View {
     let tl = timeline
     VStack(alignment: .leading, spacing: 10) {
       HStack(alignment: .firstTextBaseline, spacing: 8) {
@@ -99,6 +116,10 @@ struct TodayView: View {
         VStack(alignment: .leading, spacing: 0) {
           notices
           if tl.showsBriefing { briefingRow.padding(.top, 14).transition(Theme.rowTransition) }
+          if tl.showsBriefing, let p = proposal {
+            PlanProposalCard(proposal: p, onChange: { planPicking = true }).padding(.top, 14)
+              .transition(Theme.rowTransition)
+          }
           if let pick = NextUpLogic.pick(state, now: now) { nextUpRow(pick).padding(.top, 14).transition(Theme.rowTransition) }
           if !tl.overdue.isEmpty { overdueBlock(tl.overdue).padding(.top, 14) }
           if let meeting {
@@ -147,6 +168,11 @@ struct TodayView: View {
                  .joined(separator: ", "),
                tint: Theme.red)
       }
+      let fixes = DayProposal.fixes(plan: state.plan, events: overview.eventsToday, settings: state.settings, now: now)
+      ForEach(fixes, id: \.block.id) { PlanConflictFixRow(fix: $0) }
+      if !overview.conflicts.isEmpty && fixes.isEmpty {
+        Text("Termine aus deinem Kalender verschiebe ich nicht.").font(.system(size: 12)).foregroundStyle(Theme.tertiary)
+      }
       if let msg = CalendarLogic.unreachableMessage(overview.unreachableCalendarSources) {
         Banner(symbol: "wifi.exclamationmark", text: "Kalender " + msg.prefix(1).lowercased() + msg.dropFirst(),
                tint: Theme.amber)
@@ -159,6 +185,7 @@ struct TodayView: View {
     LicenseRules.showsHint(licenseState, dismissedOn: licenseHintDay, today: today) || customTimerOpen
       || !state.timers.isEmpty || !state.pendingConfirmations.isEmpty || !state.weeklyGoals.isEmpty
       || !state.birthdaysToday.isEmpty || !overview.missed.isEmpty || !overview.conflicts.isEmpty
+      || !DayProposal.fixes(plan: state.plan, events: overview.eventsToday, settings: state.settings, now: now).isEmpty
       || CalendarLogic.unreachableMessage(overview.unreachableCalendarSources) != nil
       || !ViewSupportLogic.hiddenMessagesInbox(settings: state.settings, inbox: state.inbox).isEmpty
   }

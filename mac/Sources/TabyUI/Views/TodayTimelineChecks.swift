@@ -204,8 +204,29 @@ enum TodayTimelineChecks {
     return SnapshotSpec(name, size: inner.size) { Theme.palette = palette; return AnyView(inner.make().background(Theme.palette.island)) }
   }
 
+  /// H5: Tagesstart mit „So würde ich den Tag legen“ und Feierabend mit „Morgen einplanen“, je in zwei Themen.
+  @MainActor private static func proposalSnapshots(_ palette: ThemePalette) -> [SnapshotSpec] {
+    let morning = page("view-today-plan-proposal-\(palette.id)", height: 1100, now: "\(monday)T08:30", briefingDoneOn: "") { fake in
+      fake.current.overview = fullDay
+      fake.current.tasks = fullDay.overdueTasks + fullDay.todayTasks
+    }
+    let tuesday = "2026-12-01"
+    let end = SnapshotSpec("view-dayend-morning-\(palette.id)", size: CGSize(width: TabLayout.contentWidth, height: 460)) {
+      Theme.palette = palette
+      let fake = FakeServices(sample: false, today: monday)
+      fake.current.settings = settings
+      let model = AppModel(services: fake)
+      let open = fullDay.overdueTasks + fullDay.todayTasks.filter { $0.due == monday }
+      let tomorrow = [CalendarEvent(id: "m1", sourceId: "apple", title: "Wochenstart", start: "\(tuesday)T09:00", end: "\(tuesday)T10:00")]
+      let view = DayEndView(preview: Overview(overdueTasks: open), tomorrowEvents: tomorrow)
+      return AnyView(view.environmentObject(model).tabyNow("\(monday)T17:40").environment(\.tabySnapshot, true)
+        .frame(maxHeight: .infinity, alignment: .top).background(Theme.palette.island))
+    }
+    return [SnapshotSpec(morning.name, size: morning.size) { Theme.palette = palette; return AnyView(morning.make().background(Theme.palette.island)) }, end]
+  }
+
   @MainActor static var snapshots: [SnapshotSpec] {
-    [
+    proposalSnapshots(.pfirsich) + proposalSnapshots(.ruhig) + [
       page("view-today-3c-fullday", height: 1000) { $0.current.overview = fullDay },
       page("view-today-3c-open", height: 1100, overdueOpen: true, pastOpen: true) { $0.current.overview = fullDay },
       page("view-today-3c-focus", height: 1000) {

@@ -13,7 +13,7 @@ private func pwEvent(_ id: String, _ start: String, _ end: String) -> CalendarEv
 
 enum PackageThirteenChecks {
   @MainActor static var suite: CheckSuite {
-    CheckSuite("Paket 13 Gewählte Aufgaben", pureChecks + [integrationCheck])
+    CheckSuite("Paket 13 Gewählte Aufgaben", pureChecks + [integrationCheck] + DayProposalChecks.pureChecks + [DayProposalChecks.integrationCheck])
   }
 
   static let pureChecks: [CheckCase] = [

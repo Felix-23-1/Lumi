@@ -21,9 +21,23 @@ public struct DayEndView: View {
 
   /// Nur für Vorschaubilder: Überblick direkt vorgeben (sonst aus `model.state`).
   var preview: Overview?
+  /// Termine von morgen; nil = beim Erscheinen laden (Vorschau gibt sie vor).
+  @State private var tomorrowEvents: [CalendarEvent]?
+  @State private var morningDone = false
 
   public init() {}
-  init(preview: Overview?) { self.preview = preview }
+  init(preview: Overview?, tomorrowEvents: [CalendarEvent]? = nil) {
+    self.preview = preview
+    _tomorrowEvents = State(initialValue: tomorrowEvents)
+  }
+
+  private var morning: DayProposal.Morning? {
+    guard !morningDone, let ev = tomorrowEvents, !tasks.isEmpty else { return nil }
+    let now = NowResolver.now(nowEnv)
+    let tomorrow = StoreDates.shiftDateOnly(LocalTime.datePart(now), 1)
+    return DayProposal.tomorrow(leftovers: tasks, events: ev.filter { LocalTime.datePart($0.start) == tomorrow },
+                                settings: model.state?.settings ?? .defaults, now: now)
+  }
 
   private var tasks: [TabyTask] { DayEndLogic.openTasks(preview ?? model.state?.overview ?? .empty) }
 
@@ -42,6 +56,7 @@ public struct DayEndView: View {
           }
         }
       }
+      if let m = morning { MorningProposalCard(morning: m, onDone: { morningDone = true }) }
       HStack(spacing: 8) {
         Button("Heute nicht mehr fragen") { answer(.skip) }
           .buttonStyle(PillButtonStyle(kind: .ghost, compact: true))
@@ -64,6 +79,11 @@ public struct DayEndView: View {
     .tabyCard(padding: 14)
     .tabyPage()
     .onAppear { appeared = true }
+    .task {
+      guard tomorrowEvents == nil else { return }
+      let d = StoreDates.shiftDateOnly(LocalTime.datePart(NowResolver.now(nowEnv)), 1)
+      tomorrowEvents = await model.services.listEvents(from: d, to: StoreDates.shiftDateOnly(d, 1))
+    }
   }
 
   private func row(_ t: TabyTask) -> some View {

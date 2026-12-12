@@ -53,6 +53,12 @@ enum ListeningChecks {
         await fake.stopMeetingListening()
         try expect(fake.current.listening == nil, "Nach dem Stopp keine Mitschrift")
       },
+      CheckCase("Nachher-Karte: „2 Aufgaben erkannt“ zählt nur Sichere, Zitat der ersten; ohne Sichere keine Zeile") {
+        try expectEqual(ListeningLogic.detectedTitle(items), "2 Aufgaben erkannt")
+        try expectEqual(ListeningLogic.detectedQuote(items), "„Ich schicke dir das Angebot bis Freitag.“")
+        try expectEqual(ListeningLogic.detectedTitle([items[1]]), nil)
+        try expectEqual(ListeningLogic.detectedTitle([items[0]]), "1 Aufgabe erkannt")
+      },
       CheckCase("Aufgaben prüfen: „Sicher“ und „Unklar“ getrennt, vorgewählt sind nur die sicheren") {
         try expectEqual(ListeningLogic.sure(items).map(\.id), ["a1", "a3"])
         try expectEqual(ListeningLogic.unclear(items).map(\.id), ["a2"])
@@ -107,7 +113,20 @@ enum ListeningChecks {
   }
 
   @MainActor static var snapshots: [SnapshotSpec] {
-    [
+    var cards: [SnapshotSpec] = []
+    for p in [ThemePalette.pfirsich, .ruhig] {
+      cards.append(SnapshotSpec("view-meeting-ended-detected-\(p.id)", size: CGSize(width: TabLayout.contentWidth, height: 330)) {
+        Theme.palette = p
+        let ended = MeetingBrief(id: meeting.id, phase: .ended, title: meeting.title, start: meeting.start, end: meeting.end,
+                                 prepNoteId: "n1")
+        let fake = FakeServices(sample: false)
+        fake.current.meeting = ended
+        let model = AppModel(services: fake, preloaded: fake.current)
+        return wrap(MeetingCardView(meeting: ended, saved: nil, onSaved: { _ in }, onDone: {}, detected: items)
+          .padding(14).background(p.island), model)
+      })
+    }
+    return cards + [
       SnapshotSpec("view-listening-consent-only", size: CGSize(width: TabLayout.contentWidth, height: 170)) {
         let fake = FakeServices(sample: false)
         fake.current.meeting = meeting

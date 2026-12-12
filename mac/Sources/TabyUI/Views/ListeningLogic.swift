@@ -39,6 +39,17 @@ enum ListeningLogic {
     Set(sure(items).map(\.id))
   }
 
+  /// Nachher-Karte: „3 Aufgaben erkannt“ (nur die sicheren zählen, sie werden mit „Anlegen“ angelegt).
+  static func detectedTitle(_ items: [ActionCandidate]) -> String? {
+    let n = sure(items).count
+    return n == 0 ? nil : (n == 1 ? "1 Aufgabe erkannt" : "\(n) Aufgaben erkannt")
+  }
+
+  /// Zitat der ersten sicheren Aufgabe als Beleg.
+  static func detectedQuote(_ items: [ActionCandidate]) -> String? {
+    sure(items).first.map { "„\($0.evidence)“" }
+  }
+
   static func toggled(_ selected: Set<String>, _ id: String) -> Set<String> {
     var out = selected
     if out.contains(id) { out.remove(id) } else { out.insert(id) }

@@ -29,6 +29,9 @@ struct MeetingCardView: View {
   /// Einwilligung zum Mitschreiben bzw. Aufgaben-Prüfung nach dem Termin sind offen.
   @State private var listenOpen = false
   @State private var reviewOpen = false
+  /// Nachher-Karte: erkannte Aufgaben aus der Mitschrift (nil = noch nicht geprüft), und ob sie schon angelegt sind.
+  @State private var detected: [ActionCandidate]?
+  @State private var detectedDone: String?
   /// Zählt die Änderungen an „Noch im Meeting“, damit die Karte neu zeichnet.
   @State private var liveTick = 0
   /// Ablage für „Noch im Meeting“ (in Prüfungen eine eigene Suite).
@@ -36,7 +39,9 @@ struct MeetingCardView: View {
 
   /// `prepOpen`/`prepMore`: Auswahl gleich offen (Snapshots/Prüfungen).
   init(meeting: MeetingBrief, saved: String?, onSaved: @escaping (String) -> Void, onDone: @escaping () -> Void,
-       prepOpen: Bool = false, prepMore: Bool = false, listenOpen: Bool = false, defaults: UserDefaults = .standard) {
+       prepOpen: Bool = false, prepMore: Bool = false, listenOpen: Bool = false, defaults: UserDefaults = .standard,
+       detected: [ActionCandidate]? = nil) {
+    _detected = State(initialValue: detected)
     self.meeting = meeting; self.saved = saved; self.onSaved = onSaved; self.onDone = onDone; self.defaults = defaults
     _showPrep = State(initialValue: prepOpen)
     _listenOpen = State(initialValue: listenOpen)
@@ -279,8 +284,47 @@ struct MeetingCardView: View {
       } else {
         notesEnd
       }
+      detectedRow
       followUpRow
       reviewRow
+    }
+    .task { await detectActions() }
+  }
+
+  /// „3 Aufgaben erkannt“ mit Zitat und „Anlegen“; angelegt wird erst nach dem Klick.
+  @ViewBuilder private var detectedRow: some View {
+    if let detectedDone {
+      Label(detectedDone, systemImage: "checkmark.circle")
+        .font(.system(size: 12)).foregroundStyle(Theme.accent)
+    } else if let items = detected, let title = ListeningLogic.detectedTitle(items) {
+      VStack(alignment: .leading, spacing: 6) {
+        RuhigCap(text: title, count: nil)
+        if let quote = ListeningLogic.detectedQuote(items) {
+          Text(quote).font(.system(size: 12)).foregroundStyle(Theme.secondary).lineLimit(2)
+        }
+        HStack(spacing: 8) {
+          Button("Anlegen") { acceptDetected(items) }
+            .buttonStyle(PillButtonStyle(kind: .primary, compact: true))
+          Button("Ansehen") { reviewOpen = true }
+            .buttonStyle(PillButtonStyle(kind: .secondary, compact: true))
+          Spacer(minLength: 0)
+        }
+      }
+    }
+  }
+
+  private func detectActions() async {
+    guard detected == nil, meeting.prepNoteId != nil else { return }
+    let r = await model.services.extractMeetingActions(meeting.id)
+    detected = r.value ?? []
+  }
+
+  private func acceptDetected(_ items: [ActionCandidate]) {
+    busy = true
+    Task {
+      let r = await ViewActions.acceptListenActions(model, meeting.id, ListeningLogic.chosen(items, ListeningLogic.preselected(items)))
+      busy = false
+      if r.error == nil { detectedDone = r.count == 1 ? "1 Aufgabe angelegt" : "\(r.count) Aufgaben angelegt" }
     }
   }
 
@@ -365,7 +409,7 @@ struct MeetingCardView: View {
   private var followUpRow: some View {
     VStack(alignment: .leading, spacing: 6) {
       HStack(spacing: 8) {
-        Button("Nachbereitung als Mail-Entwurf") { draftFollowUp() }
+        Button("Nachbereitung an Teilnehmer entwerfen") { draftFollowUp() }
           .buttonStyle(PillButtonStyle(kind: .secondary, compact: true))
         Spacer(minLength: 0)
       }

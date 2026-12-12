@@ -51,6 +51,7 @@ extension CoreServices {
     p4.todayEvents = events
     await syncAutoStatus()
     await checkMeetings(events, s)
+    nextUpAfterMeetingTick(events, s)
     runScheduledMods()
     await replanIfNeeded(events, s)
     checkWeeklyReview(s, flush: false)
@@ -237,12 +238,40 @@ extension CoreServices {
                                        picked: MeetingNotes.ids(MeetingCompanion.key(event), in: s.meetingNotes))
     // Läuft schon ein anderer Termin oder Fokus, wartet die Karte (außer der Termin ist gleich); sie gilt nur bis Start bzw. 30 Min nach Ende.
     let validUntil = phase == .upcoming ? start : clock.now().addingTimeInterval(30 * 60)
+    // rememberAsked: nach einem Neustart erscheint dieselbe Karte nicht noch einmal.
     suggest(Suggestion(kind: phase == .upcoming ? .meetingSoon : .other, key: "meeting:\(brief.id)#\(phase.rawValue)",
-                       urgent: urgent, createdAt: clock.now(), validUntil: validUntil) { [weak self] in
+                       rememberAsked: true, urgent: urgent, createdAt: clock.now(), validUntil: validUntil) { [weak self] in
       guard let self, self.p4.meeting == nil else { return }
       self.p4.meeting = brief
       self.emit(.meetingPrompt(brief))
       self.emit(.stateChanged)
+    }, flush: false)
+  }
+
+  /// Termin-Ende-Takt: Ist ein Termin vorbei und steht keine Nachbereitung mehr an, kommt „Als Nächstes“ über den Kanal.
+  /// Wartet die Nachbereitungs-Karte noch (oder ist sie offen), wartet auch dieser Vorschlag; im Fokus kommt er nicht.
+  func nextUpAfterMeetingTick(_ events: [CalendarEvent], _ s: TabySettings) {
+    guard p4.meeting == nil, !(s.freeDays.quietWorkCalendar && FreeDayRules.isFreeDay(settings: s, date: todayString)),
+          ((try? store.focus.current()) ?? nil) == nil,
+          let e = MeetingCompanion.ended(events: events, now: nowString, handled: p4.handledMeetings,
+                                         minMinutes: 1, window: 60, suffix: "#next") else { return }
+    let key = MeetingCompanion.key(e)
+    let briefKey = "meeting:\(key)#ended"
+    if s.meetingCompanion, MeetingCompanion.ended(events: [e], now: nowString, handled: [], minMinutes: MeetingCompanion.minEndedMinutes, window: 60) != nil {
+      // Nachbereitung kommt noch: erst abwarten, bis sie gezeigt und geschlossen ist.
+      let waiting = p4.pendingSuggestions.contains { $0.key == briefKey } || (p4.suggestions?.isHeld(briefKey) ?? false)
+      guard p4.handledMeetings.contains(key + "#ended"), !waiting else { return }
+    }
+    p4.handledMeetings.insert(key + "#next")
+    let now = clock.now()
+    suggest(Suggestion(kind: .other, key: "nextup:\(key)", rememberAsked: true, createdAt: now,
+                       validUntil: now.addingTimeInterval(45 * 60)) { [weak self] in
+      guard let self, ((try? self.store.focus.current()) ?? nil) == nil,
+            let pick = WhatNowLogic.pick(tasks: (try? self.store.tasks.list()) ?? [], now: self.nowString,
+                                         priority: (try? self.store.taskPriority.list()) ?? [],
+                                         defaultMinutes: self.settings.planBlockMinutes) else { return }
+      // Titelpräfix wie NextUpLogic.titlePrefix: die Insel zeigt daran „Starten“ / „Später“.
+      self.emit(.flash(TabyNotification(title: "Als Nächstes: " + pick.task.title, body: pick.reason, taskId: pick.task.id)))
     }, flush: false)
   }
 

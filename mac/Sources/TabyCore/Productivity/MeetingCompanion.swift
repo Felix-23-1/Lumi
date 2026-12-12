@@ -58,13 +58,15 @@ public enum MeetingCompanion {
   /// Ein Termin mit Uhrzeit, der vor höchstens 30 Minuten endete (Ende ohne
   /// Angabe = Start + 60 Minuten), mindestens 15 Minuten lang war und noch nicht
   /// bearbeitet wurde (Schlüssel + "#ended"). Bei mehreren: der zuletzt endete.
-  public static func ended(events: [CalendarEvent], now: String, handled: Set<String>) -> CalendarEvent? {
+  /// `minMinutes`, `window` (Minuten nach dem Ende) und `suffix` erlauben denselben Takt für „Als Nächstes“ nach kurzen Terminen.
+  public static func ended(events: [CalendarEvent], now: String, handled: Set<String>, minMinutes: Int = 15,
+                           window: Int = 30, suffix: String = "#ended") -> CalendarEvent? {
     guard let nowMinutes = ProductivityTime.minutes(now) else { return nil }
     let candidates: [(event: CalendarEvent, end: Int)] = timedEvents(events).compactMap { ev in
       guard let start = ProductivityTime.minutes(ev.start) else { return nil }
       let end = endMinutes(ev, start: start)
-      guard end - start >= minEndedMinutes else { return nil }
-      guard end >= nowMinutes - 30, end <= nowMinutes, !handled.contains(key(ev) + "#ended") else { return nil }
+      guard end - start >= minMinutes else { return nil }
+      guard end >= nowMinutes - window, end <= nowMinutes, !handled.contains(key(ev) + suffix) else { return nil }
       return (ev, end)
     }
     return candidates.max { $0.end < $1.end }?.event

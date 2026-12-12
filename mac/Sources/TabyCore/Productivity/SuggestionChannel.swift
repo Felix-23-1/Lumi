@@ -63,6 +63,7 @@ public struct SuggestionChannel {
   public init(memory: SuggestionMemory = SuggestionMemory()) { self.memory = memory }
 
   public var heldCount: Int { held.count }
+  func isHeld(_ key: String) -> Bool { held.contains { $0.key == key } }
 
   /// Ein Takt: `new` sind die Kandidaten dieses Takts. Gibt zurück, was jetzt gezeigt wird
   /// (alle dringenden, dazu höchstens eine nicht-dringende) – der Aufrufer ruft `deliver` und speichert `memory`.

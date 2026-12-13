@@ -779,25 +779,32 @@ private struct OpenBoard: View {
       .padding(.leading, 13).padding(.top, 17)
   }
 
+  /// Tagesstatus oben in der Spalte; Fokus und Timer ticken jede Sekunde.
+  @ViewBuilder private func statusHead(expanded: Bool) -> some View {
+    let ticks = store.appState?.focus != nil || store.appState?.timers.isEmpty == false
+    if ticks {
+      TimelineView(.periodic(from: .now, by: 1)) { _ in statusButton(expanded: expanded) }
+    } else {
+      statusButton(expanded: expanded)
+    }
+  }
+
+  private func statusButton(expanded: Bool) -> some View {
+    SidebarStatusView(
+      status: SidebarStatus.make(state: store.appState, agentPending: !model.agentRequests.isEmpty,
+                                 isThinking: model.isThinking, now: store.wallClock()),
+      expanded: expanded) { store.selectTab($0) }
+  }
+
   /// Die einzige Lumi: Trefferfläche 38 × 38 bei x 13 / y 17, gezeichnet 32 pt (Spec 3.2); über der Spalte, nie abgeschnitten.
   /// Im Chat fliegt sie in die Pille (Spec 1/9); der Platz oben links bleibt leer.
   @ViewBuilder private var lumi: some View {
     let t: CGFloat = snapshot ? (docked ? 1 : 0) : hop
     let c = pillFrame.map { CGPoint(x: $0.midX - 32, y: $0.midY - 36) } ?? .zero
     let dockedStill = ChatView.mascotStill(snapshot: snapshot, idleStill: store.mascotStill, thinking: model.isThinking, listening: model.listening)
-    if reduceMotion {
-      // Überblenden statt fliegen: oben links aus, in der Pille ein.
-      figure(still: store.mascotStill, low: false).opacity(0).allowsHitTesting(false)
-        .matchedGeometryEffect(id: "mascot", in: ns)
-      figure(still: dockedStill, low: true).opacity(t).allowsHitTesting(t >= 0.5)
-        .offset(x: c.x, y: c.y)
-    } else {
-      // Oben links bleibt nur das Leuchten an der Notch; die runde Lumi erscheint erst in der Chat-Pille.
-      figure(still: t > 0.5 ? dockedStill : store.mascotStill, low: t > 0.5)
-        .opacity(t)
-        .matchedGeometryEffect(id: "mascot", in: ns)
-        .modifier(LumiHop(t: t, dx: c.x, dy: c.y))
-    }
+    // Kein Flug von oben links mehr (dort sitzt der Tagesstatus): die Figur blendet in der Pille ein.
+    figure(still: dockedStill, low: true).opacity(t).allowsHitTesting(t >= 0.5)
+      .offset(x: c.x, y: c.y)
   }
 
   /// Breite der ersten Fläche: 680 allein, 470 neben einer zweiten Fläche.
@@ -859,8 +866,9 @@ private struct OpenBoard: View {
     let saved = store.appState?.settings.tabOrder ?? []
     let bodyAnim: Animation = reduceMotion ? .easeInOut(duration: 0.18) : flow(0.32)
     return VStack(spacing: 0) {
-      // Oben 76 pt frei für Lumi (liegt darüber, siehe `body`).
-      Color.clear.frame(height: 76)
+      // Kopfzeile auf Höhe des Seitentitels: der Tagesstatus (schmal nur das Symbol).
+      Color.clear.frame(height: 59)
+      statusHead(expanded: expanded)
       let order = OpenBoardTabs.columnOrder(primary, saved: saved)
       let rows = VStack(spacing: 0) {
         ForEach(Array(OpenBoardTabs.grouped(list, saved: saved).enumerated()), id: \.element.group) { gi, g in
@@ -872,7 +880,6 @@ private struct OpenBoard: View {
           }
         }
       }
-      .padding(.top, 4)
       if snapshot {
         // ImageRenderer kann keine ScrollView zeichnen.
         rows.frame(maxHeight: .infinity, alignment: .top)

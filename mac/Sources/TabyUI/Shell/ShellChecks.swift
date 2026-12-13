@@ -22,7 +22,8 @@ final class ManualClock {
 enum ShellChecks {
   @MainActor static var suite: CheckSuite {
     CheckSuite("Shell", machineCases + sizeCases + moodCases + storeCases + miscCases + packageTwoCases
-               + expansionCases + tabBarCases + liveCases + hotPathCases + sidePaneCases + MascotChecks.cases)
+               + expansionCases + tabBarCases + liveCases + hotPathCases + sidePaneCases + MascotChecks.cases
+               + SidebarStatusChecks.cases)
   }
 
   // MARK: - Leerlauf und Zwischenspeicher (Takt, Konferenzlink, ruhendes Maskottchen)

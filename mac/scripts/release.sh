@@ -5,8 +5,12 @@
 set -e
 cd "$(dirname "$0")/.."
 
-# Für Freunde ad hoc signieren (dein lokales Zertifikat gehört nicht auf fremde Macs).
-SIGN_IDENTITY=- ./scripts/bundle.sh
+# Festes lokales Zertifikat (scripts/setup-signing.sh): gleiche Signatur über alle Updates, damit macOS
+# Freigaben (Musik, Einkreisen, Bedienungshilfen) behält. Ohne Zertifikat abbrechen statt still ad hoc zu signieren.
+IDENTITY="Taby Local Signing"
+security find-identity -p codesigning | grep -q "\"$IDENTITY\"" \
+  || { echo "Abbruch: Zertifikat \"$IDENTITY\" fehlt – erst scripts/setup-signing.sh ausführen." >&2; exit 1; }
+SIGN_IDENTITY="$IDENTITY" ./scripts/bundle.sh
 APP=build/Lumi-release.app
 rm -rf "$APP"
 cp -R build/Lumi.app "$APP"
@@ -49,8 +53,8 @@ if [ "${NOTARIZE:-0}" = 1 ]; then
   codesign --force --options runtime --timestamp --sign "$DEVELOPER_ID" "$APP/Contents/MacOS/taby-hook-relay"
   codesign --force --options runtime --timestamp --entitlements "$ENTITLEMENTS" --sign "$DEVELOPER_ID" "$APP"
 else
-  codesign --force --sign - --timestamp=none "$APP/Contents/MacOS/taby-hook-relay"
-  codesign --force --sign - --timestamp=none "$APP"
+  codesign --force --sign "$IDENTITY" --timestamp=none "$APP/Contents/MacOS/taby-hook-relay"
+  codesign --force --sign "$IDENTITY" --timestamp=none "$APP"
 fi
 codesign --verify --verbose=1 "$APP"
 lipo -info "$APP/Contents/MacOS/Taby"

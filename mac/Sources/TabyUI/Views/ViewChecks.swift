@@ -10,7 +10,7 @@ enum ViewChecks {
   @MainActor static var suite: CheckSuite {
     CheckSuite("Views", MicrosoftCardChecks.cases + PrivacyViewChecks.cases + logicCases + actionCases + layoutCases + packageOneCases + packageTwoCases + packageThreeCases + onboardingCases + PackageFourChecks.cases + MeetingPrepChecks.cases + ListeningChecks.cases + VoiceChatChecks.cases + MusicChecks.cases + ListenRingChecks.cases + TodayLayoutChecks.cases + TodayTimelineChecks.cases + MailChecks.cases
                + NetworkChecks.cases + NetworkProUIChecks.cases + noteCheckboxCases + planPickerCases + planReorderCases
-               + taskFolderCases + TaskCategoryChecks.cases + ViewSupportChecks.cases + DrivesChecks.cases + HandbookChecks.cases + AgentBotChecks.cases + AgentChatChecks.cases + TaskNotesChecks.cases + TaskStatusChecks.cases + TagChecks.cases + NoteEditorChecks.cases + NoteFilterChecks.cases + ObsidianChecks.cases + ConnectionHubViewChecks.cases + UpdatesPageChecks.cases + InboxActionUIChecks.cases + PostponeNudgeUIChecks.cases
+               + taskFolderCases + TaskCategoryChecks.cases + ViewSupportChecks.cases + DrivesChecks.cases + HandbookChecks.cases + AgentBotChecks.cases + AgentChatChecks.cases + TaskNotesChecks.cases + TaskStatusChecks.cases + TagChecks.cases + NoteEditorChecks.cases + NoteFilterChecks.cases + ObsidianChecks.cases + VaultMemoryChecks.cases + ConnectionHubViewChecks.cases + UpdatesPageChecks.cases + InboxActionUIChecks.cases + PostponeNudgeUIChecks.cases
                + NotionAccountViewChecks.cases + ExplainChecks.cases + CircleChecks.cases + NotionStatusMapChecks.cases + NotionSectionChecks.cases + ResearchUIChecks.cases + ThemeChecks.cases)
   }
 
@@ -1601,7 +1601,7 @@ enum ViewSnapshots {
     } + PackageFourChecks.snapshots + TodayTimelineChecks.snapshots + MeetingPrepChecks.snapshots + ListeningChecks.snapshots + ListenRingChecks.snapshots + MailChecks.snapshots + NetworkChecks.snapshots + NetworkProUIChecks.snapshots + MusicChecks.snapshots + onboardingSpecs
       + noteSnapshots + ViewChecks.planPickerSnapshots + settingsWindowSnapshots + settingsPageSnapshots + settingsAgentsSnapshots + modelListSnapshots + settingsRhythmSnapshots
       + ViewSupportChecks.snapshots
-      + TaskNotesChecks.snapshots + TaskAgentUIChecks.snapshots + TaskStatusChecks.snapshots + TagChecks.snapshots + NoteEditorChecks.snapshots + DrivesChecks.snapshots + HandbookChecks.snapshots + AgentBotChecks.snapshots + NoteFilterChecks.snapshots + TaskCategoryChecks.snapshots + PrivacyViewChecks.snapshots + ObsidianChecks.snapshots + ConnectionHubViewChecks.snapshots
+      + TaskNotesChecks.snapshots + TaskAgentUIChecks.snapshots + TaskStatusChecks.snapshots + TagChecks.snapshots + NoteEditorChecks.snapshots + DrivesChecks.snapshots + HandbookChecks.snapshots + AgentBotChecks.snapshots + NoteFilterChecks.snapshots + TaskCategoryChecks.snapshots + PrivacyViewChecks.snapshots + ObsidianChecks.snapshots + VaultMemoryChecks.snapshots + ConnectionHubViewChecks.snapshots
       + UpdatesPageChecks.snapshots
       + NotionAccountViewChecks.snapshots + ExplainChecks.snapshots + NotionStatusMapChecks.snapshots + NotionSectionChecks.snapshots
       + ShareSnapshots.all + MicrosoftSnapshots.all + WindowSnapshots.all + AgentChatPreview.snapshots

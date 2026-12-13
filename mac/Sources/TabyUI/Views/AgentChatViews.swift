@@ -487,16 +487,39 @@ struct AgentControlPanel: View {
   var body: some View {
     if compact {
       HStack(alignment: .top, spacing: 16) {
-        VStack(alignment: .leading, spacing: 12) { folderField; elapsedField; changesField; approvalsField }
+        VStack(alignment: .leading, spacing: 12) { memoryField; folderField; elapsedField; changesField; approvalsField }
           .frame(maxWidth: .infinity, alignment: .topLeading)
         VStack(alignment: .leading, spacing: 12) { outputsField; stopButton }
           .frame(maxWidth: .infinity, alignment: .topLeading)
       }
     } else {
       VStack(alignment: .leading, spacing: 14) {
-        folderField; elapsedField; outputsField; changesField; approvalsField; stopButton
+        memoryField; folderField; elapsedField; outputsField; changesField; approvalsField; stopButton
       }
       .frame(maxWidth: .infinity, alignment: .topLeading)
+    }
+  }
+
+  /// Läuft gerade irgendein Lauf? Dann bleibt „Gedächtnis nutzen“ bis zum Ende unverändert.
+  private var anyRunning: Bool { run?.isRunning == true || model.state?.agentRuns.contains(where: \.isRunning) == true }
+
+  /// „Gedächtnis nutzen“ für den nächsten Lauf (Lumi-Ordner freigegeben, Schreibrecht nur dort); nur mit verbundenem Vault.
+  @ViewBuilder private var memoryField: some View {
+    if ObsidianLogic.isConnected(model.state) {
+      VStack(alignment: .leading, spacing: 2) {
+        PillToggle(title: "Gedächtnis nutzen", isOn: Binding(
+          get: { model.state?.settings.agentMemory ?? false },
+          set: { v in
+            Task {
+              _ = await model.services.updateSettings(SettingsPatch(agentMemory: v), apiKey: nil)
+              await model.refresh()
+            }
+          }))
+          .disabled(anyRunning)
+        Text(anyRunning ? "Gilt für den nächsten Lauf. Während ein Lauf läuft, ist der Schalter gesperrt."
+             : "Lumi-Ordner freigegeben, Schreibrecht nur dort")
+          .font(.system(size: 12)).foregroundStyle(Theme.tertiary).fixedSize(horizontal: false, vertical: true)
+      }
     }
   }
 

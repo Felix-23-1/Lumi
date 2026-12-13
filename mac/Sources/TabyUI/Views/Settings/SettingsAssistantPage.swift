@@ -147,8 +147,8 @@ extension SettingsView {
       SectionHeader(symbol: "bell.badge", title: "Gedächtnis und Erinnern")
       PillToggle(title: "Von selbst ans Erinnern denken", isOn: $form.proactiveReminders,
                  info: "Nennst du eine Frist ohne Uhrzeit, fragt Lumi einmal kurz, ob es dich erinnern soll.")
-      PillToggle(title: "Obsidian als Gedächtnis", isOn: $form.vaultMemory,
-                 info: "Lumi legt nach Gesprächen kurze Zusammenfassungen im Lumi-Ordner deines Vaults ab und schaut dort nach, wenn du dich auf Früheres beziehst.")
+      PillToggle(title: "Gedächtnis nutzen", isOn: $form.vaultMemory,
+                 info: "Dieselbe Einstellung wie unter Verbindungen → Obsidian. Lumi merkt sich Erinnerungen, Skills und Gesprächs-Zusammenfassungen im Lumi-Ordner deines Vaults und liest sie wieder ein.")
       if form.vaultMemory && !ObsidianLogic.isConnected(path: form.markdownVaultPath) {
         HStack(spacing: 6) {
           Text("Dafür ist noch kein Obsidian-Ordner verbunden.").font(.system(size: 12)).foregroundStyle(Theme.tertiary)

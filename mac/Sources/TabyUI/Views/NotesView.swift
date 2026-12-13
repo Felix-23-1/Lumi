@@ -55,10 +55,16 @@ struct NotesView: View {
   @State private var error: String?
   /// Gewählte Kennzeichen der Filterleiste (alle müssen passen).
   @State private var tagFilter: [String] = []
+  /// Ansicht „Lumi · Obsidian · Gedächtnis“; die beiden letzten gibt es nur mit verbundenem Vault.
+  @State private var mode: NotesMode
+  /// Feste Vault-Daten für Snapshots.
+  private let vaultPreview: VaultViewPreview?
 
   init(notes: [Note], expanded: String? = nil, composing: Bool = false, tasks: [TabyTask] = [],
-       startEditing: Bool = false) {
+       startEditing: Bool = false, mode: NotesMode = .lumi, vaultPreview: VaultViewPreview? = nil) {
     self.notes = notes
+    _mode = State(initialValue: mode)
+    self.vaultPreview = vaultPreview
     self.tasks = tasks
     _selected = State(initialValue: expanded)
     _editingId = State(initialValue: startEditing ? expanded : nil)
@@ -72,6 +78,40 @@ struct NotesView: View {
   private var today: String { NowResolver.today(nowEnv) }
 
   var body: some View {
+    if ObsidianLogic.isConnected(model.state) {
+      let current = NotesMode.effective(mode, connected: true)
+      VStack(alignment: .leading, spacing: 12) {
+        modeBar(current)
+        switch current {
+        case .lumi: lumiBody
+        case .obsidian: NotesObsidianView(preview: vaultPreview)
+        case .memory: NotesMemoryView(preview: vaultPreview)
+        }
+      }
+    } else {
+      lumiBody
+    }
+  }
+
+  /// Umschalter „Lumi · Obsidian · Gedächtnis“ (Segment), rechts die Notizenzahl des Vaults.
+  private func modeBar(_ current: NotesMode) -> some View {
+    HStack(spacing: 10) {
+      QuietSegment(items: NotesMode.allCases.map { (id: $0, title: $0.title) }, selection: $mode)
+      Spacer(minLength: 0)
+      if current == .obsidian, let n = model.state?.vaultNoteCount, n > 0 { RuhigMeta(text: ObsidianLogic.noteCountText(n)) }
+    }
+  }
+
+  /// „Obsidian verbinden“: Ordnerwahl, dann als Vault speichern.
+  private func connectVault() {
+    guard let url = VaultFolderPanel.pick(vault: NSHomeDirectory(), prompt: "Als Vault verbinden") else { return }
+    Task {
+      _ = await model.services.updateSettings(SettingsPatch(markdownVaultPath: url.path), apiKey: nil)
+      await model.refresh()
+    }
+  }
+
+  @ViewBuilder private var lumiBody: some View {
     let shown = shownNotes
     let sel = ListDetailLayout.effective(selected: selected, ids: shown.map(\.id), narrow: narrow)
     ScrollViewReader { proxy in
@@ -124,6 +164,15 @@ struct NotesView: View {
             // Tastatur und VoiceOver: Löschen auch ohne Rechtsklick (das „···“ steht in der geöffneten Notiz).
             .accessibilityAction(named: "Notiz löschen") { Task { _ = await ViewActions.deleteNote(model, id: n.id) } }
             .id(n.id)
+          }
+          if !ObsidianLogic.isConnected(model.state) {
+            RuhigRow {
+              Text("Obsidian-Notizen hier sehen und Lumi ein Gedächtnis geben")
+                .font(.system(size: 12)).foregroundStyle(Theme.tertiary).fixedSize(horizontal: false, vertical: true)
+              Spacer(minLength: 0)
+              Button("Obsidian verbinden", action: connectVault).buttonStyle(RuhigLinkStyle())
+            }
+            .padding(.top, 10)
           }
         }
       }

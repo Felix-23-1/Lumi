@@ -116,7 +116,6 @@ struct ObsidianCard: View {
   let noteCount: Int
   let onChoose: () -> Void
   let onSave: () -> Void
-  @State private var folderDraft = ""
   @State private var folderError: String?
   @State private var confirmDisconnect = false
 
@@ -138,7 +137,6 @@ struct ObsidianCard: View {
       }
     }
     .tabyCard()
-    .onAppear { folderDraft = form.vaultWriteFolder }
     .confirmationDialog("Obsidian trennen?", isPresented: $confirmDisconnect, titleVisibility: .visible) {
       Button("Trennen", role: .destructive) {
         form.markdownVaultPath = ""
@@ -163,18 +161,22 @@ struct ObsidianCard: View {
       Text(form.markdownVaultPath)
         .font(.system(size: 11, design: .monospaced)).foregroundStyle(Theme.tertiary)
         .lineLimit(1).truncationMode(.middle)
-      VStack(alignment: .leading, spacing: 4) {
-        Text("Lumi schreibt in Unterordner")
-          .font(.system(size: 12)).foregroundStyle(Theme.tertiary)
-        InputCapsule(placeholder: "Lumi", text: $folderDraft) {
-          Button("Übernehmen", action: applyFolder)
-            .buttonStyle(PillButtonStyle(kind: .secondary, compact: true))
-            .disabled(folderDraft.trimmingCharacters(in: .whitespaces) == form.vaultWriteFolder)
-        }
-        if let folderError {
-          Banner(symbol: "exclamationmark.triangle.fill", text: folderError, tint: Theme.warn)
-        }
-      }
+      RuhigCap(text: "Ordner im Vault").padding(.top, 8)
+      folderRow(title: "Notizen-Ordner",
+                detail: "\(VaultFolderLogic.notesFolderLabel(form.vaultNotesFolder)) · Lumi liest hier nur, schreibt nie",
+                action: chooseNotesFolder)
+      folderRow(title: "Lumi-Gedächtnis-Ordner",
+                detail: "\(form.vaultWriteFolder) · hier schreibt nur Lumi: Erinnerungen, Skills, Gespräche",
+                action: chooseMemoryFolder)
+      Text("Nur Unterordner dieses Vaults. Ordner außerhalb und Verknüpfungen nach außen werden abgelehnt.")
+        .font(.system(size: 12)).foregroundStyle(Theme.tertiary).fixedSize(horizontal: false, vertical: true)
+      if let folderError { Banner(symbol: "exclamationmark.triangle.fill", text: folderError, tint: Theme.warn) }
+      RuhigCap(text: "Gedächtnis und Ablegen").padding(.top, 8)
+      PillToggle(title: "Gedächtnis nutzen", isOn: $form.vaultMemory)
+      caption("Lumi merkt sich Fakten und Abläufe aus euren Gesprächen und liest sie beim nächsten Mal wieder ein. Gilt für Chat und Agenten. Erinnerungen und Skills legt Lumi ohne Nachfrage an, du kannst jede löschen.")
+      PillToggle(title: "Lumi darf Notizen ohne Nachfrage ablegen", isOn: $form.vaultAutoSave)
+      caption("Gilt nur für den Lumi-Ordner. Aus: Lumi fragt vor „Neue Notiz“ und „Anhängen“.")
+      caption("Nur diese beiden Ordner gehen an deinen Modell-Anbieter: der Notizen-Ordner lesend, wenn Lumi darin sucht, und das Lumi-Gedächtnis. Der Rest deines Vaults verlässt den Mac nicht. Mit Apple Intelligence bleibt alles auf dem Gerät.")
       HStack(spacing: 8) {
         Button("Ordner ändern", action: onChoose)
           .buttonStyle(PillButtonStyle(kind: .secondary, compact: true))
@@ -185,13 +187,50 @@ struct ObsidianCard: View {
     }
   }
 
-  private func applyFolder() {
-    if let error = ObsidianLogic.writeFolderError(folderDraft) {
-      folderError = error
-      return
+  private func caption(_ text: String) -> some View {
+    Text(text).font(.system(size: 12)).foregroundStyle(Theme.tertiary)
+      .fixedSize(horizontal: false, vertical: true)
+  }
+
+  private func folderRow(title: String, detail: String, action: @escaping () -> Void) -> some View {
+    HStack(spacing: 12) {
+      VStack(alignment: .leading, spacing: 1) {
+        Text(title).font(.system(size: 13)).foregroundStyle(Theme.text)
+        Text(detail).font(.system(size: 12)).foregroundStyle(Theme.tertiary).lineLimit(2)
+      }
+      Spacer(minLength: 4)
+      Button("Ordner wählen…", action: action).buttonStyle(PillButtonStyle(kind: .secondary, compact: true))
     }
+  }
+
+  private func chooseNotesFolder() {
+    guard let url = VaultFolderPanel.pick(vault: form.markdownVaultPath, prompt: "Als Notizen-Ordner") else { return }
+    if let e = VaultFolderLogic.notesFolderError(chosen: url.path, vault: form.markdownVaultPath) { folderError = e; return }
     folderError = nil
-    form.vaultWriteFolder = folderDraft.trimmingCharacters(in: .whitespaces)
+    form.vaultNotesFolder = VaultFolderLogic.relativePath(chosen: url.path, vault: form.markdownVaultPath) ?? ""
     onSave()
+  }
+
+  private func chooseMemoryFolder() {
+    guard let url = VaultFolderPanel.pick(vault: form.markdownVaultPath, prompt: "Als Lumi-Ordner") else { return }
+    if let e = VaultFolderLogic.memoryFolderError(chosen: url.path, vault: form.markdownVaultPath) { folderError = e; return }
+    folderError = nil
+    form.vaultWriteFolder = VaultFolderLogic.relativePath(chosen: url.path, vault: form.markdownVaultPath) ?? form.vaultWriteFolder
+    onSave()
+  }
+}
+
+/// Ordnerwahl-Dialog, der im Vault beginnt.
+@MainActor
+enum VaultFolderPanel {
+  static func pick(vault: String, prompt: String) -> URL? {
+    let panel = NSOpenPanel()
+    panel.canChooseFiles = false
+    panel.canChooseDirectories = true
+    panel.canCreateDirectories = true
+    panel.allowsMultipleSelection = false
+    panel.directoryURL = URL(fileURLWithPath: vault, isDirectory: true)
+    panel.prompt = prompt
+    return panel.runModal() == .OK ? panel.url : nil
   }
 }

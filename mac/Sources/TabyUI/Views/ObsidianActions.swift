@@ -7,8 +7,8 @@ import TabyCore
 enum ObsidianActions {
   /// Eine Notiz ablegen. Gibt die Fehlermeldung zurück (nil = erledigt).
   @discardableResult
-  static func saveNote(_ model: AppModel, title: String, content: String) async -> String? {
-    let r = await model.services.saveVaultNote(title: title, content: content, append: false)
+  static func saveNote(_ model: AppModel, title: String, content: String, append: Bool = false) async -> String? {
+    let r = await model.services.saveVaultNote(title: title, content: content, append: append)
     if let error = r.errorMessage {
       model.showFlash(TabyNotification(title: "Nicht in Obsidian abgelegt", body: error))
       return await ViewActions.finish(model, error, success: nil)

@@ -447,6 +447,9 @@ public final class SettingsRepository: @unchecked Sendable {
        let clean = TaskCategoryRules.sanitize(list) { out.taskCategories = clean }
     if let v = s["markdownVaultPath"]?.stringValue { out.markdownVaultPath = v }
     if let v = s["vaultWriteFolder"]?.stringValue { out.vaultWriteFolder = v }
+    if let v = s["vaultNotesFolder"]?.stringValue { out.vaultNotesFolder = v }
+    if let v = s["vaultAutoSave"]?.boolValue { out.vaultAutoSave = v }
+    if let v = s["agentMemory"]?.boolValue { out.agentMemory = v }
     if let v = s["networkShares"], let data = v.jsonString().data(using: .utf8),
        let list = try? JSONDecoder().decode([NetworkShare].self, from: data) { out.networkShares = list }
     // Ungültige Kennungen fallen weg, mindestens der Standard-Zugang bleibt (`NotionAccountRules.loadable`).
@@ -608,6 +611,12 @@ public final class SettingsRepository: @unchecked Sendable {
     }
     if let v = patch.microsoftClientId { pairs.append(("microsoftClientId", .string(v.trimmingCharacters(in: .whitespacesAndNewlines)))) }
     if let v = patch.microsoftAccount { pairs.append(("microsoftAccount", .string(v))) }
+    if let v = patch.vaultNotesFolder {
+      let t = v.trimmingCharacters(in: .whitespacesAndNewlines)
+      pairs.append(("vaultNotesFolder", .string(t.isEmpty || MarkdownVault.isSafeFolder(t) ? t : "")))
+    }
+    if let v = patch.vaultAutoSave { pairs.append(("vaultAutoSave", .bool(v))) }
+    if let v = patch.agentMemory { pairs.append(("agentMemory", .bool(v))) }
     if let v = patch.vaultWriteFolder {
       // Nur ein sicherer Ordnername (wie Dateinamen), sonst die Vorgabe „Lumi“.
       let safe = MarkdownVault.isSafeFolder(v) ? v.trimmingCharacters(in: .whitespacesAndNewlines) : "Lumi"

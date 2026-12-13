@@ -531,6 +531,13 @@ public protocol TabyServices: AnyObject {
   func disconnectMicrosoft() async -> ToolResult<Empty>
   /// Notiz in den Obsidian-Vault schreiben (nur im `vaultWriteFolder`; `append` hängt an eine bestehende Datei an).
   func saveVaultNote(title: String, content: String, append: Bool) async -> ToolResult<FileHit>
+  /// Einträge des Vaults für die Notizen-Ansicht: `.notes` = Notizen-Ordner (nur lesen), `.memory` = Lumi-Ordner
+  /// (Erinnerungen, Skills, Gespräche), neueste zuerst, gedeckelt. Leer ohne Vault.
+  func vaultEntries(_ scope: VaultScope) async -> [VaultEntry]
+  /// Liest eine Vault-Datei (Pfad relativ zum Vault); nur .md, nie außerhalb des Vaults.
+  func readVaultEntry(path: String) async -> ToolResult<String>
+  /// Löscht einen Eintrag im Lumi-Ordner (Gedächtnis); nur dort, in den Papierkorb.
+  func deleteMemoryEntry(path: String) async -> ToolResult<Empty>
   func listAudit(limit: Int) async -> [AuditEntry]
   /// Prüft einen MCP-Server (startet ihn kurz, listet Werkzeuge) und liefert deren Namen.
   func testMCPServer(_ config: MCPServerConfig) async -> ToolResult<[String]>
@@ -922,6 +929,10 @@ extension TabyServices {
   public func seedSampleDay() async -> ToolResult<Empty> { .failure(code: "UNSUPPORTED", error: "Nicht verfügbar.") }
   public func removeSampleDay() async -> ToolResult<Empty> { .failure(code: "UNSUPPORTED", error: "Nicht verfügbar.") }
 
+  public func vaultEntries(_ scope: VaultScope) async -> [VaultEntry] { [] }
+  public func readVaultEntry(path: String) async -> ToolResult<String> { .failure(code: "NO_VAULT", error: "Kein Obsidian-Ordner verbunden.") }
+  public func deleteMemoryEntry(path: String) async -> ToolResult<Empty> { .failure(code: "NO_VAULT", error: "Kein Obsidian-Ordner verbunden.") }
+
   public func saveVaultNote(title: String, content: String, append: Bool) async -> ToolResult<FileHit> {
     .failure(code: "NO_VAULT", error: "Kein Obsidian-Ordner verbunden.")
   }
@@ -957,6 +968,21 @@ extension TabyServices {
   public func chatSendStreaming(_ text: String, onPartial: @escaping @MainActor (String) -> Void,
                                 onStep: @escaping @MainActor (String) -> Void) async throws -> [ChatMessage] {
     try await chatSendStreaming(text, onPartial: onPartial)
+  }
+}
+
+/// Bereich des Vaults in der Notizen-Ansicht.
+public enum VaultScope: String, Codable, Sendable { case notes, memory }
+
+/// Eine Markdown-Datei im Vault: Pfad relativ zum Vault, Titel, erste Zeile, lokale Änderungszeit.
+public struct VaultEntry: Codable, Equatable, Identifiable, Sendable {
+  public var path: String
+  public var title: String
+  public var snippet: String
+  public var modifiedAt: String?
+  public var id: String { path }
+  public init(path: String, title: String, snippet: String = "", modifiedAt: String? = nil) {
+    self.path = path; self.title = title; self.snippet = snippet; self.modifiedAt = modifiedAt
   }
 }
 

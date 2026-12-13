@@ -201,6 +201,12 @@ public struct TabySettings: Codable, Equatable, Sendable {
   public var markdownVaultPath: String
   /// Unterordner im Obsidian-Vault, in den Lumi schreibt (nie außerhalb; Standard "Lumi").
   public var vaultWriteFolder: String
+  /// Unterordner des Vaults, den die Notizen-Ansicht zeigt (leer = ganzer Vault; nur lesen).
+  public var vaultNotesFolder: String
+  /// Lumi darf Notizen im Lumi-Ordner ohne Nachfrage ablegen (Gedächtnis schreibt immer ohne Nachfrage).
+  public var vaultAutoSave: Bool
+  /// Der Agent bekommt den Lumi-Ordner (Gedächtnis und Skills) mit.
+  public var agentMemory: Bool
   /// Netzlaufwerke (SMB), siehe `NetworkShare`.
   public var networkShares: [NetworkShare]
   /// Notion-Zugänge (Arbeitsbereiche), siehe `NotionAccount`; immer mindestens der Standard-Zugang.
@@ -310,6 +316,7 @@ public struct TabySettings: Codable, Equatable, Sendable {
               mcpServers: [MCPServerConfig] = [],
               markdownVaultPath: String = "",
               vaultWriteFolder: String = "Lumi",
+              vaultNotesFolder: String = "", vaultAutoSave: Bool = false, agentMemory: Bool = false,
               networkShares: [NetworkShare] = [],
               notionAccounts: [NotionAccount] = [NotionAccount.legacy],
               microsoftClientId: String = "",
@@ -393,6 +400,7 @@ public struct TabySettings: Codable, Equatable, Sendable {
     self.mcpServers = mcpServers
     self.markdownVaultPath = markdownVaultPath
     self.vaultWriteFolder = vaultWriteFolder
+    self.vaultNotesFolder = vaultNotesFolder; self.vaultAutoSave = vaultAutoSave; self.agentMemory = agentMemory
     self.networkShares = networkShares
     self.notionAccounts = notionAccounts
     self.microsoftClientId = microsoftClientId
@@ -500,6 +508,9 @@ public struct SettingsPatch: Equatable, Sendable {
   public var mcpServers: [MCPServerConfig]?
   public var markdownVaultPath: String?
   public var vaultWriteFolder: String?
+  public var vaultNotesFolder: String?
+  public var vaultAutoSave: Bool?
+  public var agentMemory: Bool?
   public var networkShares: [NetworkShare]?
   public var notionAccounts: [NotionAccount]?
   public var microsoftClientId: String?
@@ -576,6 +587,7 @@ public struct SettingsPatch: Equatable, Sendable {
               mcpServers: [MCPServerConfig]? = nil,
               markdownVaultPath: String? = nil,
               vaultWriteFolder: String? = nil,
+              vaultNotesFolder: String? = nil, vaultAutoSave: Bool? = nil, agentMemory: Bool? = nil,
               networkShares: [NetworkShare]? = nil,
               notionAccounts: [NotionAccount]? = nil,
               microsoftClientId: String? = nil,
@@ -658,6 +670,7 @@ public struct SettingsPatch: Equatable, Sendable {
     self.mcpServers = mcpServers
     self.markdownVaultPath = markdownVaultPath
     self.vaultWriteFolder = vaultWriteFolder
+    self.vaultNotesFolder = vaultNotesFolder; self.vaultAutoSave = vaultAutoSave; self.agentMemory = agentMemory
     self.networkShares = networkShares
     self.notionAccounts = notionAccounts
     self.microsoftClientId = microsoftClientId

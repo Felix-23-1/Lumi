@@ -199,6 +199,9 @@ public final class FakeServices: TabyServices {
     if let v = patch.mcpServers { s.mcpServers = v }
     if let v = patch.markdownVaultPath { s.markdownVaultPath = v }
     if let v = patch.vaultWriteFolder { s.vaultWriteFolder = v }
+    if let v = patch.vaultNotesFolder { s.vaultNotesFolder = v }
+    if let v = patch.vaultAutoSave { s.vaultAutoSave = v }
+    if let v = patch.agentMemory { s.agentMemory = v }
     if let v = patch.networkShares { s.networkShares = v }
     if let v = patch.notionAccounts { s.notionAccounts = v }
     if let v = patch.microsoftClientId { s.microsoftClientId = v }

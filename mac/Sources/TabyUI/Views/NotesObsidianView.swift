@@ -36,6 +36,8 @@ struct NotesObsidianView: View {
   @State private var appendOpen = false
   @State private var appendText = ""
   @State private var pending: PendingSave?
+  /// Von Lumi gezeigte Notiz, die nicht im Notizen-Ordner liegt (z. B. im Lumi-Ordner).
+  @State private var pinned: VaultEntry?
 
   init(preview: VaultViewPreview? = nil) {
     self.preview = preview
@@ -49,7 +51,11 @@ struct NotesObsidianView: View {
   private var narrow: Bool { !detached && ListDetailLayout.isNarrow(pageWidth) }
   private var today: String { NowResolver.today(nowEnv) }
   private var autoSave: Bool { model.state?.settings.vaultAutoSave ?? false }
-  private var shown: [VaultEntry] { VaultMemoryLogic.filter(entries, query: query) }
+  private var allEntries: [VaultEntry] {
+    guard let pinned, !entries.contains(where: { $0.path == pinned.path }) else { return entries }
+    return [pinned] + entries
+  }
+  private var shown: [VaultEntry] { VaultMemoryLogic.filter(allEntries, query: query) }
 
   var body: some View {
     let sel = ListDetailLayout.effective(selected: selected, ids: shown.map(\.path), narrow: narrow)
@@ -57,6 +63,8 @@ struct NotesObsidianView: View {
       withAnimation(Theme.spring) { selected = nil; text = nil }
     }, list: { listColumn(sel) }, detail: { detailColumn(sel) })
       .task { await load() }
+      .onAppear { applyFocus() }
+      .onChange(of: model.focusedVaultPath) { _, _ in applyFocus() }
       .task(id: sel) { await read(sel) }
       .confirmationDialog("In Obsidian ablegen?", isPresented: Binding(get: { pending != nil }, set: { if !$0 { pending = nil } }),
                           titleVisibility: .visible, presenting: pending) { p in
@@ -73,6 +81,15 @@ struct NotesObsidianView: View {
     guard preview == nil else { return }
     entries = await model.services.vaultEntries(.notes)
     loaded = true
+  }
+
+  /// Von außen gezeigte Notiz („Zeig mir …“): wählen, den Wert danach zurücksetzen.
+  private func applyFocus() {
+    guard let path = model.focusedVaultPath else { return }
+    model.focusedVaultPath = nil
+    query = ""
+    pinned = VaultEntry(path: path, title: ObsidianLogic.fileTitle(path))
+    withAnimation(Theme.spring) { selected = path; appendOpen = false }
   }
 
   private func read(_ path: String?) async {

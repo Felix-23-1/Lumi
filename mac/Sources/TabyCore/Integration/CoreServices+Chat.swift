@@ -83,7 +83,7 @@ extension CoreServices {
     let mcpRoutes = await mcpRoutesForTurn(s.mcpServers)
     let offered = ToolRegistry.definitions + modToolDefs() + [ModRuntime.createModTool, SkillCreation.tool] + mailToolDefs() + connectorToolDefs()
       + CoreServices.timerSearchToolDefs + filesToolDefs() + PrivateListTools.definitions + mcpToolDefs(mcpRoutes)
-      + vaultToolDefs + vaultMemoryToolDefs + secretToolDefs + connectionToolDefs()
+      + [Self.showItemToolDef] + vaultToolDefs + vaultMemoryToolDefs + secretToolDefs + connectionToolDefs()
     // Fremder Text in einem Werkzeug-Ergebnis dieses Turns sperrt Skills, Erinnerungen und Ablage ohne Nachfrage.
     let taint = TurnTaint()
     let access = s.connections.telegramAccess
@@ -94,6 +94,7 @@ extension CoreServices {
           return await self.mcpCall(route, argumentsJSON: argsJson).jsonString()
         }
         if let self, let out = await self.privateListTool(name, argsJson) { return out.jsonString() }
+        if let self, let out = await self.showItemTool(name, argsJson, allowOpen: !fromTelegram) { return out.jsonString() }
         if let self, let out = await self.timerSearchTool(name, argsJson) { return out.jsonString() }
         if let self, let out = await self.vaultMemoryTool(name, argsJson, foreign: taint.foreign) { return out.jsonString() }
         if let self, let out = await self.vaultAutoSaveTool(name, argsJson, foreign: taint.foreign) { return out.jsonString() }

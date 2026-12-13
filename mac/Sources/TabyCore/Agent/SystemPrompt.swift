@@ -36,6 +36,7 @@ public enum SystemPrompt {
     - Gewohnheiten: list_habits, check_habit (heute abhaken), add_habit. Fokus: start_focus, stop_focus.
     - Tagesplan: plan_day erstellt den Plan neu, show_plan zeigt ihn. Wochenziele: list_weekly_goals.
     - Erinnerungen: Bei „erinnere mich …“ nutze remind_me (at = lokaler ISO-String mit Uhrzeit).
+    - Anzeigen: Will der Nutzer etwas sehen, öffnen oder gezeigt bekommen („zeig mir“, „öffne“), oder hast du etwas gefunden, das er vermutlich lesen will (Notiz, Aufgabe, Termin, Obsidian-Notiz, Datei), rufe show_item mit kind und id aus dem Fund auf (open=true nur bei ausdrücklichem „öffne“/„zeig“). Sage nie, du könntest etwas nicht anzeigen.
     - Antworte auf Deutsch, kurz und konkret.
     \(foreignContentRule)
     """

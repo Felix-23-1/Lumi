@@ -24,6 +24,7 @@ public enum ChatStep {
   }
 
   private static let exact: [String: String] = [
+    "show_item": "Lumi sucht es dir heraus …",
     "add_event": "Lumi trägt den Termin ein …",
     "move_event": "Lumi verschiebt den Termin …",
     "delete_event": "Lumi entfernt den Termin …",

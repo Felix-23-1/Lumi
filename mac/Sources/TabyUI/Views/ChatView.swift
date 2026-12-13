@@ -344,6 +344,18 @@ struct ChatView: View {
   @ViewBuilder private func bubble(_ m: DisplayMessage) -> some View {
     if let skill = m.skill {
       SkillCreatedCard(card: skill)
+    } else if let target = m.show {
+      HStack(spacing: 8) {
+        Image(systemName: ChatLogic.showSymbol(target.kind))
+          .font(.system(size: 10, weight: .semibold))
+          .frame(width: 14)
+        Text(target.title).font(.system(size: 12)).lineLimit(1)
+        Button("Öffnen") { model.show(target) }
+          .buttonStyle(PillButtonStyle(kind: .secondary, compact: true))
+          .accessibilityLabel("\(target.title) öffnen")
+      }
+      .foregroundStyle(Theme.secondary)
+      .padding(.leading, 2)
     } else if m.isAction {
       HStack(spacing: 5) {
         Image(systemName: m.isFailure ? "xmark.circle" : "checkmark.circle")

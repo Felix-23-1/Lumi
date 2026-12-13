@@ -33,7 +33,9 @@ extension CoreServices {
     let clock = self.clock
     async let local = Task.detached { FileSearch.find(query, home: home, run: run) }.value
     async let shared = Task.detached { ShareFileSearch.search(query, roots: roots, clock: clock) }.value
-    return ShareFileSearch.merge(await local, await shared)
+    let merged = ShareFileSearch.merge(await local, await shared)
+    foundFilePaths.formUnion(merged.map(\.path))
+    return merged
   }
 
   public func summarizeFile(_ path: String) async -> ToolResult<String> {

@@ -14,6 +14,8 @@ struct DisplayMessage: Equatable, Identifiable {
   var isFailure = false
   /// Erfolgreich angelegter Skill: der Chat zeigt dafür eine Karte statt der Textzeile.
   var skill: SkillCard?
+  /// Erfolgreiches show_item: leise Zeile mit „Öffnen“ statt reiner Textzeile.
+  var show: ShowTarget?
 }
 
 struct SkillCard: Equatable {
@@ -65,6 +67,26 @@ enum ChatLogic {
     return SkillCard(id: result["skill"]?.stringValue, command: command)
   }
 
+  /// Erfolgreiches show_item → Ziel (Titel aus dem Ergebnis des Kerns); sonst nil.
+  static func shownTarget(_ msg: ChatMessage) -> ShowTarget? {
+    guard msg.role == .tool, msg.name == "show_item",
+          let result = JSONValue.parse(ForeignContent.unwrap(msg.content ?? "{}")), result["ok"]?.boolValue == true,
+          let target = result["target"].flatMap({ ToolJSON.decode(ShowTarget.self, from: $0) }),
+          !target.id.isEmpty else { return nil }
+    return target
+  }
+
+  /// Symbol je Art für die Zeile „Gefunden“.
+  static func showSymbol(_ kind: ShowTarget.Kind) -> String {
+    switch kind {
+    case .task: return "checklist"
+    case .note: return "note.text"
+    case .event: return "calendar"
+    case .vaultNote: return "doc.text"
+    case .file: return "doc"
+    }
+  }
+
   /// Antworttext aus einem gespeicherten Hermes-Werkzeug-Ergebnis.
   static func hermesAnswerText(_ msg: ChatMessage) -> String? {
     guard let result = JSONValue.parse(ForeignContent.unwrap(msg.content ?? "{}")) else { return nil }
@@ -77,6 +99,10 @@ enum ChatLogic {
       if m.role == .system { continue }
       if let card = createdSkill(m) {
         out.append(DisplayMessage(id: out.count, role: m.role, text: "Neuer Skill · /\(card.command)", isAction: true, skill: card))
+        continue
+      }
+      if let target = shownTarget(m) {
+        out.append(DisplayMessage(id: out.count, role: m.role, text: target.title, isAction: true, show: target))
         continue
       }
       // Hermes-Antwort (fremde Information): im Chat als Text zeigen, nicht als Werkzeug-Zeile.
@@ -1171,6 +1197,11 @@ enum ObsidianLogic {
   static func isConnected(path: String) -> Bool { !path.trimmingCharacters(in: .whitespaces).isEmpty }
 
   static func isConnected(_ s: AppState?) -> Bool { isConnected(path: s?.settings.markdownVaultPath ?? "") }
+
+  /// Dateiname ohne Endung als Titel, bis die Liste den echten kennt.
+  static func fileTitle(_ path: String) -> String {
+    URL(fileURLWithPath: path).deletingPathExtension().lastPathComponent
+  }
 
   static func noteCountText(_ n: Int) -> String { n == 1 ? "1 Notiz" : "\(n) Notizen" }
 

@@ -200,6 +200,8 @@ public final class CoreServices: TabyServices {
   let timersUndo = TimersUndoState()
   /// Index des Markdown-Ordners („Wissen“); baut sich bei der ersten Suche auf.
   let vault = MarkdownVault()
+  /// Dateipfade, die eine Suche in dieser Sitzung geliefert hat (show_item öffnet nur diese, Vault und Netzlaufwerke).
+  var foundFilePaths = Set<String>()
   /// Musikanzeige (MediaAndBackups.swift).
   let media = MediaState()
   var mcpServer: MCPBridgeServer?

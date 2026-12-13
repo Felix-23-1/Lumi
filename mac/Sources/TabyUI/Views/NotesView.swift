@@ -88,6 +88,9 @@ struct NotesView: View {
         case .memory: NotesMemoryView(preview: vaultPreview)
         }
       }
+      // Lumi zeigt eine Obsidian-Notiz: auf die Obsidian-Ansicht schalten, sie liest den Pfad selbst.
+      .onAppear { if model.focusedVaultPath != nil { mode = .obsidian } }
+      .onChange(of: model.focusedVaultPath) { _, p in if p != nil { mode = .obsidian } }
     } else {
       lumiBody
     }

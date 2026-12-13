@@ -35,7 +35,7 @@ extension CoreServices {
                     parameters: ToolSchema.object(["path": ToolSchema.string("Pfad der .md-Datei im Ordner, z. B. \"Projekte/Plan.md\"")],
                                                   required: ["path"])),
             ToolDef(name: "save_vault_note",
-                    description: "Legt eine Notiz in Obsidian ab, nur im Lumi-Ordner oder einem Unterordner davon. Der Nutzer bestätigt vorher. append true hängt den Inhalt an eine gleichnamige Notiz an.",
+                    description: "Legt eine Notiz in Obsidian ab, nur im Lumi-Ordner oder einem Unterordner davon. Der Nutzer bestätigt vorher\(settings.vaultAutoSave ? " (bei eingeschalteter Auto-Ablage entfällt das im Lumi-Ordner)" : ""). append true hängt den Inhalt an eine gleichnamige Notiz an.",
                     parameters: ToolSchema.object(["title": ToolSchema.string("Titel; wird zum Dateinamen"),
                                                    "content": ToolSchema.string("Inhalt in Markdown"),
                                                    "append": .object(["type": .string("boolean"),
@@ -96,7 +96,8 @@ extension CoreServices {
 
   /// Schreibt eine Notiz in den Lumi-Ordner oder einen Unterordner davon und aktualisiert den Index.
   /// Protokolliert als Nutzeraktion; aufgerufen nur nach Bestätigung (oder aus der Oberfläche).
-  func writeVaultNote(title: String, content: String, append: Bool, folder: String?) async -> ToolResult<FileHit> {
+  func writeVaultNote(title: String, content: String, append: Bool, folder: String?,
+                      actor: String = AuditActor.user, confirmed: Bool = true) async -> ToolResult<FileHit> {
     let root = settings.markdownVaultPath
     guard !root.isEmpty else { return .failure(code: "NO_VAULT", error: Self.noVaultMessage) }
     let lumi = Self.vaultLumiFolder(settings.vaultWriteFolder)
@@ -119,8 +120,24 @@ extension CoreServices {
     } catch {
       result = .failure(code: "ERROR", error: MarkdownVault.WriteError.failed.message)
     }
-    audit(actor: AuditActor.user, tool: "save_vault_note", confirmed: true, ok: result.isOk)
+    audit(actor: actor, tool: "save_vault_note", confirmed: confirmed, ok: result.isOk)
     return result
+  }
+
+  /// `save_vault_note` ohne Nachfrage: nur mit `vaultAutoSave`, Ziel im Lumi-Ordner und ohne fremden Text im Turn.
+  /// nil lässt das Werkzeug normal zur Bestätigung weiterlaufen.
+  func vaultAutoSaveTool(_ name: String, _ argsJson: String, foreign: Bool) async -> JSONValue? {
+    guard name == "save_vault_note", settings.vaultAutoSave, !foreign, !settings.markdownVaultPath.isEmpty else { return nil }
+    let args = JSONValue.parse(argsJson.isEmpty ? "{}" : argsJson) ?? .object([:])
+    guard !(args["title"]?.stringValue ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+          Self.vaultTargetFolder(configured: settings.vaultWriteFolder, typed: args["folder"]?.stringValue) != nil else { return nil }
+    let out = await writeVaultNote(title: args["title"]?.stringValue ?? "", content: args["content"]?.stringValue ?? "",
+                                   append: args["append"]?.boolValue ?? false, folder: args["folder"]?.stringValue,
+                                   actor: AuditActor.model, confirmed: false)
+    switch out {
+    case .ok(let hit): return ToolJSON.ok(["message": .string("In Obsidian abgelegt: \(hit.name)")])
+    case .failure(let code, let error): return ToolJSON.failure(code: code, error: error)
+    }
   }
 
   /// Oberflächen-Weg: Notiz im Lumi-Ordner.

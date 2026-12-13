@@ -53,6 +53,9 @@ enum UndoSnapshot {
   case updatedTask(TabyTask)
   /// Aufgabe, deren Apple-Erinnerung gelöscht wurde: zurück = Verknüpfung weg, der nächste Abgleich legt sie neu an.
   case unlinkedFromApple(taskId: String)
+  /// Datei im Lumi-Ordner (Gedächtnis): `previous` nil = neu angelegt (zurück = entfernen), sonst alter Inhalt.
+  /// `overwrite` false (Vergessen): nur wiederherstellen, wenn dort noch nichts liegt.
+  case vaultFile(abs: String, previous: Data?, overwrite: Bool)
 }
 
 /// Zeile der Nachrichtentabelle, unverändert (für Rückgängig des Verlaufs).
@@ -363,6 +366,8 @@ extension CoreServices {
       try restoreModFolder(trash)
     case .removedNotionAccount(let account, let token, let sources, let links):
       try restoreNotionAccount(account, token: token, sources: sources, links: links)
+    case .vaultFile(let abs, let previous, let overwrite):
+      try await restoreVaultFile(abs: abs, previous: previous, overwrite: overwrite)
     default:
       try store.db.transaction { try restoreRows(snapshot) }
     }
@@ -451,7 +456,7 @@ extension CoreServices {
         }
       case .clearedPlan(let plan):
         try store.dayPlans.save(plan)
-      case .deletedEvent, .movedEvent, .deletedMod, .removedNotionAccount:
+      case .deletedEvent, .movedEvent, .deletedMod, .removedNotionAccount, .vaultFile:
         break  // oben behandelt
       }
   }

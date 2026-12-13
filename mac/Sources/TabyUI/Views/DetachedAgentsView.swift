@@ -146,6 +146,10 @@ public struct DetachedAgentsView: View {
           .truncationMode(.middle)
       }
       Spacer(minLength: 0)
+      if runs.contains(where: { !$0.isRunning }) {
+        Button("Verlauf leeren") { Task { await model.services.clearFinishedAgentRuns(); chat.startNew(); await model.refresh() } }
+          .buttonStyle(PillButtonStyle(kind: .link, compact: true))
+      }
       if !wide {
         Button { withAnimation(Theme.spring) { showPanel.toggle() } } label: {
           Image(systemName: "sidebar.trailing")

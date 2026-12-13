@@ -62,6 +62,13 @@ final class AgentRunBook: @unchecked Sendable {
     while items.count > Self.keep, let i = items.firstIndex(where: { !$0.isRunning }) { items.remove(at: i) }
   }
 
+  func clearFinished() {
+    lock.lock(); defer { lock.unlock() }
+    let gone = Set(items.filter { !$0.isRunning }.map(\.id))
+    items.removeAll { gone.contains($0.id) }
+    for id in gone { procs[id] = nil }
+  }
+
   func update(_ id: String, _ change: (inout AgentRun) -> Void) {
     lock.lock(); defer { lock.unlock() }
     if let i = items.firstIndex(where: { $0.id == id }) { change(&items[i]) }
@@ -256,6 +263,8 @@ extension CoreServices {
     Task { [weak self] in await self?.followAgentRun(run.id, proc, maxMinutes: minutes) }
     return .ok(run)
   }
+
+  public func clearFinishedAgentRuns() async { agentBook.clearFinished() }
 
   public func stopAgentRun(_ id: String) async {
     agentBook.markStopped(id)

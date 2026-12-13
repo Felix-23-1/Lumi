@@ -511,6 +511,13 @@ enum HarnessChecks {
       try expect(book.expire("b", message: "Zeitgrenze"), "laufender Lauf läuft ab")
       try expect(book.wasStopped("b"))
     },
+    CheckCase("Harness: Verlauf leeren entfernt beendete Läufe und lässt laufende stehen") {
+      let book = AgentRunBook()
+      book.add(AgentRun(id: "done", prompt: "x", directory: "/", startedAt: "", status: .done), ScriptedAgentProcess(lines: []))
+      book.add(AgentRun(id: "live", prompt: "x", directory: "/", startedAt: ""), ScriptedAgentProcess(lines: []))
+      book.clearFinished()
+      try expectEqual(book.runs.map(\.id), ["live"])
+    },
     CheckCase("Harness echt: ein Prozess, der SIGTERM ignoriert, wird nach 3 s mit SIGKILL beendet") {
       let pidFile = try folder() + "/pid.txt"
       let stubborn = try fakeClaude("trap '' TERM\necho $$ > \"\(pidFile)\"\nwhile :; do sleep 1; done")

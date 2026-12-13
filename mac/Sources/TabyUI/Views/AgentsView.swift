@@ -218,6 +218,11 @@ struct AgentsView: View {
             .buttonStyle(RuhigLinkStyle())
             .help("Eine neue Aufgabe beginnen")
         }
+        if runs.contains(where: { !$0.isRunning }) {
+          Button("Verlauf leeren") { Task { await model.services.clearFinishedAgentRuns(); chat.startNew(); await model.refresh() } }
+            .buttonStyle(RuhigLinkStyle())
+            .help("Beendete Läufe aus der Liste entfernen")
+        }
       }
       if !controlsInSidePane && showControls {
         AgentControlPanel(chat: chat, run: selected, workspace: workspace, compact: true)

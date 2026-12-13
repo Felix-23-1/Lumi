@@ -1501,10 +1501,13 @@ struct TaskRow: View {
   /// Neuester Agentenlauf dieser Aufgabe (nur aus dieser Sitzung).
   private var agentRun: AgentRun? { model.state?.agentRuns.last { $0.taskId == task.id } }
 
-  /// „Vom Agenten erledigen lassen“: Projekt wie in der Agentenansicht; läuft er, steht nur der Stand da.
+  /// „Vom Agenten erledigen lassen“: Projekt wie in der Agentenansicht; läuft er, steht der Fortschritt da (letzter Schritt).
   @ViewBuilder private var agentLine: some View {
-    if agentRun?.isRunning == true {
-      RuhigMeta(text: "Agent arbeitet daran …", dot: .accent)
+    if let run = agentRun, run.isRunning {
+      HStack(spacing: 10) {
+        RuhigMeta(text: ["Agent arbeitet daran", run.steps.last].compactMap { $0 }.joined(separator: " · "), dot: .accent)
+        openAgentButton(run)
+      }
     } else {
       HStack(spacing: 10) {
         Button { handOver() } label: { Label("Vom Agenten erledigen lassen", systemImage: "sparkles").lineLimit(1) }
@@ -1512,8 +1515,15 @@ struct TaskRow: View {
           .fixedSize()
           .help("Titel und Notizen gehen als Auftrag an den Agenten; das Ergebnis steht danach in den Notizen")
         if agentRun?.status == .failed { RuhigMeta(text: "Der letzte Lauf ist gescheitert", dot: .warn) }
+        if let run = agentRun { openAgentButton(run) }
       }
     }
+  }
+
+  private func openAgentButton(_ run: AgentRun) -> some View {
+    Button("Im Agenten ansehen") { AgentChatState.shared.select(run.id); model.onOpenTab?(.agents) }
+      .buttonStyle(RuhigLinkStyle())
+      .help("Verlauf dieses Laufs im Agenten öffnen")
   }
 
   private func handOver() {

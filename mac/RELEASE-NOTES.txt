@@ -1,2 +1,3 @@
-Neu: Lumi wird jetzt mit einem festen Zertifikat signiert. Freigaben (Musik, Einkreisen, Bedienungshilfen) bleiben nach Updates erhalten. Einmalig nach diesem Update noch neu freigeben.
-Agenten: „Verlauf leeren“ entfernt beendete Läufe. In der Aufgabe siehst du den Fortschritt des Agenten und springst mit „Im Agenten ansehen“ direkt zum Lauf.
+Neu: Obsidian in den Notizen. Umschalter „Lumi · Obsidian · Gedächtnis“: Notizen aus deinem Vault lesen, suchen und ablegen; Lumi-Gedächtnis mit Erinnerungen und Skills, die Lumi selbst anlegt und wieder nutzt.
+Einstellungen → Obsidian: zwei Ordner im Vault wählen (Notizen nur lesen, Lumi-Gedächtnis); „Gedächtnis nutzen“ und „Lumi darf Notizen ohne Nachfrage ablegen“ getrennt schaltbar.
+Der Agent kann das Lumi-Gedächtnis mitnutzen, wenn du es im Kontrollfeld einschaltest.

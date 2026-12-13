@@ -325,8 +325,11 @@ struct ChatView: View {
     .frame(maxHeight: fillHeight ? .infinity : nil, alignment: .top)
   }
 
+  /// Vorschlag als Chip: ein Tipp setzt den Text ins Eingabefeld, abgeschickt wird vom Nutzer.
   private func exampleRow(_ prompt: String) -> some View {
-    ExampleRow(prompt: prompt) { chat.input = prompt; focusTick += 1 }
+    Button { chat.input = prompt; focusTick += 1 } label: { Text(prompt) }
+      .buttonStyle(PillButtonStyle(kind: .secondary, compact: true))
+      .accessibilityHint("Setzt den Text ins Eingabefeld")
   }
 
   private func scrollToEnd(_ proxy: ScrollViewProxy, animated: Bool = true) {
@@ -544,31 +547,6 @@ private struct ImagePasteCatcher: NSViewRepresentable {
 }
 
 /// Leise Textzeile für ein Beispiel; ein Tipp setzt den Text ins Eingabefeld.
-private struct ExampleRow: View {
-  let prompt: String
-  let action: () -> Void
-  @State private var hovered = false
-
-  var body: some View {
-    Button(action: action) {
-      HStack(spacing: 8) {
-        Text("›").foregroundStyle(Theme.ink.opacity(0.3))
-        Text(prompt)
-      }
-      .font(.system(size: 13))
-      .foregroundStyle(Theme.ink.opacity(hovered ? 0.85 : 0.55))
-      .frame(minHeight: 28, alignment: .leading)
-      .frame(maxWidth: .infinity, alignment: .leading)
-      .contentShape(Rectangle())
-    }
-    .buttonStyle(.plain)
-    .onHover { hovered = $0 }
-    .animation(.easeOut(duration: 0.12), value: hovered)
-    .accessibilityLabel(prompt)
-    .accessibilityHint("Setzt den Text ins Eingabefeld")
-  }
-}
-
 /// Karte nach einem angelegten Skill: aus, bis der Nutzer ihn im Reiter „Mods“ freigibt.
 private struct SkillCreatedCard: View {
   let card: SkillCard

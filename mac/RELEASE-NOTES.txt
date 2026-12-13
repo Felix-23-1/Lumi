@@ -1,5 +1,2 @@
-Neu: Die Seitenspalte zeigt oben einen Tagesstatus: offene Aufgaben, Überfälliges in Rot, Fokus- und Timer-Restzeit, ob ein Agent auf dich wartet. Ein Klick springt zur passenden Seite.
-Die Figur lebt nur noch im Chat und bei den Agenten, in der Lichtfarbe deines Themas. Lumi sagt im Chat, was sie tut; Fehler stehen im Verlauf mit „Nochmal versuchen“.
-Beispiele im leeren Chat sind jetzt Chips.
-Aufgaben kannst du an einen Agenten abgeben.
-Standardfragen beantwortet Lumi auch ohne Modell. Heute zeigt „Als Nächstes“.
+Neu: Lumi wird jetzt mit einem festen Zertifikat signiert. Freigaben (Musik, Einkreisen, Bedienungshilfen) bleiben nach Updates erhalten. Einmalig nach diesem Update noch neu freigeben.
+Agenten: „Verlauf leeren“ entfernt beendete Läufe. In der Aufgabe siehst du den Fortschritt des Agenten und springst mit „Im Agenten ansehen“ direkt zum Lauf.

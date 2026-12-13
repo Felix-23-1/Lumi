@@ -141,6 +141,8 @@ enum VaultFolderLogic {
   /// Fehlermeldung für den Lumi-Ordner: Unterordner, nicht der ganze Vault.
   static func memoryFolderError(chosen: String, vault: String) -> String? {
     guard let rel = relativePath(chosen: chosen, vault: vault) else { return outside }
+    // Der Vault selbst ist kein Lumi-Ordner: „Wählen“ im Startordner des Dialogs ergibt genau das.
+    if rel.isEmpty { return "Du hast den ganzen Vault gewählt. Wähle einen Unterordner, z. B. „Lumi“ (im Dialog kannst du ihn neu anlegen)." }
     return ObsidianLogic.writeFolderError(rel)
   }
 

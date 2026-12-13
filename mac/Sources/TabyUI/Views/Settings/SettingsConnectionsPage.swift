@@ -117,6 +117,7 @@ struct ObsidianCard: View {
   let onChoose: () -> Void
   let onSave: () -> Void
   @State private var folderError: String?
+  @State private var folderDone: String?
   @State private var confirmDisconnect = false
 
   private var connected: Bool { ObsidianLogic.isConnected(path: form.markdownVaultPath) }
@@ -171,6 +172,7 @@ struct ObsidianCard: View {
       Text("Nur Unterordner dieses Vaults. Ordner außerhalb und Verknüpfungen nach außen werden abgelehnt.")
         .font(.system(size: 12)).foregroundStyle(Theme.tertiary).fixedSize(horizontal: false, vertical: true)
       if let folderError { Banner(symbol: "exclamationmark.triangle.fill", text: folderError, tint: Theme.warn) }
+      if let folderDone { Banner(symbol: "checkmark.circle", text: folderDone, tint: Theme.accent) }
       RuhigCap(text: "Gedächtnis und Ablegen").padding(.top, 8)
       PillToggle(title: "Gedächtnis nutzen", isOn: $form.vaultMemory)
       caption("Lumi merkt sich Fakten und Abläufe aus euren Gesprächen und liest sie beim nächsten Mal wieder ein. Gilt für Chat und Agenten. Erinnerungen und Skills legt Lumi ohne Nachfrage an, du kannst jede löschen.")
@@ -205,17 +207,19 @@ struct ObsidianCard: View {
 
   private func chooseNotesFolder() {
     guard let url = VaultFolderPanel.pick(vault: form.markdownVaultPath, prompt: "Als Notizen-Ordner") else { return }
-    if let e = VaultFolderLogic.notesFolderError(chosen: url.path, vault: form.markdownVaultPath) { folderError = e; return }
+    if let e = VaultFolderLogic.notesFolderError(chosen: url.path, vault: form.markdownVaultPath) { folderError = e; folderDone = nil; return }
     folderError = nil
     form.vaultNotesFolder = VaultFolderLogic.relativePath(chosen: url.path, vault: form.markdownVaultPath) ?? ""
+    folderDone = "Notizen-Ordner: \(VaultFolderLogic.notesFolderLabel(form.vaultNotesFolder))"
     onSave()
   }
 
   private func chooseMemoryFolder() {
     guard let url = VaultFolderPanel.pick(vault: form.markdownVaultPath, prompt: "Als Lumi-Ordner") else { return }
-    if let e = VaultFolderLogic.memoryFolderError(chosen: url.path, vault: form.markdownVaultPath) { folderError = e; return }
+    if let e = VaultFolderLogic.memoryFolderError(chosen: url.path, vault: form.markdownVaultPath) { folderError = e; folderDone = nil; return }
     folderError = nil
     form.vaultWriteFolder = VaultFolderLogic.relativePath(chosen: url.path, vault: form.markdownVaultPath) ?? form.vaultWriteFolder
+    folderDone = "Lumi-Gedächtnis-Ordner: \(form.vaultWriteFolder)"
     onSave()
   }
 }

@@ -223,6 +223,10 @@ extension CoreServices {
   }
   
   public func startAgentRun(prompt rawPrompt: String, directory rawDirectory: String) async -> ToolResult<AgentRun> {
+    await startAgentRun(prompt: rawPrompt, directory: rawDirectory, taskId: nil)
+  }
+
+  func startAgentRun(prompt rawPrompt: String, directory rawDirectory: String, taskId: String?) async -> ToolResult<AgentRun> {
     let prompt = rawPrompt.trimmingCharacters(in: .whitespacesAndNewlines)
     if let problem = HarnessRules.promptProblem(prompt) { return .failure(code: "INVALID", error: problem) }
     let dir = URL(fileURLWithPath: rawDirectory).standardizedFileURL.resolvingSymlinksInPath().path
@@ -244,7 +248,7 @@ extension CoreServices {
     case .success(let r): (proc, minutes) = r
     case .failure(let f): return .failure(code: f.code, error: f.message)
     }
-    var run = AgentRun(id: UUID().uuidString, prompt: prompt, directory: dir, startedAt: LocalTime.format(clock.now()))
+    var run = AgentRun(id: UUID().uuidString, prompt: prompt, directory: dir, startedAt: LocalTime.format(clock.now()), taskId: taskId)
     run.append(.user, prompt)
     agentBook.add(run, proc)
     reserved = false
@@ -324,6 +328,9 @@ extension CoreServices {
     book.release(id, proc)
     emit(.stateChanged)
     if !stopped, let run = book.runs.first(where: { $0.id == id }) {
+      if run.taskId != nil { await taskAgentFinished(run) }
+      // Bei einer Aufgabe meldet „abhaken?“ das Ende; nur ein Fehlschlag meldet sich wie bisher.
+      if run.taskId != nil, run.status == .done { return }
       let last = run.messages.last { $0.kind == .user }?.text ?? run.prompt
       let first = last.split(whereSeparator: \.isNewline).first.map(String.init) ?? last
       emit(.flash(TabyNotification(title: run.status == .done ? "Agent fertig" : "Agent gescheitert",

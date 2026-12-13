@@ -694,5 +694,5 @@ enum HarnessChecks {
       try expect(r < args.count - 2)
       _ = await settled(svc3, good.id)
     },
-  ] }
+  ] + TaskAgentChecks.cases }
 }

@@ -1601,7 +1601,7 @@ enum ViewSnapshots {
     } + PackageFourChecks.snapshots + TodayTimelineChecks.snapshots + MeetingPrepChecks.snapshots + ListeningChecks.snapshots + ListenRingChecks.snapshots + MailChecks.snapshots + NetworkChecks.snapshots + NetworkProUIChecks.snapshots + MusicChecks.snapshots + onboardingSpecs
       + noteSnapshots + ViewChecks.planPickerSnapshots + settingsWindowSnapshots + settingsPageSnapshots + settingsAgentsSnapshots + modelListSnapshots + settingsRhythmSnapshots
       + ViewSupportChecks.snapshots
-      + TaskNotesChecks.snapshots + TaskStatusChecks.snapshots + TagChecks.snapshots + NoteEditorChecks.snapshots + DrivesChecks.snapshots + HandbookChecks.snapshots + AgentBotChecks.snapshots + NoteFilterChecks.snapshots + TaskCategoryChecks.snapshots + PrivacyViewChecks.snapshots + ObsidianChecks.snapshots + ConnectionHubViewChecks.snapshots
+      + TaskNotesChecks.snapshots + TaskAgentUIChecks.snapshots + TaskStatusChecks.snapshots + TagChecks.snapshots + NoteEditorChecks.snapshots + DrivesChecks.snapshots + HandbookChecks.snapshots + AgentBotChecks.snapshots + NoteFilterChecks.snapshots + TaskCategoryChecks.snapshots + PrivacyViewChecks.snapshots + ObsidianChecks.snapshots + ConnectionHubViewChecks.snapshots
       + UpdatesPageChecks.snapshots
       + NotionAccountViewChecks.snapshots + ExplainChecks.snapshots + NotionStatusMapChecks.snapshots + NotionSectionChecks.snapshots
       + ShareSnapshots.all + MicrosoftSnapshots.all + WindowSnapshots.all + AgentChatPreview.snapshots

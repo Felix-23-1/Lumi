@@ -1278,6 +1278,7 @@ struct TaskRow: View {
   @State private var pickedTime: Date
   @State private var recurrenceDraft: TaskRecurrence?
   @State private var expanded: Bool
+  @AppStorage("lumi.agent.directory") private var agentDirectory = ""
   @FocusState private var focused: Bool
   /// Alle Notizen; die Zeile zeigt die dieser Aufgabe zugeordneten.
   let notes: [Note]
@@ -1470,6 +1471,7 @@ struct TaskRow: View {
             }
             .padding(.leading, 34)
           }
+          if !task.done && !isNotion { agentLine.padding(.leading, 34) }
           TagEditor(tags: task.tags, known: knownTags, onChange: setTags)
             .padding(.leading, 34)
           TaskNotesDetail(task: task, notes: linkedNotes)
@@ -1496,6 +1498,32 @@ struct TaskRow: View {
     .accessibilityAction(named: "Löschen") { Task { _ = await ViewActions.deleteTask(model, id: task.id) } }
   }
 
+  /// Neuester Agentenlauf dieser Aufgabe (nur aus dieser Sitzung).
+  private var agentRun: AgentRun? { model.state?.agentRuns.last { $0.taskId == task.id } }
+
+  /// „Vom Agenten erledigen lassen“: Projekt wie in der Agentenansicht; läuft er, steht nur der Stand da.
+  @ViewBuilder private var agentLine: some View {
+    if agentRun?.isRunning == true {
+      RuhigMeta(text: "Agent arbeitet daran …", dot: .accent)
+    } else {
+      HStack(spacing: 10) {
+        Button { handOver() } label: { Label("Vom Agenten erledigen lassen", systemImage: "sparkles").lineLimit(1) }
+          .buttonStyle(RuhigButtonStyle())
+          .fixedSize()
+          .help("Titel und Notizen gehen als Auftrag an den Agenten; das Ergebnis steht danach in den Notizen")
+        if agentRun?.status == .failed { RuhigMeta(text: "Der letzte Lauf ist gescheitert", dot: .warn) }
+      }
+    }
+  }
+
+  private func handOver() {
+    let dir = AgentRunLogic.currentFolder(agentDirectory)
+    Task {
+      let r = await (model.services as? TaskAgentServices)?.handOverTask(task.id, directory: dir)
+      _ = await ViewActions.finish(model, r == nil ? "Der Agent ist hier nicht verfügbar." : r?.errorMessage, success: .itemAdded)
+    }
+  }
+
   private func startFocus() {
     Task {
       _ = await ViewActions.finish(model, await model.services.startFocus(taskId: task.id, minutes: nil).errorMessage, success: .itemAdded)
@@ -1506,6 +1534,7 @@ struct TaskRow: View {
   /// Aktionen der Zeile für „···“, Kontextmenü und Bedienhilfen.
   @ViewBuilder private var rowActions: some View {
     if !task.done { Button("Jetzt beginnen") { startFocus() } }
+    if !task.done && !isNotion && agentRun?.isRunning != true { Button("Vom Agenten erledigen lassen") { handOver() } }
       if !isNotion { Menu("Kategorie") { categoryItems } }
     Menu("In Ordner verschieben") {
       ForEach(folderList) { f in

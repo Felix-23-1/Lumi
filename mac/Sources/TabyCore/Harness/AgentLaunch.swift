@@ -49,7 +49,7 @@ public enum AgentLaunch {
 
   /// `workspace` = aufgelöster Lumi-Ordner; nur er bekommt `--add-dir` und Schreibrecht in der Sandbox.
   public static func claude(_ cfg: AgentConfig, prompt: String, directory: String, workspace: String, key: String?,
-                            resume: String? = nil) -> Result<Plan, LaunchProblem> {
+                            resume: String? = nil, memoryDir: String? = nil) -> Result<Plan, LaunchProblem> {
     func problem(_ m: String) -> Result<Plan, LaunchProblem> { .failure(LaunchProblem(message: m)) }
     if cfg.kind == .codex { return problem("Codex kann Lumi noch nicht starten. Wähle Claude Code.") }
 
@@ -74,8 +74,13 @@ public enum AgentLaunch {
     if !deny.isEmpty { args += ["--disallowedTools"] + deny }
 
     // `cfg.allowedDirs` wirkt absichtlich nicht mehr: Agenten arbeiten nur im Lumi-Ordner (Entscheidung des Nutzers).
-    let dirs = [workspace]
+    var dirs = [workspace]
     args += ["--add-dir", workspace]
+    // Gedächtnis: der Lumi-Ordner im Vault bekommt als Einziges zusätzlich Schreibrecht.
+    if let memoryDir, !memoryDir.isEmpty, memoryDir != workspace {
+      dirs.append(memoryDir)
+      args += ["--add-dir", memoryDir]
+    }
 
     var settings: [String: Any] = [:]
     var perms: [String: Any] = [:]

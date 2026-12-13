@@ -83,7 +83,9 @@ extension CoreServices {
     let mcpRoutes = await mcpRoutesForTurn(s.mcpServers)
     let offered = ToolRegistry.definitions + modToolDefs() + [ModRuntime.createModTool, SkillCreation.tool] + mailToolDefs() + connectorToolDefs()
       + CoreServices.timerSearchToolDefs + filesToolDefs() + PrivateListTools.definitions + mcpToolDefs(mcpRoutes)
-      + vaultToolDefs + secretToolDefs + connectionToolDefs()
+      + vaultToolDefs + vaultMemoryToolDefs + secretToolDefs + connectionToolDefs()
+    // Fremder Text in einem Werkzeug-Ergebnis dieses Turns sperrt Skills, Erinnerungen und Ablage ohne Nachfrage.
+    let taint = TurnTaint()
     let access = s.connections.telegramAccess
     let run: AgentToolExecutor = { [weak self] name, argsJson in
         if name.hasPrefix(MCPToolPolicy.prefix), let self, let route = MCPManager.shared.route(named: name) {
@@ -93,6 +95,8 @@ extension CoreServices {
         }
         if let self, let out = await self.privateListTool(name, argsJson) { return out.jsonString() }
         if let self, let out = await self.timerSearchTool(name, argsJson) { return out.jsonString() }
+        if let self, let out = await self.vaultMemoryTool(name, argsJson, foreign: taint.foreign) { return out.jsonString() }
+        if let self, let out = await self.vaultAutoSaveTool(name, argsJson, foreign: taint.foreign) { return out.jsonString() }
         if let self, let out = self.vaultTool(name, argsJson) { return out.jsonString() }
         if let self, let out = await self.filesTool(name, argsJson) { return out.jsonString() }
         if let self, let out = await self.connectorTool(name, argsJson) { return out.jsonString() }
@@ -170,6 +174,13 @@ extension CoreServices {
       },
       getMemories: { [store] in (try? store.memories.list()) ?? [] }, workSettings: s)
     deps.conversationNotes = conversationNotesForPrompt()
+    deps.skillIndex = skillIndexForPrompt()
+    let inner = deps.executeTool
+    deps.executeTool = { [weak self] name, argsJson in
+      let out = try await inner(name, argsJson)
+      await self?.noteForeignContent(taint, name: name, argsJson: argsJson, result: out)
+      return out
+    }
     // Werkzeuge können gelaufen sein – in jedem Fall neu abgleichen.
     defer { changed() }
     do {

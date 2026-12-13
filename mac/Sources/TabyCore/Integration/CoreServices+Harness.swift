@@ -189,7 +189,11 @@ extension CoreServices {
     }
     // Die Startoptionen kommen aus den Einstellungen; „--“ vor dem Auftrag bleibt (ein Auftrag mit „-“ ist nie eine Option).
     let plan: AgentLaunch.Plan
-    switch AgentLaunch.claude(cfg, prompt: prompt, directory: dir, workspace: agentWorkspace.path, key: key, resume: resume) {
+    // Mit „Gedächtnis“: Lumi-Ordner freigeben, beim ersten Start die Skill-/Erinnerungsliste an den Auftrag hängen.
+    let memoryDir = agentMemoryDirectory()
+    let launchPrompt = (memoryDir != nil && resume == nil) ? prompt + "\n\n" + agentMemoryNote(directory: memoryDir ?? "") : prompt
+    switch AgentLaunch.claude(cfg, prompt: launchPrompt, directory: dir, workspace: agentWorkspace.path, key: key, resume: resume,
+                              memoryDir: memoryDir) {
     case .success(let p): plan = p
     case .failure(let p): return .failure(.init(code: "INVALID", message: p.message))
     }

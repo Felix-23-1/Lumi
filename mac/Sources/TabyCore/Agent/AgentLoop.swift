@@ -29,6 +29,8 @@ public struct AgentDeps {
   public var workSettings: TabySettings?
   /// Titel und erste Zeilen der letzten Gesprächs-Zusammenfassungen (Obsidian-Gedächtnis); leer = keine.
   public var conversationNotes: String = ""
+  /// Eine Zeile je Skill und Erinnerung aus dem Lumi-Ordner (gedeckelt); leer = keine.
+  public var skillIndex: String = ""
 
   public init(llm: LlmClient, tools: [ToolDef], executeTool: @escaping AgentToolExecutor,
               personality: Personality, customInstructions: String,
@@ -106,7 +108,8 @@ public enum AgentLoop {
         content: SystemPrompt.build(
           clock: deps.clock, personality: deps.personality,
           customInstructions: deps.customInstructions, overview: overview, memories: memories,
-          settings: deps.workSettings, conversationNotes: deps.conversationNotes))
+          settings: deps.workSettings, conversationNotes: deps.conversationNotes,
+          skillIndex: deps.skillIndex))
 
       let request = [system] + trimHistory(conversation, limit: historyLimit)
       let message: ChatMessage

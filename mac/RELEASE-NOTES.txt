@@ -1,5 +1,5 @@
-Neu: Lumi arbeitet mit. Heute zeigt „Als Nächstes · Starten“, der Tagesstart schlägt einen Plan vor, der Feierabend Lücken für morgen.
-Terminvorschläge aus Mails werden zur Karte mit Konfliktprüfung und freier Ausweichzeit. Nach Terminen: erkannte Aufgaben mit Zitat.
-Lumi meldet sich seltener und nie im Fokus, lernt aus Verschiebungen und echten Dauern.
-Ohne KI beantwortet der Chat: heute, Woche, Konflikte, was jetzt, freie Zeit.
-Aufgaben kannst du an einen Agenten abgeben. Die Figur lebt nur noch im Chat.
+Neu: Die Seitenspalte zeigt oben einen Tagesstatus: offene Aufgaben, Überfälliges in Rot, Fokus- und Timer-Restzeit, ob ein Agent auf dich wartet. Ein Klick springt zur passenden Seite.
+Die Figur lebt nur noch im Chat und bei den Agenten, in der Lichtfarbe deines Themas. Lumi sagt im Chat, was sie tut; Fehler stehen im Verlauf mit „Nochmal versuchen“.
+Beispiele im leeren Chat sind jetzt Chips.
+Aufgaben kannst du an einen Agenten abgeben.
+Standardfragen beantwortet Lumi auch ohne Modell. Heute zeigt „Als Nächstes“.

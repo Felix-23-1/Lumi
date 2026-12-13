@@ -42,6 +42,8 @@ public final class AppModel: ObservableObject {
   @Published public var focusedNoteId: String?
   /// Aufgabe, die der Reiter „Aufgaben“ beim Öffnen zeigen soll (z. B. aus der Suche): Filter weg, hinscrollen, kurz hervorheben.
   @Published public var focusedTaskId: String?
+  /// Vault-Datei (Pfad relativ zum Vault), die der Obsidian-Reiter beim Öffnen lesen soll.
+  @Published public var focusedVaultPath: String?
   @Published public private(set) var flashSerial = 0
   /// Modell denkt gerade (Chat) — das Maskottchen denkt mit.
   @Published public var isThinking = false
@@ -290,6 +292,17 @@ public final class AppModel: ObservableObject {
     react(decision.behavior == .allow ? .celebrate : .itemDeleted)
   }
 
+  /// Öffnet, was Lumi zeigt: den passenden Reiter mit Fokus, Dateien im Finder.
+  public func show(_ t: ShowTarget) {
+    switch t.kind {
+    case .task: focusedTaskId = t.id; onOpenTab?(.tasks)
+    case .note: focusedNoteId = t.id; onOpenTab?(.notes)
+    case .event: onOpenTab?(.calendar)
+    case .vaultNote: focusedVaultPath = t.id; onOpenTab?(.notes)
+    case .file: NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: t.id)])
+    }
+  }
+
   private func handle(_ event: AppEvent) {
     switch event {
     case .stateChanged:
@@ -302,6 +315,8 @@ public final class AppModel: ObservableObject {
       agentRequests = [req]
     case .agentRequestClosed(let id):
       agentRequests.removeAll { $0.id == id }
+    case .showItem(let target):
+      show(target)
     case .flash(let n):
       flash = n
       flashSerial += 1

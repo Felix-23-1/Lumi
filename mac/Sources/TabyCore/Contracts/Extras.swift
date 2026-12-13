@@ -35,6 +35,17 @@ public struct SearchHit: Codable, Equatable, Identifiable, Sendable {
   }
 }
 
+/// Etwas, das Lumi dem Nutzer zeigt („Zeig mir die Notiz …“): Aufgabe, Notiz, Termin, Vault-Datei oder Datei.
+/// `id` = Aufgaben-/Notiz-/Termin-Kennung, bei `.vaultNote` der Pfad relativ zum Vault, bei `.file` der absolute Pfad.
+/// `title` setzt immer der Kern aus den gespeicherten Daten, nie das Modell.
+public struct ShowTarget: Codable, Equatable, Sendable {
+  public enum Kind: String, Codable, Sendable { case task, note, event, vaultNote, file }
+  public var kind: Kind
+  public var id: String
+  public var title: String
+  public init(kind: Kind, id: String, title: String) { self.kind = kind; self.id = id; self.title = title }
+}
+
 public struct BackupInfo: Codable, Equatable, Identifiable, Sendable {
   /// Dateiname, z. B. "taby-2026-10-15-0830.sqlite".
   public var name: String

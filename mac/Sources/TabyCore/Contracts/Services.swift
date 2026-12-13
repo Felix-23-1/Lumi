@@ -377,6 +377,8 @@ public enum AppEvent: Equatable, Sendable {
   case briefingReady(Briefing)
   case agentRequest(AgentPermissionRequest)
   case agentRequestClosed(id: String)
+  /// Lumi zeigt etwas: die Oberfläche öffnet es (Reiter, Notiz, Aufgabe, Datei im Finder).
+  case showItem(ShowTarget)
   /// Erinnerung/Benachrichtigung: die Insel poppt kurz auf.
   case flash(TabyNotification)
   /// Das Modell möchte etwas löschen – Bestätigung nötig (Insel öffnet sich).

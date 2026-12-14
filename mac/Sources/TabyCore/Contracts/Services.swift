@@ -219,8 +219,14 @@ public struct PendingConfirmation: Codable, Equatable, Identifiable, Sendable {
   public var createdAt: String
   /// Vollständige (bereinigte) Werte, die ausgeführt würden; die Karte zeigt sie unter „Alles anzeigen“.
   public var detail: String?
-  public init(id: String, tool: String, summary: String, createdAt: String, detail: String? = nil) {
+  /// Lokale Zeit, ab der die Karte nicht mehr gilt (nil = läuft nicht ab).
+  public var expiresAt: String?
+  /// Nur harmlose Schreib-Werkzeuge: „Für dieses Gespräch erlauben“ ist möglich.
+  public var canRemember: Bool
+  public init(id: String, tool: String, summary: String, createdAt: String, detail: String? = nil,
+              expiresAt: String? = nil, canRemember: Bool = false) {
     self.id = id; self.tool = tool; self.summary = summary; self.createdAt = createdAt; self.detail = detail
+    self.expiresAt = expiresAt; self.canRemember = canRemember
   }
 }
 
@@ -791,6 +797,12 @@ public protocol TabyServices: AnyObject {
 
   /// Bestätigt bzw. verwirft eine vom Modell angefragte Lösch-Aktion.
   func confirmAction(_ id: String) async -> ToolResult<Empty>
+  /// Wie `confirmAction`; `rememberForChat` erlaubt dieses Werkzeug für den Rest des Gesprächs (nur bei `canRemember`).
+  func confirmAction(_ id: String, rememberForChat: Bool) async -> ToolResult<Empty>
+  /// Was Lumi getan hat, neueste zuerst (Seite „Was hat Lumi getan?“); läuft ohne Modell.
+  func listActivity(limit: Int) async -> [ActivityEntry]
+  /// Nimmt genau diese Aktivität zurück (nicht nur die letzte).
+  func undoActivity(_ id: String) async -> ToolResult<String>
   func rejectAction(_ id: String) async
 
   func agentsInstalled() async -> Bool
@@ -1013,6 +1025,46 @@ public struct AuditEntry: Codable, Equatable, Identifiable, Sendable {
     self.id = id; self.at = at; self.actor = actor; self.tool = tool; self.summary = summary
     self.confirmed = confirmed; self.ok = ok
   }
+}
+
+/// Woher eine Aktivität kam.
+public enum ActivitySource: String, Codable, Sendable { case chat, dayStart, agent, telegram, other }
+
+/// Ob und wie sich eine Aktivität zurücknehmen lässt (Seite „Was hat Lumi getan?“).
+public enum ActivityUndo: String, Codable, Sendable {
+  /// Jetzt rücknehmbar (Knopf „Rückgängig“).
+  case available
+  /// War rücknehmbar, das Zeitfenster ist vorbei.
+  case expired
+  /// Schon zurückgenommen (Zeile durchgestrichen).
+  case reverted
+  /// Gesendet (Mail, Nachricht): geht nicht, die Zeile sagt „gesendet“.
+  case sent
+  /// Geht (noch) nicht, z. B. Agentenlauf: nur Dateiliste.
+  case notPossible
+}
+
+/// Eine Zeile der Aktivität-Seite: nur Titel und Kurztext, nie Inhalte aus Mails oder Nachrichten.
+public struct ActivityEntry: Codable, Equatable, Identifiable, Sendable {
+  public var id: String
+  /// Lokale Zeit.
+  public var at: String
+  public var source: ActivitySource
+  public var text: String
+  public var undo: ActivityUndo
+  /// Nur bei Agentenläufen: geänderte Dateien.
+  public var files: [String]
+  public init(id: String, at: String, source: ActivitySource, text: String, undo: ActivityUndo, files: [String] = []) {
+    self.id = id; self.at = at; self.source = source; self.text = text; self.undo = undo; self.files = files
+  }
+}
+
+public extension TabyServices {
+  func listActivity(limit: Int) async -> [ActivityEntry] { [] }
+  func undoActivity(_ id: String) async -> ToolResult<String> {
+    .failure(code: "UNSUPPORTED", error: "Rückgängig ist hier nicht verfügbar.")
+  }
+  func confirmAction(_ id: String, rememberForChat: Bool) async -> ToolResult<Empty> { await confirmAction(id) }
 }
 
 public extension TabyServices {

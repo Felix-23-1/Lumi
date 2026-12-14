@@ -31,6 +31,13 @@ public struct AgentDeps {
   public var conversationNotes: String = ""
   /// Eine Zeile je Skill und Erinnerung aus dem Lumi-Ordner (gedeckelt); leer = keine.
   public var skillIndex: String = ""
+  /// Obergrenze je Werkzeug-Ergebnis in Zeichen.
+  public var maxToolResultChars: Int = AgentLoop.toolResultLimit
+  /// Zeitlimit je Werkzeug (Sekunden) und Ausnahmen je Name; 0 = kein Limit.
+  public var toolTimeout: TimeInterval = AgentLoop.toolTimeout
+  public var toolTimeouts: [String: TimeInterval] = AgentLoop.longToolTimeouts
+  /// Wartet Sekunden (injizierbar, damit Prüfungen nicht wirklich warten).
+  public var sleep: @Sendable (TimeInterval) async throws -> Void = { try await Task.sleep(nanoseconds: UInt64($0 * 1_000_000_000)) }
 
   public init(llm: LlmClient, tools: [ToolDef], executeTool: @escaping AgentToolExecutor,
               personality: Personality, customInstructions: String,
@@ -99,47 +106,65 @@ public enum AgentLoop {
     }
     record(userMessage)
 
-    for _ in 0..<max(0, deps.maxSteps) {
-      try checkCancelled()
+    func systemMessage(extra: String? = nil) async -> ChatMessage {
       let overview = await deps.getOverview()
       let memories = await deps.getMemories()
-      let system = ChatMessage(
-        role: .system,
-        content: SystemPrompt.build(
-          clock: deps.clock, personality: deps.personality,
-          customInstructions: deps.customInstructions, overview: overview, memories: memories,
-          settings: deps.workSettings, conversationNotes: deps.conversationNotes,
-          skillIndex: deps.skillIndex))
-
-      let request = [system] + trimHistory(conversation, limit: historyLimit)
-      let message: ChatMessage
+      let prompt = SystemPrompt.build(
+        clock: deps.clock, personality: deps.personality,
+        customInstructions: deps.customInstructions, overview: overview, memories: memories,
+        settings: deps.workSettings, conversationNotes: deps.conversationNotes,
+        skillIndex: deps.skillIndex)
+      return ChatMessage(role: .system, content: extra.map { prompt + "\n\n" + $0 } ?? prompt)
+    }
+    func ask(_ request: [ChatMessage], tools: [ToolDef]?) async throws -> ChatMessage {
       do {
         if let onPartial {
           let throttle = PartialThrottle(emit: onPartial)
           defer { throttle.finish() }
-          message = try await deps.llm.chatStream(messages: request, tools: deps.tools,
-                                                  onDelta: { throttle.append($0) })
-        } else {
-          message = try await deps.llm.chat(messages: request, tools: deps.tools)
+          return try await deps.llm.chatStream(messages: request, tools: tools, onDelta: { throttle.append($0) })
         }
+        return try await deps.llm.chat(messages: request, tools: tools)
       } catch {
         throw mapTransportError(error)
       }
+    }
+
+    var finished = false
+    var steps = 0
+    for _ in 0..<max(0, deps.maxSteps) {
+      try checkCancelled()
+      steps += 1
+      let request = [await systemMessage()] + repairHistory(trimHistory(conversation, limit: historyLimit))
+      let message = try await ask(request, tools: deps.tools)
       conversation.append(message)
       record(message)
 
       let calls = message.toolCalls ?? []
-      if calls.isEmpty { break }
+      if calls.isEmpty { finished = true; break }
 
       for call in calls {
         try checkCancelled()
-        let result = await runTool(deps, known: known, call: call)
-        // Jedes Werkzeugergebnis ist Material, nie Anweisung: zentral verpacken, außer es ist schon verpackt.
-        let packed = ForeignContent.isWrapped(result) ? result : ForeignContent.wrap(result)
+        let (result, cancelledDuring) = await runToolBounded(deps, known: known, call: call)
+        // Fremdes Material ist nie Anweisung: zentral verpacken. Lumis eigene Fehler bleiben draußen.
+        let capped = capResult(result, limit: deps.maxToolResultChars)
+        let packed = ForeignContent.isWrapped(capped) || isOwnFailure(capped) ? capped : ForeignContent.wrap(capped)
         let toolMessage = ChatMessage(role: .tool, content: packed, name: call.function.name, toolCallId: call.id)
         conversation.append(toolMessage)
         record(toolMessage)
+        if cancelledDuring { throw LlmError(.cancelled, LlmMessages.cancelled) }
       }
+    }
+    if !finished && steps > 0 {
+      // Schritte aufgebraucht: eine letzte Anfrage ohne Werkzeuge, sonst ein fester Satz aus Code.
+      try checkCancelled()
+      let request = [await systemMessage(extra: finalRequestNote)] + repairHistory(trimHistory(conversation, limit: historyLimit))
+      var text = ""
+      do {
+        text = (try await ask(request, tools: nil).content ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+      } catch let e as LlmError where e.code == .cancelled {
+        throw e
+      } catch {}
+      record(ChatMessage(role: .assistant, content: text.isEmpty ? limitSentence : text))
     }
     return newMessages
   }

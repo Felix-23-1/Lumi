@@ -61,7 +61,7 @@ extension CoreServices {
     defer { chatInFlight = false }
     let user = ChatMessage(role: .user, content: text)
     if limitReached { throw LlmError(.quota, Self.limitMessage) }
-    guard let llm = llmClient() else {
+    guard let baseLlm = llmClient() else {
       // Ohne Einwilligung kommt nichts an den Chat-Verlauf: die Nachricht wird erst nach „Einverstanden“ gesendet.
       if PrivacyGate.needsConsent(settings, model: settings.llmModel) {
         throw LlmError(.unknown, PrivacyGate.consentCode)
@@ -74,10 +74,19 @@ extension CoreServices {
       emit(.stateChanged)
       return [user, reply]
     }
-    if let http = llm as? HttpLlmClient { http.attachedImages = images }
+    if let http = baseLlm as? HttpLlmClient { http.attachedImages = images }
+    // Bei 429/5xx zweimal mit Pause wiederholen, dann das günstige Modell (gleicher Anbieter, gleiche
+    // Einwilligung; cheapLlmClient achtet auf Nur-lokal und PrivacyGate). Apple Intelligence bleibt für sich.
+    var fallbackLlm: LlmClient?
+    if baseLlm is HttpLlmClient, !settings.briefingModel.isEmpty, settings.briefingModel != settings.llmModel {
+      fallbackLlm = cheapLlmClient()
+    }
+    let llm: LlmClient = baseLlm is HttpLlmClient
+      ? RetryingLlmClient(primary: baseLlm, fallback: fallbackLlm, pauses: options.llmRetryPauses, sleep: options.llmSleep)
+      : baseLlm
     // Verlauf mit Dateinamen (find_files) geht nur an Apple Intelligence, nie an ein Cloud-Modell.
     let stored = (try? store.messages.list(limit: Self.historyLimit)) ?? []
-    let history = llm is AppleIntelligenceClient ? stored : FileSearch.cloudHistory(stored)
+    let history = baseLlm is AppleIntelligenceClient ? stored : FileSearch.cloudHistory(stored)
     let s = settings
     let ctx = toolContext(actor: .assistant)
     let mcpRoutes = await mcpRoutesForTurn(s.mcpServers)

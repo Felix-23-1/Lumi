@@ -12,6 +12,8 @@ public enum ToolRegistry {
     + FreeTimeTools.defs + JobTools.defs + MemoryTools.defs + PostponeTools.defs + AssistantTools.defs
     + ContactTools.defs
 
+  static let definitionsByName: [String: ToolDef] = Dictionary(definitions.map { ($0.name, $0) }, uniquingKeysWith: { a, _ in a })
+
   static let handlers: [String: ToolHandler] = {
     var h: [String: ToolHandler] = [:]
     for part in [OverviewTools.handlers, TaskTools.handlers, NoteTools.handlers,
@@ -67,6 +69,11 @@ public enum ToolRegistry {
       log(ctx, name, args, ok: false, error: error)
       return ToolJSON.failure(code: "READ_ONLY", error: error)
     }
+    // Modell-Aufrufe werden am Schema gemessen; Aufrufe der Oberfläche (Nutzer) baut der Code selbst.
+    if ctx.actor != .user, let def = definitionsByName[name], let problem = SchemaCheck.validate(args, schema: def.parameters) {
+      log(ctx, name, args, ok: false, error: problem)
+      return ToolJSON.failure(code: "INVALID_ARGS", error: problem)
+    }
     do {
       let parsed = try ToolArgs.from(args)
       let result = try await handler(ctx, parsed)
@@ -91,7 +98,13 @@ public enum ToolRegistry {
     let trimmed = argumentsJSON.trimmingCharacters(in: .whitespacesAndNewlines)
     if trimmed.isEmpty { return await execute(name: name, args: [:], ctx: ctx) }
     guard let args = JSONValue.parse(trimmed) else {
-      let error = "Argumente sind kein gültiges JSON"
+      var error = "Argumente sind kein gültiges JSON"
+      if trimmed.filter({ $0 == "{" }).count > trimmed.filter({ $0 == "}" }).count {
+        error += " (sie wirken abgeschnitten: Klammer nicht geschlossen; kürzer fassen)"
+      }
+      if let schema = definitionsByName[name]?.parameters, case let shape = SchemaCheck.shape(schema), !shape.isEmpty {
+        error += ". Erwartet: \(shape)"
+      }
       log(ctx, name, .string(argumentsJSON), ok: false, error: error)
       return ToolJSON.failure(code: "INVALID_ARGS", error: error)
     }

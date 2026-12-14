@@ -24,6 +24,7 @@ enum LlmMessages {
   static let network = "Keine Verbindung zum Modell möglich. Netzwerk oder Endpunkt prüfen."
   static let badResponse = "Unerwartete Antwort vom Modell."
   static let cancelled = "Anfrage abgebrochen."
+  static let truncated = "Die Antwort des Modells wurde abgeschnitten (Längenlimit erreicht). Bitte kürzer fragen oder ein Modell mit größerem Limit wählen."
   static let invalidUrl = "Ungültige Endpunkt-URL. Bitte in den Einstellungen prüfen."
   static func unknown(status: Int) -> String { "Unbekannter Fehler beim Aufruf des Modells (HTTP \(status))." }
 }
@@ -112,7 +113,9 @@ public final class HttpLlmClient: LlmClient, @unchecked Sendable {
     guard let json = JSONValue.parse(text) else {
       throw LlmError(.badResponse, LlmMessages.badResponse)
     }
-    let message = try Self.normalizeMessage(json["choices"]?.arrayValue?.first?["message"])
+    let choice = json["choices"]?.arrayValue?.first
+    let message = try Self.handleLength(try Self.normalizeMessage(choice?["message"]),
+                                        finishReason: choice?["finish_reason"]?.stringValue)
     if let usage = Self.usage(from: json, configuredModel: config.model) {
       onUsage?(usage)
     }
@@ -266,6 +269,21 @@ public final class HttpLlmClient: LlmClient, @unchecked Sendable {
       })
     }
     return .object(o)
+  }
+
+  /// Bei `finish_reason == "length"`: Aufrufe mit halben Argumenten fallen weg, der Text bekommt einen Hinweis;
+  /// bleibt nichts Brauchbares, ist es ein Fehler. Sonst unverändert.
+  static func handleLength(_ message: ChatMessage, finishReason: String?) throws -> ChatMessage {
+    guard finishReason == "length" else { return message }
+    let all = message.toolCalls ?? []
+    let complete = all.filter { JSONValue.parse($0.function.arguments)?.objectValue != nil }
+    let hasText = !(message.content ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    if complete.isEmpty && !hasText { throw LlmError(.badResponse, LlmMessages.truncated) }
+    if !all.isEmpty && complete.count == all.count { return message }
+    var out = message
+    out.toolCalls = complete.isEmpty ? nil : complete
+    if complete.isEmpty { out.content = (message.content ?? "") + "\n\n[Antwort abgeschnitten: Längenlimit des Modells erreicht.]" }
+    return out
   }
 
   /// Wie TS `normalizeMessage`: nur role "assistant", content String oder nil,

@@ -15,6 +15,9 @@ struct ChatStreamAccumulator {
   /// Verbrauch aus dem letzten Stück (nur mit `stream_options.include_usage`).
   private(set) var usage: LlmUsage?
 
+  /// `finish_reason` des ersten Choice (z. B. "stop", "tool_calls", "length").
+  private(set) var finishReason: String?
+
   private var text = ""
   private var calls: [Int: PartialCall] = [:]
   private var sawData = false
@@ -40,6 +43,7 @@ struct ChatStreamAccumulator {
     }
     if let err = json["error"] { throw Self.streamError(err) }
     if let u = HttpLlmClient.usage(from: json, configuredModel: configuredModel) { usage = u }
+    if let reason = json["choices"]?.arrayValue?.first?["finish_reason"]?.stringValue { finishReason = reason }
     guard let delta = json["choices"]?.arrayValue?.first?["delta"] else { return nil }
 
     var piece: String?
@@ -68,7 +72,9 @@ struct ChatStreamAccumulator {
       guard let json = JSONValue.parse(rawLines.joined(separator: "\n")) else {
         throw LlmError(.badResponse, LlmMessages.badResponse)
       }
-      return try HttpLlmClient.normalizeMessage(json["choices"]?.arrayValue?.first?["message"])
+      let choice = json["choices"]?.arrayValue?.first
+      return try HttpLlmClient.handleLength(try HttpLlmClient.normalizeMessage(choice?["message"]),
+                                            finishReason: choice?["finish_reason"]?.stringValue)
     }
     var result: [ToolCall] = []
     for (_, call) in calls.sorted(by: { $0.key < $1.key }) {
@@ -77,8 +83,9 @@ struct ChatStreamAccumulator {
       }
       result.append(ToolCall(id: call.id, name: call.name, arguments: call.arguments.isEmpty ? "{}" : call.arguments))
     }
-    return ChatMessage(role: .assistant, content: text.isEmpty ? nil : text,
-                       toolCalls: result.isEmpty ? nil : result)
+    return try HttpLlmClient.handleLength(
+      ChatMessage(role: .assistant, content: text.isEmpty ? nil : text, toolCalls: result.isEmpty ? nil : result),
+      finishReason: finishReason)
   }
 
   /// Fehler mitten im Strom (`{"error":{...}}`) auf LlmError abbilden.

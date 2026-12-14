@@ -170,6 +170,9 @@ enum VaultMemory {
     guard let dir = lumiDirectory(root: root, folder: lumi), abs.hasPrefix(dir.path + "/"),
           VaultListing.isPlainRelative(String(abs.dropFirst(dir.path.count + 1))) else { throw UndoFailure.failed }
     let url = URL(fileURLWithPath: abs)
+    // Der Elternordner darf (nach Symlinks) nicht aus dem Lumi-Ordner führen, sonst träfe Schreiben/Löschen eine Datei außerhalb.
+    let parent = url.deletingLastPathComponent().resolvingSymlinksInPath().path
+    guard parent == dir.path || parent.hasPrefix(dir.path + "/") else { throw UndoFailure.failed }
     let fm = FileManager.default
     let type = (try? fm.attributesOfItem(atPath: abs))?[.type] as? FileAttributeType
     guard type == nil || type == .typeRegular else { throw UndoFailure.failed }
@@ -314,7 +317,8 @@ extension CoreServices {
   func noteForeignContent(_ taint: TurnTaint, name: String, argsJson: String, result: String) {
     if taint.foreign { return }
     let marked = result.contains(ForeignContent.open) || result.contains("untrusted_content")
-    let notes = name == "list_notes" || name == "search_notes"
+    // Tools, deren Ergebnis Text von Dritten enthält, ohne Marker (Betreffs, Termin-Titel, Nachrichten).
+    let notes = ["list_notes", "search_notes", "list_mails", "read_mail", "list_events", "list_messages"].contains(name)
     guard marked || notes else { return }
     if name == "read_vault_note" {
       let path = JSONValue.parse(argsJson.isEmpty ? "{}" : argsJson)?["path"]?.stringValue ?? ""

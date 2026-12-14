@@ -82,7 +82,9 @@ enum AgentLoopChecks {
                        memories: memories)
   }
 
-  static let suite = CheckSuite("AgentLoop", [
+  static let suite = CheckSuite("AgentLoop", baseCases + ToolCallHygieneChecks.cases)
+
+  static let baseCases: [CheckCase] = [
     CheckCase("Statussatz: Werkzeugname wird zu einem deutschen Satz, Erweiterungen vor Stichworten") {
       try expectEqual(ChatStep.sentence(tool: "add_task"), "Lumi legt die Aufgabe an …")
       try expectEqual(ChatStep.sentence(tool: "list_events"), "Lumi schaut in deinen Kalender …")
@@ -149,8 +151,8 @@ enum AgentLoopChecks {
       let result = try await AgentLoop.run(
         deps(llm, executeTool: { _, _ in #"{"ok":false,"code":"INVALID_ARGS","error":"title fehlt"}"# }),
         history: [], userText: "leg eine Aufgabe an")
-      try expectEqual(result.first { $0.role == .tool }?.content,
-                      ForeignContent.wrap(#"{"ok":false,"code":"INVALID_ARGS","error":"title fehlt"}"#))
+      // Lumis eigener Fehler steht bewusst außerhalb des Fremd-Blocks (Paket A, Fall 4).
+      try expectEqual(result.first { $0.role == .tool }?.content, #"{"ok":false,"code":"INVALID_ARGS","error":"title fehlt"}"#)
       try expectEqual(result.last, text("Welchen Titel soll die Aufgabe haben?"))
     },
     CheckCase("unbekanntes Werkzeug → UNKNOWN_TOOL, executeTool wird nicht aufgerufen") {
@@ -177,15 +179,17 @@ enum AgentLoopChecks {
       let llm = ScriptedLlmClient([.message(toolCallMessage("add_task", "{}"))])
       let result = try await AgentLoop.run(deps(llm), history: [], userText: "mach endlos weiter")
       try expectEqual(AgentLoop.maxSteps, 8)
-      try expectEqual(llm.requests.count, 8)
-      try expectEqual(result.filter { $0.role == .assistant }.count, 8)
+      // 8 Schritte plus die Abschluss-Anfrage ohne Werkzeuge (Paket A, Fall 2).
+      try expectEqual(llm.requests.count, 9)
+      try expect(llm.requests[8].tools == nil, "Abschluss-Anfrage ohne Werkzeuge")
+      try expectEqual(result.filter { $0.role == .assistant }.count, 9)
       try expectEqual(result.filter { $0.role == .tool }.count, 8)
     },
     CheckCase("maxSteps ist einstellbar") {
       let llm = ScriptedLlmClient([.message(toolCallMessage("add_task", "{}"))])
       var d = deps(llm); d.maxSteps = 3
       _ = try await AgentLoop.run(d, history: [], userText: "x")
-      try expectEqual(llm.requests.count, 3)
+      try expectEqual(llm.requests.count, 4, "3 Schritte plus Abschluss-Anfrage")
     },
     CheckCase("gibt LlmError (z. B. auth) an den Aufrufer weiter") {
       let llm = ScriptedLlmClient([.error(LlmError(.auth, LlmMessages.auth))])
@@ -501,7 +505,7 @@ enum AgentLoopChecks {
       try await Task.sleep(nanoseconds: 150_000_000)
       try expectEqual(out.value, ["a", "ab"])
     },
-  ])
+  ]
 }
 
 /// Fake mit Strom: pro Modellschritt Teiltexte und die fertige Nachricht.

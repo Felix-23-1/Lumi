@@ -119,6 +119,11 @@ public final class CoreServices: TabyServices {
     public var telegramBase = "https://api.telegram.org"
     /// Tailscale-Interfaces und erlaubter Bereich (Prüfungen setzen 127.0.0.1).
     public var tailnet = TailnetEnvironment()
+    /// Pausen vor den Wiederholungen bei 429/5xx (Sekunden) und das Warten selbst; Prüfungen setzen kurze bzw. keine.
+    public var llmRetryPauses: [TimeInterval] = [2, 6]
+    public var llmSleep: @Sendable (TimeInterval) async throws -> Void = {
+      try await Task.sleep(nanoseconds: UInt64($0 * 1_000_000_000))
+    }
 
     public init(databasePath: String? = nil, socketPath: String? = nil, relayPath: String? = nil,
                 claudeSettingsURL: URL = ClaudeHookInstaller.defaultSettingsURL, clock: Clock = SystemClock(),

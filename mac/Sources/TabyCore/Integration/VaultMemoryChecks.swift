@@ -319,14 +319,15 @@ enum VaultMemoryChecks {
         let pending = await svc.state().pendingConfirmations
         try expect(pending.isEmpty, "keine offene Bestätigung")
       },
-      CheckCase("Agent-Gedächtnis: Lumi-Ordner per --add-dir und Schreibrecht, Liste im Auftrag, nur mit Schalter und Vault") {
+      CheckCase("Agent-Gedächtnis: Lumi-Ordner per --add-dir, nur lesbar (kein Schreibrecht), Liste im Auftrag, nur mit Schalter und Vault") {
         let plan = AgentLaunch.claude(AgentConfig(), prompt: "x", directory: "/tmp", workspace: "/ws", key: nil, memoryDir: "/vault/Lumi")
         guard case .success(let p) = plan else { throw CheckFailure(message: "Plan", location: "VaultMemoryChecks") }
         let dirs = p.arguments.indices.filter { p.arguments[$0] == "--add-dir" }.map { p.arguments[$0 + 1] }
         try expectEqual(dirs, ["/ws", "/vault/Lumi"])
         let json = try expectNotNil(p.arguments.firstIndex(of: "--settings").map { p.arguments[$0 + 1] }, "Einstellungen")
         let parsed = try expectNotNil(JSONValue.parse(json), "Einstellungen als JSON")
-        try expectEqual(parsed["sandbox"]?["filesystem"]?["allowWrite"]?.arrayValue?.compactMap(\.stringValue), ["/ws", "/vault/Lumi"], "Schreibrecht nur dort")
+        // Ziel geändert (Paket 1, L7): der Gedächtnis-Ordner ist nur lesbar; Schreiben nur über Lumi-Werkzeuge.
+        try expectEqual(parsed["sandbox"]?["filesystem"]?["allowWrite"]?.arrayValue?.compactMap(\.stringValue), ["/ws"], "kein Schreibrecht im Gedächtnis")
         guard case .success(let base) = AgentLaunch.claude(AgentConfig(), prompt: "x", directory: "/tmp", workspace: "/ws", key: nil) else { throw CheckFailure(message: "Plan", location: "VaultMemoryChecks") }
         try expectEqual(base.arguments.filter { $0 == "--add-dir" }.count, 1, "ohne Gedächtnis nur der Arbeitsordner")
 
@@ -357,7 +358,8 @@ enum VaultMemoryChecks {
                    && prompt.contains(ForeignContent.open), "Liste im Auftrag, als Material")
         let settingsJson = try expectNotNil(on.args.firstIndex(of: "--settings").map { on.args[$0 + 1] }, "Einstellungen")
         let allowWrite = JSONValue.parse(settingsJson)?["sandbox"]?["filesystem"]?["allowWrite"]?.arrayValue?.compactMap(\.stringValue)
-        try expectEqual(allowWrite?.last, realLumi, "Schreibrecht im Sandkasten")
+        try expectEqual(allowWrite, [addDirs[0]], "Schreibrecht nur im Arbeitsordner, nicht im Gedächtnis")
+        try expect(allowWrite?.contains(realLumi) == false, "Gedächtnis nicht beschreibbar")
         let events = await svc.state().agentRuns
         try expectEqual(events.first?.prompt, "Schreib den Bericht", "Verlauf zeigt nur den Auftrag")
       },

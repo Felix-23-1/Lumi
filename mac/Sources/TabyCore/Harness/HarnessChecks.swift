@@ -61,6 +61,7 @@ enum HarnessChecks {
     opts.appleIntelligence = false
     opts.agentWorkspaceRoot = workspaceRoot
     opts.claudeLocator = locator
+    opts.claudeVersionReader = { _ in nil }   // nie ein echtes Programm nach der Version fragen
     opts.agentProcessFactory = { exe, args, dir, set, remove in
       launches.value.append(Launch(exe: exe, args: args, dir: dir, set: set, remove: remove))
       return process()
@@ -96,6 +97,7 @@ enum HarnessChecks {
                                     keyStore: InMemoryApiKeyStore(), systemNotifier: SinkNotifier(), plannerInterval: nil)
     opts.appleIntelligence = false
     opts.agentWorkspaceRoot = workspaceRoot
+    opts.claudeVersionReader = { _ in nil }
     opts.claudeLocator = { script }   // kein agentProcessFactory: der echte SystemAgentProcess startet das Skript
     let svc = try CoreServices(options: opts)
     let log = IntegrationEventLog()
@@ -365,31 +367,38 @@ enum HarnessChecks {
       try expect(a.contains("--model") && a[a.firstIndex(of: "--model")! + 1] == "opus", "Modell getrimmt")
       try expect(a[a.firstIndex(of: "--append-system-prompt")! + 1] == "Sei kurz.", "Systemprompt")
       let at = a.firstIndex(of: "--allowedTools")!
-      try expectEqual(Array(a[(at + 1)...].prefix(5)), ["Read", "Glob", "Grep", "WebFetch", "WebSearch"], "erlaubt")
+      try expectEqual(Array(a[(at + 1)...].prefix { !$0.hasPrefix("--") }), ["Read", "Glob", "Grep"], "erlaubt: Web nie pauschal")
       let dt = a.firstIndex(of: "--disallowedTools")!
       try expectEqual(Array(a[(dt + 1)...].prefix(2)), ["Agent", "Task"], "verboten (Unteragenten heißen Agent und Task)")
-      try expectEqual(Array(a.suffix(4)), ["--setting-sources", "user", "--", "Tu es"], "nur Nutzereinstellungen, vor „--“")
+      try expectEqual(Array(a.suffix(5)), ["--strict-mcp-config", "--setting-sources", "", "--", "Tu es"], "keine Einstellungsdateien, nur gewählte MCP, vor „--“")
       let allowedList = Array(a[(a.firstIndex(of: "--allowedTools")! + 1)...].prefix { !$0.hasPrefix("--") })
       try expect(!allowedList.contains("mcp__*"), "mcp nie in allowedTools")
       try expect(!a.contains("--max-budget-usd"), "Abo hat kein Budget")
       let json = a[a.firstIndex(of: "--settings")! + 1]
       let obj = try expectNotNil(try? JSONSerialization.jsonObject(with: Data(json.utf8)) as? [String: Any], "JSON")
       let perms = try expectNotNil(obj["permissions"] as? [String: Any], "permissions")
-      try expectEqual(perms["deny"] as? [String], AgentConfig.defaultDenyList, "deny aus der Liste")
-      try expectEqual(perms["ask"] as? [String], ["Edit", "Write", "NotebookEdit", "Bash", "mcp__*"], "ask")
+      // Ziel geändert: deny enthält die Liste des Nutzers und zusätzlich die Sperren für Zugangsdaten (Paket 1).
+      let deny = perms["deny"] as? [String] ?? []
+      try expectEqual(Array(deny.prefix(AgentConfig.defaultDenyList.count)), AgentConfig.defaultDenyList, "deny aus der Liste zuerst")
+      try expect(deny.contains("Read(~/.config/gh/**)") && deny.contains("Read(~/Library/Messages/**)"), "Zugangsdaten für das Read-Werkzeug gesperrt")
+      try expectEqual(perms["ask"] as? [String], ["Edit", "Write", "NotebookEdit", "Bash", "WebSearch", "mcp__*"], "ask (Suche fragt immer)")
       let sb = try expectNotNil(obj["sandbox"] as? [String: Any], "sandbox")
       try expectEqual(sb["enabled"] as? Bool, true)
       try expectEqual(sb["allowUnsandboxedCommands"] as? Bool, false)
-      try expectEqual((sb["filesystem"] as? [String: Any])?["denyRead"] as? [String],
-                      ["~/.ssh", "~/Library/Keychains", "~/.aws", "~/.gnupg"], "denyRead")
+      let denyRead = (sb["filesystem"] as? [String: Any])?["denyRead"] as? [String] ?? []
+      try expect(["~/.ssh", "~/Library/Keychains", "~/.aws", "~/.gnupg"].allSatisfy(denyRead.contains), "denyRead (alte Einträge bleiben)")
       var off = AgentConfig(sandbox: false, denyList: [" ", ""])
       off.toolRules = [:]
       let b = try plan(off).arguments
       try expect(b.contains("--settings"), "ask-Regeln bleiben")
       try expect(!(b[b.firstIndex(of: "--settings")! + 1]).contains("sandbox"), "ohne Sandbox")
-      try expect(!(b[b.firstIndex(of: "--settings")! + 1]).contains("deny"), "leere deny-Einträge fallen weg")
+      // Ziel geändert: leere Einträge fallen weiter weg; die Sperren für Zugangsdaten stehen immer in deny.
+      let offJson = b[b.firstIndex(of: "--settings")! + 1]
+      try expect(!offJson.contains(#"" ""#) && !offJson.contains(#""""#), "leere deny-Einträge fallen weg")
       let w = try plan(AgentConfig(allowedHosts: ["example.com"]))
       try expect(w.arguments.joined(separator: " ").contains(#""allowedDomains":["example.com"]"#), "Hosts")
+      // Web erlaubt heißt nur: WebFetch für die Hosts der Liste.
+      try expect(w.arguments.contains("WebFetch(domain:example.com)") && !w.arguments.contains("WebFetch"), "WebFetch nur für Hosts")
     },
     CheckCase("Harness-Start: Ordner, Abo, Schlüssel, Gateways, Budget und Codex") {
       func run(_ c: AgentConfig, key: String? = nil) -> Result<AgentLaunch.Plan, AgentLaunch.LaunchProblem> {
@@ -700,6 +709,107 @@ enum HarnessChecks {
       try expectEqual(Array(args.suffix(2)), ["--", "weiter"])
       try expect(r < args.count - 2)
       _ = await settled(svc3, good.id)
+    },
+    CheckCase("Harness-Sicherheit (Paket 1): Standard-Konfig enthält alle Schlüssel, Web nie pauschal, nur gewählte MCP, Gedächtnis nur lesbar, Hook eigen") {
+      func plan(_ c: AgentConfig = AgentConfig(), memory: String? = nil, version: AgentLaunch.ClaudeVersion = .ok,
+                hook: (relay: String, socket: String)? = nil) throws -> AgentLaunch.Plan {
+        switch AgentLaunch.claude(c, prompt: "x", directory: "/tmp", workspace: "/ws", key: nil, memoryDir: memory, version: version, hook: hook) {
+        case .success(let p): return p
+        case .failure(let e): throw CheckFailure(message: e.message, location: "HarnessChecks")
+        }
+      }
+      func settings(_ p: AgentLaunch.Plan) throws -> JSONValue {
+        try expectNotNil(p.arguments.firstIndex(of: "--settings").flatMap { JSONValue.parse(p.arguments[$0 + 1]) }, "Einstellungen")
+      }
+      let p = try plan(memory: "/vault/Lumi", hook: ("/App/taby-hook-relay", "/data/sock"))
+      let j = try settings(p)
+      try expectEqual(j["permissions"]?["blockReadsOutsideWorkingDirectories"]?.boolValue, true, "Lesen außerhalb gesperrt")
+      try expectEqual(j["sandbox"]?["failIfUnavailable"]?.boolValue, true, "Sandbox-Pflicht")
+      try expectEqual(j["sandbox"]?["network"]?["strictAllowlist"]?.boolValue, true, "strenge Netzliste")
+      try expectEqual(j["sandbox"]?["credentials"]?["preset"]?.stringValue, "standard", "Credentials-Preset")
+      let files = j["sandbox"]?["credentials"]?["files"]?.arrayValue?.compactMap { $0["path"]?.stringValue } ?? []
+      for must in ["~/.config/gh", "~/Library/Messages", "~/Library/Mail", "~/Library/Cookies", "~/Library/Application Support/Taby",
+                   "~/Library/Application Support/Google/Chrome", "~/Library/Safari", "~/.npmrc", "~/.docker", "~/.kube", "~/.netrc"] {
+        try expect(files.contains(must), "gesperrt: \(must)")
+      }
+      try expect(j["sandbox"]?["filesystem"]?["denyWrite"]?.arrayValue?.compactMap(\.stringValue).contains("**/.git/hooks") == true, ".git/hooks nicht beschreibbar")
+      let a = p.arguments
+      let allowed = Array(a[(a.firstIndex(of: "--allowedTools")! + 1)...].prefix { !$0.hasPrefix("--") })
+      try expect(!allowed.contains("WebFetch") && !allowed.contains("WebSearch"), "web steht nicht in --allowedTools")
+      try expect(j["permissions"]?["ask"]?.arrayValue?.compactMap(\.stringValue).contains("WebSearch") == true, "Suche fragt")
+      try expect(a.contains("--strict-mcp-config") && !a.contains("--mcp-config"), "nur gewählte MCP (hier keine)")
+      try expectEqual(Array(a.suffix(5)), ["--strict-mcp-config", "--setting-sources", "", "--", "x"], "keine Einstellungsdateien")
+      try expect(!a.contains("user"), "Nutzereinstellungen nicht geladen")
+      // Gedächtnis: lesbar (--add-dir), aber nie schreibbar.
+      let write = j["sandbox"]?["filesystem"]?["allowWrite"]?.arrayValue?.compactMap(\.stringValue) ?? []
+      try expectEqual(write, ["/ws"], "Gedächtnis-Ordner nicht in allowWrite")
+      try expect(j["sandbox"]?["filesystem"]?["denyWrite"]?.arrayValue?.compactMap(\.stringValue).contains("/vault/Lumi") == true, "Gedächtnis in denyWrite")
+      try expect(j["permissions"]?["deny"]?.arrayValue?.compactMap(\.stringValue).contains("Edit(//vault/Lumi/**)") == true, "Schreib-Regel verboten")
+      // Hook: eigener Eintrag in den Einstellungen des Laufs, nur PermissionRequest.
+      let cmd = j["hooks"]?["PermissionRequest"]?.arrayValue?.first?["hooks"]?.arrayValue?.first?["command"]?.stringValue
+      try expectEqual(cmd, "'/App/taby-hook-relay' '/data/sock'", "Lumi-Hook in den eigenen Einstellungen")
+      let noHook = try settings(plan())
+      try expect(noHook["hooks"] == nil, "ohne Relay kein Hook")
+      // Web mit Hosts: nur WebFetch(domain:…), Fremdes wird verworfen.
+      let w = try plan(AgentConfig(allowedHosts: ["example.com", "*.npmjs.org", "evil.com) Bash(*", " ", "a b"]))
+      let wa = Array(w.arguments[(w.arguments.firstIndex(of: "--allowedTools")! + 1)...].prefix { !$0.hasPrefix("--") })
+      try expectEqual(wa, ["Read", "Glob", "Grep", "WebFetch(domain:example.com)", "WebFetch(domain:*.npmjs.org)"], "nur gültige Hosts")
+      // Ordner unter einem gesperrten Pfad (Vault in ~/Documents) bleibt lesbar.
+      let vault = NSHomeDirectory() + "/Documents/Vault/Lumi"
+      let jv = try settings(plan(memory: vault))
+      try expect(jv["sandbox"]?["filesystem"]?["denyRead"]?.arrayValue?.compactMap(\.stringValue).contains("~/Documents") == false, "Vault-Ordner nicht ausgesperrt")
+      try expect(j["sandbox"]?["filesystem"]?["denyRead"]?.arrayValue?.compactMap(\.stringValue).contains("~/Documents") == true, "sonst gesperrt")
+      // Auto-Modus nur mit Sandbox.
+      if case .success = AgentLaunch.claude(AgentConfig(mode: .auto, sandbox: false), prompt: "x", directory: "/tmp", workspace: "/ws", key: nil) { try expect(false, "auto ohne Sandbox") }
+      let auto = try settings(plan(AgentConfig(mode: .auto)))
+      try expectEqual(auto["sandbox"]?["network"]?["strictAllowlist"]?.boolValue, true, "auto mit strenger Netzliste")
+    },
+    CheckCase("Harness-Sicherheit (Paket 1): Versionsprüfung zu alt / nicht lesbar / ok") {
+      try expectEqual(AgentLaunch.ClaudeVersion.check("2.1.341 (Claude Code)\n"), .ok)
+      try expectEqual(AgentLaunch.ClaudeVersion.check("2.2.0"), .ok)
+      try expectEqual(AgentLaunch.ClaudeVersion.check("3.0.1 (Claude Code)"), .ok)
+      try expectEqual(AgentLaunch.ClaudeVersion.check("2.1.340 (Claude Code)"), .tooOld("2.1.340"))
+      try expectEqual(AgentLaunch.ClaudeVersion.check("1.0.128"), .tooOld("1.0.128"))
+      try expectEqual(AgentLaunch.ClaudeVersion.check(nil), .unreadable)
+      try expectEqual(AgentLaunch.ClaudeVersion.check("kaputt"), .unreadable)
+      guard case .failure(let e) = AgentLaunch.claude(AgentConfig(), prompt: "x", directory: "/tmp", workspace: "/ws", key: nil, version: .tooOld("2.0.1")) else {
+        throw CheckFailure(message: "zu alt muss ablehnen", location: "HarnessChecks")
+      }
+      try expect(e.message.contains("2.0.1") && e.message.contains("2.1.341") && e.message.contains("claude update"), e.message)
+      // Nicht lesbar: Start nicht blockiert, nur alte Schlüssel (kein Schlüssel, den eine alte Version still ignorieren würde).
+      guard case .success(let p) = AgentLaunch.claude(AgentConfig(), prompt: "x", directory: "/tmp", workspace: "/ws", key: nil, version: .unreadable) else {
+        throw CheckFailure(message: "unlesbar darf nicht blockieren", location: "HarnessChecks")
+      }
+      let json = p.arguments[p.arguments.firstIndex(of: "--settings")! + 1]
+      for neu in ["failIfUnavailable", "strictAllowlist", "\"credentials\"", "blockReadsOutsideWorkingDirectories"] { try expect(!json.contains(neu), "kein \(neu)") }
+      for alt in ["allowUnsandboxedCommands", "denyRead", "denyWrite", "allowedDomains"] { try expect(json.contains(alt), "weiter \(alt)") }
+      // Über den Dienst: Version nicht lesbar (Attrappe liefert nil) blockiert den Start nicht.
+      let launches = Box<[Launch]>([])
+      let (svc, _) = try rig(process: { ScriptedAgentProcess(lines: [resultOK]) }, launches: launches)
+      let dir = try folder()
+      let ok = await begin(svc, "a", dir)
+      try expect(ok.id != "", "Version nicht lesbar: Start läuft")
+      _ = await settled(svc, ok.id)
+    },
+    CheckCase("Harness-Sicherheit (Paket 1): Umgebung des Kindprozesses ohne GITHUB_TOKEN & Co., mit Anmeldung") {
+      let parent = ["HOME": "/Users/x", "PATH": "/usr/bin", "LANG": "de_DE.UTF-8", "TMPDIR": "/tmp/x", "GITHUB_TOKEN": "ghp_geheim", "GH_TOKEN": "g",
+                    "AWS_SECRET_ACCESS_KEY": "a", "NPM_TOKEN": "n", "SSH_AUTH_SOCK": "/s", "ANTHROPIC_API_KEY": "alt", "ANTHROPIC_BASE_URL": "https://x"]
+      let env = SystemAgentProcess.childEnvironment(parent: parent, setEnv: ["ANTHROPIC_API_KEY": "neu"], removeEnv: ["ANTHROPIC_BASE_URL"])
+      for name in ["GITHUB_TOKEN", "GH_TOKEN", "AWS_SECRET_ACCESS_KEY", "NPM_TOKEN", "SSH_AUTH_SOCK"] { try expect(env[name] == nil, "\(name) nicht vererbt") }
+      try expectEqual(env["HOME"], "/Users/x"); try expectEqual(env["LANG"], "de_DE.UTF-8"); try expectEqual(env["TMPDIR"], "/tmp/x")
+      try expectEqual(env["ANTHROPIC_API_KEY"], "neu", "Anmeldung gesetzt")
+      try expect(env["ANTHROPIC_BASE_URL"] == nil, "entfernt")
+      try expect(env["PATH"]?.hasSuffix(":/usr/bin") == true, "PATH bleibt")
+      // Grenze Prozess: ein echtes Kind sieht die Variable nicht, auch wenn der Elternprozess sie hat.
+      setenv("GITHUB_TOKEN", "ghp_pruefung", 1); defer { unsetenv("GITHUB_TOKEN") }
+      let script = CheckTemp.root.appendingPathComponent("env-\(UUID().uuidString).sh").path
+      try "#!/bin/sh\nprintf '%s' \"${GITHUB_TOKEN:-leer}\"\n".write(toFile: script, atomically: true, encoding: .utf8)
+      try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: script)
+      let child = try SystemAgentProcess(executable: script, arguments: [], directory: "/tmp")
+      var out = ""
+      for await l in child.lines { out += l }
+      _ = await child.wait()
+      try expectEqual(out, "leer", "Kindprozess sieht GITHUB_TOKEN nicht")
     },
   ] + TaskAgentChecks.cases }
 }

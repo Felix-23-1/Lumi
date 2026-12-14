@@ -68,13 +68,7 @@ public final class SystemAgentProcess: AgentProcess, @unchecked Sendable {
     process.executableURL = URL(fileURLWithPath: executable)
     process.arguments = arguments
     process.currentDirectoryURL = URL(fileURLWithPath: directory)
-    var env = ProcessInfo.processInfo.environment
-    env["PATH"] = ["/opt/homebrew/bin", "/usr/local/bin", (("~/.local/bin") as NSString).expandingTildeInPath, env["PATH"] ?? "/usr/bin:/bin"]
-      .joined(separator: ":")
-    env["TERM"] = "dumb"
-    for name in removeEnv { env[name] = nil }
-    for (name, value) in setEnv { env[name] = value }
-    process.environment = env
+    process.environment = Self.childEnvironment(parent: ProcessInfo.processInfo.environment, setEnv: setEnv, removeEnv: removeEnv)
     process.standardOutput = out
     process.standardError = err
     process.standardInput = FileHandle.nullDevice
@@ -121,6 +115,22 @@ public final class SystemAgentProcess: AgentProcess, @unchecked Sendable {
       w?.resume()
     }
     try process.run()
+  }
+
+  /// Namen, die vom Elternprozess durchgehen. Alles andere (z. B. GITHUB_TOKEN, AWS_*) bleibt draußen; sandboxte Befehle erben diese Umgebung.
+  static let inheritedNames: Set<String> = ["HOME", "USER", "LOGNAME", "SHELL", "LANG", "LC_ALL", "LC_CTYPE", "TMPDIR",
+                                            "HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY", "ALL_PROXY", "http_proxy", "https_proxy", "no_proxy",
+                                            "SSL_CERT_FILE", "NODE_EXTRA_CA_CERTS", "CLAUDE_CONFIG_DIR"]
+  static let inheritedPrefixes = ["ANTHROPIC_", "CLAUDE_CODE_"]
+
+  static func childEnvironment(parent: [String: String], setEnv: [String: String], removeEnv: [String]) -> [String: String] {
+    var env = parent.filter { k, _ in inheritedNames.contains(k) || inheritedPrefixes.contains { k.hasPrefix($0) } }
+    env["PATH"] = ["/opt/homebrew/bin", "/usr/local/bin", (("~/.local/bin") as NSString).expandingTildeInPath, parent["PATH"] ?? "/usr/bin:/bin"]
+      .joined(separator: ":")
+    env["TERM"] = "dumb"
+    for name in removeEnv { env[name] = nil }
+    for (name, value) in setEnv { env[name] = value }
+    return env
   }
 
   public func wait() async -> (status: Int32, stderr: String) {

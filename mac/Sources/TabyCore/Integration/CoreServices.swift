@@ -93,6 +93,8 @@ public final class CoreServices: TabyServices {
     public var mountedVolumes: (@Sendable () -> [NetworkDrives.Volume])?
     /// Ort von `claude` und Prozessstart des Harness (nil = die echten); für Prüfungen.
     public var claudeLocator: (@Sendable () -> String?)?
+    /// Liest die Version von Claude Code (Ausgabe von `claude --version`); nil = Standard (startet das Programm).
+    public var claudeVersionReader: (@Sendable (String) -> String?)?
     public var agentProcessFactory: AgentProcessFactory?
     /// Schlüsselspeicher des Agenten je Konto (nil = der echte Schlüsselbund); für Prüfungen.
     public var agentKeyStore: (@Sendable (String) -> ApiKeyStore)?

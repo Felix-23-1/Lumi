@@ -189,11 +189,18 @@ extension CoreServices {
     }
     // Die Startoptionen kommen aus den Einstellungen; „--“ vor dem Auftrag bleibt (ein Auftrag mit „-“ ist nie eine Option).
     let plan: AgentLaunch.Plan
-    // Mit „Gedächtnis“: Lumi-Ordner freigeben, beim ersten Start die Skill-/Erinnerungsliste an den Auftrag hängen.
+    // Mit „Gedächtnis“: Lumi-Ordner nur lesend freigeben, beim ersten Start die Skill-/Erinnerungsliste an den Auftrag hängen.
     let memoryDir = agentMemoryDirectory()
     let launchPrompt = (memoryDir != nil && resume == nil) ? prompt + "\n\n" + agentMemoryNote(directory: memoryDir ?? "") : prompt
+    // Version prüfen (nicht lesbar blockiert nichts); der Lumi-Hook kommt in die eigenen Einstellungen des Laufs.
+    let readVersion = options.claudeVersionReader ?? { exe in
+      (try? ModProcess.run(exe, ["--version"], timeout: 5)).flatMap { $0.status == 0 ? $0.stdout : nil }
+    }
+    let version = AgentLaunch.ClaudeVersion.check(await Task.detached(operation: { readVersion(executable) }).value)
+    var hook: (relay: String, socket: String)?
+    if let relay = options.relayPath, let socket = options.socketPath, FileManager.default.isExecutableFile(atPath: relay) { hook = (relay, socket) }
     switch AgentLaunch.claude(cfg, prompt: launchPrompt, directory: dir, workspace: agentWorkspace.path, key: key, resume: resume,
-                              memoryDir: memoryDir) {
+                              memoryDir: memoryDir, version: version, hook: hook) {
     case .success(let p): plan = p
     case .failure(let p): return .failure(.init(code: "INVALID", message: p.message))
     }

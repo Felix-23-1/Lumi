@@ -11,7 +11,7 @@ enum ViewChecks {
     CheckSuite("Views", MicrosoftCardChecks.cases + PrivacyViewChecks.cases + ShowItemViewChecks.cases + logicCases + actionCases + layoutCases + packageOneCases + packageTwoCases + packageThreeCases + onboardingCases + PackageFourChecks.cases + MeetingPrepChecks.cases + ListeningChecks.cases + VoiceChatChecks.cases + MusicChecks.cases + ListenRingChecks.cases + TodayLayoutChecks.cases + TodayTimelineChecks.cases + MailChecks.cases
                + NetworkChecks.cases + NetworkProUIChecks.cases + noteCheckboxCases + planPickerCases + planReorderCases
                + taskFolderCases + TaskCategoryChecks.cases + ViewSupportChecks.cases + DrivesChecks.cases + HandbookChecks.cases + AgentBotChecks.cases + AgentChatChecks.cases + TaskNotesChecks.cases + TaskStatusChecks.cases + TagChecks.cases + NoteEditorChecks.cases + NoteFilterChecks.cases + ObsidianChecks.cases + VaultMemoryChecks.cases + ConnectionHubViewChecks.cases + UpdatesPageChecks.cases + InboxActionUIChecks.cases + PostponeNudgeUIChecks.cases
-               + NotionAccountViewChecks.cases + ExplainChecks.cases + CircleChecks.cases + NotionStatusMapChecks.cases + NotionSectionChecks.cases + ResearchUIChecks.cases + ThemeChecks.cases + ToolRowChecks.cases + ActivityViewChecks.cases)
+               + NotionAccountViewChecks.cases + ExplainChecks.cases + CircleChecks.cases + NotionStatusMapChecks.cases + NotionSectionChecks.cases + ResearchUIChecks.cases + ThemeChecks.cases + ToolRowChecks.cases + ActivityViewChecks.cases + EmergencyStopChecks.cases)
   }
 
     // MARK: - Aufgaben-Ordner (rein und gegen FakeServices)
@@ -1129,6 +1129,28 @@ final class StubServices: TabyServices {
   var chatError: LlmError?
   var chatDelayNs: UInt64 = 0
   var chatWasCancelled = false
+  // Alles anhalten: Sperre, Zahlen des Notaus und gespielte Antworten für den Agent-Start (leer = FakeServices).
+  var stopped = false
+  var stopCounts = (runs: 0, cards: 0)
+  var stopCalls = 0
+  var releaseCalls = 0
+  var startResults: [ToolResult<AgentRun>] = []
+  var startCalls = 0
+  func emergencyStop() async -> EmergencyStopReport {
+    stopCalls += 1
+    stopped = true
+    var report = await inner.emergencyStop()
+    report.runs = stopCounts.runs; report.cards = stopCounts.cards
+    return report
+  }
+  func releaseEmergencyStop() { stopped = false; releaseCalls += 1 }
+  var isEmergencyStopped: Bool { stopped }
+  func startAgentRun(prompt: String, directory: String) async -> ToolResult<AgentRun> {
+    startCalls += 1
+    if stopped { return .failure(code: "LOCKED", error: "Lumi ist angehalten. Gib sie frei, dann kannst du wieder Agenten starten.") }
+    if !startResults.isEmpty { return startResults.removeFirst() }
+    return await inner.startAgentRun(prompt: prompt, directory: directory)
+  }
   let standup = CalendarEvent(id: "e-standup", sourceId: "apple", title: "Standup", start: "2026-10-11T09:30",
                               end: "2026-10-11T09:45")
 
@@ -1604,7 +1626,7 @@ enum ViewSnapshots {
       + TaskNotesChecks.snapshots + TaskAgentUIChecks.snapshots + TaskStatusChecks.snapshots + TagChecks.snapshots + NoteEditorChecks.snapshots + DrivesChecks.snapshots + HandbookChecks.snapshots + AgentBotChecks.snapshots + NoteFilterChecks.snapshots + TaskCategoryChecks.snapshots + PrivacyViewChecks.snapshots + ShowItemViewChecks.snapshots + ObsidianChecks.snapshots + VaultMemoryChecks.snapshots + ConnectionHubViewChecks.snapshots
       + UpdatesPageChecks.snapshots
       + NotionAccountViewChecks.snapshots + ExplainChecks.snapshots + NotionStatusMapChecks.snapshots + NotionSectionChecks.snapshots
-      + ShareSnapshots.all + MicrosoftSnapshots.all + WindowSnapshots.all + AgentChatPreview.snapshots + ToolRowChecks.snapshots + ActivityViewChecks.snapshots
+      + ShareSnapshots.all + MicrosoftSnapshots.all + WindowSnapshots.all + AgentChatPreview.snapshots + ToolRowChecks.snapshots + ActivityViewChecks.snapshots + EmergencyStopChecks.snapshots
   }
 
   /// Notizen mit Checkboxen: Insel-Ansicht und eigenes Fenster (800 × 600), das die Fläche füllt.

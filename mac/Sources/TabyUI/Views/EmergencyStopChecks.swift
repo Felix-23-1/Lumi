@@ -187,7 +187,7 @@ enum EmergencyStopChecks {
         try expectEqual(stub.continueCalls.map(\.require), [true, false])
         try expectEqual(stub.continueCalls.last?.prompt, "Und weiter", "der Auftrag bleibt erhalten")
       },
-      CheckCase("Zurücksetzen: Texte, ganz und je Datei, Ergebnis mit Dateizahl, Fehler des Kerns, kein Rückgängig") {
+      CheckCase("Zurücksetzen: Texte, ganz und je Datei ohne Rückfrage, Ergebnis mit Dateizahl, Fehler des Kerns, Toast mit Rückgängig") {
         try expectEqual(StopLogic.restored(count: 3, file: nil, time: "14:02"), "3 Dateien auf 14:02 zurückgesetzt")
         try expectEqual(StopLogic.restored(count: 1, file: "README.md", time: "14:02"), "README.md zurückgesetzt")
         try expectEqual(StopLogic.restored(count: 1, file: nil, time: "14:02"), "1 Datei auf 14:02 zurückgesetzt")
@@ -202,6 +202,22 @@ enum EmergencyStopChecks {
         try expectEqual(chat.restoreNotice["r1"], "3 Dateien auf 14:02 zurückgesetzt")
         try expectEqual(model.stop.toast, "3 Dateien auf 14:02 zurückgesetzt")
         try expect(stub.restoreCalls.first?.files == nil, "ganz = files nil")
+        guard case .action(let title, let undo) = model.stop.toastLink else { try expect(false, "Toast ohne Rückgängig"); return }
+        try expectEqual(title, "Rückgängig")
+        try expect(chat.undoable.contains("r1"), "rücknehmbar")
+        stub.undoResult = .ok(3)
+        undo()
+        for _ in 0..<200 where chat.restoring { try await Task.sleep(nanoseconds: 10_000_000) }
+        try expectEqual(stub.undoCalls, ["r1"])
+        try expectEqual(chat.restoreNotice["r1"], "3 Dateien wiederhergestellt")
+        try expectEqual(model.stop.toast, "3 Dateien wiederhergestellt")
+        try expect(!chat.undoable.contains("r1"), "nur einmal rücknehmbar")
+        stub.undoResult = .failure(code: "NOT_FOUND", error: "Es gibt nichts, was sich zurücknehmen lässt.")
+        AgentSend.undoRestore(run, chat: chat, model: model)
+        for _ in 0..<200 where chat.restoring { try await Task.sleep(nanoseconds: 10_000_000) }
+        try expectEqual(chat.restoreError["r1"], "Es gibt nichts, was sich zurücknehmen lässt.")
+        try expect(chat.restoreNotice["r1"] == nil, "Erfolgsmeldung weg")
+        stub.restoreResult = .ok(3)
         stub.restoreResult = .ok(1)
         AgentSend.restore(run, files: ["a"], chat: chat, model: model)
         for _ in 0..<200 where chat.restoring { try await Task.sleep(nanoseconds: 10_000_000) }
@@ -377,6 +393,7 @@ enum EmergencyStopChecks {
         chat.select("d1")
         chat.expanded.insert(AgentChatState.stepKey("d1", -1))
         chat.restoreNotice["d1"] = "3 Dateien auf 14:02 zurückgesetzt"
+        chat.undoable.insert("d1")
         s.previewState?.agentRuns = [doneRun]
         s.previewContent = AnyView(AgentsView(installed: true, runs: [doneRun], chat: chat).tabyPage())
         s.open(tab: .agents)

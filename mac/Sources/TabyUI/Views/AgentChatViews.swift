@@ -19,6 +19,8 @@ final class AgentChatState: ObservableObject {
   /// Zurücksetzen läuft; Ergebnis bzw. Fehler je Lauf (Lauf-id), bis zum nächsten Versuch.
   @Published var restoring = false
   @Published var restoreNotice: [String: String] = [:]
+  /// Läufe, deren letztes Zurücksetzen sich noch rücknehmen lässt.
+  @Published var undoable: Set<String> = []
   @Published var restoreError: [String: String] = [:]
   /// Aufgeklappte Werkzeug-Schritte („Lauf-id#Nachricht-id“).
   @Published var expanded: Set<String> = []
@@ -542,10 +544,34 @@ enum AgentSend {
       if let n = result.value {
         let text = StopLogic.restored(count: n, file: files?.first, time: run.checkpointAt.map(StopLogic.hhmm))
         chat.restoreNotice[run.id] = text
-        model.stop.showNotice(text)
+        if n > 0 {
+          chat.undoable.insert(run.id)
+          model.stop.showUndoNotice(text) { undoRestore(run, chat: chat, model: model) }
+        } else { chat.undoable.remove(run.id); model.stop.showNotice(text) }
       } else {
         chat.restoreNotice[run.id] = nil
         chat.restoreError[run.id] = result.errorMessage ?? "Das Zurücksetzen hat nicht geklappt."
+      }
+    }
+  }
+
+  /// „Rückgängig“ nach dem Zurücksetzen: stellt den Stand davor wieder her. Fehler mit dem Text des Kerns.
+  static func undoRestore(_ run: AgentRun, chat: AgentChatState, model: AppModel) {
+    guard !chat.restoring else { return }
+    chat.restoring = true
+    chat.restoreError[run.id] = nil
+    Task {
+      let result = await model.services.undoRestoreAgentRun(run.id)
+      await model.refresh()
+      chat.restoring = false
+      chat.undoable.remove(run.id)
+      if let n = result.value {
+        let text = StopLogic.undone(count: n)
+        chat.restoreNotice[run.id] = text
+        model.stop.showNotice(text)
+      } else {
+        chat.restoreNotice[run.id] = nil
+        chat.restoreError[run.id] = result.errorMessage ?? "Das Rückgängigmachen hat nicht geklappt."
       }
     }
   }

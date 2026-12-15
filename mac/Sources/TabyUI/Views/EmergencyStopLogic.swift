@@ -97,7 +97,6 @@ enum StopLogic {
 
   /// Ehrlich neben „Zurücksetzen“: was der Sicherungspunkt nicht enthält.
   static let notInCheckpoint = "Nicht im Sicherungspunkt: ignorierte Dateien (.gitignore) und leere Ordner. Zurücksetzen lässt sie, wie sie sind."
-  static let restoreWarning = "Das lässt sich nicht rückgängig machen."
 
   /// Ergebnis nach dem Zurücksetzen: eine Datei mit Namen, sonst Zahl und Stand.
   static func restored(count n: Int, file: String?, time: String?) -> String {
@@ -105,6 +104,9 @@ enum StopLogic {
     let files = "\(n) \(n == 1 ? "Datei" : "Dateien")"
     return time.map { "\(files) auf \($0) zurückgesetzt" } ?? "\(files) zurückgesetzt"
   }
+
+  /// Ergebnis nach „Rückgängig“.
+  static func undone(count n: Int) -> String { "\(n) \(n == 1 ? "Datei" : "Dateien") wiederhergestellt" }
 
   // MARK: Fortsetzen
 

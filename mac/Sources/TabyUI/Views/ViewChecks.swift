@@ -1151,6 +1151,8 @@ final class StubServices: TabyServices {
   var continueResults: [ToolResult<AgentRun>] = []
   var restoreCalls: [(id: String, files: [String]?)] = []
   var restoreResult: ToolResult<Int> = .ok(0)
+  var undoCalls: [String] = []
+  var undoResult: ToolResult<Int> = .ok(0)
   func startAgentRun(prompt: String, directory: String, requireCheckpoint: Bool) async -> ToolResult<AgentRun> {
     startRequire.append(requireCheckpoint)
     return await startAgentRun(prompt: prompt, directory: directory)
@@ -1164,6 +1166,10 @@ final class StubServices: TabyServices {
   func restoreAgentRun(_ id: String, files: [String]?) async -> ToolResult<Int> {
     restoreCalls.append((id, files))
     return restoreResult
+  }
+  func undoRestoreAgentRun(_ id: String) async -> ToolResult<Int> {
+    undoCalls.append(id)
+    return undoResult
   }
   func startAgentRun(prompt: String, directory: String) async -> ToolResult<AgentRun> {
     startCalls += 1

@@ -81,8 +81,11 @@ final class StopCenter: ObservableObject {
 
   func toggle() async { if locked { await release() } else { await press() } }
 
-  /// Kurze Meldung ohne Knopf (z. B. nach dem Zurücksetzen).
+  /// Kurze Meldung ohne Knopf.
   func showNotice(_ text: String) { showToast(text, link: .none) }
+
+  /// Meldung mit „Rückgängig“ (nach dem Zurücksetzen); der Knopf ruft `undo` und schließt den Toast.
+  func showUndoNotice(_ text: String, undo: @escaping @MainActor () -> Void) { showToast(text, link: .action("Rückgängig", undo)) }
 
   private func showToast(_ text: String, link: ToastLink = .release) {
     toastTask?.cancel()
@@ -318,10 +321,6 @@ struct RunChangeRow: View {
   @ObservedObject var chat: AgentChatState
   var workspace: AgentWorkspace = .live
   @EnvironmentObject private var model: AppModel
-  /// Wartet auf „Ja, zurücksetzen“: eine Datei oder `all`.
-  @State private var confirm: String?
-  private static let all = "\u{0}all"
-
   private var key: String { AgentChatState.stepKey(run.id, -1) }
   private var open: Bool { chat.expanded.contains(key) }
 
@@ -353,22 +352,20 @@ struct RunChangeRow: View {
         if line.hasCheckpoint {
           HStack(spacing: 10) {
             Spacer(minLength: 0)
-            if confirm == Self.all {
-              Text(StopLogic.restoreWarning).font(.system(size: 12)).foregroundStyle(Theme.tertiary)
-              Button("Abbrechen") { confirm = nil }.buttonStyle(RuhigLinkStyle(muted: true))
-              Button("Ja, alles zurücksetzen") { confirm = nil; AgentSend.restore(run, files: nil, chat: chat, model: model) }
-                .buttonStyle(PillButtonStyle(kind: .primary, compact: true))
-            } else {
-              Button("Alles auf \(line.time ?? "") zurücksetzen") { confirm = Self.all }
-                .buttonStyle(PillButtonStyle(kind: .secondary, compact: true))
-                .disabled(chat.restoring)
-            }
+            Button("Alles auf \(line.time ?? "") zurücksetzen") { AgentSend.restore(run, files: nil, chat: chat, model: model) }
+              .buttonStyle(PillButtonStyle(kind: .secondary, compact: true))
+              .disabled(chat.restoring)
           }
           Text(StopLogic.notInCheckpoint).font(.system(size: 12)).foregroundStyle(Theme.tertiary).fixedSize(horizontal: false, vertical: true)
         }
       }
       if let note = chat.restoreNotice[run.id] {
-        Text(note).font(.system(size: 12)).foregroundStyle(Theme.secondary).transition(.opacity)
+        HStack(spacing: 10) {
+          Text(note).font(.system(size: 12)).foregroundStyle(Theme.secondary)
+          if chat.undoable.contains(run.id), !run.isRunning {
+            Button("Rückgängig") { AgentSend.undoRestore(run, chat: chat, model: model) }.buttonStyle(RuhigLinkStyle()).disabled(chat.restoring)
+          }
+        }.transition(.opacity)
       }
       if let err = chat.restoreError[run.id] {
         Text(err).font(.system(size: 12)).foregroundStyle(Theme.warn).fixedSize(horizontal: false, vertical: true)
@@ -382,14 +379,9 @@ struct RunChangeRow: View {
     .padding(.top, 2)
   }
 
-  @ViewBuilder private func resetButton(file rel: String) -> some View {
-    if confirm == rel {
-      Text(StopLogic.restoreWarning).font(.system(size: 12)).foregroundStyle(Theme.tertiary).lineLimit(1)
-      Button("Abbrechen") { confirm = nil }.buttonStyle(RuhigLinkStyle(muted: true))
-      Button("Ja") { confirm = nil; AgentSend.restore(run, files: [rel], chat: chat, model: model) }.buttonStyle(RuhigLinkStyle())
-    } else {
-      Button("Zurücksetzen") { confirm = rel }.buttonStyle(RuhigLinkStyle(muted: true)).disabled(chat.restoring)
-    }
+  private func resetButton(file rel: String) -> some View {
+    Button("Zurücksetzen") { AgentSend.restore(run, files: [rel], chat: chat, model: model) }
+      .buttonStyle(RuhigLinkStyle(muted: true)).disabled(chat.restoring)
   }
 }
 

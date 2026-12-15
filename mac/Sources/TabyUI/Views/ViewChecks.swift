@@ -1145,6 +1145,26 @@ final class StubServices: TabyServices {
   }
   func releaseEmergencyStop() { stopped = false; releaseCalls += 1 }
   var isEmergencyStopped: Bool { stopped }
+  // Neue Aufrufe mit Pflicht-Sicherungspunkt: gemerkt, was die Oberfläche verlangt hat.
+  var startRequire: [Bool] = []
+  var continueCalls: [(id: String, prompt: String, require: Bool)] = []
+  var continueResults: [ToolResult<AgentRun>] = []
+  var restoreCalls: [(id: String, files: [String]?)] = []
+  var restoreResult: ToolResult<Int> = .ok(0)
+  func startAgentRun(prompt: String, directory: String, requireCheckpoint: Bool) async -> ToolResult<AgentRun> {
+    startRequire.append(requireCheckpoint)
+    return await startAgentRun(prompt: prompt, directory: directory)
+  }
+  func continueAgentRun(_ id: String, prompt: String, requireCheckpoint: Bool) async -> ToolResult<AgentRun> {
+    continueCalls.append((id, prompt, requireCheckpoint))
+    if stopped { return .failure(code: "LOCKED", error: "Lumi ist angehalten.") }
+    if !continueResults.isEmpty { return continueResults.removeFirst() }
+    return await inner.continueAgentRun(id, prompt: prompt)
+  }
+  func restoreAgentRun(_ id: String, files: [String]?) async -> ToolResult<Int> {
+    restoreCalls.append((id, files))
+    return restoreResult
+  }
   func startAgentRun(prompt: String, directory: String) async -> ToolResult<AgentRun> {
     startCalls += 1
     if stopped { return .failure(code: "LOCKED", error: "Lumi ist angehalten. Gib sie frei, dann kannst du wieder Agenten starten.") }

@@ -16,6 +16,10 @@ final class AgentChatState: ObservableObject {
   @Published var error: String?
   /// Rückfrage „Trotzdem ohne Sicherungspunkt starten?“, solange der Kern `NO_CHECKPOINT` gemeldet hat.
   @Published var checkpointQuestion: StopLogic.CheckpointQuestion?
+  /// Zurücksetzen läuft; Ergebnis bzw. Fehler je Lauf (Lauf-id), bis zum nächsten Versuch.
+  @Published var restoring = false
+  @Published var restoreNotice: [String: String] = [:]
+  @Published var restoreError: [String: String] = [:]
   /// Aufgeklappte Werkzeug-Schritte („Lauf-id#Nachricht-id“).
   @Published var expanded: Set<String> = []
   /// Nachricht, zu der der Verlauf springen soll (z. B. erste Änderung).
@@ -176,6 +180,7 @@ struct AgentTranscript<Header: View>: View {
             .transition(.opacity.combined(with: .offset(y: 4)))
         }
         if let run, let change = StopLogic.changeLine(run) { RunChangeRow(run: run, line: change, chat: chat) }
+        if let run { RunResumeRow(run: run, chat: chat) }
       }
       if showsRequests, let req = model.agentRequests.first {
         AgentRequestCard(request: req) { decision in
@@ -453,18 +458,18 @@ enum AgentSend {
     let target = reply ? run?.id : nil
     let prompt = chat.draft.trimmingCharacters(in: .whitespacesAndNewlines), dir = folder
     chat.draft = ""
-    launch(.init(prompt: prompt, folder: dir, continuing: target, reason: ""), chat: chat, model: model)
+    launch(.init(prompt: prompt, folder: dir, continuing: target, reason: ""), chat: chat, model: model, requireCheckpoint: true)
   }
 
   /// Startet bzw. setzt fort. Meldet der Kern `NO_CHECKPOINT`, kommt die Rückfrage statt eines Fehlers; der Text bleibt erhalten.
-  private static func launch(_ q: StopLogic.CheckpointQuestion, chat: AgentChatState, model: AppModel) {
+  private static func launch(_ q: StopLogic.CheckpointQuestion, chat: AgentChatState, model: AppModel, requireCheckpoint: Bool) {
     chat.sending = true
     Task {
       let result: ToolResult<AgentRun>
       if let target = q.continuing {
-        result = await model.services.continueAgentRun(target, prompt: q.prompt)
+        result = await model.services.continueAgentRun(target, prompt: q.prompt, requireCheckpoint: requireCheckpoint)
       } else {
-        result = await model.services.startAgentRun(prompt: q.prompt, directory: q.folder)
+        result = await model.services.startAgentRun(prompt: q.prompt, directory: q.folder, requireCheckpoint: requireCheckpoint)
       }
       await model.refresh()
       chat.sending = false
@@ -473,24 +478,76 @@ enum AgentSend {
       } else if case .failure(let code, let message) = result, code == StopLogic.noCheckpointCode {
         chat.checkpointQuestion = .init(prompt: q.prompt, folder: q.folder, continuing: q.continuing, reason: StopLogic.checkpointReason(message))
       } else {
-        if chat.draft.isEmpty { chat.draft = q.prompt }
+        if chat.draft.isEmpty, q.prompt != StopLogic.resumePrompt { chat.draft = q.prompt }
         chat.error = result.errorMessage.map { AgentSetupHelp.hint(for: $0) ?? $0 } ?? "Das hat nicht geklappt."
       }
     }
   }
 
   /// „Trotzdem starten“: derselbe Aufruf ohne Rückfrage.
-  /// shortcut: der Vertrag kennt `requireCheckpoint` nicht; dieser Aufruf ist der ohne Pflicht (siehe Bericht).
   static func startAnyway(_ q: StopLogic.CheckpointQuestion, chat: AgentChatState, model: AppModel) {
     chat.checkpointQuestion = nil
     chat.error = nil
-    launch(q, chat: chat, model: model)
+    launch(q, chat: chat, model: model, requireCheckpoint: false)
   }
 
   /// „Nicht starten“ (Standard, Esc): nichts startet, der Text steht wieder im Feld.
   static func cancelCheckpoint(_ q: StopLogic.CheckpointQuestion, chat: AgentChatState) {
     chat.checkpointQuestion = nil
-    if chat.draft.isEmpty { chat.draft = q.prompt }
+    if chat.draft.isEmpty, q.prompt != StopLogic.resumePrompt { chat.draft = q.prompt }
+  }
+
+  /// „Fortsetzen“ eines gestoppten Laufs mit festem Satz; ohne Sicherungspunkt kommt dieselbe Rückfrage wie beim Start.
+  static func resume(_ run: AgentRun, chat: AgentChatState, model: AppModel) {
+    guard StopLogic.canResume(run), !model.stop.locked, !chat.sending else { return }
+    chat.error = nil
+    launch(.init(prompt: StopLogic.resumePrompt, folder: run.directory, continuing: run.id, reason: ""), chat: chat, model: model, requireCheckpoint: true)
+  }
+
+  /// „Alle fortsetzen“ nach der Freigabe: nacheinander; was nicht geht, wird gezählt und ehrlich gemeldet (die erste Rückfrage ohne
+  /// Sicherungspunkt erscheint wie sonst, weitere Läufe dieser Art bleiben gestoppt).
+  static func resumeAll(chat: AgentChatState, model: AppModel) {
+    let runs = (model.state?.agentRuns ?? []).filter(StopLogic.canResume)
+    guard !runs.isEmpty, !model.stop.locked, !chat.sending else { return }
+    chat.sending = true
+    chat.error = nil
+    Task {
+      var failed = 0
+      var message: String?
+      for run in runs {
+        let r = await model.services.continueAgentRun(run.id, prompt: StopLogic.resumePrompt, requireCheckpoint: true)
+        if r.value != nil { continue }
+        if case .failure(let code, let text) = r, code == StopLogic.noCheckpointCode, chat.checkpointQuestion == nil {
+          chat.checkpointQuestion = .init(prompt: StopLogic.resumePrompt, folder: run.directory, continuing: run.id, reason: StopLogic.checkpointReason(text))
+          continue
+        }
+        failed += 1
+        message = message ?? r.errorMessage
+      }
+      await model.refresh()
+      chat.sending = false
+      if failed > 0 { chat.error = StopLogic.resumeFailure(failed: failed, total: runs.count, message: message) }
+    }
+  }
+
+  /// „Zurücksetzen“: ganz (`files == nil`) oder nur diese Dateien. Ergebnis als Zeile und Toast, Fehler mit dem Text des Kerns.
+  static func restore(_ run: AgentRun, files: [String]?, chat: AgentChatState, model: AppModel) {
+    guard !chat.restoring else { return }
+    chat.restoring = true
+    chat.restoreError[run.id] = nil
+    Task {
+      let result = await model.services.restoreAgentRun(run.id, files: files)
+      await model.refresh()
+      chat.restoring = false
+      if let n = result.value {
+        let text = StopLogic.restored(count: n, file: files?.first, time: run.checkpointAt.map(StopLogic.hhmm))
+        chat.restoreNotice[run.id] = text
+        model.stop.showNotice(text)
+      } else {
+        chat.restoreNotice[run.id] = nil
+        chat.restoreError[run.id] = result.errorMessage ?? "Das Zurücksetzen hat nicht geklappt."
+      }
+    }
   }
 
   static func stop(_ run: AgentRun?, model: AppModel) {

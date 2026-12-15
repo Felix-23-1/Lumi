@@ -76,20 +76,50 @@ enum StopLogic {
     var text: String
     var files: [String]
     var hasCheckpoint: Bool
+    /// „HH:MM“ des Sicherungspunkts; nil = keiner.
+    var time: String? = nil
   }
 
   static let noCheckpointPrefix = "Kein Sicherungspunkt"
 
-  /// shortcut: `AgentRun` trägt weder Sicherungspunkt noch dessen Zeit. Der Kern setzt ihn unmittelbar vor dem Start; die Zeit
-  /// ist daher `startedAt`, und „kein Punkt“ heißt: der Kern hat „Kein Sicherungspunkt: …“ in den Verlauf geschrieben.
-  /// Ersetzen, sobald der Vertrag `checkpointAt` liefert.
+  /// Die Uhrzeit kommt aus `checkpointAt`; nil heißt: vor dem Lauf war kein Sicherungspunkt möglich.
   static func changeLine(_ run: AgentRun) -> ChangeLine? {
     guard !run.isRunning, !run.changedFiles.isEmpty else { return nil }
     let n = run.changedFiles.count
     let changed = "\(n) \(n == 1 ? "Datei" : "Dateien") geändert"
-    let missing = run.messages.contains { $0.kind == .error && $0.text.hasPrefix(noCheckpointPrefix) }
-    if missing { return ChangeLine(text: "Kein Sicherungspunkt · " + changed, files: run.changedFiles, hasCheckpoint: false) }
-    return ChangeLine(text: "Sicherungspunkt von \(hhmm(run.startedAt)) · " + changed, files: run.changedFiles, hasCheckpoint: true)
+    guard let at = run.checkpointAt else {
+      return ChangeLine(text: "Kein Sicherungspunkt · " + changed, files: run.changedFiles, hasCheckpoint: false)
+    }
+    return ChangeLine(text: "Sicherungspunkt von \(hhmm(at)) · " + changed, files: run.changedFiles, hasCheckpoint: true, time: hhmm(at))
+  }
+
+  // MARK: Zurücksetzen
+
+  /// Ehrlich neben „Zurücksetzen“: was der Sicherungspunkt nicht enthält.
+  static let notInCheckpoint = "Nicht im Sicherungspunkt: ignorierte Dateien (.gitignore) und leere Ordner. Zurücksetzen lässt sie, wie sie sind."
+  static let restoreWarning = "Das lässt sich nicht rückgängig machen."
+
+  /// Ergebnis nach dem Zurücksetzen: eine Datei mit Namen, sonst Zahl und Stand.
+  static func restored(count n: Int, file: String?, time: String?) -> String {
+    if let file, n == 1 { return "\(file) zurückgesetzt" }
+    let files = "\(n) \(n == 1 ? "Datei" : "Dateien")"
+    return time.map { "\(files) auf \($0) zurückgesetzt" } ?? "\(files) zurückgesetzt"
+  }
+
+  // MARK: Fortsetzen
+
+  static let resumePrompt = "Bitte mach dort weiter, wo du aufgehört hast."
+
+  /// Nur ein gestoppter Lauf mit Sitzung lässt sich fortsetzen (die Sitzung trägt den Verlauf).
+  static func canResume(_ run: AgentRun) -> Bool { run.status == .stopped && run.sessionId != nil }
+
+  static let cannotResume = "Dieser Lauf hat keine Sitzung und lässt sich nicht fortsetzen. Starte eine neue Aufgabe."
+
+  /// Wenn bei „Alle fortsetzen“ nicht alle starten.
+  static func resumeFailure(failed: Int, total: Int, message: String?) -> String {
+    let head = total == 1 ? "Der Lauf ließ sich nicht fortsetzen" : "\(failed) von \(total) Läufen ließen sich nicht fortsetzen"
+    guard let message, !message.isEmpty else { return head + "." }
+    return head + ": " + message
   }
 
   /// Grund aus dem Verlauf („Kein Sicherungspunkt: Projekt zu groß …“), für die ehrliche Zeile ohne „Zurücksetzen“.

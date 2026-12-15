@@ -149,21 +149,113 @@ enum EmergencyStopChecks {
         try expectEqual(StopLogic.checkpointReason(noCheckpointMessage), "Sicherungspunkt nicht möglich (Projekt zu groß: 4,2 GB, Grenze 2 GB)")
         try expectEqual(StopLogic.checkpointReason(""), "Sicherungspunkt nicht möglich")
       },
-      CheckCase("Zeile nach dem Lauf: Sicherungspunkt von HH:MM · N Dateien, ohne Punkt ehrlich, laufend/leer keine Zeile") {
-        var run = AgentRun(id: "r", prompt: "p", directory: "/d", startedAt: "2026-10-11T14:02", status: .done,
-                           changedFiles: ["README.md", "docs/install.md", "scripts/old-install.sh"])
+      CheckCase("Zeile nach dem Lauf: Uhrzeit aus checkpointAt, nil = kein Sicherungspunkt, laufend/leer keine Zeile") {
+        var run = AgentRun(id: "r", prompt: "p", directory: "/d", startedAt: "2026-10-11T14:01", status: .done,
+                           changedFiles: ["README.md", "docs/install.md", "scripts/old-install.sh"], checkpointAt: "2026-10-11T14:02")
         try expectEqual(StopLogic.changeLine(run)?.text, "Sicherungspunkt von 14:02 · 3 Dateien geändert")
+        try expectEqual(StopLogic.changeLine(run)?.time, "14:02")
         run.changedFiles = ["README.md"]
         try expectEqual(StopLogic.changeLine(run)?.text, "Sicherungspunkt von 14:02 · 1 Datei geändert")
-        run.messages = [AgentMessage(id: 1, kind: .error, text: "Kein Sicherungspunkt: Projekt zu groß")]
+        run.checkpointAt = nil
         let none = try must(StopLogic.changeLine(run), "Zeile")
         try expectEqual(none.text, "Kein Sicherungspunkt · 1 Datei geändert")
         try expect(!none.hasCheckpoint, "kein Punkt")
+        run.messages = [AgentMessage(id: 1, kind: .error, text: "Kein Sicherungspunkt: Projekt zu groß")]
         try expectEqual(StopLogic.missingReason(run), "Projekt zu groß")
         run.changedFiles = []
         try expect(StopLogic.changeLine(run) == nil, "ohne Änderungen keine Zeile")
         run.changedFiles = ["a"]; run.status = .running
         try expect(StopLogic.changeLine(run) == nil, "laufend keine Zeile")
+      },
+      CheckCase("Sicherungspunkt: Start und Fortsetzen verlangen ihn, „Trotzdem starten“ nicht") {
+        let (stub, model, _) = rig()
+        let done = AgentRun(id: "r1", prompt: "x", directory: "/Users/ich/Lumi/web", startedAt: "2026-10-11T14:02", status: .done, sessionId: "s")
+        let chat = AgentChatState()
+        chat.draft = "Neue Aufgabe"
+        AgentSend.send(nil, folder: "/Users/ich/Lumi/web", chat: chat, model: model)
+        await waitSending(chat)
+        try expectEqual(stub.startRequire, [true])
+        stub.continueResults = [.failure(code: "NO_CHECKPOINT", error: noCheckpointMessage), .ok(done)]
+        chat.draft = "Und weiter"
+        AgentSend.send(done, folder: "", chat: chat, model: model)
+        await waitSending(chat)
+        try expectEqual(stub.continueCalls.map(\.require), [true])
+        let q = try must(chat.checkpointQuestion, "Rückfrage bei Fortsetzen")
+        try expectEqual(q.continuing, "r1")
+        AgentSend.startAnyway(q, chat: chat, model: model)
+        await waitSending(chat)
+        try expectEqual(stub.continueCalls.map(\.require), [true, false])
+        try expectEqual(stub.continueCalls.last?.prompt, "Und weiter", "der Auftrag bleibt erhalten")
+      },
+      CheckCase("Zurücksetzen: Texte, ganz und je Datei, Ergebnis mit Dateizahl, Fehler des Kerns, kein Rückgängig") {
+        try expectEqual(StopLogic.restored(count: 3, file: nil, time: "14:02"), "3 Dateien auf 14:02 zurückgesetzt")
+        try expectEqual(StopLogic.restored(count: 1, file: "README.md", time: "14:02"), "README.md zurückgesetzt")
+        try expectEqual(StopLogic.restored(count: 1, file: nil, time: "14:02"), "1 Datei auf 14:02 zurückgesetzt")
+        try expect(StopLogic.notInCheckpoint.contains(".gitignore") && StopLogic.notInCheckpoint.contains("leere Ordner"), "ehrlicher Hinweis")
+        let (stub, model, _) = rig()
+        let run = AgentRun(id: "r1", prompt: "x", directory: "/d", startedAt: "2026-10-11T14:01", status: .done,
+                           changedFiles: ["a", "b", "c"], checkpointAt: "2026-10-11T14:02")
+        let chat = AgentChatState()
+        stub.restoreResult = .ok(3)
+        AgentSend.restore(run, files: nil, chat: chat, model: model)
+        for _ in 0..<200 where chat.restoring { try await Task.sleep(nanoseconds: 10_000_000) }
+        try expectEqual(chat.restoreNotice["r1"], "3 Dateien auf 14:02 zurückgesetzt")
+        try expectEqual(model.stop.toast, "3 Dateien auf 14:02 zurückgesetzt")
+        try expect(stub.restoreCalls.first?.files == nil, "ganz = files nil")
+        stub.restoreResult = .ok(1)
+        AgentSend.restore(run, files: ["a"], chat: chat, model: model)
+        for _ in 0..<200 where chat.restoring { try await Task.sleep(nanoseconds: 10_000_000) }
+        try expectEqual(chat.restoreNotice["r1"], "a zurückgesetzt")
+        try expectEqual(stub.restoreCalls.last?.files ?? [], ["a"])
+        stub.restoreResult = .failure(code: "BUSY", error: "Der Agent arbeitet noch.")
+        AgentSend.restore(run, files: nil, chat: chat, model: model)
+        for _ in 0..<200 where chat.restoring { try await Task.sleep(nanoseconds: 10_000_000) }
+        try expectEqual(chat.restoreError["r1"], "Der Agent arbeitet noch.")
+        try expect(chat.restoreNotice["r1"] == nil, "alte Erfolgsmeldung weg")
+      },
+      CheckCase("Fortsetzen: nur gestoppt mit Sitzung, fester Satz, mit Pflicht-Sicherungspunkt, gesperrt nichts") {
+        let a = AgentRun(id: "a", prompt: "p", directory: "/d", startedAt: "2026-10-11T14:01", status: .stopped, sessionId: "s-a")
+        var b = a; b.id = "b"; b.sessionId = nil
+        var c = a; c.id = "c"; c.status = .done
+        try expect(StopLogic.canResume(a) && !StopLogic.canResume(b) && !StopLogic.canResume(c), "nur gestoppt mit Sitzung")
+        let (stub, model, _) = rig()
+        let chat = AgentChatState()
+        stub.stopped = true
+        model.stop.sync()
+        AgentSend.resume(a, chat: chat, model: model)
+        try expect(stub.continueCalls.isEmpty, "gesperrt ruft nichts auf")
+        stub.stopped = false
+        model.stop.sync()
+        AgentSend.resume(b, chat: chat, model: model)
+        try expect(stub.continueCalls.isEmpty, "ohne Sitzung ruft nichts auf")
+        AgentSend.resume(a, chat: chat, model: model)
+        await waitSending(chat)
+        try expectEqual(stub.continueCalls.count, 1)
+        try expectEqual(stub.continueCalls.first?.prompt, "Bitte mach dort weiter, wo du aufgehört hast.")
+        try expectEqual(stub.continueCalls.first?.require, true)
+      },
+      CheckCase("Alle fortsetzen: Rückfrage ohne Sicherungspunkt, Rest zählt ehrlich, Freigabe-Toast bietet es an") {
+        let (stub, model, center) = rig()
+        center.follow(model)
+        let a = AgentRun(id: "a", prompt: "p", directory: "/d", startedAt: "2026-10-11T14:01", status: .stopped, sessionId: "s-a")
+        var b = a; b.id = "b"; b.sessionId = "s-b"
+        var c = a; c.id = "c"; c.sessionId = "s-c"
+        stub.inner.current.agentRuns = [a, b, c]
+        await model.refresh()
+        stub.continueResults = [.failure(code: "NO_CHECKPOINT", error: noCheckpointMessage), .failure(code: "OTHER", error: "Claude Code fehlt."), .ok(c)]
+        let chat = AgentChatState()
+        AgentSend.resumeAll(chat: chat, model: model)
+        await waitSending(chat)
+        try expectEqual(stub.continueCalls.map(\.id), ["a", "b", "c"])
+        try expectEqual(chat.checkpointQuestion?.continuing, "a")
+        try expectEqual(chat.error, "1 von 3 Läufen ließen sich nicht fortsetzen: Claude Code fehlt.")
+        try expectEqual(StopLogic.resumeFailure(failed: 1, total: 1, message: nil), "Der Lauf ließ sich nicht fortsetzen.")
+        stub.stopped = true
+        center.sync()
+        stub.stopped = false
+        await center.release()
+        try expectEqual(center.toast, "Freigegeben · Lumi arbeitet wieder")
+        if case .action(let title, _) = center.toastLink { try expectEqual(title, "Alle fortsetzen") } else { try expect(false, "Toast ohne Alle fortsetzen") }
       },
     ]
   }
@@ -175,13 +267,21 @@ enum EmergencyStopChecks {
     startedAt: "2026-10-11T14:02", status: .done, result: "Fertig. Die Installation steht jetzt in docs/install.md.",
     messages: [AgentMessage(id: 1, kind: .user, text: "Räum die README auf und lösch das alte Installationsskript."),
                AgentMessage(id: 2, kind: .result, text: "Fertig. Die Installation steht jetzt in docs/install.md, die README verweist darauf, das alte Skript ist weg.")],
-    sessionId: "s-1", changedFiles: ["README.md", "docs/install.md", "scripts/old-install.sh"])
+    sessionId: "s-1", changedFiles: ["README.md", "docs/install.md", "scripts/old-install.sh"], checkpointAt: "2026-10-11T14:02")
 
   private static var noPointRun: AgentRun {
     var r = doneRun
     r.id = "d2"
     r.messages.insert(AgentMessage(id: 3, kind: .error, text: "Kein Sicherungspunkt: Projekt zu groß (4,2 GB, Grenze 2 GB)"), at: 1)
     r.changedFiles = ["pages/preise.tsx", "components/Tabelle.tsx"]
+    r.checkpointAt = nil
+    return r
+  }
+
+  private static var stoppedRun: AgentRun {
+    var r = doneRun
+    r.id = "s1"; r.status = .stopped; r.changedFiles = []; r.result = nil
+    r.messages = [AgentMessage(id: 1, kind: .user, text: "Räum die README auf und lösch das alte Installationsskript.")]
     return r
   }
 
@@ -269,6 +369,32 @@ enum EmergencyStopChecks {
         chat.expanded.insert(AgentChatState.stepKey("d1", -1))
         s.previewState?.agentRuns = [doneRun]
         s.previewContent = AnyView(AgentsView(installed: true, runs: [doneRun], chat: chat).tabyPage())
+        s.open(tab: .agents)
+      },
+      ShellSnapshots.islandAt("stop-agent-restore-confirm-done", now: now) { s, _ in
+        _ = center(s.model, locked: false)
+        let chat = AgentChatState()
+        chat.select("d1")
+        chat.expanded.insert(AgentChatState.stepKey("d1", -1))
+        chat.restoreNotice["d1"] = "3 Dateien auf 14:02 zurückgesetzt"
+        s.previewState?.agentRuns = [doneRun]
+        s.previewContent = AnyView(AgentsView(installed: true, runs: [doneRun], chat: chat).tabyPage())
+        s.open(tab: .agents)
+      },
+      ShellSnapshots.islandAt("stop-agent-resume-locked", now: now) { s, _ in
+        _ = center(s.model, locked: true)
+        let chat = AgentChatState()
+        chat.select("s1")
+        s.previewState?.agentRuns = [stoppedRun]
+        s.previewContent = AnyView(AgentsView(installed: true, runs: [stoppedRun], chat: chat).tabyPage())
+        s.open(tab: .agents)
+      },
+      ShellSnapshots.islandAt("stop-agent-resume-free", now: now) { s, _ in
+        _ = center(s.model, locked: false)
+        let chat = AgentChatState()
+        chat.select("s1")
+        s.previewState?.agentRuns = [stoppedRun]
+        s.previewContent = AnyView(AgentsView(installed: true, runs: [stoppedRun], chat: chat).tabyPage())
         s.open(tab: .agents)
       },
       ShellSnapshots.islandAt("stop-agent-no-checkpoint", now: now) { s, _ in

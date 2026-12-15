@@ -19,6 +19,10 @@ final class StopCenter: ObservableObject {
   @Published private(set) var summary: Summary?
   @Published private(set) var toast: String?
   @Published private(set) var busy = false
+  /// Was der Toast neben dem Text anbietet: „Freigeben“ (nach dem Anhalten), ein eigener Weg (z. B. „Alle fortsetzen“) oder nichts.
+  enum ToastLink { case release, action(String, @MainActor () -> Void), none }
+  @Published private(set) var toastLink: ToastLink = .release
+  private weak var model: AppModel?
   /// Wie lange der Toast steht (länger als die üblichen 3,4 s).
   var toastSeconds = 6.0
   private var toastTask: Task<Void, Never>?
@@ -34,6 +38,7 @@ final class StopCenter: ObservableObject {
 
   /// Folgt dem App-Zustand: Sperre von anderer Stelle (Menü, anderes Fenster) erscheint, Freigabe räumt auf.
   func follow(_ model: AppModel) {
+    self.model = model
     cancellable = model.$state.sink { [weak self] _ in self?.sync() }
     // Ansichten beobachten nur das AppModel: Änderungen hier melden wir dorthin weiter.
     relay = objectWillChange.sink { [weak model] _ in model?.objectWillChange.send() }
@@ -68,12 +73,20 @@ final class StopCenter: ObservableObject {
     summary = nil
     clearToast()
     await refresh()
+    // Läufe bleiben gestoppt; „Alle fortsetzen“ ist der ausdrückliche Weg (nichts startet von selbst).
+    if let model, (model.state?.agentRuns ?? []).contains(where: StopLogic.canResume) {
+      showToast("Freigegeben · Lumi arbeitet wieder", link: .action("Alle fortsetzen") { AgentSend.resumeAll(chat: .shared, model: model) })
+    }
   }
 
   func toggle() async { if locked { await release() } else { await press() } }
 
-  private func showToast(_ text: String) {
+  /// Kurze Meldung ohne Knopf (z. B. nach dem Zurücksetzen).
+  func showNotice(_ text: String) { showToast(text, link: .none) }
+
+  private func showToast(_ text: String, link: ToastLink = .release) {
     toastTask?.cancel()
+    toastLink = link
     withAnimation(Theme.ease(0.32)) { toast = text }
     toastTask = Task { [weak self] in
       try? await Task.sleep(for: .seconds(self?.toastSeconds ?? 6))
@@ -236,11 +249,12 @@ struct StopBar: View {
 /// Toast (§5): s3, Radius 12, Schatten, mittig. Sagt, was gestoppt wurde; „Freigeben“ ist der Weg zurück.
 struct StopToast: View {
   let text: String
+  var linkTitle: String? = "Freigeben"
   let onRelease: () -> Void
   var body: some View {
     HStack(spacing: 10) {
       Text(text).font(.system(size: 13)).foregroundStyle(Theme.text).lineLimit(1)
-      Button("Freigeben", action: onRelease).buttonStyle(RuhigLinkStyle())
+      if let linkTitle { Button(linkTitle, action: onRelease).buttonStyle(RuhigLinkStyle()) }
     }
     .padding(.horizontal, 14).frame(minHeight: 40)
     .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Theme.surface3))
@@ -254,7 +268,11 @@ struct StopToastHost: View {
   @ObservedObject var center: StopCenter
   var body: some View {
     if let t = center.toast {
-      StopToast(text: t) { Task { await center.release() } }.transition(.opacity)
+      switch center.toastLink {
+      case .release: StopToast(text: t) { Task { await center.release() } }.transition(.opacity)
+      case .action(let title, let run): StopToast(text: t, linkTitle: title) { center.clearToast(); run() }.transition(.opacity)
+      case .none: StopToast(text: t, linkTitle: nil) {}.transition(.opacity)
+      }
     }
   }
 }
@@ -291,13 +309,18 @@ struct CheckpointQuestionCard: View {
 
 // MARK: - Zeile nach dem Lauf
 
-/// „Sicherungspunkt von 14:02 · 3 Dateien geändert“ mit „Änderungen ansehen“ (Dateiliste). Ohne Sicherungspunkt ehrlich dazu.
-/// „Zurücksetzen“ fehlt bewusst: der Dienst dafür ist noch nicht im Vertrag.
+/// „Sicherungspunkt von 14:02 · 3 Dateien geändert“ mit „Änderungen ansehen“ (Dateiliste); in der Liste „Zurücksetzen“ je Datei und
+/// „Alles auf 14:02 zurücksetzen“, direkt darunter der ehrliche Hinweis. Ohne Sicherungspunkt ehrlich ohne „Zurücksetzen“.
+/// Es gibt kein „Rückgängig“ (der Kern sichert den Stand davor nicht): darum fragt jeder Weg einmal kurz nach.
 struct RunChangeRow: View {
   let run: AgentRun
   let line: StopLogic.ChangeLine
   @ObservedObject var chat: AgentChatState
   var workspace: AgentWorkspace = .live
+  @EnvironmentObject private var model: AppModel
+  /// Wartet auf „Ja, zurücksetzen“: eine Datei oder `all`.
+  @State private var confirm: String?
+  private static let all = "\u{0}all"
 
   private var key: String { AgentChatState.stepKey(run.id, -1) }
   private var open: Bool { chat.expanded.contains(key) }
@@ -322,10 +345,33 @@ struct RunChangeRow: View {
               if let file = located[rel] {
                 Button("Im Finder zeigen") { AgentOutputs.reveal(file.path, workspace: workspace) }.buttonStyle(RuhigLinkStyle(muted: true))
               }
+              if line.hasCheckpoint { resetButton(file: rel) }
             }
           }
         }
         .transition(.opacity)
+        if line.hasCheckpoint {
+          HStack(spacing: 10) {
+            Spacer(minLength: 0)
+            if confirm == Self.all {
+              Text(StopLogic.restoreWarning).font(.system(size: 12)).foregroundStyle(Theme.tertiary)
+              Button("Abbrechen") { confirm = nil }.buttonStyle(RuhigLinkStyle(muted: true))
+              Button("Ja, alles zurücksetzen") { confirm = nil; AgentSend.restore(run, files: nil, chat: chat, model: model) }
+                .buttonStyle(PillButtonStyle(kind: .primary, compact: true))
+            } else {
+              Button("Alles auf \(line.time ?? "") zurücksetzen") { confirm = Self.all }
+                .buttonStyle(PillButtonStyle(kind: .secondary, compact: true))
+                .disabled(chat.restoring)
+            }
+          }
+          Text(StopLogic.notInCheckpoint).font(.system(size: 12)).foregroundStyle(Theme.tertiary).fixedSize(horizontal: false, vertical: true)
+        }
+      }
+      if let note = chat.restoreNotice[run.id] {
+        Text(note).font(.system(size: 12)).foregroundStyle(Theme.secondary).transition(.opacity)
+      }
+      if let err = chat.restoreError[run.id] {
+        Text(err).font(.system(size: 12)).foregroundStyle(Theme.warn).fixedSize(horizontal: false, vertical: true)
       }
       if !line.hasCheckpoint {
         let why = StopLogic.missingReason(run).map { " (\($0))" } ?? ""
@@ -334,5 +380,47 @@ struct RunChangeRow: View {
       }
     }
     .padding(.top, 2)
+  }
+
+  @ViewBuilder private func resetButton(file rel: String) -> some View {
+    if confirm == rel {
+      Text(StopLogic.restoreWarning).font(.system(size: 12)).foregroundStyle(Theme.tertiary).lineLimit(1)
+      Button("Abbrechen") { confirm = nil }.buttonStyle(RuhigLinkStyle(muted: true))
+      Button("Ja") { confirm = nil; AgentSend.restore(run, files: [rel], chat: chat, model: model) }.buttonStyle(RuhigLinkStyle())
+    } else {
+      Button("Zurücksetzen") { confirm = rel }.buttonStyle(RuhigLinkStyle(muted: true)).disabled(chat.restoring)
+    }
+  }
+}
+
+/// Unter einem gestoppten Lauf: „Fortsetzen“ (grau, solange gesperrt) und bei mehreren „Alle fortsetzen“. Ohne Sitzung ehrlich dazu.
+struct RunResumeRow: View {
+  let run: AgentRun
+  @ObservedObject var chat: AgentChatState
+  @EnvironmentObject private var model: AppModel
+
+  var body: some View {
+    if run.status == .stopped {
+      let locked = model.stop.locked
+      let others = (model.state?.agentRuns ?? []).filter { StopLogic.canResume($0) }.count
+      VStack(alignment: .leading, spacing: 6) {
+        if StopLogic.canResume(run) {
+          HStack(spacing: 10) {
+            Text(locked ? "Dieser Lauf ist angehalten. Fortsetzen geht nach der Freigabe." : "Dieser Lauf ist angehalten.")
+              .font(.system(size: 12)).foregroundStyle(Theme.tertiary)
+            Button("Fortsetzen") { AgentSend.resume(run, chat: chat, model: model) }
+              .buttonStyle(RuhigLinkStyle(muted: locked)).disabled(locked || chat.sending)
+            if others > 1 {
+              Button("Alle fortsetzen") { AgentSend.resumeAll(chat: chat, model: model) }
+                .buttonStyle(RuhigLinkStyle(muted: locked)).disabled(locked || chat.sending)
+            }
+            Spacer(minLength: 0)
+          }
+        } else {
+          Text(StopLogic.cannotResume).font(.system(size: 12)).foregroundStyle(Theme.tertiary).fixedSize(horizontal: false, vertical: true)
+        }
+      }
+      .padding(.top, 2)
+    }
   }
 }

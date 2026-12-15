@@ -88,6 +88,7 @@ enum ChatLogic {
     case .event: return "calendar"
     case .vaultNote: return "doc.text"
     case .file: return "doc"
+    case .agentRun: return "bolt"
     }
   }
 

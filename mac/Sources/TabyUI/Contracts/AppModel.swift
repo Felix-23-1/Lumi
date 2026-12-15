@@ -300,6 +300,7 @@ public final class AppModel: ObservableObject {
     case .event: onOpenTab?(.calendar)
     case .vaultNote: focusedVaultPath = t.id; onOpenTab?(.notes)
     case .file: NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: t.id)])
+    case .agentRun: AgentChatState.shared.select(t.id); onOpenTab?(.agents)
     }
   }
 

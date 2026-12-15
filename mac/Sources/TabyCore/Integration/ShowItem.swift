@@ -17,6 +17,7 @@ extension CoreServices {
     .task: "Die Aufgabe gibt es nicht mehr.", .note: "Die Notiz gibt es nicht mehr.",
     .event: "Den Termin gibt es nicht mehr.", .vaultNote: "Die Notiz gibt es nicht mehr.",
     .file: "Die Datei gibt es nicht mehr oder Lumi darf sie nicht zeigen.",
+    .agentRun: "Den Agenten-Lauf gibt es nicht mehr.",
   ]
 
   /// `show_item`; nil, wenn der Name nicht passt. `allowOpen` false (z. B. Telegram): nie am Mac öffnen.
@@ -24,7 +25,7 @@ extension CoreServices {
     guard name == Self.showItemToolDef.name else { return nil }
     let args = JSONValue.parse(argsJson.isEmpty ? "{}" : argsJson) ?? .object([:])
     guard let kind = args["kind"]?.stringValue.flatMap(ShowTarget.Kind.init(rawValue:)) else {
-      return ToolJSON.failure(code: "INVALID_ARGS", error: "Art fehlt oder ist unbekannt (task, note, event, vaultNote, file).")
+      return ToolJSON.failure(code: "INVALID_ARGS", error: "Art fehlt oder ist unbekannt (task, note, event, vaultNote, file, agentRun).")
     }
     let id = (args["id"]?.stringValue ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
     guard !id.isEmpty else { return ToolJSON.failure(code: "INVALID_ARGS", error: "Kennung fehlt.") }
@@ -53,6 +54,8 @@ extension CoreServices {
       return ShowTarget(kind: kind, id: rel, title: VaultListing.headline(url).title)
     case .file:
       return showableFile(id)
+    case .agentRun:
+      return agentBook.runs.first { $0.id == id }.map { ShowTarget(kind: kind, id: $0.id, title: MeetingPrep.clip($0.prompt, maxChars: 60)) }
     }
   }
 

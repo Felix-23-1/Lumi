@@ -16,6 +16,10 @@ struct DisplayMessage: Equatable, Identifiable {
   var skill: SkillCard?
   /// Erfolgreiches show_item: leise Zeile mit „Öffnen“ statt reiner Textzeile.
   var show: ShowTarget?
+  /// Werkzeugzeile (läuft / fertig / fehlgeschlagen); nur wenn `display(rows: true)`.
+  var row: ToolRow?
+  /// Nachricht wartet, bis Lumi mit dem laufenden Zug fertig ist.
+  var queued = false
 }
 
 struct SkillCard: Equatable {
@@ -93,10 +97,33 @@ enum ChatLogic {
     return result["untrusted_content"]?.stringValue
   }
 
-  static func display(_ messages: [ChatMessage]) -> [DisplayMessage] {
+  /// Mit `rows: true` bekommt jeder Werkzeug-Aufruf eine leise Zeile (Stufe 1): `running` = der Zug läuft noch,
+  /// `pending` = offene Karten, `undoLabel` = oberster Rückgängig-Schritt, `undone` = in dieser Sitzung zurückgenommen.
+  static func display(_ messages: [ChatMessage], rows: Bool = false, running: Bool = false,
+                      pending: [PendingConfirmation] = [], undoLabel: String? = nil,
+                      undone: Set<String> = []) -> [DisplayMessage] {
     var out: [DisplayMessage] = []
-    for m in messages {
+    var calls: [String: ToolCall] = [:]
+    var answered = Set<String>()
+    if rows {
+      for m in messages {
+        for c in m.toolCalls ?? [] { calls[c.id] = c }
+        if m.role == .tool, let id = m.toolCallId { answered.insert(id) }
+      }
+    }
+    // Aufrufe ohne Ergebnis stehen hinter den beantworteten Zeilen ihrer Runde (sie werden der Reihe nach erledigt).
+    var open: [ToolCall] = []
+    func flushOpen() {
+      for call in open {
+        let row = ToolRowLogic.openRow(call: call, running: running, pending: pending)
+        out.append(DisplayMessage(id: out.count, role: .tool, text: row.text, isAction: true,
+                                  isFailure: row.phase == .failed, row: row))
+      }
+      open = []
+    }
+    for (index, m) in messages.enumerated() {
       if m.role == .system { continue }
+      if m.role != .tool { flushOpen() }
       if let card = createdSkill(m) {
         out.append(DisplayMessage(id: out.count, role: m.role, text: "Neuer Skill · /\(card.command)", isAction: true, skill: card))
         continue
@@ -110,6 +137,13 @@ enum ChatLogic {
         out.append(DisplayMessage(id: out.count, role: .assistant, text: "Hermes:\n" + body))
         continue
       }
+      if rows, m.role == .tool {
+        let call = m.toolCallId.flatMap { calls[$0] } ?? ToolCall(id: "tool-\(index)", name: m.name ?? "", arguments: "{}")
+        let row = ToolRowLogic.row(call: call, result: m, pending: pending)
+        out.append(DisplayMessage(id: out.count, role: .tool, text: row.text, isAction: true,
+                                  isFailure: row.phase == .failed, row: row))
+        continue
+      }
       if let line = actionLine(m) {
         out.append(DisplayMessage(id: out.count, role: m.role, text: line, isAction: true,
                                   isFailure: line.hasPrefix("Aktion fehlgeschlagen")))
@@ -119,6 +153,17 @@ enum ChatLogic {
       if let c = m.content, !c.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
         out.append(DisplayMessage(id: out.count, role: m.role, text: c))
       }
+      if rows, m.role == .assistant {
+        // Aufrufe ohne Ergebnis: läuft noch, wartet auf eine Karte oder wurde abgebrochen.
+        open = (m.toolCalls ?? []).filter { !answered.contains($0.id) && $0.function.name != "show_item" }
+      }
+    }
+    flushOpen()
+    if rows {
+      let at = out.indices.filter { out[$0].row != nil }
+      var found = at.compactMap { out[$0].row }
+      ToolRowLogic.applyUndo(&found, undoLabel: undoLabel, undone: undone)
+      for (k, i) in at.enumerated() { out[i].row = found[k] }
     }
     return out
   }

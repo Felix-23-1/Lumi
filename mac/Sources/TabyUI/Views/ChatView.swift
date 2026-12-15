@@ -57,7 +57,8 @@ struct ChatView: View {
   private static let bottomId = "chat-bottom"
 
   private var display: [DisplayMessage] {
-    var d = ChatLogic.display(state.messages)
+    var d = ChatLogic.display(state.messages, rows: true, running: chat.thinking, pending: state.pendingConfirmations,
+                              undoLabel: state.undoLabel, undone: chat.undone)
     if let p = chat.pendingUserText {
       d.append(DisplayMessage(id: d.count, role: .user, text: p))
     }
@@ -65,6 +66,7 @@ struct ChatView: View {
       d.append(DisplayMessage(id: d.count, role: .assistant, text: partial))
     }
     for n in chat.notices { d.append(DisplayMessage(id: d.count, role: .assistant, text: n, isAction: true)) }
+    if let q = chat.queued { d.append(DisplayMessage(id: d.count, role: .user, text: q, queued: true)) }
     return d
   }
 
@@ -300,7 +302,7 @@ struct ChatView: View {
             bubble(m).id(m.id)
               .transition(.asymmetric(insertion: .move(edge: .bottom).combined(with: .opacity), removal: .opacity))
           }
-          if chat.thinking && chat.partialText == nil {
+          if chat.thinking && chat.partialText == nil && !(display.last { !$0.queued }?.row.map { $0.phase == .running || $0.phase == .waiting } ?? false) {
             HStack(spacing: 8) {
               TypingDots()
               Text(chat.step ?? ChatStep.thinking)
@@ -342,7 +344,13 @@ struct ChatView: View {
   }
 
   @ViewBuilder private func bubble(_ m: DisplayMessage) -> some View {
-    if let skill = m.skill {
+    if m.queued {
+      QueuedMessageView(text: m.text, pageWidth: pageWidth) { chat.withdrawQueued() }
+    } else if let row = m.row {
+      ToolRowView(row: row, onUndo: { Task { await chat.undoRow(row.id, model) } },
+                  onRetry: { chat.retryRow(row, model) }, onCancel: { chat.cancel(model) })
+        .padding(.vertical, -3)
+    } else if let skill = m.skill {
       SkillCreatedCard(card: skill)
     } else if let target = m.show {
       HStack(spacing: 8) {
@@ -351,7 +359,7 @@ struct ChatView: View {
           .frame(width: 14)
         Text(target.title).font(.system(size: 12)).lineLimit(1)
         Button("Öffnen") { model.show(target) }
-          .buttonStyle(PillButtonStyle(kind: .secondary, compact: true))
+          .buttonStyle(RuhigLinkStyle())
           .accessibilityLabel("\(target.title) öffnen")
       }
       .foregroundStyle(Theme.secondary)
@@ -434,7 +442,8 @@ struct ChatView: View {
       }
       ZStack(alignment: .leading) {
         if chat.input.isEmpty && !(listeningNow && !model.transcript.isEmpty) {
-          Text(display.isEmpty ? "Frag Lumi ..." : "Weiterschreiben ...")
+          Text(chat.thinking ? "Schreib weiter – wird eingereiht"
+               : display.isEmpty ? "Frag Lumi ..." : "Weiterschreiben ...")
             .foregroundStyle(Theme.tertiary).lineLimit(1).allowsHitTesting(false)
         }
         if listeningNow && !model.transcript.isEmpty {

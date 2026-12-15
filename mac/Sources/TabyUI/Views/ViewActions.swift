@@ -232,14 +232,20 @@ final class ChatController: ObservableObject {
   @Published private(set) var partialText: String?
   /// Was Lumi gerade tut („Lumi schaut in deinen Kalender …“), bis die Antwort da ist.
   @Published private(set) var step: String?
+  /// Zweite Nachricht während des Zuges: wartet, geht danach automatisch ab (nur eine, weitere werden angehängt).
+  @Published private(set) var queued: String?
+  /// Zeilen (tool_call_id), die in dieser Sitzung zurückgenommen wurden.
+  @Published private(set) var undone: Set<String> = []
   private var task: Task<Void, Never>?
 
-  init(thinking: Bool = false, error: String? = nil, pendingUserText: String? = nil, consentRetry: String? = nil) {
+  init(thinking: Bool = false, error: String? = nil, pendingUserText: String? = nil, consentRetry: String? = nil,
+       queued: String? = nil) {
     self.thinking = thinking; self.error = error; self.pendingUserText = pendingUserText
-    self.consentRetry = consentRetry
+    self.consentRetry = consentRetry; self.queued = queued
   }
 
-  var canSend: Bool { !thinking && !input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+  /// Auch während eines Zuges: der Text wird eingereiht.
+  var canSend: Bool { !input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
 
   /// Eingabe kam per Mikrofon: die Antwort wird vorgelesen (gesprochen rein → gesprochen raus).
   var dictated = false
@@ -254,7 +260,7 @@ final class ChatController: ObservableObject {
 
   func send(_ model: AppModel) {
     let text = input.trimmingCharacters(in: .whitespacesAndNewlines)
-    guard !text.isEmpty, !thinking else { return }
+    guard !text.isEmpty else { return }
     if let rest = Self.researchCommand(text) {
       input = ""
       model.onOpenResearch?(rest.isEmpty ? nil : rest)
@@ -263,7 +269,38 @@ final class ChatController: ObservableObject {
     input = ""
     let speak = dictated
     dictated = false
+    if thinking {
+      // Lumi arbeitet noch: einreihen statt ablehnen. Die Nachricht geht nach dem Zug automatisch ab.
+      queued = queued.map { $0 + "\n" + text } ?? text
+      return
+    }
     submit(text, model, speak: speak)
+  }
+
+  /// Zieht die eingereihte Nachricht zurück: der Text steht wieder in der Eingabe.
+  func withdrawQueued() {
+    guard let q = queued else { return }
+    queued = nil
+    input = input.isEmpty ? q : q + "\n" + input
+  }
+
+  /// Nach einem Zug ohne Fehler geht die eingereihte Nachricht ab; sonst steht sie wieder in der Eingabe.
+  private func releaseQueued(_ model: AppModel, send: Bool) {
+    guard let text = queued else { return }
+    if send { queued = nil; submit(text, model) } else { withdrawQueued() }
+  }
+
+  /// „Rückgängig“ an einer Werkzeugzeile: nimmt den obersten Schritt des Stapels zurück (Zeile steht nur dort).
+  func undoRow(_ rowId: String, _ model: AppModel) async {
+    let r = await model.services.undoLast()
+    if r.isOk { undone.insert(rowId) } else { model.react(.failed(r.errorMessage ?? "Rückgängig ging nicht.")) }
+    await model.refresh()
+  }
+
+  /// „Nochmal“ an einer fehlgeschlagenen Zeile: bittet Lumi, genau diesen Schritt zu wiederholen.
+  func retryRow(_ row: ToolRow, _ model: AppModel) {
+    guard !thinking else { return }
+    submit("Versuch das bitte nochmal: " + ToolRowLogic.label(row.tool).action + (row.subject.map { " (\($0))" } ?? ""), model)
   }
 
   /// Einwilligung fehlt: der Text wartet, bis der Nutzer im Chat zustimmt (nichts ist gesendet).
@@ -311,6 +348,7 @@ final class ChatController: ObservableObject {
         self?.partialText = nil
         await model.refresh()
         self?.done(model)
+        self?.releaseQueued(model, send: true)
         if speak, let reply = VoiceChat.reply(after: text, in: model.state?.messages ?? []) {
           await model.services.speakReply(reply)
         }
@@ -321,12 +359,14 @@ final class ChatController: ObservableObject {
           model.droppedFiles = files  // nach „Einverstanden“ gehen die Dateien mit
           self.consentRetry = text
           self.done(model)
+          self.releaseQueued(model, send: false)
           await model.refresh()
           return
         }
         self.error = ChatLogic.errorToGerman(error)
         if let e = self.error { model.react(.failed(e)) }
         self.done(model)
+        self.releaseQueued(model, send: false)
         await model.refresh()
       }
     }
@@ -353,11 +393,13 @@ final class ChatController: ObservableObject {
     task = nil
     notices.append("Abgebrochen.")
     done(model)
+    releaseQueued(model, send: false)
   }
 
   func clear(_ model: AppModel) async {
     await model.services.chatClear()
     notices = []
+    undone = []
     error = nil
     await model.refresh()
   }

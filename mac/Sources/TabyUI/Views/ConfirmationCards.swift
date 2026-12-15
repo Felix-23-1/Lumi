@@ -42,6 +42,11 @@ struct ConfirmationCards: View {
             }
           }
           HStack(spacing: 8) {
+            if p.canRemember {
+              // Nur harmlose Schreib-Aktionen; Löschen und Senden fragen immer.
+              Button("Für dieses Gespräch erlauben") { resolve(p, confirm: true, remember: true) }
+                .buttonStyle(RuhigLinkStyle())
+            }
             Spacer()
             Button("Ablehnen") { resolve(p, confirm: false) }
               .buttonStyle(PillButtonStyle(kind: .secondary, compact: true))
@@ -117,11 +122,12 @@ struct ConfirmationCards: View {
     return keys.prefix(3).map { key in "\(key): \(String(String(describing: args[key] ?? "").prefix(60)))" }
   }
 
-  private func resolve(_ p: PendingConfirmation, confirm: Bool) {
+  private func resolve(_ p: PendingConfirmation, confirm: Bool, remember: Bool = false) {
     busy.insert(p.id)
     Task {
       if confirm {
-        let r = await model.services.confirmAction(p.id)
+        let r = remember ? await model.services.confirmAction(p.id, rememberForChat: true)
+                         : await model.services.confirmAction(p.id)
         if r.isOk { model.react(.itemDeleted) } else { model.react(.failed(r.errorMessage ?? "")) }
       } else {
         await model.services.rejectAction(p.id)

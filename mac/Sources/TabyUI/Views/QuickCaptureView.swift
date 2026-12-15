@@ -1,6 +1,7 @@
 // Schnellerfassung (Paket 1): ein Gedanke rein, das Modell sortiert ihn als
 // Aufgabe, Notiz oder Termin ein. Die Hülle zeigt diese Ansicht, wenn der
 // Kurzbefehl gedrückt wird, und klappt nach `onDone` wieder zu.
+import AppKit
 import SwiftUI
 import TabyCore
 
@@ -43,15 +44,23 @@ final class QuickCaptureModel: ObservableObject {
   }
 }
 
+/// Nur für Bilder: ein vorbereiteter Zustand von Drauflosreden und ein nicht freigegebenes Mikrofon.
+struct QuickCapturePreview {
+  var ramble: RambleModel
+  var micDenied = false
+}
+
 public struct QuickCaptureView: View {
   let onDone: () -> Void
+  var preview: QuickCapturePreview?
   @EnvironmentObject private var model: AppModel
   @Environment(\.tabySnapshot) private var snapshot
 
   public init(onDone: @escaping () -> Void) { self.onDone = onDone }
+  init(onDone: @escaping () -> Void, preview: QuickCapturePreview?) { self.onDone = onDone; self.preview = preview }
 
   public var body: some View {
-    QuickCaptureContent(services: model.services, onDone: onDone)
+    QuickCaptureContent(services: model.services, onDone: onDone, preview: preview)
   }
 }
 
@@ -59,12 +68,19 @@ private struct QuickCaptureContent: View {
   let onDone: () -> Void
   @EnvironmentObject private var model: AppModel
   @StateObject private var capture: QuickCaptureModel
+  @StateObject private var ramble: RambleModel
   @State private var focusTick = 0
+  @State private var micDenied = false
+  /// Wie oft die Liste schon kam: der Erklärsatz unter dem Feld verschwindet nach dreimal (Mockup 1a).
+  @AppStorage("rambleListShown") private var listShown = 0
   @Environment(\.tabySnapshot) private var snapshot
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-  init(services: TabyServices, onDone: @escaping () -> Void) {
+  init(services: TabyServices, onDone: @escaping () -> Void, preview: QuickCapturePreview? = nil) {
     self.onDone = onDone
     _capture = StateObject(wrappedValue: QuickCaptureModel(services: services))
+    _ramble = StateObject(wrappedValue: preview?.ramble ?? RambleModel(services: services))
+    _micDenied = State(initialValue: preview?.micDenied ?? false)
   }
 
   /// Feld zeigt beim Sprechen den Live-Text, sonst den eigenen Entwurf.
@@ -73,43 +89,71 @@ private struct QuickCaptureContent: View {
             set: { capture.text = $0 })
   }
 
+  private var locked: Bool { model.stop.locked || ramble.lockedSeen }
+
   var body: some View {
     VStack(alignment: .leading, spacing: 10) {
-      RuhigField(placeholder: "Was geht dir durch den Kopf?", text: fieldText, icon: "bolt", focusTick: focusTick,
-                 showsReturn: false, onSubmit: send) {
-        micButton
-        Button { send() } label: {
-          Image(systemName: "arrow.up").font(.system(size: 12, weight: .semibold))
-            .frame(width: 26, height: 26)
-            .background(Circle().fill(capture.canSend ? Theme.accent : Theme.surface3))
-            .foregroundStyle(capture.canSend ? Theme.onAccent : Theme.tertiary)
-        }
-        .buttonStyle(.plain)
-        .disabled(!capture.canSend)
-        .accessibilityLabel("Senden")
+      switch ramble.phase {
+      case .list:
+        RambleListView(ramble: ramble, locked: locked, onEditText: { ramble.discard(); focusTick += 1 },
+                       onOpenSettings: { model.onOpenTab?(.settings) }, onFreigeben: release,
+                       onDiscard: { ramble.discard(); focusTick += 1 }, onCreated: created)
+      case .created:
+        RambleSummaryView(ramble: ramble, locked: locked, onOpenTab: { model.onOpenTab?($0) },
+                          onMore: { ramble.reset(); focusTick += 1 }, onDone: { ramble.reset(); onDone() }, onFreigeben: release)
+      case .empty:
+        RambleEmptyView(heard: ramble.heard, onDiscard: { ramble.discard(); focusTick += 1 },
+                        onKeepAsNote: keepAsNote, onSpeakAgain: speakAgain)
+      case .idle, .sorting:
+        inputArea
       }
-      HStack(spacing: 8) {
-        RuhigSeg(items: QuickCaptureModel.Kind.allCases.map { ($0, $0.title) }, selected: capture.kind) { capture.kind = $0 }
-        Spacer(minLength: 0)
-        if capture.canSend {
-          Button("Im Chat fragen") { askInChat() }
-            .buttonStyle(RuhigLinkStyle())
-        }
-      }
-      statusLine
     }
     .padding(12)
     .frame(width: TabLayout.contentWidth, alignment: .leading)
     .calm(Theme.spring, value: capture.phase)
+    .calm(Theme.spring, value: ramble.phase)
     .onAppear {
       consumeDraft()
       focusTick += 1
     }
     .onChange(of: model.captureDraft) { _, _ in consumeDraft() }
-    .onExitCommand { onDone() }
+    .onChange(of: ramble.phase) { _, new in if new == .list { listShown += 1 } }
+    .onExitCommand { escape() }
   }
 
-  /// Diktat-Knopf: Sprechen starten bzw. beenden (Text ins Feld, nicht gleich senden).
+  /// Feld, Art-Auswahl und Statuszeile (wie bisher; „Automatisch“ erkennt mehrere Dinge).
+  @ViewBuilder private var inputArea: some View {
+    RuhigField(placeholder: locked ? StopLogic.chatPlaceholder : "Was geht dir durch den Kopf?", text: fieldText,
+               icon: "bolt", focusTick: focusTick, showsReturn: false, onSubmit: send) {
+      micButton
+      Button { send() } label: {
+        Image(systemName: locked ? "lock.fill" : "arrow.up").font(.system(size: 12, weight: .semibold))
+          .frame(width: 26, height: 26)
+          .background(Circle().fill(canSend ? Theme.accent : Theme.surface3))
+          .foregroundStyle(canSend ? Theme.onAccent : Theme.tertiary)
+      }
+      .buttonStyle(.plain)
+      .disabled(!canSend)
+      .accessibilityLabel(locked ? "Gesperrt, erst freigeben" : "Senden")
+    }
+    .disabled(locked)
+    .overlay {
+      FieldListenRing(listening: model.listening, level: model.listenLevel, reduceMotion: reduceMotion, snapshot: snapshot)
+    }
+    HStack(spacing: 8) {
+      RuhigSeg(items: QuickCaptureModel.Kind.allCases.map { ($0, $0.title) }, selected: capture.kind) { capture.kind = $0 }
+      Spacer(minLength: 0)
+      if capture.canSend && !locked {
+        Button("Im Chat fragen") { askInChat() }
+          .buttonStyle(RuhigLinkStyle())
+      }
+    }
+    statusLine
+  }
+
+  private var canSend: Bool { capture.canSend && ramble.phase != .sorting && !locked }
+
+  /// Diktat-Knopf: Sprechen starten bzw. beenden (Text ins Feld; sieht er nach mehreren Dingen aus, wird er sofort zerlegt).
   private var micButton: some View {
     Button { toggleMic() } label: {
       Image(systemName: model.listening ? "waveform" : "mic.fill")
@@ -118,10 +162,12 @@ private struct QuickCaptureContent: View {
         .symbolEffect(.variableColor.iterative, isActive: model.listening)
         .frame(width: 26, height: 26)
         .contentShape(Circle())
+        .opacity(micDenied || locked ? 0.35 : 1)
     }
     .buttonStyle(.plain)
-    .help(model.listening ? "Diktat beenden" : "Diktieren")
-    .accessibilityLabel(model.listening ? "Diktat beenden" : "Diktieren")
+    .disabled(locked)
+    .help(micDenied ? "Mikrofon nicht freigegeben – klicken, um es erneut zu versuchen" : model.listening ? "Diktat beenden" : "Diktieren")
+    .accessibilityLabel(model.listening ? "Diktat beenden" : micDenied ? "Diktieren, Mikrofon nicht freigegeben" : "Diktieren")
   }
 
   /// Den Text als Entwurf in den Chat holen; abgeschickt wird dort vom Nutzer.
@@ -141,18 +187,97 @@ private struct QuickCaptureContent: View {
     Task {
       if model.listening {
         await model.stopListening(submit: false)
+        consumeDraft()
         focusTick += 1
+        // Viel auf einmal gesagt: gleich zerlegen (nichts wird angelegt, erst die Liste).
+        if RambleLogic.usesList(kind: capture.kind, text: capture.text), !locked { ramble.sort(capture.text) }
       } else {
+        let serial = model.flashSerial
         await model.startListening()
+        if !model.listening, model.flashSerial != serial, let body = model.flash?.body {
+          micDenied = RambleLogic.isMicDenied(failureBody: body)
+        } else if model.listening {
+          micDenied = false
+        }
       }
     }
   }
 
+  private func release() { Task { await model.stop.release(); ramble.lockedSeen = false } }
+
+  /// Nach dem Anlegen: Eingabe leeren, Maskottchen freut sich, Listen auffrischen.
+  private func created() {
+    capture.text = ""
+    model.react(.itemAdded)
+    Task { await model.refresh() }
+  }
+
+  /// „Als Notiz behalten“: der gehörte Text wird eine Notiz (nichts geht verloren).
+  private func keepAsNote() {
+    ramble.discard()
+    capture.kind = .note
+    send()
+  }
+
+  private func speakAgain() {
+    ramble.discard()
+    capture.text = ""
+    Task { await model.startListening() }
+  }
+
+  private func escape() {
+    switch ramble.phase {
+    case .sorting: ramble.cancelSorting()
+    case .list, .empty: ramble.discard(); focusTick += 1
+    case .created: ramble.reset(); onDone()
+    case .idle: onDone()
+    }
+  }
+
   @ViewBuilder private var statusLine: some View {
+    if locked {
+      RambleNotice(title: StopLogic.barTitle, action: ("Freigeben", release))
+    } else if micDenied {
+      RambleNotice(title: RambleLogic.micTitle, detail: RambleLogic.micDetail,
+                   action: ("Systemeinstellungen öffnen", openMicSettings))
+    } else if ramble.phase == .sorting {
+      HStack(spacing: 6) {
+        TypingDots()
+        Text("Teile in Einträge auf, lese Datum, prüfe Kalender …").font(.system(size: 11)).foregroundStyle(Theme.secondary)
+        Spacer(minLength: 0)
+        Button("Abbrechen") { ramble.cancelSorting() }.buttonStyle(RuhigLinkStyle(muted: true))
+      }
+    } else if let n = ramble.notice {
+      Label(n, systemImage: "exclamationmark.circle").font(.system(size: 12)).foregroundStyle(Theme.warn).lineLimit(3)
+    } else if model.listening {
+      Text("Ich höre zu – sprich einfach drauflos. Mikrofon klicken beendet, Esc schließt.")
+        .font(.system(size: 11)).foregroundStyle(Theme.secondary)
+    } else {
+      captureStatus
+    }
+  }
+
+  private func openMicSettings() {
+    if let url = URL(string: RambleLogic.micSettingsURL) { NSWorkspace.shared.open(url) }
+  }
+
+  @ViewBuilder private var captureStatus: some View {
     switch capture.phase {
     case .editing:
-      Text("Ich sortiere es als Aufgabe, Notiz oder Termin ein. Esc schließt.")
-        .font(.system(size: 11)).foregroundStyle(Theme.tertiary)
+      if RambleLogic.usesList(kind: capture.kind, text: capture.text) {
+        Text(RambleLogic.manyHint).font(.system(size: 11)).foregroundStyle(Theme.tertiary)
+          .fixedSize(horizontal: false, vertical: true)
+      } else if capture.kind == .auto && capture.text.isEmpty && listShown < 3 {
+        VStack(alignment: .leading, spacing: 2) {
+          Text("Viel im Kopf? Einfach drauflosreden: Mikrofon klicken und alles sagen.")
+            .font(.system(size: 11, weight: .semibold)).foregroundStyle(Theme.secondary)
+          Text("Lumi macht daraus einzelne Aufgaben, Termine und Notizen und zeigt sie dir vorher. Angelegt wird erst, wenn du es sagst. Esc schließt.")
+            .font(.system(size: 11)).foregroundStyle(Theme.tertiary).fixedSize(horizontal: false, vertical: true)
+        }
+      } else {
+        Text("Ich sortiere es als Aufgabe, Notiz oder Termin ein. Esc schließt.")
+          .font(.system(size: 11)).foregroundStyle(Theme.tertiary)
+      }
     case .sending:
       HStack(spacing: 6) {
         TypingDots()
@@ -169,7 +294,12 @@ private struct QuickCaptureContent: View {
   }
 
   private func send() {
-    guard capture.canSend else { return }
+    guard canSend else { return }
+    // Mehrere Dinge auf einmal: erst die Liste zeigen, angelegt wird nach der Bestätigung.
+    if RambleLogic.usesList(kind: capture.kind, text: capture.text) {
+      ramble.sort(capture.text)
+      return
+    }
     model.isThinking = true
     Task {
       let ok = await capture.submit()

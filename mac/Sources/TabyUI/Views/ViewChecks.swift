@@ -11,7 +11,7 @@ enum ViewChecks {
     CheckSuite("Views", MicrosoftCardChecks.cases + PrivacyViewChecks.cases + ShowItemViewChecks.cases + logicCases + actionCases + layoutCases + packageOneCases + packageTwoCases + packageThreeCases + onboardingCases + PackageFourChecks.cases + MeetingPrepChecks.cases + ListeningChecks.cases + VoiceChatChecks.cases + MusicChecks.cases + ListenRingChecks.cases + TodayLayoutChecks.cases + TodayTimelineChecks.cases + MailChecks.cases
                + NetworkChecks.cases + NetworkProUIChecks.cases + noteCheckboxCases + planPickerCases + planReorderCases
                + taskFolderCases + TaskCategoryChecks.cases + ViewSupportChecks.cases + DrivesChecks.cases + HandbookChecks.cases + AgentBotChecks.cases + AgentChatChecks.cases + TaskNotesChecks.cases + TaskStatusChecks.cases + TagChecks.cases + NoteEditorChecks.cases + NoteFilterChecks.cases + ObsidianChecks.cases + VaultMemoryChecks.cases + ConnectionHubViewChecks.cases + UpdatesPageChecks.cases + InboxActionUIChecks.cases + PostponeNudgeUIChecks.cases
-               + NotionAccountViewChecks.cases + ExplainChecks.cases + CircleChecks.cases + NotionStatusMapChecks.cases + NotionSectionChecks.cases + ResearchUIChecks.cases + ThemeChecks.cases + ToolRowChecks.cases + ActivityViewChecks.cases + EmergencyStopChecks.cases)
+               + NotionAccountViewChecks.cases + ExplainChecks.cases + CircleChecks.cases + NotionStatusMapChecks.cases + NotionSectionChecks.cases + ResearchUIChecks.cases + ThemeChecks.cases + ToolRowChecks.cases + ActivityViewChecks.cases + EmergencyStopChecks.cases + RambleChecks.cases)
   }
 
     // MARK: - Aufgaben-Ordner (rein und gegen FakeServices)
@@ -1136,6 +1136,36 @@ final class StubServices: TabyServices {
   var releaseCalls = 0
   var startResults: [ToolResult<AgentRun>] = []
   var startCalls = 0
+  // Drauflosreden: gespielte Antworten des Kerns und was die Oberfläche verlangt hat (FakeServices bleibt „nicht verfügbar“).
+  var rambleProposals: [CaptureProposal] = []
+  var rambleFailure: (code: String, message: String)?
+  var rambleTexts: [String] = []
+  var rambleConfirmed: [[String]] = []
+  var rambleConfirmFail: [String: String] = [:]
+  var rambleDiscards = 0
+  var rambleEdits: [(id: String, kind: CaptureKind?, when: String?)] = []
+  var rambleEditResult: ToolResult<CaptureProposal>?
+  var rambleUndos: [ToolResult<String>] = []
+  var rambleUndoCalls = 0
+  func captureProposals(text: String) async -> ToolResult<[CaptureProposal]> {
+    rambleTexts.append(text)
+    if stopped { return .failure(code: "LOCKED", error: ToolRegistry.lockedMessage) }
+    if let f = rambleFailure { return .failure(code: f.code, error: f.message) }
+    return .ok(rambleProposals)
+  }
+  func confirmCapture(ids: [String]) async -> ToolResult<CaptureConfirmation> {
+    rambleConfirmed.append(ids)
+    if stopped { return .failure(code: "LOCKED", error: ToolRegistry.lockedMessage) }
+    let chosen = rambleProposals.filter { ids.contains($0.id) }
+    return .ok(CaptureConfirmation(created: chosen.filter { rambleConfirmFail[$0.id] == nil },
+                                   failed: chosen.compactMap { p in rambleConfirmFail[p.id].map { (p.id, $0) } }))
+  }
+  func discardCaptureProposals() { rambleDiscards += 1 }
+  func editCaptureProposal(_ id: String, kind: CaptureKind?, when: String?) async -> ToolResult<CaptureProposal> {
+    rambleEdits.append((id, kind, when))
+    if stopped { return .failure(code: "LOCKED", error: ToolRegistry.lockedMessage) }
+    return rambleEditResult ?? .failure(code: "NOT_FOUND", error: "Diesen Vorschlag gibt es nicht mehr.")
+  }
   func emergencyStop() async -> EmergencyStopReport {
     stopCalls += 1
     stopped = true
@@ -1353,7 +1383,11 @@ final class StubServices: TabyServices {
   func cancelTimer(_ id: String) async { await inner.cancelTimer(id) }
   func mediaControl(_ command: MediaCommand) async -> ToolResult<Empty> { await inner.mediaControl(command) }
   func search(_ query: String) async -> [SearchHit] { await inner.search(query) }
-  func undoLast() async -> ToolResult<String> { await inner.undoLast() }
+  func undoLast() async -> ToolResult<String> {
+    rambleUndoCalls += 1
+    if !rambleUndos.isEmpty { return rambleUndos.removeFirst() }
+    return await inner.undoLast()
+  }
   func listBackups() async -> [BackupInfo] { await inner.listBackups() }
   func findContacts(_ query: String) async -> [ContactCard] { await inner.findContacts(query) }
   func findFiles(_ query: String) async -> [FileHit] { await inner.findFiles(query) }
@@ -1652,7 +1686,7 @@ enum ViewSnapshots {
       + TaskNotesChecks.snapshots + TaskAgentUIChecks.snapshots + TaskStatusChecks.snapshots + TagChecks.snapshots + NoteEditorChecks.snapshots + DrivesChecks.snapshots + HandbookChecks.snapshots + AgentBotChecks.snapshots + NoteFilterChecks.snapshots + TaskCategoryChecks.snapshots + PrivacyViewChecks.snapshots + ShowItemViewChecks.snapshots + ObsidianChecks.snapshots + VaultMemoryChecks.snapshots + ConnectionHubViewChecks.snapshots
       + UpdatesPageChecks.snapshots
       + NotionAccountViewChecks.snapshots + ExplainChecks.snapshots + NotionStatusMapChecks.snapshots + NotionSectionChecks.snapshots
-      + ShareSnapshots.all + MicrosoftSnapshots.all + WindowSnapshots.all + AgentChatPreview.snapshots + ToolRowChecks.snapshots + ActivityViewChecks.snapshots + EmergencyStopChecks.snapshots
+      + ShareSnapshots.all + MicrosoftSnapshots.all + WindowSnapshots.all + AgentChatPreview.snapshots + ToolRowChecks.snapshots + ActivityViewChecks.snapshots + EmergencyStopChecks.snapshots + RambleChecks.snapshots
   }
 
   /// Notizen mit Checkboxen: Insel-Ansicht und eigenes Fenster (800 × 600), das die Fläche füllt.

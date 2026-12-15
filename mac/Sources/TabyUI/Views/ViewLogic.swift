@@ -792,6 +792,8 @@ enum SettingsLogic {
       vaultWriteFolder: new.vaultWriteFolder != old.vaultWriteFolder ? new.vaultWriteFolder : nil,
       vaultNotesFolder: new.vaultNotesFolder != old.vaultNotesFolder ? new.vaultNotesFolder : nil,
       vaultAutoSave: new.vaultAutoSave != old.vaultAutoSave ? new.vaultAutoSave : nil,
+      meetingTemplate: new.meetingTemplate != old.meetingTemplate ? new.meetingTemplate : nil,
+      meetingTemplateAuto: new.meetingTemplateAuto != old.meetingTemplateAuto ? new.meetingTemplateAuto : nil,
       agentMemory: new.agentMemory != old.agentMemory ? new.agentMemory : nil,
       networkShares: new.networkShares != old.networkShares ? new.networkShares : nil,
       notionAccounts: new.notionAccounts != old.notionAccounts ? new.notionAccounts : nil,

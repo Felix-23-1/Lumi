@@ -449,6 +449,8 @@ public final class SettingsRepository: @unchecked Sendable {
     if let v = s["vaultWriteFolder"]?.stringValue { out.vaultWriteFolder = v }
     if let v = s["vaultNotesFolder"]?.stringValue { out.vaultNotesFolder = v }
     if let v = s["vaultAutoSave"]?.boolValue { out.vaultAutoSave = v }
+    if let v = s["meetingTemplate"]?.stringValue { out.meetingTemplate = v }
+    if let v = s["meetingTemplateAuto"]?.boolValue { out.meetingTemplateAuto = v }
     if let v = s["agentMemory"]?.boolValue { out.agentMemory = v }
     if let v = s["networkShares"], let data = v.jsonString().data(using: .utf8),
        let list = try? JSONDecoder().decode([NetworkShare].self, from: data) { out.networkShares = list }
@@ -616,6 +618,8 @@ public final class SettingsRepository: @unchecked Sendable {
       pairs.append(("vaultNotesFolder", .string(t.isEmpty || MarkdownVault.isSafeFolder(t) ? t : "")))
     }
     if let v = patch.vaultAutoSave { pairs.append(("vaultAutoSave", .bool(v))) }
+    if let v = patch.meetingTemplate { pairs.append(("meetingTemplate", .string(String(v.prefix(2000))))) }
+    if let v = patch.meetingTemplateAuto { pairs.append(("meetingTemplateAuto", .bool(v))) }
     if let v = patch.agentMemory { pairs.append(("agentMemory", .bool(v))) }
     if let v = patch.vaultWriteFolder {
       // Nur ein sicherer Ordnername (wie Dateinamen), sonst die Vorgabe „Lumi“.

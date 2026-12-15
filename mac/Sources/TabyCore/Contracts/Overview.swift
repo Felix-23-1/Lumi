@@ -205,6 +205,10 @@ public struct TabySettings: Codable, Equatable, Sendable {
   public var vaultNotesFolder: String
   /// Lumi darf Notizen im Lumi-Ordner ohne Nachfrage ablegen (Gedächtnis schreibt immer ohne Nachfrage).
   public var vaultAutoSave: Bool
+  /// Vorlage für Meeting-Zusammenfassungen: ein Abschnitt je Zeile („Entscheidungen“, „Offene Fragen“ …); leer = Standard.
+  public var meetingTemplate: String
+  /// Nach der Vorlage zusammenfassen, ohne im Chat nachzufragen (Aufgaben legt Lumi trotzdem nur nach Bestätigung an).
+  public var meetingTemplateAuto: Bool
   /// Der Agent bekommt den Lumi-Ordner (Gedächtnis und Skills) mit.
   public var agentMemory: Bool
   /// Netzlaufwerke (SMB), siehe `NetworkShare`.
@@ -316,7 +320,7 @@ public struct TabySettings: Codable, Equatable, Sendable {
               mcpServers: [MCPServerConfig] = [],
               markdownVaultPath: String = "",
               vaultWriteFolder: String = "Lumi",
-              vaultNotesFolder: String = "", vaultAutoSave: Bool = false, agentMemory: Bool = false,
+              vaultNotesFolder: String = "", vaultAutoSave: Bool = false, meetingTemplate: String = "", meetingTemplateAuto: Bool = false, agentMemory: Bool = false,
               networkShares: [NetworkShare] = [],
               notionAccounts: [NotionAccount] = [NotionAccount.legacy],
               microsoftClientId: String = "",
@@ -401,6 +405,7 @@ public struct TabySettings: Codable, Equatable, Sendable {
     self.markdownVaultPath = markdownVaultPath
     self.vaultWriteFolder = vaultWriteFolder
     self.vaultNotesFolder = vaultNotesFolder; self.vaultAutoSave = vaultAutoSave; self.agentMemory = agentMemory
+    self.meetingTemplate = meetingTemplate; self.meetingTemplateAuto = meetingTemplateAuto
     self.networkShares = networkShares
     self.notionAccounts = notionAccounts
     self.microsoftClientId = microsoftClientId
@@ -510,6 +515,8 @@ public struct SettingsPatch: Equatable, Sendable {
   public var vaultWriteFolder: String?
   public var vaultNotesFolder: String?
   public var vaultAutoSave: Bool?
+  public var meetingTemplate: String?
+  public var meetingTemplateAuto: Bool?
   public var agentMemory: Bool?
   public var networkShares: [NetworkShare]?
   public var notionAccounts: [NotionAccount]?
@@ -587,7 +594,7 @@ public struct SettingsPatch: Equatable, Sendable {
               mcpServers: [MCPServerConfig]? = nil,
               markdownVaultPath: String? = nil,
               vaultWriteFolder: String? = nil,
-              vaultNotesFolder: String? = nil, vaultAutoSave: Bool? = nil, agentMemory: Bool? = nil,
+              vaultNotesFolder: String? = nil, vaultAutoSave: Bool? = nil, meetingTemplate: String? = nil, meetingTemplateAuto: Bool? = nil, agentMemory: Bool? = nil,
               networkShares: [NetworkShare]? = nil,
               notionAccounts: [NotionAccount]? = nil,
               microsoftClientId: String? = nil,
@@ -671,6 +678,7 @@ public struct SettingsPatch: Equatable, Sendable {
     self.markdownVaultPath = markdownVaultPath
     self.vaultWriteFolder = vaultWriteFolder
     self.vaultNotesFolder = vaultNotesFolder; self.vaultAutoSave = vaultAutoSave; self.agentMemory = agentMemory
+    self.meetingTemplate = meetingTemplate; self.meetingTemplateAuto = meetingTemplateAuto
     self.networkShares = networkShares
     self.notionAccounts = notionAccounts
     self.microsoftClientId = microsoftClientId

@@ -823,6 +823,8 @@ public protocol TabyServices: AnyObject {
   func continueAgentRun(_ id: String, prompt: String, requireCheckpoint: Bool) async -> ToolResult<AgentRun>
   /// Setzt einen Lauf (oder nur diese Dateien) auf den Sicherungspunkt vor seinem Start zurück; liefert die Zahl der Dateien.
   func restoreAgentRun(_ id: String, files: [String]?) async -> ToolResult<Int>
+  /// Nimmt das letzte Zurücksetzen dieses Laufs zurück (stellt den Stand vor dem Zurücksetzen wieder her); Zahl der Dateien.
+  func undoRestoreAgentRun(_ id: String) async -> ToolResult<Int>
   func agentsInstall() async -> ToolResult<Empty>
   func agentsUninstall() async
   func resolveAgentRequest(_ id: String, _ decision: AgentPermissionDecision) async
@@ -1078,6 +1080,9 @@ public extension TabyServices {
   }
   func restoreAgentRun(_ id: String, files: [String]?) async -> ToolResult<Int> {
     .failure(code: "UNSUPPORTED", error: "Zurücksetzen ist hier nicht verfügbar.")
+  }
+  func undoRestoreAgentRun(_ id: String) async -> ToolResult<Int> {
+    .failure(code: "UNSUPPORTED", error: "Rückgängig ist hier nicht verfügbar.")
   }
   func emergencyStop() async -> EmergencyStopReport { EmergencyStopReport(runs: 0, cards: 0) }
   func releaseEmergencyStop() {}

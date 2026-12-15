@@ -39,6 +39,17 @@ enum CaptureSplitter {
   static let maxItems = 20
   static let maxChars = 6000
   static let maxTitle = 200
+  static let missingTimeHint = "Uhrzeit fehlt – als Aufgabe statt Termin."
+
+  /// „15 Uhr“ ohne Datum ergänzt die Uhrzeit am vorhandenen Tag; mit eigenem Datum gewinnt die Eingabe. nil: nicht verstanden.
+  /// shortcut: ohne Datumsangabe im Text gilt der Parser-Standard „heute“ als „kein Datum“ – wer wörtlich „heute“ schreibt, bekommt heute.
+  static func mergedWhen(existing: String?, input: String, now: Date) -> String? {
+    guard let due = GermanDateParser.parse(input, now: now).due else { return nil }
+    let today = GermanDateParser.parse("heute", now: now).due ?? ""
+    guard due.contains("T"), let existing, String(due.prefix(10)) == today,
+          !input.lowercased().contains("heute") else { return due }
+    return String(existing.prefix(10)) + "T" + due.suffix(5)
+  }
 
   struct Raw: Equatable { var kind: CaptureKind; var title: String; var when: String?; var notes: String? }
 
@@ -122,7 +133,7 @@ enum CaptureSplitter {
 extension CoreServices {
   /// Zerlegt `text` in Vorschläge und prüft Termine auf Konflikte. Legt nichts an.
   public func captureProposals(text: String) async -> ToolResult<[CaptureProposal]> {
-    do { try requireNotStopped() } catch { return .failure(code: "STOPPED", error: ToolRegistry.lockedMessage) }
+    do { try requireNotStopped() } catch { return .failure(code: "LOCKED", error: ToolRegistry.lockedMessage) }
     let input = text.trimmingCharacters(in: .whitespacesAndNewlines)
     guard !input.isEmpty else { return .failure(code: "EMPTY", error: "Es gibt nichts zu erfassen.") }
     let now = clock.now()
@@ -156,15 +167,11 @@ extension CoreServices {
       case .event:
         if let due, due.contains("T") {
           p.when = due
-          let check = await EventTools.checkConflicts(NewEvent(title: title, start: due), calendar: ctx.calendar,
-                                                      bufferMinutes: settings.bufferMinutes)
-          if !check.conflicts.isEmpty {
-            p.conflicts = check.conflicts.map { EventTools.conflictMessage([$0], bufferMinutes: settings.bufferMinutes) }
-          }
+          p.conflicts = await conflictTexts(title: title, start: due, ctx: ctx)
         } else {
           p.kind = .task
           p.when = due
-          p.hint = "Uhrzeit fehlt – als Aufgabe statt Termin."
+          p.hint = CaptureSplitter.missingTimeHint
         }
       }
       proposals.append(p)
@@ -173,10 +180,64 @@ extension CoreServices {
     return .ok(proposals)
   }
 
+  private func conflictTexts(title: String, start: String, ctx: ToolContext) async -> [String] {
+    let check = await EventTools.checkConflicts(NewEvent(title: title, start: start), calendar: ctx.calendar,
+                                                bufferMinutes: settings.bufferMinutes)
+    return check.conflicts.map { EventTools.conflictMessage([$0], bufferMinutes: settings.bufferMinutes) }
+  }
+
+  /// Ändert einen offenen Vorschlag: Art (Aufgabe/Termin/Notiz) und/oder Zeit. Die Konflikt-Prüfung läuft neu.
+  /// Ein Termin ohne Uhrzeit bleibt Aufgabe mit Hinweis; eine Aufgabe mit „Uhrzeit fehlt“ wird Termin, sobald die Uhrzeit da ist.
+  /// Legt nichts an.
+  public func editCaptureProposal(_ id: String, kind: CaptureKind?, when: String?) async -> ToolResult<CaptureProposal> {
+    do { try requireNotStopped() } catch { return .failure(code: "LOCKED", error: ToolRegistry.lockedMessage) }
+    guard let index = captureState.proposals.firstIndex(where: { $0.id == id }) else {
+      return .failure(code: "NOT_FOUND", error: "Diesen Vorschlag gibt es nicht mehr.")
+    }
+    var p = captureState.proposals[index]
+    let oldHint = p.hint
+    var newWhen = p.when
+    if let input = when?.trimmingCharacters(in: .whitespacesAndNewlines), !input.isEmpty {
+      guard let merged = CaptureSplitter.mergedWhen(existing: p.when, input: input, now: clock.now()) else {
+        return .failure(code: "INVALID", error: "Die Zeit habe ich nicht verstanden.")
+      }
+      newWhen = merged
+    }
+    let target = kind ?? (oldHint == CaptureSplitter.missingTimeHint && newWhen?.contains("T") == true ? .event : p.kind)
+    if target == .note, kind == nil, newWhen != p.when {
+      return .failure(code: "INVALID", error: "Eine Notiz hat keine Zeit.")
+    }
+    p.conflicts = []
+    p.hint = nil
+    switch target {
+    case .note: p.kind = .note; p.when = nil
+    case .task:
+      p.kind = .task
+      p.when = newWhen
+      if kind == nil { p.hint = oldHint }  // nur umgestellte Vorschläge verlieren den Hinweis
+    case .event:
+      if let newWhen, newWhen.contains("T") {
+        p.kind = .event
+        p.when = newWhen
+        p.conflicts = await conflictTexts(title: p.title, start: newWhen, ctx: toolContext(actor: .user))
+      } else {
+        p.kind = .task
+        p.when = newWhen
+        p.hint = CaptureSplitter.missingTimeHint
+      }
+    }
+    // Der Vorschlag kann während der Konflikt-Prüfung verworfen oder angelegt worden sein.
+    guard let current = captureState.proposals.firstIndex(where: { $0.id == id }) else {
+      return .failure(code: "NOT_FOUND", error: "Diesen Vorschlag gibt es nicht mehr.")
+    }
+    captureState.proposals[current] = p
+    return .ok(p)
+  }
+
   /// Legt genau die gewählten Vorschläge an (Reihenfolge der Liste). Unbekannte Kennungen werden ignoriert.
   /// Jeder Eintrag bekommt eine Audit-Zeile und einen eigenen Rückgängig-Schritt.
   public func confirmCapture(ids: [String]) async -> ToolResult<CaptureConfirmation> {
-    do { try requireNotStopped() } catch { return .failure(code: "STOPPED", error: ToolRegistry.lockedMessage) }
+    do { try requireNotStopped() } catch { return .failure(code: "LOCKED", error: ToolRegistry.lockedMessage) }
     let chosen = captureState.proposals.filter { ids.contains($0.id) }
     guard !chosen.isEmpty else { return .failure(code: "EMPTY", error: "Nichts ausgewählt.") }
     let ctx = toolContext(actor: .user)

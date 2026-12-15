@@ -127,6 +127,82 @@ enum CaptureProposalChecks {
         try expectEqual(p[0].when, "2026-10-14")
         try expect(p[0].hint != nil, "Hinweis fehlt")
       },
+
+      CheckCase("Drauflosreden ändern: Uhrzeit ergänzen macht aus der Aufgabe einen Termin, Konflikt neu geprüft, nichts angelegt") {
+        let rig = try await rig("""
+          {"items":[{"kind":"event","title":"Jonas","when":"Mittwoch"}]}
+          """)
+        let svc = rig.svc
+        let p = try await proposals(svc)
+        try expectEqual(p[0].kind, .task)
+        guard case .ok(let e) = await svc.editCaptureProposal(p[0].id, kind: nil, when: "15 Uhr") else {
+          throw CheckFailure(message: "Ändern fehlgeschlagen", location: "")
+        }
+        try expectEqual(e.kind, .event)
+        try expectEqual(e.when, "2026-10-14T15:00")
+        try expectEqual(e.conflicts.count, 1)
+        try expect(e.hint == nil, "Hinweis muss weg")
+        let c = try await counts(svc)
+        try expectEqual(c.tasks, 0); try expectEqual(c.events, 1)
+        // Anderer Tag mit eigener Zeit gewinnt gegen den alten Tag; frei, also ohne Konflikt.
+        guard case .ok(let f) = await svc.editCaptureProposal(p[0].id, kind: nil, when: "Freitag 9 Uhr") else {
+          throw CheckFailure(message: "Ändern fehlgeschlagen", location: "")
+        }
+        try expectEqual(f.when, "2026-10-16T09:00")
+        try expect(f.conflicts.isEmpty, "Freitag ist frei")
+        // Anlegen nutzt den geänderten Vorschlag.
+        guard case .ok(let done) = await svc.confirmCapture(ids: [p[0].id]) else { throw CheckFailure(message: "Anlegen", location: "") }
+        try expectEqual(done.created.map(\.kind), [.event])
+        let after = try await counts(svc)
+        try expectEqual(after.events, 2)
+      },
+
+      CheckCase("Drauflosreden ändern: Art wechseln; Termin ohne Uhrzeit bleibt Aufgabe mit Hinweis; Notiz hat keine Zeit") {
+        let rig = try await rig(json)
+        let svc = rig.svc
+        let p = try await proposals(svc)
+        // Aufgabe ohne Zeit → Termin geht nicht, bleibt Aufgabe mit Hinweis.
+        guard case .ok(let a) = await svc.editCaptureProposal(p[0].id, kind: .event, when: nil) else { throw CheckFailure(message: "a", location: "") }
+        try expectEqual(a.kind, .task)
+        try expectEqual(a.hint, CaptureSplitter.missingTimeHint)
+        // Termin → Notiz: Zeit und Konflikt fallen weg.
+        guard case .ok(let n) = await svc.editCaptureProposal(p[1].id, kind: .note, when: nil) else { throw CheckFailure(message: "n", location: "") }
+        try expectEqual(n.kind, .note)
+        try expect(n.when == nil && n.conflicts.isEmpty, "Notiz ohne Zeit und Konflikt")
+        // Notiz → Aufgabe mit Datum.
+        guard case .ok(let t) = await svc.editCaptureProposal(p[2].id, kind: .task, when: "Freitag") else { throw CheckFailure(message: "t", location: "") }
+        try expectEqual(t.kind, .task)
+        try expectEqual(t.when, "2026-10-16")
+        // Zeit für eine Notiz ohne Artwechsel und unverständliche Zeit werden abgelehnt, nichts verändert.
+        let bad = await svc.editCaptureProposal(p[1].id, kind: nil, when: "Freitag")
+        try expect(!bad.isOk, "Notiz ohne Zeit")
+        let junk = await svc.editCaptureProposal(p[0].id, kind: nil, when: "irgendwann")
+        try expect(!junk.isOk, "unverständliche Zeit")
+        let c = try await counts(svc)
+        try expectEqual(c.tasks, 0); try expectEqual(c.notes, 0)
+      },
+
+      CheckCase("Drauflosreden ändern: unbekannte Kennung → NOT_FOUND, Notaus → LOCKED, nach Verwerfen nichts mehr offen") {
+        let rig = try await rig(json)
+        let svc = rig.svc
+        let p = try await proposals(svc)
+        let missing = await svc.editCaptureProposal("gibt-es-nicht", kind: .note, when: nil)
+        guard case .failure(let code, _) = missing else { throw CheckFailure(message: "NOT_FOUND erwartet", location: "") }
+        try expectEqual(code, "NOT_FOUND")
+        _ = await svc.emergencyStop()
+        let locked = await svc.editCaptureProposal(p[0].id, kind: .note, when: nil)
+        guard case .failure(let lockedCode, let msg) = locked else { throw CheckFailure(message: "LOCKED erwartet", location: "") }
+        try expectEqual(lockedCode, "LOCKED")
+        try expect(msg.contains("angehalten"), msg)
+        let confirm = await svc.confirmCapture(ids: [p[0].id])
+        guard case .failure(let c2, _) = confirm else { throw CheckFailure(message: "LOCKED erwartet", location: "") }
+        try expectEqual(c2, "LOCKED")
+        try expectEqual(try svc.store.tasks.list().count, 0)
+        svc.discardCaptureProposals()
+        svc.releaseEmergencyStop()
+        let gone = await svc.editCaptureProposal(p[0].id, kind: .note, when: nil)
+        try expect(!gone.isOk, "nach Verwerfen nichts mehr offen")
+      },
     ]
   }
 }

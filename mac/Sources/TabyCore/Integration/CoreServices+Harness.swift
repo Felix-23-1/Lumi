@@ -190,6 +190,7 @@ final class StopRegistry: @unchecked Sendable {
 public struct EmergencyStopReport: Equatable, Sendable {
   public var runs: Int
   public var cards: Int
+  public init(runs: Int, cards: Int) { self.runs = runs; self.cards = cards }
 }
 
 extension CoreServices {
@@ -239,7 +240,7 @@ extension CoreServices {
 
   /// `requireCheckpoint`: scheitert die Sicherung, startet der Lauf nicht (Code `NO_CHECKPOINT`); die Oberfläche fragt dann nach
   /// und ruft ohne die Pflicht noch einmal auf. Ohne Pflicht startet er mit einem Hinweis im Verlauf.
-  func continueAgentRun(_ id: String, prompt rawPrompt: String, requireCheckpoint: Bool) async -> ToolResult<AgentRun> {
+  public func continueAgentRun(_ id: String, prompt rawPrompt: String, requireCheckpoint: Bool) async -> ToolResult<AgentRun> {
     if agentBook.isLocked { return .failure(code: "LOCKED", error: Self.lockedMessage) }
     let prompt = rawPrompt.trimmingCharacters(in: .whitespacesAndNewlines)
     guard let run = agentBook.runs.first(where: { $0.id == id }) else { return .failure(code: "NOT_FOUND", error: "Den Lauf gibt es nicht mehr.") }
@@ -268,7 +269,7 @@ extension CoreServices {
       return .failure(code: "BUSY", error: "Der Agent arbeitet noch. Warte, bis er fertig ist, oder stoppe ihn.")
     }
     reserved = false
-    if let cp = saved.checkpoint { agentBook.setCheckpoint(id, cp) }
+    if let cp = saved.checkpoint { agentBook.setCheckpoint(id, cp); agentBook.update(id) { $0.checkpointAt = cp.createdAt } }
     if let note = saved.note { agentBook.update(id) { $0.append(.error, note) } }
     auditAgent("agent_continue", "Agent fortgesetzt · " + Self.projectName(run.directory))
     emit(.stateChanged)
@@ -283,6 +284,10 @@ extension CoreServices {
 
   func startAgentRun(prompt rawPrompt: String, directory rawDirectory: String, taskId: String?) async -> ToolResult<AgentRun> {
     await startAgentRun(prompt: rawPrompt, directory: rawDirectory, taskId: taskId, requireCheckpoint: false)
+  }
+
+  public func startAgentRun(prompt rawPrompt: String, directory rawDirectory: String, requireCheckpoint: Bool) async -> ToolResult<AgentRun> {
+    await startAgentRun(prompt: rawPrompt, directory: rawDirectory, taskId: nil, requireCheckpoint: requireCheckpoint)
   }
 
   /// Siehe `continueAgentRun(_:prompt:requireCheckpoint:)`.
@@ -316,7 +321,7 @@ extension CoreServices {
     run.append(.user, prompt)
     if let note = saved.note { run.append(.error, note) }
     agentBook.add(run, proc)
-    if let cp = saved.checkpoint { agentBook.setCheckpoint(runId, cp) }
+    if let cp = saved.checkpoint { agentBook.setCheckpoint(runId, cp); agentBook.update(runId) { $0.checkpointAt = cp.createdAt } }
     reserved = false
     auditAgent("agent_start", "Agent gestartet · " + Self.projectName(dir))
     emit(.stateChanged)
@@ -403,7 +408,7 @@ extension CoreServices {
   }
 
   /// Setzt einen Lauf (oder nur einzelne Dateien) auf den Sicherungspunkt vor dem letzten Start zurück. Gibt die Zahl der Dateien zurück.
-  func restoreAgentRun(_ id: String, files: [String]? = nil) async -> ToolResult<Int> {
+  public func restoreAgentRun(_ id: String, files: [String]?) async -> ToolResult<Int> {
     guard let store = options.checkpoints, let cp = agentBook.checkpoint(id) else {
       return .failure(code: "NOT_FOUND", error: "Für diesen Lauf gibt es keinen Sicherungspunkt.")
     }

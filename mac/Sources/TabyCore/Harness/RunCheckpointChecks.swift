@@ -143,7 +143,7 @@ enum RunCheckpointChecks {
       let activity = await svc.listActivity(limit: 50)
       try expectEqual(activity.filter { $0.source == .agent }.count, 1, "der Lauf steht nur einmal in der Aktivität")
       // Zurücksetzen über den Kern.
-      let r = await svc.restoreAgentRun(run.id)
+      let r = await svc.restoreAgentRun(run.id, files: nil)
       try expectEqual(r.value, 3)
       try expectEqual(read(dir, "a.txt"), "alt"); try expectEqual(read(dir, "b.txt"), "alt")
       try expect(read(dir, "out.txt") == nil, "neue Datei entfernt")

@@ -818,6 +818,11 @@ public protocol TabyServices: AnyObject {
   func clearFinishedAgentRuns() async
   /// Antwort an einen beendeten Lauf: setzt die Sitzung mit einem neuen Auftrag fort (gleicher Ordner, gleiche Regeln).
   func continueAgentRun(_ id: String, prompt: String) async -> ToolResult<AgentRun>
+  /// Mit `requireCheckpoint` startet der Lauf nur mit Sicherungspunkt; sonst Fehlercode `NO_CHECKPOINT` (die Oberfläche fragt nach).
+  func startAgentRun(prompt: String, directory: String, requireCheckpoint: Bool) async -> ToolResult<AgentRun>
+  func continueAgentRun(_ id: String, prompt: String, requireCheckpoint: Bool) async -> ToolResult<AgentRun>
+  /// Setzt einen Lauf (oder nur diese Dateien) auf den Sicherungspunkt vor seinem Start zurück; liefert die Zahl der Dateien.
+  func restoreAgentRun(_ id: String, files: [String]?) async -> ToolResult<Int>
   func agentsInstall() async -> ToolResult<Empty>
   func agentsUninstall() async
   func resolveAgentRequest(_ id: String, _ decision: AgentPermissionDecision) async
@@ -1065,6 +1070,15 @@ public struct ActivityEntry: Codable, Equatable, Identifiable, Sendable {
 }
 
 public extension TabyServices {
+  func startAgentRun(prompt: String, directory: String, requireCheckpoint: Bool) async -> ToolResult<AgentRun> {
+    await startAgentRun(prompt: prompt, directory: directory)
+  }
+  func continueAgentRun(_ id: String, prompt: String, requireCheckpoint: Bool) async -> ToolResult<AgentRun> {
+    await continueAgentRun(id, prompt: prompt)
+  }
+  func restoreAgentRun(_ id: String, files: [String]?) async -> ToolResult<Int> {
+    .failure(code: "UNSUPPORTED", error: "Zurücksetzen ist hier nicht verfügbar.")
+  }
   func emergencyStop() async -> EmergencyStopReport { EmergencyStopReport(runs: 0, cards: 0) }
   func releaseEmergencyStop() {}
   var isEmergencyStopped: Bool { false }

@@ -23,16 +23,18 @@ public struct AgentRun: Equatable, Identifiable, Sendable {
   public var changedFiles: [String]
   /// Aufgabe, die dieser Lauf erledigen soll (Übergabe aus der Aufgabenliste); nil = freier Auftrag.
   public var taskId: String?
+  /// Lokale Zeit des Sicherungspunkts vor dem letzten Start; nil = kein Sicherungspunkt.
+  public var checkpointAt: String?
 
   public static let maxSteps = 6
   public static let maxMessages = 200
 
   public init(id: String, prompt: String, directory: String, startedAt: String, status: Status = .running,
               steps: [String] = [], result: String? = nil, error: String? = nil,
-              messages: [AgentMessage] = [], sessionId: String? = nil, changedFiles: [String] = [], taskId: String? = nil) {
+              messages: [AgentMessage] = [], sessionId: String? = nil, changedFiles: [String] = [], taskId: String? = nil, checkpointAt: String? = nil) {
     self.id = id; self.prompt = prompt; self.directory = directory; self.startedAt = startedAt
     self.status = status; self.steps = steps; self.result = result; self.error = error
-    self.messages = messages; self.sessionId = sessionId; self.changedFiles = changedFiles; self.taskId = taskId
+    self.messages = messages; self.sessionId = sessionId; self.changedFiles = changedFiles; self.taskId = taskId; self.checkpointAt = checkpointAt
   }
 
   public var isRunning: Bool { status == .running }

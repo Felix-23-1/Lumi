@@ -213,6 +213,8 @@ public final class CoreServices: TabyServices {
   var focusTimer: Task<Void, Never>?
   /// Wecker und Rückgängig (TimersUndoSearch.swift).
   let timersUndo = TimersUndoState()
+  /// Offene Vorschläge aus „Drauflosreden“ (CaptureProposals.swift).
+  let captureState = CaptureProposalState()
   /// Index des Markdown-Ordners („Wissen“); baut sich bei der ersten Suche auf.
   let vault = MarkdownVault()
   /// Dateipfade, die eine Suche in dieser Sitzung geliefert hat (show_item öffnet nur diese, Vault und Netzlaufwerke).

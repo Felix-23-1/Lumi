@@ -56,6 +56,10 @@ enum UndoSnapshot {
   /// Datei im Lumi-Ordner (Gedächtnis): `previous` nil = neu angelegt (zurück = entfernen), sonst alter Inhalt.
   /// `overwrite` false (Vergessen): nur wiederherstellen, wenn dort noch nichts liegt.
   case vaultFile(abs: String, previous: Data?, overwrite: Bool)
+  /// Neu angelegt (Drauflosreden); zurück = wieder entfernen.
+  case createdTask(id: String)
+  case createdNote(id: String)
+  case createdEvent(id: String, sourceId: String)
 }
 
 /// Zeile der Nachrichtentabelle, unverändert (für Rückgängig des Verlaufs).
@@ -195,13 +199,16 @@ extension CoreServices {
   /// Führt ein Werkzeug aus und merkt sich bei Erfolg den Vorher-Zustand (nur für die Aktionen, die `undoSnapshot` kennt).
   /// Jede Ausführung landet im Audit-Protokoll (Akteur aus `ctx`, sonst `auditActor`).
   func runUndoable(_ name: String, _ args: JSONValue, ctx: ToolContext,
-                   auditActor: String? = nil, confirmed: Bool = false) async -> JSONValue {
+                   auditActor: String? = nil, confirmed: Bool = false, undoCreated: Bool = false) async -> JSONValue {
     let before = await undoSnapshot(name, args, ctx: ctx)
     let result = await ToolRegistry.execute(name: name, args: args, ctx: ctx)
     let auditId = audit(actor: auditActor ?? AuditActor.of(ctx.actor), tool: name, confirmed: confirmed,
           ok: result["ok"]?.boolValue == true)
     guard result["ok"]?.boolValue == true else { return result }
     if let before { timersUndo.activityLinks[auditId] = pushUndo(finished(before.0, after: result), before.1) }
+    if undoCreated, let (snapshot, label) = createdSnapshot(name, result) {
+      timersUndo.activityLinks[auditId] = pushUndo(snapshot, label)
+    }
     // Jeder Weg, der den Erledigt-Haken ändert (App, Chat, MCP, Rückgängig), schreibt ihn hier nach Notion.
     if let id = args["id"]?.stringValue {
       if name == "complete_task" || name == "reopen_task" {
@@ -213,6 +220,18 @@ extension CoreServices {
       }
     }
     return result
+  }
+
+  /// Rückgängig für neu angelegte Einträge (nur wenn der Aufrufer es verlangt, z. B. Drauflosreden).
+  private func createdSnapshot(_ name: String, _ result: JSONValue) -> (UndoSnapshot, String)? {
+    switch name {
+    case "add_task": return result["task"]?["id"]?.stringValue.map { (.createdTask(id: $0), "Aufgabe angelegt") }
+    case "add_note": return result["note"]?["id"]?.stringValue.map { (.createdNote(id: $0), "Notiz angelegt") }
+    case "add_event":
+      guard let id = result["event"]?["id"]?.stringValue, let src = result["event"]?["sourceId"]?.stringValue else { return nil }
+      return (.createdEvent(id: id, sourceId: src), "Termin angelegt")
+    default: return nil
+    }
   }
 
   /// Ergänzt, was erst nach der Ausführung feststeht (neue id beim Verschieben).
@@ -384,6 +403,8 @@ extension CoreServices {
                                        "allow_conflict": .bool(true)]
       if let end = old.end { args["end"] = .string(end) }
       try await undoTool("move_event", args)
+    case .createdEvent(let id, let sourceId):
+      do { try await calendarAccess.deleteEvent(id: id, sourceId: sourceId) } catch { throw UndoFailure.failed }
     case .deletedMod(_, let trash):
       try restoreModFolder(trash)
     case .removedNotionAccount(let account, let token, let sources, let links):
@@ -478,7 +499,14 @@ extension CoreServices {
         }
       case .clearedPlan(let plan):
         try store.dayPlans.save(plan)
-      case .deletedEvent, .movedEvent, .deletedMod, .removedNotionAccount, .vaultFile:
+      case .createdTask(let id):
+        // Keine verschachtelte Transaktion: Zeilen direkt entfernen (Notizen verlieren nur die Zuordnung).
+        try store.db.run("UPDATE notes SET task_id = NULL WHERE task_id = ?", [.text(id)])
+        try store.db.run("DELETE FROM task_priority WHERE task_id = ?", [.text(id)])
+        try store.db.run("DELETE FROM tasks WHERE id = ?", [.text(id)])
+      case .createdNote(let id):
+        try store.db.run("DELETE FROM notes WHERE id = ?", [.text(id)])
+      case .createdEvent, .deletedEvent, .movedEvent, .deletedMod, .removedNotionAccount, .vaultFile:
         break  // oben behandelt
       }
   }

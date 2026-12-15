@@ -55,11 +55,12 @@ enum HarnessChecks {
 
   @MainActor static func rig(locator: (@Sendable () -> String?)? = { "/usr/local/bin/claude" },
                              process: @escaping @Sendable () -> ScriptedAgentProcess,
-                             launches: Box<[Launch]> = Box([])) throws -> (CoreServices, IntegrationEventLog) {
+                             launches: Box<[Launch]> = Box([]), checkpoints: CheckpointStore? = nil) throws -> (CoreServices, IntegrationEventLog) {
     var opts = CoreServices.Options(databasePath: nil, socketPath: nil, clock: ControllableClock("2026-10-12T09:00"),
                                     keyStore: InMemoryApiKeyStore(), systemNotifier: SinkNotifier(), plannerInterval: nil)
     opts.appleIntelligence = false
     opts.agentWorkspaceRoot = workspaceRoot
+    opts.checkpoints = checkpoints
     opts.claudeLocator = locator
     opts.claudeVersionReader = { _ in nil }   // nie ein echtes Programm nach der Version fragen
     opts.agentProcessFactory = { exe, args, dir, set, remove in
@@ -92,13 +93,15 @@ enum HarnessChecks {
     return (script, out, dir)
   }
 
-  @MainActor static func realRig(script: String, watch: AgentWatch? = nil, clock: Clock = ControllableClock("2026-10-12T09:00")) throws -> (CoreServices, IntegrationEventLog) {
+  @MainActor static func realRig(script: String, watch: AgentWatch? = nil, clock: Clock = ControllableClock("2026-10-12T09:00"),
+                              checkpoints: CheckpointStore? = nil) throws -> (CoreServices, IntegrationEventLog) {
     var opts = CoreServices.Options(databasePath: nil, socketPath: nil, clock: clock,
                                     keyStore: InMemoryApiKeyStore(), systemNotifier: SinkNotifier(), plannerInterval: nil)
     opts.appleIntelligence = false
     opts.agentWorkspaceRoot = workspaceRoot
     opts.claudeVersionReader = { _ in nil }
     opts.agentWatch = watch
+    opts.checkpoints = checkpoints
     opts.claudeLocator = { script }   // kein agentProcessFactory: der echte SystemAgentProcess startet das Skript
     let svc = try CoreServices(options: opts)
     let log = IntegrationEventLog()
@@ -813,5 +816,5 @@ enum HarnessChecks {
       _ = await child.wait()
       try expectEqual(out, "leer", "Kindprozess sieht GITHUB_TOKEN nicht")
     },
-  ] + TaskAgentChecks.cases + SpawnedProcessChecks.cases }
+  ] + TaskAgentChecks.cases + SpawnedProcessChecks.cases + RunCheckpointChecks.cases }
 }

@@ -66,6 +66,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     options.requestAccessibility = { SelectionGrabber.isTrusted(prompt: true) }
     options.mediaKeySender = { MediaKeys.send($0) }
     options.mcpSocketPath = MCPPaths.defaultSocketPath
+    options.checkpoints = CheckpointStore(root: dir.appendingPathComponent("checkpoints", isDirectory: true), clock: SystemClock())
     options.modsRoot = dir.appendingPathComponent("Mods", isDirectory: true)
     options.mcpCommandPath = isBundled
       ? Bundle.main.executableURL?.deletingLastPathComponent().appendingPathComponent("lumi-mcp").path

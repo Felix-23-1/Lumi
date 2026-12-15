@@ -104,6 +104,8 @@ public final class CoreServices: TabyServices {
     public var agentWatch: AgentWatch?
     /// Arbeitsordner der Agenten (nil = `~/Lumi Agenten`); Prüfungen setzen einen Ordner unter CheckTemp.
     public var agentWorkspaceRoot: String?
+    /// Sicherungspunkte vor Agentenläufen (nil = keine; die App setzt den echten Speicher, Prüfungen eine Temp-Ablage).
+    public var checkpoints: CheckpointStore?
     public var fileSearchHome: String?
     /// Merk dir das: vorderste App (nil = echte, über FrontAppTracker) und AppleScript-Lauf (nil = osascript).
     public var captureFrontApp: (() -> CaptureFrontApp?)?

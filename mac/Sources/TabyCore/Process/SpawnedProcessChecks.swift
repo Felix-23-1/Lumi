@@ -120,7 +120,7 @@ enum SpawnedProcessChecks {
     CheckCase("Mods: ModProcess.run beendet einen Befehl, der SIGTERM ignoriert, nach der Frist mit SIGKILL (samt Kind)") {
       let dir = try scriptDir()
       let script = dir + "/stur.sh"
-      try "#!/bin/sh\ntrap '' TERM\n(trap '' TERM; sleep 600) &\necho $! > child.txt\ncd \"$(dirname \"$0\")\"\nwhile :; do sleep 1; done\n"
+      try "#!/bin/sh\ntrap '' TERM\ncd \"$(dirname \"$0\")\"\n(trap '' TERM; sleep 600) &\necho $! > child.txt\nwhile :; do sleep 1; done\n"
         .write(toFile: script, atomically: true, encoding: .utf8)
       try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: script)
       let started = Date()

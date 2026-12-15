@@ -192,6 +192,8 @@ public final class CoreServices: TabyServices {
   /// die Konfliktprüfung bestehen und beide speichern.
   var addEventTail: Task<Void, Never>?
   var chatInFlight = false
+  /// Wartende Bestätigungskarten der Schleife, „für dieses Gespräch erlaubt“ (CoreServices+ConfirmationStep.swift).
+  let confirmations = ConfirmationState()
   /// Vom Modell angefragte Lösch-Aktionen (nur im Speicher: nach einem Neustart
   /// verfallen sie – das Modell muss dann neu fragen).
   var pending: [(confirmation: PendingConfirmation, name: String, args: JSONValue, mcp: MCPPin?)] = []

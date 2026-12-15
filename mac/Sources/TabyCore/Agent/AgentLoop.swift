@@ -36,6 +36,9 @@ public struct AgentDeps {
   /// Zeitlimit je Werkzeug (Sekunden) und Ausnahmen je Name; 0 = kein Limit.
   public var toolTimeout: TimeInterval = AgentLoop.toolTimeout
   public var toolTimeouts: [String: TimeInterval] = AgentLoop.longToolTimeouts
+  /// Bestätigung als Schritt: bekommt die Karten-Id aus `NEEDS_CONFIRMATION` und liefert das Ergebnis nach der
+  /// Entscheidung (erlaubt, abgelehnt, abgelaufen, abgebrochen). nil = Karte wird nicht abgewartet (Telegram).
+  public var awaitConfirmation: (@Sendable (String) async -> String)?
   /// Wartet Sekunden (injizierbar, damit Prüfungen nicht wirklich warten).
   public var sleep: @Sendable (TimeInterval) async throws -> Void = { try await Task.sleep(nanoseconds: UInt64($0 * 1_000_000_000)) }
 
@@ -81,6 +84,12 @@ public enum AgentLoop {
       let msg = (error as? LocalizedError)?.errorDescription ?? "Werkzeug-Ausführung fehlgeschlagen."
       return failureJSON(code: "TOOL_ERROR", error: msg)
     }
+  }
+
+  /// Karten-Id einer `NEEDS_CONFIRMATION`-Antwort.
+  static func confirmationId(in result: String) -> String? {
+    guard let json = JSONValue.parse(result), json["code"]?.stringValue == "NEEDS_CONFIRMATION" else { return nil }
+    return json["confirmation_id"]?.stringValue
   }
 
   private static func checkCancelled() throws {
@@ -144,7 +153,12 @@ public enum AgentLoop {
 
       for call in calls {
         try checkCancelled()
-        let (result, cancelledDuring) = await runToolBounded(deps, known: known, call: call)
+        var (result, cancelledDuring) = await runToolBounded(deps, known: known, call: call)
+        // Karte offen: die Schleife wartet (außerhalb des Werkzeug-Zeitlimits) und macht mit dem echten Ergebnis weiter.
+        if !cancelledDuring, let wait = deps.awaitConfirmation, let id = confirmationId(in: result) {
+          result = await wait(id)
+          cancelledDuring = Task.isCancelled
+        }
         // Fremdes Material ist nie Anweisung: zentral verpacken. Lumis eigene Fehler bleiben draußen.
         let capped = capResult(result, limit: deps.maxToolResultChars)
         let packed = ForeignContent.isWrapped(capped) || isOwnFailure(capped) ? capped : ForeignContent.wrap(capped)

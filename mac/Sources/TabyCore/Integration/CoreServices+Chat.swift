@@ -43,22 +43,23 @@ extension CoreServices {
   public func chatSendStreaming(_ text: String, onPartial: @escaping @MainActor (String) -> Void,
                                 onStep: @escaping @MainActor (String) -> Void) async throws -> [ChatMessage] {
     if let msgs = await hermesCommand(text, onPartial: onPartial) { return msgs }
-    if let call = skillCall(text) { return try await runSkill(call.id, input: call.input, onPartial: onPartial) }
+    if let call = skillCall(text) { return try await runSkill(call.id, input: call.input, onPartial: onPartial, awaitCards: true) }
     messenger.noteIslandUse()
-    return try await chatTurn(text, systemNote: nil, onPartial: onPartial, onStep: onStep)
+    return try await chatTurn(text, systemNote: nil, awaitCards: true, onPartial: onPartial, onStep: onStep)
   }
 
   /// Ein Nutzer-Turn. `systemNote` geht nur in den Systemprompt, nicht in den Verlauf.
   /// `toolFilter` schränkt die Werkzeuge ein (Skills); nil = alle.
   func chatTurn(_ text: String, systemNote: String?, toolFilter: ((String) -> Bool)? = nil,
                 images: [EncodedImage] = [], fromTelegram: Bool = false, telegramUnlocked: Bool = false,
+                awaitCards: Bool = false,
                 onPartial: (@MainActor (String) -> Void)? = nil,
                 onStep: (@MainActor (String) -> Void)? = nil) async throws -> [ChatMessage] {
     guard !chatInFlight else {
       throw LlmError(.unknown, "Es läuft noch eine Anfrage. Bitte kurz warten oder abbrechen.")
     }
     chatInFlight = true
-    defer { chatInFlight = false }
+    defer { chatInFlight = false; flushHeldMessages() }
     let user = ChatMessage(role: .user, content: text)
     if limitReached { throw LlmError(.quota, Self.limitMessage) }
     guard let baseLlm = llmClient() else {
@@ -95,11 +96,14 @@ extension CoreServices {
       + [Self.showItemToolDef] + vaultToolDefs + vaultMemoryToolDefs + secretToolDefs + connectionToolDefs()
     // Fremder Text in einem Werkzeug-Ergebnis dieses Turns sperrt Skills, Erinnerungen und Ablage ohne Nachfrage.
     let taint = TurnTaint()
+    // Die Schleife wartet nur im Chat der Insel auf Karten; Telegram bekommt wie bisher sofort „wartet auf Bestätigung“.
+    let interactive = awaitCards && !fromTelegram
+    let defsByName = Dictionary(offered.map { ($0.name, $0) }, uniquingKeysWith: { a, _ in a })
     let access = s.connections.telegramAccess
     let run: AgentToolExecutor = { [weak self] name, argsJson in
         if name.hasPrefix(MCPToolPolicy.prefix), let self, let route = MCPManager.shared.route(named: name) {
           // Schreibende MCP-Werkzeuge nur nach Bestätigung in der Insel.
-          if route.isWrite { return await self.requestConfirmation(name: name, argumentsJSON: argsJson).jsonString() }
+          if route.isWrite { return await self.confirmCard(name, argsJson, def: defsByName[name], interactive: interactive) }
           return await self.mcpCall(route, argumentsJSON: argsJson).jsonString()
         }
         if let self, let out = await self.privateListTool(name, argsJson) { return out.jsonString() }
@@ -116,7 +120,7 @@ extension CoreServices {
                                      "error": "Mail ist aus oder nur lokal erlaubt."]).jsonString()
           }
           if MailTools.confirmationRequired.contains(name) {
-            return await self.requestConfirmation(name: name, argumentsJSON: argsJson).jsonString()
+            return await self.confirmCard(name, argsJson, def: defsByName[name], interactive: interactive)
           }
           let out = await MailTools.execute(name: name, argumentsJSON: argsJson, backend: self.mailBackend)
           self.audit(actor: AuditActor.model, tool: name, confirmed: false, ok: out["ok"]?.boolValue == true)
@@ -129,10 +133,10 @@ extension CoreServices {
         }
         if ConnectionTools.names.contains(name), let self {
           // Webhook und Telegram laufen nie ohne Bestätigung in der Insel.
-          return await self.requestConfirmation(name: name, argumentsJSON: argsJson).jsonString()
+          return await self.confirmCard(name, argsJson, def: defsByName[name], interactive: interactive)
         }
         if ToolRegistry.confirmationRequired.contains(name), let self {
-          return await self.requestConfirmation(name: name, argumentsJSON: argsJson).jsonString()
+          return await self.confirmCard(name, argsJson, def: defsByName[name], interactive: interactive)
         }
         if name == ModRuntime.createModTool.name, let self {
           return await self.createModFromChat(argsJson).jsonString()
@@ -143,7 +147,7 @@ extension CoreServices {
         if ModRuntime.modId(fromTool: name) != nil, let self {
           // Jeder Mod, den das Modell aufruft, braucht die Bestätigung des Nutzers
           // (Kurzbefehle haben keine Rechte und bekommen trotzdem die Eingabe).
-          return await self.requestConfirmation(name: name, argumentsJSON: argsJson).jsonString()
+          return await self.confirmCard(name, argsJson, def: defsByName[name], interactive: interactive)
         }
         if let self, let args = JSONValue.parse(argsJson.isEmpty ? "{}" : argsJson) {
           return await self.runUndoable(name, args, ctx: ctx).jsonString()
@@ -183,6 +187,7 @@ extension CoreServices {
         }
       },
       getMemories: { [store] in (try? store.memories.list()) ?? [] }, workSettings: s)
+    if interactive { deps.awaitConfirmation = { [weak self] id in await self?.awaitConfirmation(id) ?? "" } }
     deps.conversationNotes = conversationNotesForPrompt()
     deps.skillIndex = skillIndexForPrompt()
     let inner = deps.executeTool
@@ -214,6 +219,7 @@ extension CoreServices {
   }
 
   public func chatClear() async {
+    confirmations.remembered = []
     await archiveConversation((try? store.messages.list(limit: Self.historyLimit)) ?? [])
     let rows = ((try? store.db.query("SELECT id, json, created_at FROM messages ORDER BY created_at, rowid")) ?? [])
       .map { (id: $0.text("id"), json: $0.text("json"), createdAt: $0.text("created_at")) }

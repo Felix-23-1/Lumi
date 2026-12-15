@@ -43,14 +43,14 @@ extension CoreServices {
     try await runSkill(id, input: input, onPartial: nil)
   }
 
-  func runSkill(_ id: String, input: String, onPartial: (@MainActor (String) -> Void)?) async throws -> [ChatMessage] {
+  func runSkill(_ id: String, input: String, onPartial: (@MainActor (String) -> Void)?, awaitCards: Bool = false) async throws -> [ChatMessage] {
     guard (try? mods.isRunnable(id)) == true, let m = try? mods.manifest(id), m.kind == .skill else {
       throw LlmError(.unknown, "Dieser Skill ist aus oder noch nicht freigegeben.")
     }
     messenger.noteIslandUse()
     do {
       let msgs = try await chatTurn(Self.skillUserText(m, input: input), systemNote: Self.skillNote(m),
-                                    toolFilter: Self.skillToolFilter(m), onPartial: onPartial)
+                                    toolFilter: Self.skillToolFilter(m), awaitCards: awaitCards, onPartial: onPartial)
       audit(actor: AuditActor.skill, tool: id, confirmed: false, ok: true, summary: "Skill ausgeführt")
       return msgs
     } catch {

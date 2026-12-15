@@ -4,6 +4,8 @@ import UserNotifications
 
 extension CoreServices {
   func appendMessages(_ messages: [ChatMessage]) {
+    // Wartet die Schleife gerade auf eine Karte, kommen Zeilen erst nach dem Zug, sonst stünden sie zwischen Aufruf und Ergebnis.
+    if confirmations.holdMessages { confirmations.held += messages; return }
     for m in messages { _ = try? store.messages.add(m) }
   }
 
@@ -14,6 +16,7 @@ extension CoreServices {
   // MARK: - TabyServices
 
   public func state() async -> AppState {
+    expireConfirmations()
     let ov = await overview()
     let birthdays = await todaysBirthdays()
     let vaultCount = currentVaultNoteCount()

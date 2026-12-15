@@ -47,7 +47,7 @@ extension AgentLoop {
   /// Lumis eigene Fehler (kein fremder Text) gehören nicht in den „nie Anweisung“-Block.
   static let ownFailureCodes: Set<String> = [
     "UNKNOWN_TOOL", "INVALID_ARGS", "READ_ONLY", "CANCELLED", "TOOL_ERROR", "TIMEOUT",
-    "NEEDS_CONFIRMATION", "MAIL_OFF", "TELEGRAM_READ_OFF",
+    "NEEDS_CONFIRMATION", "MAIL_OFF", "TELEGRAM_READ_OFF", "REJECTED", "EXPIRED", "FAILED",
   ]
 
   static func isOwnFailure(_ result: String) -> Bool {

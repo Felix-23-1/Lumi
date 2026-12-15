@@ -1,0 +1,121 @@
+// Prüfungen für den gemeinsamen Starter: echte Kindprozesse mit kleinen Shell-Skripten im Temp-Ordner.
+import Darwin
+import Foundation
+
+enum SpawnedProcessChecks {
+  static func scriptDir() throws -> String {
+    let dir = CheckTemp.root.appendingPathComponent("spawn-\(UUID().uuidString)", isDirectory: true).path
+    try FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
+    return dir
+  }
+
+  static func spawn(_ body: String, in dir: String, limits: SpawnedProcess.Limits = .init()) throws -> SpawnedProcess {
+    let script = dir + "/run.sh"
+    try ("#!/bin/sh\n" + body + "\n").write(toFile: script, atomically: true, encoding: .utf8)
+    try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: script)
+    return try SpawnedProcess(executable: script, arguments: [], directory: dir, environment: ["PATH": "/usr/bin:/bin"],
+                              stdin: nil, stdout: nil, stderr: nil, limits: limits)
+  }
+
+  static func pid(_ file: String) async -> pid_t? {
+    for _ in 0..<250 {
+      if let t = try? String(contentsOfFile: file, encoding: .utf8), let p = Int32(t.trimmingCharacters(in: .whitespacesAndNewlines)) { return p }
+      try? await Task.sleep(nanoseconds: 20_000_000)
+    }
+    return nil
+  }
+
+  static func gone(_ pid: pid_t) async -> Bool {
+    for _ in 0..<150 { if kill(pid, 0) != 0 { return true }; try? await Task.sleep(nanoseconds: 20_000_000) }
+    return false
+  }
+
+  static func content(_ file: String, waitFor: Bool = true) async -> String {
+    for _ in 0..<250 {
+      if let t = try? String(contentsOfFile: file, encoding: .utf8), !t.isEmpty { return t.trimmingCharacters(in: .whitespacesAndNewlines) }
+      try? await Task.sleep(nanoseconds: 20_000_000)
+    }
+    return ""
+  }
+
+  static var cases: [CheckCase] { [
+    CheckCase("Prozess: eigene Gruppe, Stopp trifft auch das Kind (Enkel-Prozess `sleep 600`)") {
+      let dir = try scriptDir()
+      let p = try spawn("sleep 600 &\necho $! > child.txt\necho $$ > leader.txt\nwait", in: dir)
+      let childraw = await pid(dir + "/child.txt"); let child = try expectNotNil(childraw, "Kind")
+      let leaderraw = await pid(dir + "/leader.txt"); let leader = try expectNotNil(leaderraw, "Anführer")
+      try expectEqual(leader, p.pid)
+      try expectEqual(getpgid(p.pid), p.pid, "eigene Prozessgruppe")
+      try expect(getpgid(p.pid) != getpgrp(), "nicht unsere Gruppe")
+      try expectEqual(getpgid(child), p.pid, "Kind in derselben Gruppe")
+      p.terminate(grace: 3)
+      let g1 = await gone(child); try expect(g1, "Kind weg")
+      let g2 = await gone(leader); try expect(g2, "Anführer weg")
+      try expectEqual(p.waitUntilExit(), 128 + SIGTERM)
+    },
+    CheckCase("Prozess: wer SIGTERM ignoriert (samt Kind), ist nach der Frist mit SIGKILL weg") {
+      let dir = try scriptDir()
+      let p = try spawn("trap '' TERM\n(trap '' TERM; sleep 600) &\necho $! > child.txt\necho $$ > leader.txt\nwhile :; do sleep 1; done", in: dir)
+      let childraw = await pid(dir + "/child.txt"); let child = try expectNotNil(childraw, "Kind")
+      let leaderraw = await pid(dir + "/leader.txt"); let leader = try expectNotNil(leaderraw, "Anführer")
+      p.terminate(grace: 0.4)
+      try? await Task.sleep(nanoseconds: 150_000_000)
+      try expect(kill(leader, 0) == 0, "Anführer lebt nach SIGTERM noch")
+      let g3 = await gone(leader), g4 = await gone(child)
+      try expect(g3, "Anführer nach SIGKILL weg"); try expect(g4, "Kind nach SIGKILL weg")
+    },
+    CheckCase("Prozess: Stopp wirkt auch, wenn der Anführer schon beendet ist, aber ein Kind weiterläuft") {
+      let dir = try scriptDir()
+      let p = try spawn("(trap '' TERM; sleep 600) &\necho $! > child.txt\nexit 0", in: dir)
+      let childraw = await pid(dir + "/child.txt"); let child = try expectNotNil(childraw, "Kind")
+      try expectEqual(p.waitUntilExit(), 0)
+      try expect(kill(child, 0) == 0 && p.groupAlive, "Kind lebt, Gruppe lebt")
+      p.terminate(grace: 0.3)
+      let g1 = await gone(child); try expect(g1, "Kind weg")
+    },
+    CheckCase("Prozess: Grenze für Dateigröße greift (großes Schreiben scheitert, kleines geht)") {
+      let dir = try scriptDir()
+      let body = "head -c 100000 /dev/zero > small.bin; echo $? > small.rc\nhead -c 3000000 /dev/zero > big.bin; echo $? > big.rc"
+      let p = try spawn(body, in: dir, limits: .init(fileBytes: 1_000_000))
+      p.waitUntilExit()
+      let smallRC = await content(dir + "/small.rc"); try expectEqual(smallRC, "0")
+      let size = (try? FileManager.default.attributesOfItem(atPath: dir + "/big.bin")[.size] as? Int) ?? 0
+      try expect(size <= 1_000_000 && size > 0, "große Datei am Limit abgeschnitten, ist \(size)")
+      let bigRC = await content(dir + "/big.rc")
+      try expect(!bigRC.isEmpty && bigRC != "0", "Schreiber endete mit Fehler")
+    },
+    CheckCase("Prozess: Grenze für Prozesse greift (Fork scheitert), Grenze ungesetzt: Fork klappt") {
+      let dir = try scriptDir()
+      let body = "/bin/echo hi > out.txt 2> err.txt; echo $? > rc.txt"
+      let open = try spawn(body, in: dir)
+      open.waitUntilExit()
+      let rc0 = await content(dir + "/rc.txt"), out0 = await content(dir + "/out.txt"); try expectEqual(rc0, "0"); try expectEqual(out0, "hi")
+      let dir2 = try scriptDir()
+      let limited = try spawn(body, in: dir2, limits: .init(processes: 1))
+      limited.waitUntilExit()
+      let out = (try? String(contentsOfFile: dir2 + "/out.txt", encoding: .utf8)) ?? ""
+      try expect(!out.contains("hi"), "der Kindprozess lief nicht")
+    },
+    CheckCase("Prozess: Offene-Dateien-Grenze und Kennungen: das Kind erbt nur die Standardkanäle") {
+      let dir = try scriptDir()
+      let leak = open("/dev/null", O_RDONLY)   // würde ohne CLOEXEC_DEFAULT im Kind offen bleiben
+      defer { close(leak) }
+      let p = try spawn("ulimit -n > nofile.txt\n[ -e /dev/fd/\(leak) ] && echo leak > fd.txt || echo none > fd.txt", in: dir, limits: .init(openFiles: 64))
+      p.waitUntilExit()
+      let nf = await content(dir + "/nofile.txt"), fd = await content(dir + "/fd.txt")
+      try expectEqual(nf, "64"); try expectEqual(fd, "none")
+    },
+    CheckCase("Prozess: terminateAll beendet alle laufenden Gruppen (Lumi beendet sich)") {
+      let dir = try scriptDir(), dir2 = try scriptDir()
+      let a = try spawn("sleep 600 &\necho $! > child.txt\nwait", in: dir)
+      let b = try spawn("trap '' TERM\necho $$ > leader.txt\nwhile :; do sleep 1; done", in: dir2)
+      let childraw = await pid(dir + "/child.txt"); let child = try expectNotNil(childraw, "Kind")
+      let leaderraw = await pid(dir2 + "/leader.txt"); let leader = try expectNotNil(leaderraw, "b")
+      SpawnedProcess.terminateAll(grace: 0.3)
+      let ga = await gone(child), gb = await gone(leader)
+      try expect(ga, "Kind von a weg"); try expect(gb, "b (ignoriert SIGTERM) weg")
+      _ = (a.waitUntilExit(), b.waitUntilExit())
+      try expectEqual(SpawnedProcess.liveCount, 0)
+    },
+  ] }
+}

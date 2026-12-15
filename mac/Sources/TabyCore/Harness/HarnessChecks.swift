@@ -811,5 +811,5 @@ enum HarnessChecks {
       _ = await child.wait()
       try expectEqual(out, "leer", "Kindprozess sieht GITHUB_TOKEN nicht")
     },
-  ] + TaskAgentChecks.cases }
+  ] + TaskAgentChecks.cases + SpawnedProcessChecks.cases }
 }

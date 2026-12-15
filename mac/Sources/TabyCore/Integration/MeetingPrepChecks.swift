@@ -166,6 +166,27 @@ enum MeetingPrepChecks {
         try expect(closed.meeting == nil, "Karte geschlossen")
       },
 
+      CheckCase("Zusammenfassung: eine lange Mitschrift (146 Zeilen) macht keine 146 Aufgaben") {
+        let rig = try IntegrationRig()
+        let svc = rig.svc
+        _ = await svc.addEvent(AddEventRequest(event: NewEvent(title: "Kundentermin", start: "2026-10-12T08:08",
+                                                               end: "2026-10-12T09:00")))
+        await svc.packageFourTick()
+        guard let meeting = await svc.state().meeting else { throw CheckFailure(message: "keine Karte", location: "") }
+        guard case .ok(let prep) = await svc.prepareMeeting(meeting.id, noteIds: [], taskIds: []) else {
+          throw CheckFailure(message: "Vorbereitung fehlgeschlagen", location: "")
+        }
+        let transcript = (0..<146).map { i in
+          String(format: "- [%02d:%02d] %@: Satz Nummer %d", i / 60, i % 60, i % 2 == 0 ? "Ich" : "Andere", i)
+        }.joined(separator: "\n") + "\n- Angebot schicken"
+        let filled = MeetingPrep.replaceSection(MeetingPrep.notesHeading, body: transcript, in: prep.content)
+        _ = try svc.store.notes.update(prep.id, content: filled)
+        guard case .ok(let result) = await svc.summarizeMeeting(meeting.id) else {
+          throw CheckFailure(message: "Zusammenfassung fehlgeschlagen", location: "")
+        }
+        try expectEqual(result.tasks.map(\.title), ["Angebot schicken"])
+      },
+
       CheckCase("Zusammenfassung mit Modell: Zusammenfassung und Aufgaben aus der Antwort, Notiz + Aufgaben angelegt") {
         let rig = try IntegrationRig(modelReplies: [StubServer.text("Zusammenfassung:\n- Preis geklärt\nAufgaben:\n- Rechnung senden\n")])
         await rig.configureModel()

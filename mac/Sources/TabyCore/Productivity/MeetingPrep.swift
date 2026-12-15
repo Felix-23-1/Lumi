@@ -157,6 +157,9 @@ public enum MeetingPrep {
   }
 
   /// Aufgabenlisten zusammenführen; Dubletten (ohne Groß/Klein) fallen weg, Reihenfolge bleibt.
+  /// Mehr als so viele Aufgaben legt die Zusammenfassung nie auf einmal an.
+  public static let maxSummaryTasks = 10
+
   public static func mergedTasks(_ first: [String], _ second: [String]) -> [String] {
     var seen = Set<String>()
     return (first + second).filter { seen.insert($0.lowercased()).inserted }

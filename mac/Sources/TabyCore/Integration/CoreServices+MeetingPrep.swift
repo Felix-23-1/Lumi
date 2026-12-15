@@ -95,7 +95,10 @@ extension CoreServices {
     // Ohne Modell: die Mitschrift selbst ist die Zusammenfassung, ihre Aufzählungspunkte die Aufgaben.
     let model = await meetingSummaryByModel(title: title, minutes: minutes)
     let summary = model?.summary ?? minutes
-    let tasks = MeetingPrep.mergedTasks(MeetingCompanion.tasksFromNotes(minutes), model?.tasks ?? [])
+    // Mitschrift-Zeilen („- [mm:ss] Ich: …“) sind keine Aufgaben-Aufzählung; echte Zusagen findet „Aufgaben prüfen“.
+    let typed = minutes.components(separatedBy: .newlines).filter { ActionItems.parse($0).isEmpty }.joined(separator: "\n")
+    let tasks = Array(MeetingPrep.mergedTasks(MeetingCompanion.tasksFromNotes(typed), model?.tasks ?? [])
+      .prefix(MeetingPrep.maxSummaryTasks))
     let updated: Note
     do {
       updated = try store.notes.update(note.id, content: MeetingPrep.withSummary(summary, in: note.content)) ?? note

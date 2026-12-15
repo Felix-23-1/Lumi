@@ -301,10 +301,10 @@ extension CoreServices {
     guard let done = change else { return ToolJSON.failure(code: "ERROR", error: "Nichts geschrieben.") }
     message = label; rel = done.rel
     // Vorher-Zustand: bei neuer Datei nil (Rückgängig entfernt sie), sonst der alte Inhalt.
-    pushUndo(.vaultFile(abs: done.abs, previous: done.previous, overwrite: overwrite), label)
+    let undoId = pushUndo(.vaultFile(abs: done.abs, previous: done.previous, overwrite: overwrite), label)
     let vault = self.vault
     _ = await Blocking.run { vault.rescan(root: root, now: now) }
-    audit(actor: AuditActor.model, tool: name, confirmed: false, ok: true)
+    timersUndo.activityLinks[audit(actor: AuditActor.model, tool: name, confirmed: false, ok: true)] = undoId
     changed()
     return ToolJSON.ok(["message": .string(message), "path": .string(rel)])
   }

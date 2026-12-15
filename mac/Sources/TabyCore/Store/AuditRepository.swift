@@ -17,9 +17,11 @@ public final class AuditRepository: @unchecked Sendable {
   }
 
   /// Ein Eintrag. Fehler werden geschluckt: eine Protokollzeile darf nie eine Aktion stoppen.
-  public func add(actor: String, tool: String, summary: String, confirmed: Bool, ok: Bool) {
+  @discardableResult
+  public func add(actor: String, tool: String, summary: String, confirmed: Bool, ok: Bool) -> String {
+    let id = StoreIds.make()
     try? db.run("INSERT INTO audit_log (id, at, actor, tool, summary, confirmed, ok) VALUES (?, ?, ?, ?, ?, ?, ?)",
-                [.text(StoreIds.make()), .text(StoreDates.now(clock)), .text(actor), .text(tool),
+                [.text(id), .text(StoreDates.now(clock)), .text(actor), .text(tool),
                  .text(summary), .of(confirmed), .of(ok)])
     let shouldPrune = lock.withLock { () -> Bool in
       writes += 1
@@ -28,6 +30,7 @@ public final class AuditRepository: @unchecked Sendable {
       return true
     }
     if shouldPrune { prune() }
+    return id
   }
 
   /// Löscht alles über `maxRows` (älteste zuerst; Einfügereihenfolge über rowid).

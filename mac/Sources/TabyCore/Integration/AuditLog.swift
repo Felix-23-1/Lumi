@@ -34,6 +34,9 @@ enum AuditSummary {
     "remember_fact": "Fakt gemerkt", "forget_fact": "Fakt vergessen",
     "send_message": "Nachricht gesendet", "send_mail": "Mail gesendet", "draft_reply": "Mail-Entwurf geöffnet",
     "mark_inbox_done": "Eingang erledigt", "cancel_job": "Auftrag abgebrochen",
+    "move_event": "Termin verschoben", "delete_event": "Termin gelöscht",
+    "memory_save": "Gemerkt", "memory_forget": "Vergessen",
+    "save_skill": "Skill gemerkt", "update_skill": "Skill aktualisiert",
   ]
 
   static func of(_ tool: String) -> String { table[tool] ?? "Aktion ausgeführt" }
@@ -41,7 +44,8 @@ enum AuditSummary {
 
 extension CoreServices {
   /// Ein Protokolleintrag für eine ausgeführte Aktion (ein INSERT, kein Lesen).
-  func audit(actor: String, tool: String, confirmed: Bool, ok: Bool, summary: String? = nil) {
+  @discardableResult
+  func audit(actor: String, tool: String, confirmed: Bool, ok: Bool, summary: String? = nil) -> String {
     store.audit.add(actor: actor, tool: tool, summary: summary ?? AuditSummary.of(tool),
                     confirmed: confirmed, ok: ok)
   }

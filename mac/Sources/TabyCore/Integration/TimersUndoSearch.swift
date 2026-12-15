@@ -71,6 +71,12 @@ final class TimersUndoState {
   var loop: Task<Void, Never>?
   /// Lokaler Notion-Zustand (gelöschte Aufgaben, Textstände); nil = noch nicht geladen.
   var notionLocal: NotionLocalState?
+  /// Protokollzeile (`AuditEntry.id`) → Rückgängig-Eintrag, nur im Speicher (Seite „Was hat Lumi getan?“).
+  var activityLinks: [String: UUID] = [:]
+  /// Protokollzeilen, die zurückgenommen wurden (über die Seite oder die Leiste).
+  var activityReverted: Set<String> = []
+  /// Einträge, die gerade zurückgenommen werden (zweiter Klick während des Wartens tut nichts).
+  var reverting: Set<UUID> = []
 }
 
 extension CoreServices {
@@ -192,10 +198,10 @@ extension CoreServices {
                    auditActor: String? = nil, confirmed: Bool = false) async -> JSONValue {
     let before = await undoSnapshot(name, args, ctx: ctx)
     let result = await ToolRegistry.execute(name: name, args: args, ctx: ctx)
-    audit(actor: auditActor ?? AuditActor.of(ctx.actor), tool: name, confirmed: confirmed,
+    let auditId = audit(actor: auditActor ?? AuditActor.of(ctx.actor), tool: name, confirmed: confirmed,
           ok: result["ok"]?.boolValue == true)
     guard result["ok"]?.boolValue == true else { return result }
-    if let before { pushUndo(finished(before.0, after: result), before.1) }
+    if let before { timersUndo.activityLinks[auditId] = pushUndo(finished(before.0, after: result), before.1) }
     // Jeder Weg, der den Erledigt-Haken ändert (App, Chat, MCP, Rückgängig), schreibt ihn hier nach Notion.
     if let id = args["id"]?.stringValue {
       if name == "complete_task" || name == "reopen_task" {
@@ -298,10 +304,13 @@ extension CoreServices {
   }
 
   /// Legt einen Eintrag oben auf den Stapel; ältere über dem Limit und abgelaufene fallen weg.
-  func pushUndo(_ snapshot: UndoSnapshot, _ label: String) {
+  @discardableResult
+  func pushUndo(_ snapshot: UndoSnapshot, _ label: String) -> UUID {
     timersUndo.undo = liveUndo()
-    timersUndo.undo.insert(UndoEntry(snapshot: snapshot, label: label, at: clock.now()), at: 0)
+    let entry = UndoEntry(snapshot: snapshot, label: label, at: clock.now())
+    timersUndo.undo.insert(entry, at: 0)
     timersUndo.undo = Array(timersUndo.undo.prefix(Self.undoLimit))
+    return entry.id
   }
 
   /// Gültige Einträge, neueste zuerst; abgelaufene werden gleich entfernt.
@@ -336,6 +345,15 @@ extension CoreServices {
     guard let entry = liveUndo().first else {
       return .failure(code: "NOTHING", error: "Nichts zum Rückgängigmachen.")
     }
+    return await revert(entry)
+  }
+
+  /// Nimmt genau diesen Schritt zurück (nicht nur den obersten); bei Fehler bleibt er auf dem Stapel.
+  func revert(_ entry: UndoEntry) async -> ToolResult<String> {
+    guard timersUndo.reverting.insert(entry.id).inserted else {
+      return .failure(code: "BUSY", error: "Das wird gerade zurückgenommen.")
+    }
+    defer { timersUndo.reverting.remove(entry.id) }
     do {
       try await restoreUndo(entry.snapshot)
     } catch {
@@ -343,9 +361,13 @@ extension CoreServices {
     }
     // Nach dem await: genau diesen Eintrag entfernen, nicht den obersten (der kann inzwischen ein anderer sein).
     timersUndo.undo.removeAll { $0.id == entry.id }
+    for (auditId, id) in timersUndo.activityLinks where id == entry.id { timersUndo.activityReverted.insert(auditId) }
     changed()
     return .ok(entry.label)
   }
+
+  /// Gültiger Eintrag mit dieser Kennung (nil: abgelaufen, verdrängt oder schon zurückgenommen).
+  func liveUndoEntry(_ id: UUID) -> UndoEntry? { liveUndo().first { $0.id == id } }
 
   /// Termine laufen über die Werkzeuge, Mod-Ordner über das Dateisystem; der Rest in einer Transaktion.
   private func restoreUndo(_ snapshot: UndoSnapshot) async throws {

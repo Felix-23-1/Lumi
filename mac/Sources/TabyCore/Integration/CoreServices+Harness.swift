@@ -12,7 +12,17 @@ final class AgentRunBook: @unchecked Sendable {
   private var reserved = 0
   private var continuing: Set<String> = []
   private var requests: [String: AgentPermissionRequest] = [:]
+  private var checkpoints: [String: RunCheckpoint] = [:]
+  private var locked = false
   static let keep = 10
+
+  /// Notaus-Sperre: solange sie steht, starten keine Läufe (auch keine Fortsetzung).
+  var isLocked: Bool { lock.lock(); defer { lock.unlock() }; return locked }
+  func setLocked(_ v: Bool) { lock.lock(); locked = v; lock.unlock() }
+  func checkpoint(_ id: String) -> RunCheckpoint? { lock.lock(); defer { lock.unlock() }; return checkpoints[id] }
+  func setCheckpoint(_ id: String, _ cp: RunCheckpoint) { lock.lock(); checkpoints[id] = cp; lock.unlock() }
+  var openRequests: [AgentPermissionRequest] { lock.lock(); defer { lock.unlock() }; return Array(requests.values) }
+  var runningIds: [String] { lock.lock(); defer { lock.unlock() }; return items.filter(\.isRunning).map(\.id) }
 
   var runs: [AgentRun] { lock.lock(); defer { lock.unlock() }; return items }
   var runningCount: Int { lock.lock(); defer { lock.unlock() }; return items.filter(\.isRunning).count }
@@ -59,14 +69,14 @@ final class AgentRunBook: @unchecked Sendable {
     reserved = max(0, reserved - 1)
     items.append(run); procs[run.id] = proc
     // Die ältesten fertigen Läufe fallen weg.
-    while items.count > Self.keep, let i = items.firstIndex(where: { !$0.isRunning }) { items.remove(at: i) }
+    while items.count > Self.keep, let i = items.firstIndex(where: { !$0.isRunning }) { checkpoints[items[i].id] = nil; items.remove(at: i) }
   }
 
   func clearFinished() {
     lock.lock(); defer { lock.unlock() }
     let gone = Set(items.filter { !$0.isRunning }.map(\.id))
     items.removeAll { gone.contains($0.id) }
-    for id in gone { procs[id] = nil }
+    for id in gone { procs[id] = nil; checkpoints[id] = nil }
   }
 
   func update(_ id: String, _ change: (inout AgentRun) -> Void) {
@@ -167,6 +177,12 @@ extension AgentRun {
   }
 }
 
+/// Was das Notaus getroffen hat (für die Meldung in der Oberfläche).
+public struct EmergencyStopReport: Equatable, Sendable {
+  public var runs: Int
+  public var cards: Int
+}
+
 extension CoreServices {
   static let maxRunningAgents = 2
   var agentWorkspace: AgentWorkspace { options.agentWorkspaceRoot.map(AgentWorkspace.init(root:)) ?? .live }
@@ -209,6 +225,13 @@ extension CoreServices {
   }
 
   public func continueAgentRun(_ id: String, prompt rawPrompt: String) async -> ToolResult<AgentRun> {
+    await continueAgentRun(id, prompt: rawPrompt, requireCheckpoint: false)
+  }
+
+  /// `requireCheckpoint`: scheitert die Sicherung, startet der Lauf nicht (Code `NO_CHECKPOINT`); die Oberfläche fragt dann nach
+  /// und ruft ohne die Pflicht noch einmal auf. Ohne Pflicht startet er mit einem Hinweis im Verlauf.
+  func continueAgentRun(_ id: String, prompt rawPrompt: String, requireCheckpoint: Bool) async -> ToolResult<AgentRun> {
+    if agentBook.isLocked { return .failure(code: "LOCKED", error: Self.lockedMessage) }
     let prompt = rawPrompt.trimmingCharacters(in: .whitespacesAndNewlines)
     guard let run = agentBook.runs.first(where: { $0.id == id }) else { return .failure(code: "NOT_FOUND", error: "Den Lauf gibt es nicht mehr.") }
     if run.isRunning { return .failure(code: "BUSY", error: "Der Agent arbeitet noch. Warte, bis er fertig ist, oder stoppe ihn.") }
@@ -225,6 +248,8 @@ extension CoreServices {
     var reserved = true
     defer { if reserved { agentBook.cancelReservation(continuing: id) } }
     let proc: AgentProcess, minutes: Int
+    let saved = await makeCheckpoint(runId: id, dir: run.directory, require: requireCheckpoint)
+    if let f = saved.failure { return .failure(code: f.code, error: f.message) }
     switch await launchAgent(prompt: prompt, dir: run.directory, resume: session) {
     case .success(let r): (proc, minutes) = r
     case .failure(let f): return .failure(code: f.code, error: f.message)
@@ -234,6 +259,9 @@ extension CoreServices {
       return .failure(code: "BUSY", error: "Der Agent arbeitet noch. Warte, bis er fertig ist, oder stoppe ihn.")
     }
     reserved = false
+    if let cp = saved.checkpoint { agentBook.setCheckpoint(id, cp) }
+    if let note = saved.note { agentBook.update(id) { $0.append(.error, note) } }
+    auditAgent("agent_continue", "Agent fortgesetzt · " + Self.projectName(run.directory))
     emit(.stateChanged)
     Task { [weak self] in await self?.followAgentRun(id, proc, maxMinutes: minutes) }
     guard let updated = agentBook.runs.first(where: { $0.id == id }) else { return .failure(code: "NOT_FOUND", error: "Den Lauf gibt es nicht mehr.") }
@@ -245,6 +273,12 @@ extension CoreServices {
   }
 
   func startAgentRun(prompt rawPrompt: String, directory rawDirectory: String, taskId: String?) async -> ToolResult<AgentRun> {
+    await startAgentRun(prompt: rawPrompt, directory: rawDirectory, taskId: taskId, requireCheckpoint: false)
+  }
+
+  /// Siehe `continueAgentRun(_:prompt:requireCheckpoint:)`.
+  func startAgentRun(prompt rawPrompt: String, directory rawDirectory: String, taskId: String?, requireCheckpoint: Bool) async -> ToolResult<AgentRun> {
+    if agentBook.isLocked { return .failure(code: "LOCKED", error: Self.lockedMessage) }
     let prompt = rawPrompt.trimmingCharacters(in: .whitespacesAndNewlines)
     if let problem = HarnessRules.promptProblem(prompt) { return .failure(code: "INVALID", error: problem) }
     let dir = URL(fileURLWithPath: rawDirectory).standardizedFileURL.resolvingSymlinksInPath().path
@@ -262,20 +296,105 @@ extension CoreServices {
     var reserved = true
     defer { if reserved { agentBook.cancelReservation() } }
     let proc: AgentProcess, minutes: Int
+    let runId = UUID().uuidString
+    let saved = await makeCheckpoint(runId: runId, dir: dir, require: requireCheckpoint)
+    if let f = saved.failure { return .failure(code: f.code, error: f.message) }
     switch await launchAgent(prompt: prompt, dir: dir, resume: nil) {
     case .success(let r): (proc, minutes) = r
     case .failure(let f): return .failure(code: f.code, error: f.message)
     }
-    var run = AgentRun(id: UUID().uuidString, prompt: prompt, directory: dir, startedAt: LocalTime.format(clock.now()), taskId: taskId)
+    var run = AgentRun(id: runId, prompt: prompt, directory: dir, startedAt: LocalTime.format(clock.now()), taskId: taskId)
     run.append(.user, prompt)
+    if let note = saved.note { run.append(.error, note) }
     agentBook.add(run, proc)
+    if let cp = saved.checkpoint { agentBook.setCheckpoint(runId, cp) }
     reserved = false
+    auditAgent("agent_start", "Agent gestartet · " + Self.projectName(dir))
     emit(.stateChanged)
     Task { [weak self] in await self?.followAgentRun(run.id, proc, maxMinutes: minutes) }
     return .ok(run)
   }
 
   public func clearFinishedAgentRuns() async { agentBook.clearFinished() }
+
+  static let lockedMessage = "Lumi ist angehalten. Gib sie frei, dann kannst du wieder Agenten starten."
+  static func projectName(_ dir: String) -> String { (dir as NSString).lastPathComponent }
+
+  /// Zeile im Protokoll mit Akteur „Agent“: nur Titel und Kennzahl, nie Auftrag oder Inhalt.
+  func auditAgent(_ tool: String, _ summary: String, ok: Bool = true, confirmed: Bool = false) {
+    audit(actor: AuditActor.agent, tool: tool, confirmed: confirmed, ok: ok, summary: summary)
+  }
+
+  /// Sicherungspunkt vor dem Lauf. Ohne Speicher in den Optionen: keiner, kein Fehler. Scheitert er: mit `require` ein Fehler
+  /// (die Oberfläche fragt, ob der Lauf trotzdem starten soll), sonst ein Hinweis für den Verlauf.
+  private func makeCheckpoint(runId: String, dir: String, require: Bool)
+    async -> (checkpoint: RunCheckpoint?, note: String?, failure: HarnessFailure?) {
+    guard let store = options.checkpoints else { return (nil, nil, nil) }
+    switch await Task.detached(operation: { store.create(project: dir, runId: runId) }).value {
+    case .created(let cp): return (cp, nil, nil)
+    case .failed(let f):
+      if require { return (nil, nil, .init(code: "NO_CHECKPOINT", message: f.message + " Trotzdem ohne Sicherungspunkt starten?")) }
+      return (nil, "Kein Sicherungspunkt: " + f.message, nil)
+    }
+  }
+
+  /// Nach dem Lauf: Dateien, die der Agent geändert hat (auch per Befehl), aus dem Sicherungspunkt zu den Änderungen aus dem Strom.
+  private func mergeCheckpointChanges(_ id: String) async {
+    guard let store = options.checkpoints, let cp = agentBook.checkpoint(id) else { return }
+    guard case .success(let changes) = await Task.detached(operation: { store.changes(since: cp) }).value else { return }
+    agentBook.update(id) { run in
+      for c in changes where !run.changedFiles.contains(c.path) && run.changedFiles.count < AgentRun.maxChangedFiles {
+        run.changedFiles.append(c.path)
+      }
+    }
+  }
+
+  /// Notaus: stoppt alle Agentenläufe, MCP-Server und Mod-Prozesse (ganze Prozessgruppen), lehnt offene Karten ab und sperrt neue
+  /// Agentenläufe, bis `releaseEmergencyStop()` aufgerufen wird. Liefert, wie viele Läufe und Karten betroffen waren.
+  @discardableResult
+  public func emergencyStop() async -> EmergencyStopReport {
+    agentBook.setLocked(true)
+    let ids = agentBook.runningIds
+    for id in ids { agentBook.markStopped(id); agentBook.process(id)?.terminate() }
+    let denied = AgentPermissionDecision(behavior: .deny, message: "Lumi wurde angehalten (Notaus).")
+    let agentCards = agentBook.openRequests
+    for req in agentCards {
+      await resolveAgentRequest(req.id, denied)
+      emit(.agentRequestClosed(id: req.id))
+    }
+    let modelCards = pending.map(\.confirmation.id)
+    for id in modelCards { await rejectAction(id) }
+    MCPManager.shared.terminateAll()
+    await Task.detached { SpawnedProcess.terminateAll(grace: 1) }.value
+    let report = EmergencyStopReport(runs: ids.count, cards: agentCards.count + modelCards.count)
+    auditAgent("emergency_stop", "Alles angehalten · \(report.runs) \(report.runs == 1 ? "Lauf" : "Läufe"), \(report.cards) \(report.cards == 1 ? "Karte" : "Karten") abgelehnt", confirmed: true)
+    emit(.stateChanged)
+    return report
+  }
+
+  public func releaseEmergencyStop() {
+    agentBook.setLocked(false)
+    auditAgent("emergency_release", "Sperre aufgehoben", confirmed: true)
+    emit(.stateChanged)
+  }
+
+  public var isEmergencyStopped: Bool { agentBook.isLocked }
+
+  /// Setzt einen Lauf (oder nur einzelne Dateien) auf den Sicherungspunkt vor dem letzten Start zurück. Gibt die Zahl der Dateien zurück.
+  func restoreAgentRun(_ id: String, files: [String]? = nil) async -> ToolResult<Int> {
+    guard let store = options.checkpoints, let cp = agentBook.checkpoint(id) else {
+      return .failure(code: "NOT_FOUND", error: "Für diesen Lauf gibt es keinen Sicherungspunkt.")
+    }
+    if agentBook.runs.first(where: { $0.id == id })?.isRunning == true {
+      return .failure(code: "BUSY", error: "Der Agent arbeitet noch. Stoppe ihn, bevor du zurücksetzt.")
+    }
+    switch await Task.detached(operation: { store.restore(cp, files: files) }).value {
+    case .success(let n):
+      auditAgent("agent_restore", "Agent-Änderungen zurückgesetzt · \(n) \(n == 1 ? "Datei" : "Dateien")", confirmed: true)
+      return .ok(n)
+    case .failure(let f): return .failure(code: "RESTORE", error: f.message)
+    }
+  }
 
   public func stopAgentRun(_ id: String) async {
     agentBook.markStopped(id)
@@ -358,6 +477,7 @@ extension CoreServices {
     let (status, stderr) = await proc.wait()
     limit?.cancel()
     let stopped = book.wasStopped(id)
+    await mergeCheckpointChanges(id)
     book.update(id) { run in
       run.closeStreamingText()
       if stopped {
@@ -376,6 +496,16 @@ extension CoreServices {
       if let e = run.error, !run.messages[since...].contains(where: { $0.kind == .error && $0.text == e }) { run.append(.error, e) }
     }
     book.release(id, proc)
+    if let run = book.runs.first(where: { $0.id == id }) {
+      let name = Self.projectName(run.directory)
+      switch run.status {
+      case .done: auditAgent("agent_done", "Agent fertig · " + name)
+      case .stopped: auditAgent("agent_stopped", "Agent abgebrochen · " + name, ok: false)
+      default: auditAgent("agent_failed", "Agent gescheitert · " + name, ok: false)
+      }
+      let n = run.changedFiles.count
+      if n > 0 { auditAgent("agent_files", "Agent: \(n) \(n == 1 ? "Datei" : "Dateien") geändert · " + name) }
+    }
     emit(.stateChanged)
     if !stopped, let run = book.runs.first(where: { $0.id == id }) {
       if run.taskId != nil { await taskAgentFinished(run) }

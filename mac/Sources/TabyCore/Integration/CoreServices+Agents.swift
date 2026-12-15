@@ -28,7 +28,12 @@ extension CoreServices {
 
   public func resolveAgentRequest(_ id: String, _ decision: AgentPermissionDecision) async {
     // Nur wenn die Anfrage noch offen ist, gehört die Entscheidung in den Verlauf eines Laufs.
-    if let req = agentBook.takeRequest(id) { agentBook.attachApproval(req, allowed: decision.behavior == .allow) }
+    if let req = agentBook.takeRequest(id) {
+      agentBook.attachApproval(req, allowed: decision.behavior == .allow)
+      // Nur Werkzeugname und Ergebnis, nie Befehl, Pfad oder Inhalt.
+      let allowed = decision.behavior == .allow
+      auditAgent("agent_permission", "Agent: \(req.toolName) \(allowed ? "erlaubt" : "abgelehnt")", ok: allowed, confirmed: true)
+    }
     hookServer?.resolve(id: id, decision: decision)
   }
 }

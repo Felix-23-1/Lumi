@@ -11,6 +11,9 @@ enum AuditActor {
   static let mcp = "MCP"
   static let webhook = "Webhook"
   static let telegram = "Telegram"
+  /// Code-Agent (Claude Code im Harness): nur Start, Ende, Abbruch, Zahl geänderter Dateien und Freigaben; nie Aufträge oder Inhalte.
+  /// Diese Zeilen stehen nicht in `AuditSummary.table`, damit „Was hat Lumi getan?“ den Lauf nur einmal (aus dem Laufbuch) zeigt.
+  static let agent = "Agent"
 
   static func of(_ actor: ActionActor) -> String {
     switch actor {

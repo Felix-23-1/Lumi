@@ -5,7 +5,7 @@ import Foundation
 
 extension CoreServices {
   /// Auto-Nachschlagen nur mit dem Gedächtnis-Schalter `agentMemory` und gesetztem Vault.
-  var vaultAutoLookupActive: Bool { settings.agentMemory && !settings.markdownVaultPath.isEmpty }
+  var vaultAutoLookupActive: Bool { vaultMemoryActive }
 
   var vaultIndexFolders: [String] { VaultIndex.scope(notes: settings.vaultNotesFolder, lumi: lumiFolderName) }
 

@@ -32,8 +32,8 @@ enum VaultSearchChecks {
     opts.appleIntelligence = false
     let svc = try CoreServices(options: opts)
     let root = try AuditVaultChecks.tempVault(files)
-    _ = await svc.updateSettings(SettingsPatch(llmBaseUrl: stub.baseUrl, llmModel: "m", cloudConsentAt: PrivacyChecks.consent(for: stub.baseUrl),
-                                               markdownVaultPath: root, vaultNotesFolder: notes, agentMemory: memory), apiKey: "k")
+    _ = await svc.updateSettings(SettingsPatch(llmBaseUrl: stub.baseUrl, llmModel: "m", vaultMemory: memory, cloudConsentAt: PrivacyChecks.consent(for: stub.baseUrl),
+                                               markdownVaultPath: root, vaultNotesFolder: notes), apiKey: "k")
     await svc.syncVaultIndex(force: true)  // wie nach dem App-Start: Index steht, bevor der Nutzer fragt
     return (svc, root, stub)
   }
@@ -253,8 +253,7 @@ enum VaultSearchChecks {
                                         keyStore: InMemoryApiKeyStore(), systemNotifier: SinkNotifier(), session: stub.session, plannerInterval: nil)
         opts.appleIntelligence = false
         let noVault = try CoreServices(options: opts)
-        _ = await noVault.updateSettings(SettingsPatch(llmBaseUrl: stub.baseUrl, llmModel: "m", cloudConsentAt: PrivacyChecks.consent(for: stub.baseUrl),
-                                                       agentMemory: true), apiKey: "k")
+        _ = await noVault.updateSettings(SettingsPatch(llmBaseUrl: stub.baseUrl, llmModel: "m", vaultMemory: true, cloudConsentAt: PrivacyChecks.consent(for: stub.baseUrl)), apiKey: "k")
         _ = try await noVault.chatSend("Wann ist mein Zahnarzttermin?")
         try expect(!system(stub).contains(SystemPrompt.vaultContextHeading), "ohne Vault: nichts")
         let locked = try await chatRig(files, model: [StubServer.text("ok")], notes: "Notes")

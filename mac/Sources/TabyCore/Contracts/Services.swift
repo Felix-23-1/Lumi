@@ -803,6 +803,11 @@ public protocol TabyServices: AnyObject {
   func listActivity(limit: Int) async -> [ActivityEntry]
   /// Nimmt genau diese Aktivität zurück (nicht nur die letzte).
   func undoActivity(_ id: String) async -> ToolResult<String>
+  /// Not-aus: stoppt Agenten, MCP, Mods, Aufträge und Chat-Werkzeuge und sperrt neue Starts (`LOCKED`).
+  func emergencyStop() async -> EmergencyStopReport
+  /// Hebt die Sperre des Not-aus auf.
+  func releaseEmergencyStop()
+  var isEmergencyStopped: Bool { get }
   func rejectAction(_ id: String) async
 
   func agentsInstalled() async -> Bool
@@ -1060,6 +1065,9 @@ public struct ActivityEntry: Codable, Equatable, Identifiable, Sendable {
 }
 
 public extension TabyServices {
+  func emergencyStop() async -> EmergencyStopReport { EmergencyStopReport(runs: 0, cards: 0) }
+  func releaseEmergencyStop() {}
+  var isEmergencyStopped: Bool { false }
   func listActivity(limit: Int) async -> [ActivityEntry] { [] }
   func undoActivity(_ id: String) async -> ToolResult<String> {
     .failure(code: "UNSUPPORTED", error: "Rückgängig ist hier nicht verfügbar.")

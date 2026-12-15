@@ -55,6 +55,8 @@ extension CoreServices {
         o["confirmed_url"] = .string(settings.connections.hermesApiURL.trimmedText)
         args = .object(o)
       }
+    } else if name == HandToAgent.name {
+      summary = handToAgentSummary(args)
     } else if name == "delete_event" || name == "move_event" {
       summary = await describeEventChange(name: name, args: args)
     } else if name == "send_message" {
@@ -90,6 +92,7 @@ extension CoreServices {
     if name == "save_vault_note" {
       return String(MarkdownVault.defuse(args["content"]?.stringValue ?? "").prefix(300))
     }
+    if name == HandToAgent.name { return String((args["task"]?.stringValue ?? "").prefix(HarnessRules.maxPromptChars)) }
     if name == "call_webhook" { return args["payload"].map { String($0.jsonString().prefix(2000)) } }
     guard name.hasPrefix(MCPToolPolicy.prefix) || ModRuntime.modId(fromTool: name) != nil else { return nil }
     guard args != .object([:]) else { return nil }
@@ -193,7 +196,11 @@ extension CoreServices {
     // Das Ergebnis der Suche sieht nur der Nutzer; das Modell erfährt nur, dass sie lief.
     if p.name == "find_secret" { return (await confirmedSecretLookup(p.args), nil) }
     let result: ToolResult<Empty>
-    if ConnectorTools.confirmationRequired.contains(p.name) {
+    if p.name == HandToAgent.name {
+      let handed = await confirmedHandToAgent(p.args)
+      result = handed.0
+      raw = handed.1
+    } else if ConnectorTools.confirmationRequired.contains(p.name) {
       result = await confirmedConnector(p.name, p.args)
     } else if MailTools.confirmationRequired.contains(p.name) {
       let out = await MailTools.executeConfirmed(name: p.name, argumentsJSON: p.args.jsonString(), backend: mailBackend)

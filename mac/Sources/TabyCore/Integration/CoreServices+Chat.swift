@@ -99,7 +99,7 @@ extension CoreServices {
     let mcpRoutes = await mcpRoutesForTurn(s.mcpServers)
     let offered = ToolRegistry.definitions + modToolDefs() + [ModRuntime.createModTool, SkillCreation.tool] + mailToolDefs() + connectorToolDefs()
       + CoreServices.timerSearchToolDefs + filesToolDefs() + PrivateListTools.definitions + mcpToolDefs(mcpRoutes)
-      + [Self.showItemToolDef, ConversationSearch.toolDef] + vaultToolDefs + vaultMemoryToolDefs + secretToolDefs + connectionToolDefs()
+      + [Self.showItemToolDef, ConversationSearch.toolDef] + (fromTelegram ? [] : [Self.handToAgentToolDef]) + vaultToolDefs + vaultMemoryToolDefs + secretToolDefs + connectionToolDefs()
     // Fremder Text in einem Werkzeug-Ergebnis dieses Turns sperrt Skills, Erinnerungen und Ablage ohne Nachfrage.
     let taint = TurnTaint()
     // Die Schleife wartet nur im Chat der Insel auf Karten; Telegram bekommt wie bisher sofort „wartet auf Bestätigung“.
@@ -111,6 +111,12 @@ extension CoreServices {
           // Schreibende MCP-Werkzeuge nur nach Bestätigung in der Insel.
           if route.isWrite { return await self.confirmCard(name, argsJson, def: defsByName[name], interactive: interactive) }
           return await self.mcpCall(route, argumentsJSON: argsJson).jsonString()
+        }
+        if name == HandToAgent.name {
+          // Mächtig: nie über Telegram, nie ohne Karte; fremder Text im Zug steht als Warnung in der Karte.
+          if fromTelegram { return ToolJSON.failure(code: "TELEGRAM_BLOCKED", error: HandToAgent.telegramRefusal).jsonString() }
+          guard let self else { return "{}" }
+          return await self.handToAgentCard(argsJson, def: defsByName[name], interactive: interactive, foreign: taint.foreign)
         }
         if let self, let out = await self.privateListTool(name, argsJson) { return out.jsonString() }
         if let self, let out = await self.showItemTool(name, argsJson, allowOpen: !fromTelegram) { return out.jsonString() }

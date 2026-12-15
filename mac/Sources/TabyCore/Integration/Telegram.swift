@@ -23,7 +23,7 @@ enum TelegramRules {
     if ToolRegistry.mutatingTools.contains(name) || ToolRegistry.confirmationRequired.contains(name)
       || MailTools.confirmationRequired.contains(name) || ConnectionTools.names.contains(name)
       || ConnectorTools.confirmationRequired.contains(name) || ModRuntime.modId(fromTool: name) != nil
-      || name == ModRuntime.createModTool.name || name == SkillCreation.tool.name { return true }
+      || name == ModRuntime.createModTool.name || name == SkillCreation.tool.name || name == HandToAgent.name { return true }
     if name.hasPrefix(MCPToolPolicy.prefix), let route = MCPManager.shared.route(named: name) { return route.isWrite }
     return false
   }

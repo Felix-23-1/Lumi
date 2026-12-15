@@ -73,7 +73,7 @@ enum ChatLogic {
 
   /// Erfolgreiches show_item → Ziel (Titel aus dem Ergebnis des Kerns); sonst nil.
   static func shownTarget(_ msg: ChatMessage) -> ShowTarget? {
-    guard msg.role == .tool, msg.name == "show_item",
+    guard msg.role == .tool, msg.name == "show_item" || msg.name == "hand_to_agent",
           let result = JSONValue.parse(ForeignContent.unwrap(msg.content ?? "{}")), result["ok"]?.boolValue == true,
           let target = result["target"].flatMap({ ToolJSON.decode(ShowTarget.self, from: $0) }),
           !target.id.isEmpty else { return nil }
@@ -130,7 +130,8 @@ enum ChatLogic {
         continue
       }
       if let target = shownTarget(m) {
-        out.append(DisplayMessage(id: out.count, role: m.role, text: target.title, isAction: true, show: target))
+        let text = m.name == "hand_to_agent" ? "Agent arbeitet daran: " + target.title : target.title
+        out.append(DisplayMessage(id: out.count, role: m.role, text: text, isAction: true, show: target))
         continue
       }
       // Hermes-Antwort (fremde Information): im Chat als Text zeigen, nicht als Werkzeug-Zeile.

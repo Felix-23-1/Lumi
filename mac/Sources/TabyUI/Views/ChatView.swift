@@ -358,10 +358,10 @@ struct ChatView: View {
         Image(systemName: ChatLogic.showSymbol(target.kind))
           .font(.system(size: 10, weight: .semibold))
           .frame(width: 14)
-        Text(target.title).font(.system(size: 12)).lineLimit(1)
-        Button("Öffnen") { model.show(target) }
+        Text(m.text).font(.system(size: 12)).lineLimit(1)
+        Button(target.kind == .agentRun ? "Im Agenten ansehen" : "Öffnen") { model.show(target) }
           .buttonStyle(RuhigLinkStyle())
-          .accessibilityLabel("\(target.title) öffnen")
+          .accessibilityLabel(target.kind == .agentRun ? "\(target.title) im Agenten ansehen" : "\(target.title) öffnen")
       }
       .foregroundStyle(Theme.secondary)
       .padding(.leading, 2)

@@ -9,6 +9,18 @@ enum ShowItemViewChecks {
 
   @MainActor static var cases: [CheckCase] {
     [
+      CheckCase("Chat: erfolgreiches hand_to_agent wird zur Zeile „Agent arbeitet daran“ mit Ziel im Agenten, Fehler bleibt Werkzeugzeile") {
+        let ok = ChatMessage(role: .tool, content: #"{"ok":true,"confirmed":true,"run_id":"r1","target":{"kind":"agentRun","id":"r1","title":"Aufräumen"}}"#, name: "hand_to_agent")
+        let d = ChatLogic.display([ok])
+        try expectEqual(d.first?.show, ShowTarget(kind: .agentRun, id: "r1", title: "Aufräumen"))
+        try expectEqual(d.first?.text, "Agent arbeitet daran: Aufräumen")
+        let busy = ChatMessage(role: .tool, content: #"{"ok":false,"code":"BUSY","error":"Es laufen schon zwei Agenten."}"#, name: "hand_to_agent")
+        try expectEqual(ChatLogic.display([busy], rows: false).first?.show, nil)
+        let call = ChatMessage(role: .assistant, content: nil, toolCalls: [ToolCall(id: "c1", name: "hand_to_agent", arguments: #"{"task":"Geheimer Auftrag"}"#)])
+        let rejected = ChatMessage(role: .tool, content: #"{"ok":false,"code":"REJECTED","error":"x"}"#, name: "hand_to_agent", toolCallId: "c1")
+        let rows = ChatLogic.display([call, rejected], rows: true)
+        try expect(rows.contains { $0.row?.title == "Abgelehnt" } && !rows.contains { $0.text.contains("Geheimer Auftrag") }, "Zeile ohne Auftragstext")
+      },
       CheckCase("Chat: erfolgreiches show_item wird zur Zeile mit Ziel, Fehler bleibt Textzeile") {
         let d = ChatLogic.display([shown("vaultNote", "Notes/Plan.md", "Wochenplan")])
         try expectEqual(d.count, 1)

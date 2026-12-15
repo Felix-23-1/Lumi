@@ -43,6 +43,7 @@ struct AgentsView: View {
       // Titel und Zähler stehen im Kopf der Insel. Hier nur leise Knöpfe: Meldungen/Hinweise (···) und Einrichten.
       HStack(spacing: 6) {
         Spacer(minLength: 0)
+        StopButton(center: model.stop)
         installButton
           .help("Hier bestätigst du Aktionen deiner KI-Programmierer (z. B. Claude Code), ohne das Terminal zu öffnen.")
         Button {
@@ -155,7 +156,10 @@ struct AgentsView: View {
   /// „Läuft“: Zeile plus 3-pt-Balken; Klick wählt den Lauf für den Verlauf darunter.
   private var runningSection: some View {
     VStack(alignment: .leading, spacing: 0) {
-      RuhigCap(text: "Läuft").padding(.bottom, 6)
+      HStack(spacing: 6) {
+        RuhigCap(text: "Läuft")
+        if !model.stop.locked { Button("Alles anhalten") { Task { await model.stop.press() } }.buttonStyle(RuhigLinkStyle(muted: true)) }
+      }.padding(.bottom, 6)
       ForEach(running) { run in
         VStack(alignment: .leading, spacing: 4) {
           runRow(run, dot: .accent, meta: runMeta(run))

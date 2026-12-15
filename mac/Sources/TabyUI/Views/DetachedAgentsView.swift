@@ -123,6 +123,7 @@ public struct DetachedAgentsView: View {
   private func column(wide: Bool) -> some View {
     VStack(alignment: .leading, spacing: 10) {
       header(wide: wide)
+      StopBar(center: model.stop)
       AgentTranscript(chat: chat, run: selected)
         .frame(maxHeight: .infinity)
       input
@@ -146,6 +147,7 @@ public struct DetachedAgentsView: View {
           .truncationMode(.middle)
       }
       Spacer(minLength: 0)
+      StopButton(center: model.stop)
       if runs.contains(where: { !$0.isRunning }) {
         Button("Verlauf leeren") { Task { await model.services.clearFinishedAgentRuns(); chat.startNew(); await model.refresh() } }
           .buttonStyle(PillButtonStyle(kind: .link, compact: true))
@@ -172,45 +174,53 @@ public struct DetachedAgentsView: View {
   private var input: some View {
     let reply = AgentChatLogic.canReply(selected)
     let running = selected?.isRunning ?? false
+    let locked = model.stop.locked
+    let hint = locked ? StopLogic.agentPlaceholder : (reply ? "Antwort an Claude …" : "Neue Aufgabe …")
     let folder = AgentChatLogic.newTaskFolder(selected, global: AgentRunLogic.currentFolder(directory))
     return VStack(alignment: .leading, spacing: 6) {
+      if let q = chat.checkpointQuestion {
+        CheckpointQuestionCard(question: q) { AgentSend.startAnyway(q, chat: chat, model: model) }
+          onCancel: { AgentSend.cancelCheckpoint(q, chat: chat) }
+      }
       HStack(spacing: 10) {
         if selected != nil {
           LumiFigure(mood: running ? .thinking : chat.error != nil ? .error : .idle, size: 32, time: snapshot ? 0 : nil)
         }
         if snapshot {
-          Text(chat.draft.isEmpty ? (reply ? "Antwort an Claude …" : "Neue Aufgabe …") : chat.draft)
+          Text(chat.draft.isEmpty ? hint : chat.draft)
             .font(.system(size: 14))
             .foregroundStyle(chat.draft.isEmpty ? Theme.tertiary : Theme.text)
             .frame(maxWidth: .infinity, alignment: .leading)
         } else {
-          TextField("", text: $chat.draft, prompt: Text(reply ? "Antwort an Claude …" : "Neue Aufgabe …").foregroundColor(Theme.tertiary), axis: .vertical)
+          TextField("", text: $chat.draft, prompt: Text(hint).foregroundColor(Theme.tertiary), axis: .vertical)
             .textFieldStyle(.plain)
             .font(.system(size: 14))
             .foregroundStyle(Theme.text)
             .lineLimit(1...6)
+            .disabled(locked)
             .padding(.vertical, 8)
             .frame(maxWidth: .infinity, alignment: .leading)
             .onKeyPress(keys: [.return]) { press in
               // ⇧⏎ fügt eine Zeile ein; ⏎ allein sendet.
               if press.modifiers.contains(.shift) { return .ignored }
-              AgentSend.send(selected, folder: folder, chat: chat, model: model)
+              AgentSend.send(selected, folder: folder, chat: chat, model: model, locked: locked)
               return .handled
             }
         }
-        RuhigKbd(key: "⏎").accessibilityHidden(true)
+        if locked { Button("Freigeben") { Task { await model.stop.release() } }.buttonStyle(RuhigLinkStyle()) }
+        else { RuhigKbd(key: "⏎").accessibilityHidden(true) }
         if running {
           Button { AgentSend.stop(selected, model: model) } label: { Image(systemName: "stop.fill") }
             .buttonStyle(RoundIconButtonStyle(size: 28))
             .help("Lauf stoppen")
             .accessibilityLabel("Lauf stoppen")
         } else {
-          let canSend = AgentSend.canSend(selected, chat: chat)
-          Button { AgentSend.send(selected, folder: folder, chat: chat, model: model) } label: { Image(systemName: "arrow.up") }
+          let canSend = AgentSend.canSend(selected, chat: chat, locked: locked)
+          Button { AgentSend.send(selected, folder: folder, chat: chat, model: model, locked: locked) } label: { Image(systemName: locked ? "lock.fill" : "arrow.up") }
             .buttonStyle(RoundIconButtonStyle(size: 28, filled: true))
             .disabled(!canSend)
-            .help("Senden")
-            .accessibilityLabel("Senden")
+            .help(locked ? "Gesperrt: erst freigeben" : "Senden")
+            .accessibilityLabel(locked ? "Gesperrt, erst freigeben" : "Senden")
         }
       }
       .padding(.leading, 11).padding(.trailing, 13)

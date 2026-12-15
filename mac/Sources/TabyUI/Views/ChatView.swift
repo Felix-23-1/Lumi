@@ -253,6 +253,7 @@ struct ChatView: View {
           .keyboardShortcut(.escape, modifiers: [])
           .transition(.opacity)
       }
+      StopButton(center: model.stop)
       Button("Verlauf leeren") { Task { await chat.clear(model) } }
         .buttonStyle(PillButtonStyle(kind: .link, compact: true))
         .disabled(display.isEmpty || chat.thinking)
@@ -442,7 +443,7 @@ struct ChatView: View {
       }
       ZStack(alignment: .leading) {
         if chat.input.isEmpty && !(listeningNow && !model.transcript.isEmpty) {
-          Text(chat.thinking ? "Schreib weiter – wird eingereiht"
+          Text(model.stop.locked ? StopLogic.chatPlaceholder : chat.thinking ? "Schreib weiter – wird eingereiht"
                : display.isEmpty ? "Frag Lumi ..." : "Weiterschreiben ...")
             .foregroundStyle(Theme.tertiary).lineLimit(1).allowsHitTesting(false)
         }
@@ -455,6 +456,7 @@ struct ChatView: View {
           Text(chat.input).lineLimit(6).frame(maxWidth: .infinity, alignment: .leading)
         } else {
           TextField("", text: $chat.input, axis: .vertical).lineLimit(1...6).textFieldStyle(.plain).focused($inputFocused)
+            .disabled(model.stop.locked)
         }
       }
       .font(.system(size: 14))
@@ -487,16 +489,20 @@ struct ChatView: View {
         .symbolEffect(.pulse, isActive: voice.active)
         .help(voice.active ? "Sprachgespräch beenden" : "Sprachgespräch: sprechen und Antwort hören")
         .accessibilityLabel(voice.active ? "Sprachgespräch beenden" : "Sprachgespräch")
-      Text("⏎")
-        .font(.system(size: 10, weight: .semibold)).foregroundStyle(Theme.tertiary)
-        .padding(.horizontal, 5)
-        .overlay(RoundedRectangle(cornerRadius: 4).stroke(Theme.cardStroke, lineWidth: 1))
-        .accessibilityHidden(true)
-      Button { chat.send(model) } label: { Image(systemName: "arrow.up") }
+      if model.stop.locked {
+        Button("Freigeben") { Task { await model.stop.release() } }.buttonStyle(RuhigLinkStyle())
+      } else {
+        Text("⏎")
+          .font(.system(size: 10, weight: .semibold)).foregroundStyle(Theme.tertiary)
+          .padding(.horizontal, 5)
+          .overlay(RoundedRectangle(cornerRadius: 4).stroke(Theme.cardStroke, lineWidth: 1))
+          .accessibilityHidden(true)
+      }
+      Button { chat.send(model) } label: { Image(systemName: model.stop.locked ? "lock.fill" : "arrow.up") }
         .buttonStyle(RoundIconButtonStyle(size: 28, filled: true))
-        .disabled(!chat.canSend)
-        .help("Senden")
-        .accessibilityLabel("Senden")
+        .disabled(!chat.canSend || model.stop.locked)
+        .help(model.stop.locked ? "Gesperrt: erst freigeben" : "Senden")
+        .accessibilityLabel(model.stop.locked ? "Gesperrt, erst freigeben" : "Senden")
     }
     .padding(.leading, 11)
     .padding(.trailing, 13)
@@ -511,7 +517,7 @@ struct ChatView: View {
                level: model.listenLevel, reduceMotion: reduceMotion, snapshot: snapshot)
     }
     .onChange(of: focusTick) { _, _ in inputFocused = true }
-    .onSubmit { chat.send(model) }
+    .onSubmit { if !model.stop.locked { chat.send(model) } }
     .onChange(of: chat.input) { _, new in if new.isEmpty { chat.dictated = false } }
     .background {
       // Snapshots: ImageRenderer zeichnet NSView-Hintergründe als gelbe Fläche.

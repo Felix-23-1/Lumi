@@ -894,6 +894,7 @@ private struct OpenBoard: View {
       // Unten: ausgeblendete Reiter („Mehr“) und Einstellungen.
       VStack(spacing: 0) {
         if !more.isEmpty { moreItem(more, expanded: expanded) }
+        StopSideItem(center: model.stop, expanded: expanded, height: IslandMetrics.sidebarItemHeight)
         if primary.contains(.settings) {
           groupHeader(OpenBoardTabs.group(.settings), expanded: expanded)
           navItem(.settings, number: order.firstIndex(of: .settings).map { $0 + 1 }, expanded: expanded)
@@ -1178,6 +1179,7 @@ private struct OpenBoard: View {
           .environment(\.agentControlsInSidePane, store.sidePaneTab == .agents)
           .softTile(boxed: store.splitActive)
       }
+      .overlay(alignment: .bottom) { StopToastHost(center: model.stop).padding(.bottom, 8) }
       if let side = store.sidePaneTab {
         SidePaneView(tab: side, state: store.appState)
           .frame(width: IslandMetrics.sidePaneWidth, height: h, alignment: .topLeading)
@@ -1242,12 +1244,13 @@ private struct OpenBoard: View {
           }
           .opacity(hoverHeader ? 1 : 0)
           .animation(reduceMotion ? .easeInOut(duration: 0.18) : flow(0.18), value: hoverHeader)
+          StopButton(center: model.stop, hotkey: true)
           searchButton
           closeButton
         }
         .stagger(appeared, 4)
       } else if kind == .weeklyReview {
-        HStack(spacing: 8) { searchButton; closeButton }.stagger(appeared, 4)
+        HStack(spacing: 8) { StopButton(center: model.stop, hotkey: true); searchButton; closeButton }.stagger(appeared, 4)
       }
     }
     .padding(.horizontal, Theme.pad)
@@ -1391,6 +1394,7 @@ private struct OpenBoard: View {
           }
         case .tab:
           VStack(spacing: 0) {
+            StopBar(center: model.stop).padding(.horizontal, Theme.pad)
             // Offene Rückfragen immer oben; Chat und Heute zeigen sie schon selbst.
             if let pending = store.appState?.pendingConfirmations, !pending.isEmpty,
                store.tab != .chat, store.tab != .today,

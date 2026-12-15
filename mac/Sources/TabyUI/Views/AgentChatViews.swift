@@ -14,6 +14,8 @@ final class AgentChatState: ObservableObject {
   @Published var newMode = false
   @Published var sending = false
   @Published var error: String?
+  /// Rückfrage „Trotzdem ohne Sicherungspunkt starten?“, solange der Kern `NO_CHECKPOINT` gemeldet hat.
+  @Published var checkpointQuestion: StopLogic.CheckpointQuestion?
   /// Aufgeklappte Werkzeug-Schritte („Lauf-id#Nachricht-id“).
   @Published var expanded: Set<String> = []
   /// Nachricht, zu der der Verlauf springen soll (z. B. erste Änderung).
@@ -173,6 +175,7 @@ struct AgentTranscript<Header: View>: View {
             .id(line.id)
             .transition(.opacity.combined(with: .offset(y: 4)))
         }
+        if let run, let change = StopLogic.changeLine(run) { RunChangeRow(run: run, line: change, chat: chat) }
       }
       if showsRequests, let req = model.agentRequests.first {
         AgentRequestCard(request: req) { decision in
@@ -356,13 +359,19 @@ struct AgentInputBar: View {
 
   private var reply: Bool { AgentChatLogic.canReply(run) }
   private var running: Bool { run?.isRunning ?? false }
-  private var placeholder: String { reply ? "Antwort an Claude …" : "Neue Aufgabe …" }
+  private var locked: Bool { model.stop.locked }
+  private var placeholder: String { locked ? StopLogic.agentPlaceholder : reply ? "Antwort an Claude …" : "Neue Aufgabe …" }
   /// Neue Aufgaben starten im Ordner des gewählten Laufs, sonst im globalen Ordner.
   private var folder: String { AgentChatLogic.newTaskFolder(run, global: AgentRunLogic.currentFolder(directory)) }
-  private var canSend: Bool { AgentSend.canSend(run, chat: chat) }
+  private var canSend: Bool { AgentSend.canSend(run, chat: chat, locked: locked) }
 
   var body: some View {
     VStack(alignment: .leading, spacing: 6) {
+      if let q = chat.checkpointQuestion {
+        CheckpointQuestionCard(question: q) { AgentSend.startAnyway(q, chat: chat, model: model) }
+          onCancel: { AgentSend.cancelCheckpoint(q, chat: chat) }
+          .transition(.opacity)
+      }
       HStack(spacing: 10) {
         if run != nil {
           LumiFigure(mood: running ? .thinking : chat.error != nil ? .error : .idle, size: 24, time: snapshot ? 0 : nil)
@@ -381,19 +390,21 @@ struct AgentInputBar: View {
             .foregroundStyle(Theme.text)
             .lineLimit(1)
             .onSubmit { send() }
+            .disabled(locked)
         }
-        RuhigKbd(key: "⏎").accessibilityHidden(true)
+        if locked { Button("Freigeben") { Task { await model.stop.release() } }.buttonStyle(RuhigLinkStyle()) }
+        else { RuhigKbd(key: "⏎").accessibilityHidden(true) }
         if running {
           Button { stop() } label: { Image(systemName: "stop.fill") }
             .buttonStyle(RoundIconButtonStyle(size: 28))
             .help("Lauf stoppen")
             .accessibilityLabel("Lauf stoppen")
         } else {
-          Button { send() } label: { Image(systemName: "arrow.up") }
+          Button { send() } label: { Image(systemName: locked ? "lock.fill" : "arrow.up") }
             .buttonStyle(RoundIconButtonStyle(size: 28, filled: true))
             .disabled(!canSend)
-            .help("Senden")
-            .accessibilityLabel("Nachricht senden")
+            .help(locked ? "Gesperrt: erst freigeben" : "Senden")
+            .accessibilityLabel(locked ? "Gesperrt, erst freigeben" : "Nachricht senden")
         }
       }
       .padding(.leading, 9).padding(.trailing, 10)
@@ -416,7 +427,7 @@ struct AgentInputBar: View {
     }
   }
 
-  private func send() { AgentSend.send(run, folder: folder, chat: chat, model: model) }
+  private func send() { AgentSend.send(run, folder: folder, chat: chat, model: model, locked: locked) }
 
   private func stop() { AgentSend.stop(run, model: model) }
 }
@@ -424,14 +435,14 @@ struct AgentInputBar: View {
 /// Senden und Stopp für das Eingabefeld. Reiter und eigenes Fenster teilen diese Logik.
 @MainActor
 enum AgentSend {
-  static func canSend(_ run: AgentRun?, chat: AgentChatState) -> Bool {
+  static func canSend(_ run: AgentRun?, chat: AgentChatState, locked: Bool = false) -> Bool {
     let text = chat.draft.trimmingCharacters(in: .whitespacesAndNewlines)
-    return !(run?.isRunning ?? false) && !chat.sending && !text.isEmpty
+    return !StopLogic.inputLocked(stopped: locked) && !(run?.isRunning ?? false) && !chat.sending && !text.isEmpty && chat.checkpointQuestion == nil
   }
 
   /// Antwort an einen fertigen Lauf (`continue`), sonst neue Aufgabe im Ordner `folder`.
-  static func send(_ run: AgentRun?, folder: String, chat: AgentChatState, model: AppModel) {
-    guard canSend(run, chat: chat) else { return }
+  static func send(_ run: AgentRun?, folder: String, chat: AgentChatState, model: AppModel, locked: Bool = false) {
+    guard canSend(run, chat: chat, locked: locked) else { return }
     let reply = AgentChatLogic.canReply(run)
     if !reply && folder.isEmpty {
       chat.error = "Wähle zuerst einen Ordner für den Agenten."
@@ -442,22 +453,44 @@ enum AgentSend {
     let target = reply ? run?.id : nil
     let prompt = chat.draft.trimmingCharacters(in: .whitespacesAndNewlines), dir = folder
     chat.draft = ""
+    launch(.init(prompt: prompt, folder: dir, continuing: target, reason: ""), chat: chat, model: model)
+  }
+
+  /// Startet bzw. setzt fort. Meldet der Kern `NO_CHECKPOINT`, kommt die Rückfrage statt eines Fehlers; der Text bleibt erhalten.
+  private static func launch(_ q: StopLogic.CheckpointQuestion, chat: AgentChatState, model: AppModel) {
+    chat.sending = true
     Task {
       let result: ToolResult<AgentRun>
-      if let target {
-        result = await model.services.continueAgentRun(target, prompt: prompt)
+      if let target = q.continuing {
+        result = await model.services.continueAgentRun(target, prompt: q.prompt)
       } else {
-        result = await model.services.startAgentRun(prompt: prompt, directory: dir)
+        result = await model.services.startAgentRun(prompt: q.prompt, directory: q.folder)
       }
       await model.refresh()
       chat.sending = false
       if let started = result.value {
         chat.select(started.id)
+      } else if case .failure(let code, let message) = result, code == StopLogic.noCheckpointCode {
+        chat.checkpointQuestion = .init(prompt: q.prompt, folder: q.folder, continuing: q.continuing, reason: StopLogic.checkpointReason(message))
       } else {
-        if chat.draft.isEmpty { chat.draft = prompt }
+        if chat.draft.isEmpty { chat.draft = q.prompt }
         chat.error = result.errorMessage.map { AgentSetupHelp.hint(for: $0) ?? $0 } ?? "Das hat nicht geklappt."
       }
     }
+  }
+
+  /// „Trotzdem starten“: derselbe Aufruf ohne Rückfrage.
+  /// shortcut: der Vertrag kennt `requireCheckpoint` nicht; dieser Aufruf ist der ohne Pflicht (siehe Bericht).
+  static func startAnyway(_ q: StopLogic.CheckpointQuestion, chat: AgentChatState, model: AppModel) {
+    chat.checkpointQuestion = nil
+    chat.error = nil
+    launch(q, chat: chat, model: model)
+  }
+
+  /// „Nicht starten“ (Standard, Esc): nichts startet, der Text steht wieder im Feld.
+  static func cancelCheckpoint(_ q: StopLogic.CheckpointQuestion, chat: AgentChatState) {
+    chat.checkpointQuestion = nil
+    if chat.draft.isEmpty { chat.draft = q.prompt }
   }
 
   static func stop(_ run: AgentRun?, model: AppModel) {

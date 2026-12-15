@@ -261,6 +261,8 @@ final class ChatController: ObservableObject {
   func send(_ model: AppModel) {
     let text = input.trimmingCharacters(in: .whitespacesAndNewlines)
     guard !text.isEmpty else { return }
+    // Angehalten: nichts senden (Diktat, Sprachgespräch), dafür ein Satz statt eines hängenden Zuges; der Text bleibt stehen.
+    if StopLogic.inputLocked(stopped: model.stop.locked) { error = StopLogic.lockedMessage; return }
     if let rest = Self.researchCommand(text) {
       input = ""
       model.onOpenResearch?(rest.isEmpty ? nil : rest)

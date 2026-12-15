@@ -26,6 +26,7 @@ public struct TabContentView: View {
       switch tab {
       case .today: TodayView(state: state)
       case .chat: ChatView(state: state)
+      case .activity: ActivityView()
       case .mail: MailView(mail: state.mail)
       case .agents: AgentsView()
       case .tasks: TasksView(tasks: state.tasks, notionLinks: state.notionSourceLinks, notes: state.notes)

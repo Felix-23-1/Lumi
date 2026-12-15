@@ -17,7 +17,7 @@ import SwiftUI
 import TabyCore
 
 public enum TabyTab: String, CaseIterable, Identifiable, Sendable {
-  case today, chat, messages, mail, agents, tasks, notes, calendar, music, mods, network, notion, settings
+  case today, chat, activity, messages, mail, agents, tasks, notes, calendar, music, mods, network, notion, settings
 
   public var id: String { rawValue }
 
@@ -26,6 +26,7 @@ public enum TabyTab: String, CaseIterable, Identifiable, Sendable {
     switch self {
     case .today: "Heute"
     case .chat: "Chat"
+    case .activity: "Aktivität"
     case .messages: "Nachrichten"
     case .mail: "Mail"
     case .agents: "Agenten"
@@ -45,6 +46,7 @@ public enum TabyTab: String, CaseIterable, Identifiable, Sendable {
     switch self {
     case .today: "house.fill"
     case .chat: "bubble.left.fill"
+    case .activity: "clock.arrow.circlepath"
     case .messages: "bubble.left.and.bubble.right"
     case .mail: "envelope"
     case .agents: "cpu"

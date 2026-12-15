@@ -654,7 +654,7 @@ enum ShellChecks {
       },
       CheckCase("Reiter-Reihenfolge: Standard nach Gruppen, Einstellungen rechts außen") {
         try expectEqual(OpenBoardTabs.left + OpenBoardTabs.right,
-                        [.today, .chat, .tasks, .calendar, .notes, .mail, .messages,
+                        [.today, .chat, .activity, .tasks, .calendar, .notes, .mail, .messages,
                          .music, .agents, .mods, .notion, .network, .settings])
         try expectEqual(OpenBoardTabs.right.last, .settings)
       },
@@ -683,7 +683,7 @@ enum ShellChecks {
         try expectEqual(groups.map(\.group), groups.map(\.group).sorted(), "Gruppen aufsteigend")
         try expectEqual(Set(groups.map(\.group)).count, groups.count, "jede Gruppe nur einmal")
         let byGroup = Dictionary(uniqueKeysWithValues: groups.map { ($0.group, $0.tabs) })
-        try expectEqual(byGroup[0], [.chat, .today], "Tag: Reihenfolge der eigenen Liste (Chat vor Heute)")
+        try expectEqual(byGroup[0], [.chat, .today, .activity], "Tag: Reihenfolge der eigenen Liste (Chat vor Heute), neue Reiter hinten")
         try expectEqual(byGroup[2]?.prefix(2).map { $0 }, [.tasks, .notes], "Arbeit: eigene Reihenfolge")
         try expectEqual(byGroup[3]?.first, .notion, "Mehr: Notion zuerst")
         try expectEqual(OpenBoardTabs.columnOrder(custom, saved: saved).count, TabyTab.allCases.count, "nichts doppelt oder verloren")
@@ -695,7 +695,7 @@ enum ShellChecks {
         let a = try expectNotNil(OpenBoardTabs.move(.calendar, before: .today, group: 0, saved: []))
         let all = OpenBoardTabs.ordered(a)
         try expectEqual(OpenBoardTabs.group(.calendar, saved: a), 0)
-        try expectEqual(OpenBoardTabs.grouped(all, saved: a).first?.tabs, [.calendar, .today, .chat])
+        try expectEqual(OpenBoardTabs.grouped(all, saved: a).first?.tabs, [.calendar, .today, .chat, .activity])
         try expectEqual(Set(all), Set(TabyTab.allCases), "nichts doppelt oder verloren")
         try expectEqual(OpenBoardTabs.columnOrder(all, saved: a).last, .settings, "System zuletzt")
         // Bleibt nach erneutem Laden (Neustart) so, und ein weiterer Zug behält die erste Änderung.

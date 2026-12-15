@@ -419,6 +419,8 @@ enum StatusRules {
       return [plural(s.messages.count, "Nachricht", "Nachrichten"), model].filter { !$0.isEmpty }
     case .agents:
       return []
+    case .activity:
+      return []
     case .network:
       return [s.network?.info?.ssid ?? "Netzwerk"]
     case .messages:

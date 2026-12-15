@@ -107,7 +107,7 @@ enum IslandCardKind: Equatable {
     case .dayEnd: "Feierabend"
     case .weeklyReview: "Wochenplanung"
     case .meeting: "Meeting"
-    case .tab: tab.title
+    case .tab: tab == .activity ? "Was hat Lumi getan?" : tab.title
     }
   }
 }

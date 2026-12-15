@@ -563,7 +563,7 @@ private struct FlashCard: View {
 /// Reiter der Seitenspalte (jeder Reiter genau einmal, siehe Prüfung).
 enum OpenBoardTabs {
   /// Standardreihenfolge nach Gruppen: Täglich, Planen, Kommunikation, Extras; Einstellungen immer rechts.
-  static let left: [TabyTab] = [.today, .chat, .tasks, .calendar, .notes, .mail, .messages]
+  static let left: [TabyTab] = [.today, .chat, .activity, .tasks, .calendar, .notes, .mail, .messages]
   static let right: [TabyTab] = [.music, .agents, .mods, .notion, .network, .settings]
 
   /// Gespeicherte Reihenfolge; unbekannte und doppelte Namen fallen weg, fehlende Reiter
@@ -688,7 +688,7 @@ enum OpenBoardTabs {
   /// Gruppe eines Reiters für die Gruppierung in der Seitenspalte: Tag, Kommunikation, Arbeit, Mehr, Einstellungen.
   static func group(_ t: TabyTab) -> Int {
     switch t {
-    case .today, .chat: 0
+    case .today, .chat, .activity: 0
     case .messages, .mail, .agents: 1
     case .tasks, .notes, .calendar: 2
     case .music, .mods, .network, .notion: 3

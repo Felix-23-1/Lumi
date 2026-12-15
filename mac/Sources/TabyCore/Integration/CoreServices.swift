@@ -532,6 +532,7 @@ public final class CoreServices: TabyServices {
     stopMediaObservers()
     mcpServer?.stop()
     MCPManager.shared.terminateAll()  // fremde MCP-Server nicht überleben lassen
+    SpawnedProcess.terminateAll()  // Agentenläufe samt Enkel-Prozessen, Mod-Befehle, MCP-Reste
     runner?.stop()
     hookServer?.stop()
     incomingServer?.stop()

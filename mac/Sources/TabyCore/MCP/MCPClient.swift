@@ -74,7 +74,7 @@ public protocol MCPTransport: AnyObject {
 public final class MCPProcessTransport: MCPTransport, @unchecked Sendable {
   private let command: String
   private let args: [String]
-  private let process = Process()
+  private var spawned: SpawnedProcess?
   private let stdin = Pipe()
   private let stdout = Pipe()
   private var onReceive: ((Data) -> Void)?
@@ -107,12 +107,6 @@ public final class MCPProcessTransport: MCPTransport, @unchecked Sendable {
     guard command.hasPrefix("/") else { throw MCPClientError.launchFailed }
     // Ein sterbender Server darf Lumi nicht per SIGPIPE beenden; Schreibfehler kommen als Fehler an.
     signal(SIGPIPE, SIG_IGN)
-    process.executableURL = URL(fileURLWithPath: command)
-    process.arguments = args
-    process.environment = Self.environment.merging(extraEnv) { _, new in new }
-    process.standardInput = stdin
-    process.standardOutput = stdout
-    process.standardError = FileHandle.nullDevice
     stdout.fileHandleForReading.readabilityHandler = { [weak self] handle in
       let data = handle.availableData
       if data.isEmpty {
@@ -122,29 +116,28 @@ public final class MCPProcessTransport: MCPTransport, @unchecked Sendable {
         self?.onReceive?(data)
       }
     }
-    process.terminationHandler = { [weak self] _ in self?.onClosed?() }
     do {
-      try process.run()
+      // Eigene Prozessgruppe: `npx`/`uvx` und ihre Kinder enden zusammen mit dem Server.
+      spawned = try SpawnedProcess(executable: command, arguments: args, directory: nil,
+                                   environment: Self.environment.merging(extraEnv) { _, new in new },
+                                   stdin: stdin.fileHandleForReading.fileDescriptor, stdout: stdout.fileHandleForWriting.fileDescriptor,
+                                   stderr: nil, limits: .init(openFiles: 4096), onExit: { [weak self] _ in self?.onClosed?() })
     } catch {
       stdout.fileHandleForReading.readabilityHandler = nil
       throw MCPClientError.launchFailed
     }
+    try? stdin.fileHandleForReading.close()
+    try? stdout.fileHandleForWriting.close()
   }
 
   public func send(_ data: Data) throws {
     try stdin.fileHandleForWriting.write(contentsOf: data)
   }
 
-  /// SIGTERM, nach 2 s SIGKILL, falls der Server nicht beendet.
+  /// SIGTERM an die ganze Gruppe, nach 2 s SIGKILL, falls noch etwas lebt.
   public func terminate() {
     stdout.fileHandleForReading.readabilityHandler = nil
-    guard process.isRunning else { return }
-    let p = process
-    let pid = p.processIdentifier
-    p.terminate()
-    DispatchQueue.global().asyncAfter(deadline: .now() + 2) {
-      if p.isRunning { kill(pid, SIGKILL) }
-    }
+    spawned?.terminate(grace: 2)
   }
 }
 

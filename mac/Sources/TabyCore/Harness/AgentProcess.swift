@@ -55,23 +55,21 @@ public enum HarnessLocator {
 }
 
 public final class SystemAgentProcess: AgentProcess, @unchecked Sendable {
-  private let process = Process()
+  private var spawned: SpawnedProcess?
   private let lock = NSLock()
   private var exitStatus: Int32?
   private var waiter: CheckedContinuation<Void, Never>?
   private var errText = ""
   public let lines: AsyncStream<String>
 
+  /// Grenzen für den Agenten und alles, was er startet: keine einzelne Datei über 4 GB, höchstens 4096 offene Dateien.
+  /// Prozesse und CPU bleiben ohne Grenze (auf macOS zählt RLIMIT_NPROC alle Prozesse des Benutzers; Handtest H8).
+  public static let defaultLimits = SpawnedProcess.Limits(fileBytes: 4 << 30, openFiles: 4096)
+
   public init(executable: String, arguments: [String], directory: String,
-              setEnv: [String: String] = [:], removeEnv: [String] = []) throws {
+              setEnv: [String: String] = [:], removeEnv: [String] = [],
+              limits: SpawnedProcess.Limits = SystemAgentProcess.defaultLimits) throws {
     let out = Pipe(), err = Pipe()
-    process.executableURL = URL(fileURLWithPath: executable)
-    process.arguments = arguments
-    process.currentDirectoryURL = URL(fileURLWithPath: directory)
-    process.environment = Self.childEnvironment(parent: ProcessInfo.processInfo.environment, setEnv: setEnv, removeEnv: removeEnv)
-    process.standardOutput = out
-    process.standardError = err
-    process.standardInput = FileHandle.nullDevice
     var cont: AsyncStream<String>.Continuation!
     lines = AsyncStream { cont = $0 }
     let continuation = cont!
@@ -100,21 +98,43 @@ public final class SystemAgentProcess: AgentProcess, @unchecked Sendable {
       if !chunk.isEmpty { feedOut(chunk) }
     }
     err.fileHandleForReading.readabilityHandler = { h in feedErr(h.availableData) }
-    process.terminationHandler = { [weak self] p in
+    let exitHandler: @Sendable (Int32) -> Void = { [weak self] code in
       // Handler abschalten und den Rest lesen, der beim Ende noch in den Rohren liegt (sonst gehen letzte Zeilen und Fehlertext verloren).
+      // Nicht blockierend: ein Enkel-Prozess kann die Rohre noch offen halten.
       out.fileHandleForReading.readabilityHandler = nil
       err.fileHandleForReading.readabilityHandler = nil
-      feedOut(out.fileHandleForReading.readDataToEndOfFile(), final: true)
-      feedErr(err.fileHandleForReading.readDataToEndOfFile())
+      feedOut(Self.drain(out.fileHandleForReading.fileDescriptor), final: true)
+      feedErr(Self.drain(err.fileHandleForReading.fileDescriptor))
       continuation.finish()
       guard let self else { return }
       self.lock.lock()
-      self.exitStatus = p.terminationStatus
+      self.exitStatus = code
       let w = self.waiter; self.waiter = nil
       self.lock.unlock()
       w?.resume()
     }
-    try process.run()
+    let env = Self.childEnvironment(parent: ProcessInfo.processInfo.environment, setEnv: setEnv, removeEnv: removeEnv)
+    let child = try SpawnedProcess(executable: executable, arguments: arguments, directory: directory, environment: env,
+                                   stdin: nil, stdout: out.fileHandleForWriting.fileDescriptor, stderr: err.fileHandleForWriting.fileDescriptor,
+                                   limits: limits, onExit: exitHandler)
+    spawned = child
+    // Schreibenden Enden gehören jetzt dem Kind; sonst käme nie ein Dateiende.
+    try? out.fileHandleForWriting.close()
+    try? err.fileHandleForWriting.close()
+  }
+
+  /// Liest, was gerade in der Rohre liegt, ohne auf weitere Daten zu warten.
+  static func drain(_ fd: Int32) -> Data {
+    let flags = fcntl(fd, F_GETFL)
+    _ = fcntl(fd, F_SETFL, flags | O_NONBLOCK)
+    var all = Data()
+    var buf = [UInt8](repeating: 0, count: 65536)
+    while true {
+      let n = read(fd, &buf, buf.count)
+      if n <= 0 { break }
+      all.append(buf, count: n)
+    }
+    return all
   }
 
   /// Namen, die vom Elternprozess durchgehen. Alles andere (z. B. GITHUB_TOKEN, AWS_*) bleibt draußen; sandboxte Befehle erben diese Umgebung.
@@ -142,12 +162,6 @@ public final class SystemAgentProcess: AgentProcess, @unchecked Sendable {
     return (exitStatus ?? -1, String(errText.suffix(600)))
   }
 
-  public func terminate() {
-    guard process.isRunning else { return }
-    process.terminate()
-    let pid = process.processIdentifier
-    DispatchQueue.global().asyncAfter(deadline: .now() + 3) { [process] in
-      if process.isRunning { kill(pid, SIGKILL) }
-    }
-  }
+  /// SIGTERM an die ganze Prozessgruppe, nach 3 s SIGKILL (auch für Enkel-Prozesse).
+  public func terminate() { spawned?.terminate(grace: 3) }
 }

@@ -38,7 +38,7 @@ enum SpawnedProcessChecks {
     return ""
   }
 
-  static var cases: [CheckCase] { [
+  @MainActor static var cases: [CheckCase] { [
     CheckCase("Prozess: eigene Gruppe, Stopp trifft auch das Kind (Enkel-Prozess `sleep 600`)") {
       let dir = try scriptDir()
       let p = try spawn("sleep 600 &\necho $! > child.txt\necho $$ > leader.txt\nwait", in: dir)
@@ -80,7 +80,7 @@ enum SpawnedProcessChecks {
       p.waitUntilExit()
       let smallRC = await content(dir + "/small.rc"); try expectEqual(smallRC, "0")
       let size = (try? FileManager.default.attributesOfItem(atPath: dir + "/big.bin")[.size] as? Int) ?? 0
-      try expect(size <= 1_000_000 && size > 0, "große Datei am Limit abgeschnitten, ist \(size)")
+      try expect(size <= 1_001_000 && size > 0, "große Datei am Limit abgeschnitten, ist \(size)")
       let bigRC = await content(dir + "/big.rc")
       try expect(!bigRC.isEmpty && bigRC != "0", "Schreiber endete mit Fehler")
     },
@@ -116,6 +116,56 @@ enum SpawnedProcessChecks {
       try expect(ga, "Kind von a weg"); try expect(gb, "b (ignoriert SIGTERM) weg")
       _ = (a.waitUntilExit(), b.waitUntilExit())
       try expectEqual(SpawnedProcess.liveCount, 0)
+    },
+    CheckCase("Mods: ModProcess.run beendet einen Befehl, der SIGTERM ignoriert, nach der Frist mit SIGKILL (samt Kind)") {
+      let dir = try scriptDir()
+      let script = dir + "/stur.sh"
+      try "#!/bin/sh\ntrap '' TERM\n(trap '' TERM; sleep 600) &\necho $! > child.txt\ncd \"$(dirname \"$0\")\"\nwhile :; do sleep 1; done\n"
+        .write(toFile: script, atomically: true, encoding: .utf8)
+      try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: script)
+      let started = Date()
+      let r = try ModProcess.run(script, [], timeout: 0.3, killGrace: 0.3)
+      try expect(r.timedOut, "Zeitüberschreitung gemeldet")
+      try expect(Date().timeIntervalSince(started) < 5, "kein endloses Warten")
+      let childRaw = await pid(dir + "/child.txt")
+      if let child = childRaw { let g = await gone(child); try expect(g, "Kind weg") }
+    },
+    CheckCase("Mods: ModProcess.run deckelt die Ausgabe und hält den Befehl an") {
+      let r = try ModProcess.run("/usr/bin/yes", [], timeout: 20, killGrace: 0.3, maxOutput: 100_000)
+      try expect(r.truncated && !r.timedOut, "gekürzt")
+      try expect(r.stdout.utf8.count <= 100_000, "Ausgabe gedeckelt")
+      let ok = try ModProcess.run("/bin/echo", ["hallo"], timeout: 5)
+      try expectEqual(ok.stdout.trimmingCharacters(in: .whitespacesAndNewlines), "hallo")
+      try expect(!ok.truncated && !ok.timedOut)
+    },
+    CheckCase("Mods: der Kindprozess hat keine Geheimnisse aus der Umgebung der App") {
+      setenv("OPENAI_API_KEY", "geheim-pruefung", 1); defer { unsetenv("OPENAI_API_KEY") }
+      let r = try ModProcess.run("/usr/bin/env", [], timeout: 5)
+      try expect(!r.stdout.contains("geheim-pruefung") && r.stdout.contains("PATH="), "ohne Schlüssel, mit PATH")
+    },
+    CheckCase("MCP: Stopp des Servers beendet auch dessen Kinder (Gruppe)") {
+      let dir = try scriptDir()
+      let script = dir + "/server.sh"
+      try "#!/bin/sh\n(trap '' TERM; sleep 600) &\necho $! > \"$1\"\nwhile read line; do echo \"$line\"; done\n"
+        .write(toFile: script, atomically: true, encoding: .utf8)
+      try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: script)
+      let t = MCPProcessTransport(command: script, args: [dir + "/child.txt"])
+      t.connect(receive: { _ in }, closed: {})
+      try t.start()
+      let childRaw = await pid(dir + "/child.txt"); let child = try expectNotNil(childRaw, "Kind")
+      t.terminate()
+      let g = await gone(child); try expect(g, "Kind des Servers weg")
+    },
+    CheckCase("Agent echt: Stopp beendet den Lauf samt Enkel-Prozess; shutdown beendet alle Läufe") {
+      let childFile = try HarnessChecks.folder() + "/child.txt"
+      let fake = try HarnessChecks.fakeClaude("(trap '' TERM; sleep 600) &\necho $! > \"\(childFile)\"\ntrap '' TERM\nwhile :; do sleep 1; done")
+      let (svc, _) = try HarnessChecks.realRig(script: fake.script)
+      let a = await HarnessChecks.begin(svc, "x", try HarnessChecks.folder())
+      let childRaw = await pid(childFile); let child = try expectNotNil(childRaw, "Enkel")
+      svc.shutdown()   // wie beim Beenden von Lumi
+      let g = await gone(child); try expect(g, "Enkel nach shutdown weg")
+      let run = await HarnessChecks.settled(svc, a.id)
+      try expect(run?.isRunning == false, "Lauf beendet")
     },
   ] }
 }

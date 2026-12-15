@@ -102,10 +102,16 @@ struct ModProcessResult {
   let timedOut: Bool
   let stdout: String
   let stderr: String
+  /// Die Ausgabe war zu groß: der Befehl wurde angehalten, `stdout` ist gekürzt.
+  var truncated = false
 }
 
 enum ModProcess {
-  static func run(_ path: String, _ args: [String], timeout: TimeInterval) throws -> ModProcessResult {
+  /// Obergrenze je Ausgabekanal; darüber wird der Befehl angehalten (Platten und Speicher schützen).
+  static let maxOutputBytes = 8 << 20
+
+  static func run(_ path: String, _ args: [String], timeout: TimeInterval, killGrace: TimeInterval = 2,
+                  maxOutput: Int = ModProcess.maxOutputBytes) throws -> ModProcessResult {
     let fm = FileManager.default
     let tmp = fm.temporaryDirectory.appendingPathComponent("taby-proc-\(UUID().uuidString)", isDirectory: true)
     try fm.createDirectory(at: tmp, withIntermediateDirectories: true)
@@ -119,32 +125,38 @@ enum ModProcess {
     let errHandle = try FileHandle(forWritingTo: errURL)
     defer { try? outHandle.close(); try? errHandle.close() }
 
-    let p = Process()
-    p.executableURL = URL(fileURLWithPath: path)
-    p.arguments = args
-    p.standardInput = FileHandle.nullDevice
-    p.standardOutput = outHandle
-    p.standardError = errHandle
+    let p: SpawnedProcess
     do {
-      try p.run()
+      // Eigene Gruppe und schlanke Umgebung. Keine Dateigrenze: Befehle wie `ditto` schreiben große Dateien; die Ausgabe deckelt die Abfrage unten.
+      p = try SpawnedProcess(executable: path, arguments: args, directory: nil,
+                             environment: SystemAgentProcess.childEnvironment(parent: ProcessInfo.processInfo.environment, setEnv: [:], removeEnv: []),
+                             stdin: nil, stdout: outHandle.fileDescriptor, stderr: errHandle.fileDescriptor)
     } catch {
       throw ModError.process("Das Hilfsprogramm „\(path)“ konnte nicht gestartet werden.")
     }
 
+    func size(_ url: URL) -> Int { ((try? fm.attributesOfItem(atPath: url.path)[.size]) as? Int) ?? 0 }
     let deadline = DispatchTime.now().uptimeNanoseconds + UInt64(timeout * 1_000_000_000)
-    var timedOut = false
+    var timedOut = false, truncated = false
     while p.isRunning {
       if DispatchTime.now().uptimeNanoseconds > deadline {
         timedOut = true
-        p.terminate()
         break
       }
+      if size(outURL) > maxOutput || size(errURL) > maxOutput { truncated = true; break }
       Thread.sleep(forTimeInterval: 0.02)
     }
+    if timedOut || truncated {
+      // SIGTERM an die Gruppe, nach der Frist SIGKILL; danach wartet `waitUntilExit` nicht mehr ewig.
+      p.terminate(grace: killGrace)
+    }
     p.waitUntilExit()
+    if timedOut || truncated { p.killNow() }   // Kinder, die den Anführer überlebt haben
 
-    let stdout = String(decoding: (try? Data(contentsOf: outURL)) ?? Data(), as: UTF8.self)
-    let stderr = String(decoding: (try? Data(contentsOf: errURL)) ?? Data(), as: UTF8.self)
-    return ModProcessResult(status: p.terminationStatus, timedOut: timedOut, stdout: stdout, stderr: stderr)
+    func read(_ url: URL) -> String {
+      let data = (try? FileHandle(forReadingFrom: url).read(upToCount: maxOutput)) ?? Data()
+      return String(decoding: data, as: UTF8.self)
+    }
+    return ModProcessResult(status: p.exitStatus ?? -1, timedOut: timedOut, stdout: read(outURL), stderr: read(errURL), truncated: truncated)
   }
 }

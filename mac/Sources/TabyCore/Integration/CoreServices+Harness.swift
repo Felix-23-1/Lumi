@@ -291,10 +291,40 @@ extension CoreServices {
       try await sleep(UInt64(maxMinutes) * 60 * 1_000_000_000)
       if book.expire(id, message: "Zeitgrenze erreicht (\(maxMinutes) Min)") { proc.terminate() }
     } : nil
+    // Wächter: Stillstand (keine Zeile) und Plattenverbrauch; beide Zeiten laufen über die Uhr, das Warten dazwischen ist echt.
+    let watch = options.agentWatch ?? .standard
+    let dir = book.runs.first { $0.id == id }?.directory ?? ""
+    var lastActivity = clock.now()
+    let monitor = Task { [weak self] in
+      var base: Int64?
+      var lastDisk = Date.distantPast
+      while !Task.isCancelled {
+        guard let self else { return }
+        let now = clock.now()
+        // Wartet der Agent auf eine Freigabekarte, schweigt er mit Recht.
+        if !self.pending.isEmpty { lastActivity = now }
+        if let why = watch.stallReason(lastActivity: lastActivity, now: now) {
+          if book.expire(id, message: why) { proc.terminate() }
+          return
+        }
+        if base == nil || now.timeIntervalSince(lastDisk) >= watch.diskCheckSeconds {
+          lastDisk = now
+          let size = await Task.detached { AgentWatch.folderBytes(dir) }.value
+          if let b = base, let why = watch.diskReason(growth: size - b) {
+            if book.expire(id, message: why) { proc.terminate() }
+            return
+          }
+          if base == nil { base = size }
+        }
+        try? await Task.sleep(nanoseconds: watch.tickNanos)
+      }
+    }
+    defer { monitor.cancel() }
     // Live-Text höchstens ~12-mal pro Sekunde an die Oberfläche melden; alles andere sofort.
     let throttle = PartialThrottle(interval: 1.0 / 12) { [weak self] _ in Task { @MainActor in self?.emit(.stateChanged) } }
     defer { throttle.finish() }
     for await line in proc.lines {
+      lastActivity = clock.now()
       for event in AgentStream.parse(line) {
         book.update(id) { run in
           switch event {

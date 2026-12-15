@@ -95,6 +95,9 @@ public enum AgentLaunch {
     }
   }
 
+  /// Schritte (Runden) je Lauf beim Abo: etwa 20 je Dollar des eingestellten Höchstbetrags, mindestens 10.
+  static func turnsPerRun(budget: Double) -> Int { max(10, Int((budget * 20).rounded())) }
+
   /// `workspace` = aufgelöster Lumi-Ordner; nur er bekommt `--add-dir` und Schreibrecht in der Sandbox.
   public static func claude(_ cfg: AgentConfig, prompt: String, directory: String, workspace: String, key: String?,
                             resume: String? = nil, memoryDir: String? = nil, version: ClaudeVersion = .ok,
@@ -205,6 +208,8 @@ public enum AgentLaunch {
     if cfg.login != .subscription { remove += cloudVariables }
 
     if cfg.maxBudget > 0, needsKey { args += ["--max-budget-usd", String(format: "%.2f", cfg.maxBudget)] }
+    // Das Abo hat keinen Dollarbetrag, den Claude Code zählen könnte: Die Grenze gilt dort über Schritte (unbestätigt: Handtest H14).
+    else if cfg.maxBudget > 0 { args += ["--max-turns", String(turnsPerRun(budget: cfg.maxBudget))] }
     // Keine Einstellungsdateien (weder Nutzer noch Projekt): fremde Allow-Regeln, Hooks, Plugins und apiKeyHelper wirken nicht.
     if let resume {
       guard validSession(resume) else { return problem("Ungültige Sitzung.") }

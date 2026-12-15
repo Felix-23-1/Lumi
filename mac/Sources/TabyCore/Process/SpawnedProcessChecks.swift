@@ -167,5 +167,49 @@ enum SpawnedProcessChecks {
       let run = await HarnessChecks.settled(svc, a.id)
       try expect(run?.isRunning == false, "Lauf beendet")
     },
+    CheckCase("Wächter: Stillstand (keine Zeile seit N Minuten, nach der Uhr) hält den Lauf an; Zeilen und Freigabe-Wartezeit setzen zurück") {
+      let clock = ControllableClock("2026-10-12T09:00")
+      let watch = AgentWatch(stallMinutes: 5, maxGrowthBytes: 0, diskCheckSeconds: 0, tickNanos: 10_000_000)
+      var opts = CoreServices.Options(databasePath: nil, socketPath: nil, clock: clock, keyStore: InMemoryApiKeyStore(),
+                                      systemNotifier: SinkNotifier(), plannerInterval: nil)
+      opts.appleIntelligence = false; opts.agentWorkspaceRoot = HarnessChecks.workspaceRoot; opts.agentWatch = watch
+      opts.claudeLocator = { "/usr/local/bin/claude" }; opts.claudeVersionReader = { _ in nil }
+      let proc = ScriptedAgentProcess(lines: [HarnessChecks.assistantText], blocking: true)
+      opts.agentProcessFactory = { _, _, _, _, _ in proc }
+      let svc = try CoreServices(options: opts)
+      let startedRaw = await svc.startAgentRun(prompt: "x", directory: try HarnessChecks.folder())
+      let started = try expectNotNil(startedRaw.value, startedRaw.errorMessage ?? "kein Lauf")
+      for _ in 0..<200 where svc.agentBook.runs.first(where: { $0.id == started.id })?.messages.count ?? 0 < 2 { try? await Task.sleep(nanoseconds: 10_000_000) }  // Zeile ist gelesen
+      try? await Task.sleep(nanoseconds: 50_000_000)
+      clock.advance(seconds: 4 * 60)
+      try? await Task.sleep(nanoseconds: 120_000_000)
+      try expect(svc.agentBook.runs.first { $0.id == started.id }?.isRunning == true, "4 Min Stille: läuft noch")
+      clock.advance(seconds: 2 * 60)
+      let doneRaw = await HarnessChecks.settled(svc, started.id)
+      let done = try expectNotNil(doneRaw, "Lauf")
+      try expectEqual(done.status, .stopped)
+      try expectEqual(done.error, "Keine Ausgabe seit 5 Min. Lumi hat den Agenten angehalten.")
+      try expect(proc.terminated, "Prozess angehalten")
+      // Reine Regel: genau an der Grenze, mit 0 abgeschaltet.
+      let t0 = clock.now()
+      try expect(watch.stallReason(lastActivity: t0.addingTimeInterval(-299), now: t0) == nil && watch.stallReason(lastActivity: t0.addingTimeInterval(-300), now: t0) != nil)
+      try expect(AgentWatch(stallMinutes: 0, maxGrowthBytes: 0, diskCheckSeconds: 1, tickNanos: 1).stallReason(lastActivity: .distantPast, now: t0) == nil)
+    },
+    CheckCase("Wächter: Plattenverbrauch (Wachstum des Arbeitsordners) hält einen echten Lauf samt Kind an") {
+      let dir = try HarnessChecks.folder()
+      let fake = try HarnessChecks.fakeClaude("echo $$ > \"\(dir)/pid.txt\"\nwhile [ ! -e \"\(dir)/go\" ]; do sleep 0.05; done\nhead -c 400000 /dev/zero > \"\(dir)/riesig.bin\"\nwhile :; do sleep 1; done")
+      let watch = AgentWatch(stallMinutes: 0, maxGrowthBytes: 100_000, diskCheckSeconds: 0, tickNanos: 20_000_000)
+      let (svc, _) = try HarnessChecks.realRig(script: fake.script, watch: watch)
+      let startedRaw = await svc.startAgentRun(prompt: "x", directory: dir)
+      let started = try expectNotNil(startedRaw.value, startedRaw.errorMessage ?? "kein Lauf")
+      let pidRaw = await pid(dir + "/pid.txt"); let leader = try expectNotNil(pidRaw, "Prozess")
+      try? await Task.sleep(nanoseconds: 300_000_000)   // Messung der Ausgangsgröße abwarten
+      FileManager.default.createFile(atPath: dir + "/go", contents: Data())
+      let doneRaw = await HarnessChecks.settled(svc, started.id)
+      let done = try expectNotNil(doneRaw, "Lauf")
+      try expectEqual(done.status, .stopped)
+      try expect((done.error ?? "").contains("gewachsen"), done.error ?? "kein Fehlertext")
+      let g = await gone(leader); try expect(g, "Prozess weg")
+    },
   ] }
 }

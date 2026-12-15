@@ -100,6 +100,8 @@ public final class CoreServices: TabyServices {
     public var agentKeyStore: (@Sendable (String) -> ApiKeyStore)?
     /// Warten der Zeitgrenze eines Agentenlaufs, in Nanosekunden (nil = echtes Warten); Prüfungen setzen eine Attrappe.
     public var agentSleep: (@Sendable (UInt64) async throws -> Void)?
+    /// Wächter für Stillstand und Plattenverbrauch eines Agentenlaufs (nil = Standard).
+    public var agentWatch: AgentWatch?
     /// Arbeitsordner der Agenten (nil = `~/Lumi Agenten`); Prüfungen setzen einen Ordner unter CheckTemp.
     public var agentWorkspaceRoot: String?
     public var fileSearchHome: String?

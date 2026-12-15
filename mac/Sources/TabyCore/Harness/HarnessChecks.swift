@@ -92,12 +92,13 @@ enum HarnessChecks {
     return (script, out, dir)
   }
 
-  @MainActor static func realRig(script: String) throws -> (CoreServices, IntegrationEventLog) {
-    var opts = CoreServices.Options(databasePath: nil, socketPath: nil, clock: ControllableClock("2026-10-12T09:00"),
+  @MainActor static func realRig(script: String, watch: AgentWatch? = nil, clock: Clock = ControllableClock("2026-10-12T09:00")) throws -> (CoreServices, IntegrationEventLog) {
+    var opts = CoreServices.Options(databasePath: nil, socketPath: nil, clock: clock,
                                     keyStore: InMemoryApiKeyStore(), systemNotifier: SinkNotifier(), plannerInterval: nil)
     opts.appleIntelligence = false
     opts.agentWorkspaceRoot = workspaceRoot
     opts.claudeVersionReader = { _ in nil }
+    opts.agentWatch = watch
     opts.claudeLocator = { script }   // kein agentProcessFactory: der echte SystemAgentProcess startet das Skript
     let svc = try CoreServices(options: opts)
     let log = IntegrationEventLog()
@@ -374,6 +375,7 @@ enum HarnessChecks {
       let allowedList = Array(a[(a.firstIndex(of: "--allowedTools")! + 1)...].prefix { !$0.hasPrefix("--") })
       try expect(!allowedList.contains("mcp__*"), "mcp nie in allowedTools")
       try expect(!a.contains("--max-budget-usd"), "Abo hat kein Budget")
+      try expectEqual(a[a.firstIndex(of: "--max-turns")! + 1], "100", "Abo: Schritte statt Dollar (5 $ = 100 Schritte)")
       let json = a[a.firstIndex(of: "--settings")! + 1]
       let obj = try expectNotNil(try? JSONSerialization.jsonObject(with: Data(json.utf8)) as? [String: Any], "JSON")
       let perms = try expectNotNil(obj["permissions"] as? [String: Any], "permissions")

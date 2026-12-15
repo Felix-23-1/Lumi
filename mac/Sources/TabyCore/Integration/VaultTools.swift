@@ -24,6 +24,13 @@ extension CoreServices {
     return target
   }
 
+  /// Was das Cloud-Modell im Vault sehen darf: Notizen-Ordner (leer = ganzer Vault) und Lumi-Ordner, wie die Einstellungen versprechen.
+  func modelMayReadVaultPath(_ rel: String) -> Bool {
+    let notes = settings.vaultNotesFolder.trimmingCharacters(in: .whitespacesAndNewlines)
+    if notes.isEmpty { return true }
+    return [notes, lumiFolderName].contains { rel.hasPrefix($0 + "/") }
+  }
+
   /// Werkzeuge nur, wenn ein Ordner gewählt ist.
   var vaultToolDefs: [ToolDef] {
     guard !settings.markdownVaultPath.isEmpty else { return [] }
@@ -62,8 +69,9 @@ extension CoreServices {
       let root = settings.markdownVaultPath
       guard !root.isEmpty else { return ToolJSON.failure(code: "NO_VAULT", error: Self.noVaultMessage) }
       let base = MarkdownVault.hitPrefix + MarkdownVault.normalizedRoot(root) + "/"
-      let results: [JSONValue] = vault.search(root: root, query: query).map { hit in
+      let results: [JSONValue] = vault.search(root: root, query: query).compactMap { hit in
         let rel = hit.id.hasPrefix(base) ? String(hit.id.dropFirst(base.count)) : hit.title
+        guard modelMayReadVaultPath(rel) else { return nil }
         return .object(["path": .string(ForeignContent.wrap(rel)), "title": .string(ForeignContent.wrap(hit.title)),
                         "snippet": .string(ForeignContent.wrap(hit.snippet ?? ""))])
       }
@@ -71,7 +79,8 @@ extension CoreServices {
     }
     guard name == "read_vault_note" else { return nil }
     let args = JSONValue.parse(argsJson.isEmpty ? "{}" : argsJson) ?? .object([:])
-    guard let note = MarkdownVault.readNote(root: settings.markdownVaultPath, path: args["path"]?.stringValue ?? "")
+    guard let note = MarkdownVault.readNote(root: settings.markdownVaultPath, path: args["path"]?.stringValue ?? ""),
+          modelMayReadVaultPath(note.path)
     else {
       return ToolJSON.failure(code: "NOT_FOUND", error: "Keine Markdown-Notiz im Wissensordner unter diesem Pfad.")
     }

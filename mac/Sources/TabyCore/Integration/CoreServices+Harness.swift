@@ -14,6 +14,7 @@ final class AgentRunBook: @unchecked Sendable {
   private var requests: [String: AgentPermissionRequest] = [:]
   private var checkpoints: [String: RunCheckpoint] = [:]
   private var locked = false
+  private var undos: [String: RestoreUndo] = [:]
   static let keep = 10
 
   /// Notaus-Sperre: solange sie steht, starten keine Läufe (auch keine Fortsetzung).
@@ -21,6 +22,9 @@ final class AgentRunBook: @unchecked Sendable {
   func setLocked(_ v: Bool) { lock.lock(); locked = v; lock.unlock() }
   func checkpoint(_ id: String) -> RunCheckpoint? { lock.lock(); defer { lock.unlock() }; return checkpoints[id] }
   func setCheckpoint(_ id: String, _ cp: RunCheckpoint) { lock.lock(); checkpoints[id] = cp; lock.unlock() }
+  /// Nur das letzte Zurücksetzen eines Laufs lässt sich rücknehmen.
+  func undo(_ id: String) -> RestoreUndo? { lock.lock(); defer { lock.unlock() }; return undos[id] }
+  func setUndo(_ id: String, _ u: RestoreUndo?) { lock.lock(); undos[id] = u; lock.unlock() }
   var openRequests: [AgentPermissionRequest] { lock.lock(); defer { lock.unlock() }; return Array(requests.values) }
   var runningIds: [String] { lock.lock(); defer { lock.unlock() }; return items.filter(\.isRunning).map(\.id) }
 
@@ -69,7 +73,7 @@ final class AgentRunBook: @unchecked Sendable {
     reserved = max(0, reserved - 1)
     items.append(run); procs[run.id] = proc
     // Die ältesten fertigen Läufe fallen weg.
-    while items.count > Self.keep, let i = items.firstIndex(where: { !$0.isRunning }) { checkpoints[items[i].id] = nil; items.remove(at: i) }
+    while items.count > Self.keep, let i = items.firstIndex(where: { !$0.isRunning }) { checkpoints[items[i].id] = nil; undos[items[i].id] = nil; items.remove(at: i) }
   }
 
   func clearFinished() {
@@ -269,6 +273,7 @@ extension CoreServices {
       return .failure(code: "BUSY", error: "Der Agent arbeitet noch. Warte, bis er fertig ist, oder stoppe ihn.")
     }
     reserved = false
+    agentBook.setUndo(id, nil)   // ein neuer Start macht das Zurücksetzen davor endgültig
     if let cp = saved.checkpoint { agentBook.setCheckpoint(id, cp); agentBook.update(id) { $0.checkpointAt = cp.createdAt } }
     if let note = saved.note { agentBook.update(id) { $0.append(.error, note) } }
     auditAgent("agent_continue", "Agent fortgesetzt · " + Self.projectName(run.directory))
@@ -415,9 +420,29 @@ extension CoreServices {
     if agentBook.runs.first(where: { $0.id == id })?.isRunning == true {
       return .failure(code: "BUSY", error: "Der Agent arbeitet noch. Stoppe ihn, bevor du zurücksetzt.")
     }
-    switch await Task.detached(operation: { store.restore(cp, files: files) }).value {
-    case .success(let n):
+    switch await Task.detached(operation: { store.restoreSaving(cp, files: files) }).value {
+    case .success(let u):
+      let n = u.changes.count
+      agentBook.setUndo(id, n > 0 ? u : nil)   // ein weiteres Zurücksetzen ersetzt das vorige
       auditAgent("agent_restore", "Agent-Änderungen zurückgesetzt · \(n) \(n == 1 ? "Datei" : "Dateien")", confirmed: true)
+      return .ok(n)
+    case .failure(let f): return .failure(code: "RESTORE", error: f.message)
+    }
+  }
+
+  /// Nimmt das letzte Zurücksetzen zurück. Wie das Zurücksetzen selbst gilt die Notaus-Sperre nicht: es ist eine Handlung des Nutzers
+  /// am eigenen Arbeitsordner, und nach einem Notaus soll man zurücksetzen und zurücknehmen können.
+  public func undoRestoreAgentRun(_ id: String) async -> ToolResult<Int> {
+    guard let store = options.checkpoints, let u = agentBook.undo(id) else {
+      return .failure(code: "NOT_FOUND", error: "Es gibt nichts, was sich zurücknehmen lässt.")
+    }
+    if agentBook.runs.first(where: { $0.id == id })?.isRunning == true {
+      return .failure(code: "BUSY", error: "Der Agent arbeitet wieder. Stoppe ihn, bevor du etwas zurücknimmst.")
+    }
+    switch await Task.detached(operation: { store.undo(u) }).value {
+    case .success(let n):
+      agentBook.setUndo(id, nil)
+      auditAgent("agent_restore_undo", "Zurücksetzen rückgängig gemacht · \(n) \(n == 1 ? "Datei" : "Dateien")", confirmed: true)
       return .ok(n)
     case .failure(let f): return .failure(code: "RESTORE", error: f.message)
     }

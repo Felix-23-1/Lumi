@@ -148,6 +148,66 @@ enum RunCheckpointChecks {
       try expectEqual(read(dir, "a.txt"), "alt"); try expectEqual(read(dir, "b.txt"), "alt")
       try expect(read(dir, "out.txt") == nil, "neue Datei entfernt")
     },
+    CheckCase("Rückgängig (Kern): Agent ändert, löscht, legt an → Zurücksetzen → Rückgängig bringt den Stand nach dem Agenten; Geheimnisse und Projekt-.git bleiben draußen") {
+      let dir = try project(["a.txt": "eins", "sub/b.txt": "zwei", "c.txt": "drei", ".env": "TOKEN=alt", ".git/HEAD": "ref: refs/heads/main\n"])
+      let before = fingerprint(dir)
+      let s = store()
+      let cp = try create(s, dir)
+      try write(dir, "a.txt", "agent"); try FileManager.default.removeItem(atPath: dir + "/sub/b.txt")
+      try write(dir, "neu/d.txt", "neu"); try write(dir, ".env", "TOKEN=agent")
+      let afterAgent = fingerprint(dir)
+      let gitBefore = fingerprint(dir + "/.git")
+      guard case .success(let u) = s.restoreSaving(cp) else { throw bad("restore") }
+      try expectEqual(u.changes.count, 3)
+      try expectEqual(read(dir, "a.txt"), "eins"); try expectEqual(read(dir, "sub/b.txt"), "zwei")
+      try expect(read(dir, "neu/d.txt") == nil, "neue Datei entfernt")
+      try expectEqual(read(dir, ".env"), "TOKEN=agent", "Geheimnis nie angefasst")
+      var pre = cp; pre.commit = u.commit
+      try expectEqual(s.tracked(in: pre), ["a.txt", "c.txt", "neu/d.txt"], "Stand vor dem Zurücksetzen ohne Geheimnis, ohne .git, ohne gelöschte Datei")
+      guard case .success(let n) = s.undo(u) else { throw bad("undo") }
+      try expectEqual(n, 3)
+      try expectEqual(fingerprint(dir), afterAgent, "Stand wie nach dem Agenten")
+      try expectEqual(fingerprint(dir + "/.git"), gitBefore, "Projekt-.git unberührt")
+      try expect(!s.gitDir(for: dir).hasPrefix(dir), "zweiter Sicherungspunkt liegt außerhalb des Projekts")
+      _ = before
+    },
+    CheckCase("Rückgängig (Dienst): zweimal zurücksetzen → nur das letzte rücknehmbar, einmal; ohne Zurücksetzen NOT_FOUND; Fortsetzen macht es endgültig; Notaus sperrt es nicht, Protokoll ohne Pfade") {
+      let sid = "3f2b8c1e-9a4d-4e6f-8b7a-1c2d3e4f5a6b"
+      let (script, _, dir) = try HarnessChecks.fakeClaude("echo agent > a.txt\nrm -f b.txt\necho neu > n.txt\nprintf '%s\\n' '{\"type\":\"system\",\"subtype\":\"init\",\"session_id\":\"\(sid)\"}' '{\"type\":\"result\",\"subtype\":\"success\",\"is_error\":false,\"result\":\"ok\"}'")
+      try write(dir, "a.txt", "alt"); try write(dir, "b.txt", "alt")
+      let svc = try HarnessChecks.realRig(script: script, checkpoints: store()).0
+      let nothing = await svc.undoRestoreAgentRun("gibt-es-nicht")
+      try expectEqual(code(nothing), "NOT_FOUND")
+      let run = await HarnessChecks.begin(svc, "x", dir)
+      _ = await HarnessChecks.finished(svc, run.id)
+      let none = await svc.undoRestoreAgentRun(run.id)
+      try expectEqual(code(none), "NOT_FOUND", "ohne Zurücksetzen nichts zurückzunehmen")
+      let first = await svc.restoreAgentRun(run.id, files: ["a.txt"])
+      try expectEqual(first.value, 1)
+      try expectEqual(read(dir, "a.txt"), "alt"); try expectEqual(read(dir, "n.txt"), "neu\n")
+      let second = await svc.restoreAgentRun(run.id, files: nil)   // jetzt ohne a.txt: b.txt, n.txt, out.txt
+      try expectEqual(second.value, 3)
+      try expect(read(dir, "n.txt") == nil && read(dir, "b.txt") == "alt", "alles zurück")
+      await svc.emergencyStop()
+      let undone = await svc.undoRestoreAgentRun(run.id)
+      try expectEqual(undone.value, 3, "auch bei Notaus (Handlung des Nutzers)")
+      try expectEqual(read(dir, "a.txt"), "alt", "a.txt blieb vom ersten Zurücksetzen")
+      try expect(read(dir, "b.txt") == nil, "b.txt wieder gelöscht wie nach dem Agenten")
+      try expectEqual(read(dir, "n.txt"), "neu\n")
+      let twice = await svc.undoRestoreAgentRun(run.id)
+      try expectEqual(code(twice), "NOT_FOUND", "nur einmal und nur das letzte")
+      let rows = await svc.listAudit(limit: 50).filter { $0.tool == "agent_restore_undo" }
+      try expectEqual(rows.map(\.summary), ["Zurücksetzen rückgängig gemacht · 3 Dateien"])
+      try expect(!rows[0].summary.contains("txt") && rows[0].actor == AuditActor.agent, "ohne Pfade")
+      // Wieder gestartet: das Zurücksetzen davor ist endgültig.
+      svc.releaseEmergencyStop()
+      _ = await svc.restoreAgentRun(run.id, files: nil)
+      let again = await HarnessChecks.begin(svc, "weiter", nil, continuing: run.id)
+      try expectEqual(again.id, run.id)
+      let afterStart = await svc.undoRestoreAgentRun(run.id)
+      try expect(code(afterStart) == "NOT_FOUND" || code(afterStart) == "BUSY", "nach erneutem Start nicht mehr rücknehmbar")
+      _ = await HarnessChecks.finished(svc, run.id)
+    },
     CheckCase("Sicherung scheitert: mit Pflicht startet der Lauf nicht (NO_CHECKPOINT), ohne Pflicht mit Hinweis im Verlauf") {
       let launches = HarnessChecks.Box<[HarnessChecks.Launch]>([])
       let (svc, _) = try HarnessChecks.rig(process: { ScriptedAgentProcess(lines: []) }, launches: launches, checkpoints: store(git: { nil }))

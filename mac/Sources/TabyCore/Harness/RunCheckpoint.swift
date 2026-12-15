@@ -19,6 +19,14 @@ public struct RunCheckpoint: Equatable, Sendable {
   public var skippedSecrets: Int
 }
 
+/// Der Stand vor einem Zurücksetzen (zweiter Sicherungspunkt) samt den Dateien, die es berührt hat.
+public struct RestoreUndo: Equatable, Sendable {
+  public var runId: String
+  public var project: String
+  public var commit: String
+  public var changes: [FileChange]
+}
+
 public struct CheckpointFailure: Equatable, Sendable, Error {
   public enum Reason: String, Sendable { case gitMissing, tooLarge, tooSlow, gitFailed }
   public var reason: Reason
@@ -177,9 +185,20 @@ public final class CheckpointStore: @unchecked Sendable {
   /// Setzt zurück: `files` (relative Pfade aus `changes`) oder nil für alles. Neue Dateien werden gelöscht, geänderte und gelöschte
   /// kommen aus dem Sicherungspunkt. Gibt die Zahl der zurückgesetzten Dateien zurück.
   public func restore(_ cp: RunCheckpoint, files: [String]? = nil) -> Result<Int, CheckpointFailure> {
+    restoreSaving(cp, files: files).map(\.changes.count)
+  }
+
+  /// Wie `restore`, sichert aber vorher den aktuellen Stand in einem zweiten Sicherungspunkt („vor dem Zurücksetzen“, im selben
+  /// getrennten Git). Scheitert diese Sicherung, bleibt der Arbeitsordner unberührt. Das Ergebnis führt `undo` aus.
+  public func restoreSaving(_ cp: RunCheckpoint, files: [String]? = nil) -> Result<RestoreUndo, CheckpointFailure> {
     do {
-      let all = try changesThrowing(cp)
+      let all = try changesThrowing(cp)   // der Index steht danach auf dem aktuellen Stand
       let picked = files.map { wanted in all.filter { wanted.contains($0.path) } } ?? all
+      var undo = RestoreUndo(runId: cp.runId, project: cp.project, commit: "", changes: picked)
+      if !picked.isEmpty {
+        _ = try git(cp.project, ["commit", "--allow-empty", "-q", "-m", "Lumi before restore \(cp.runId)"])
+        undo.commit = try git(cp.project, ["rev-parse", "HEAD"]).trimmingCharacters(in: .whitespacesAndNewlines)
+      }
       var bring: [String] = []
       for c in picked {
         switch c.kind {
@@ -187,15 +206,32 @@ public final class CheckpointStore: @unchecked Sendable {
         case .modified, .deleted: bring.append(c.path)
         }
       }
-      if !bring.isEmpty {
-        let list = root.appendingPathComponent("paths-\(UUID().uuidString).txt")
-        try Data((bring.joined(separator: "\0") + "\0").utf8).write(to: list)
-        defer { try? FileManager.default.removeItem(at: list) }
-        _ = try git(cp.project, ["--literal-pathspecs", "checkout", cp.commit, "--pathspec-from-file=" + list.path, "--pathspec-file-nul"])
-      }
-      return .success(picked.count)
+      try checkout(cp.project, cp.commit, bring)
+      return .success(undo)
     } catch let f as CheckpointFailure { return .failure(f) }
     catch { return .failure(.init(reason: .gitFailed, message: "Das Zurücksetzen hat nicht geklappt.")) }
+  }
+
+  /// Stellt den Stand vor dem Zurücksetzen wieder her: was das Zurücksetzen überschrieben oder gelöscht hat, kommt zurück,
+  /// was es neu angelegt hat, wird wieder entfernt. Gibt die Zahl der Dateien zurück.
+  public func undo(_ u: RestoreUndo) -> Result<Int, CheckpointFailure> {
+    do {
+      var bring: [String] = []
+      for c in u.changes {
+        if c.kind == .deleted { try removeAdded(u.project, c.path) } else { bring.append(c.path) }
+      }
+      try checkout(u.project, u.commit, bring)
+      return .success(u.changes.count)
+    } catch let f as CheckpointFailure { return .failure(f) }
+    catch { return .failure(.init(reason: .gitFailed, message: "Das Rückgängigmachen hat nicht geklappt.")) }
+  }
+
+  private func checkout(_ project: String, _ commit: String, _ paths: [String]) throws {
+    guard !paths.isEmpty else { return }
+    let list = root.appendingPathComponent("paths-\(UUID().uuidString).txt")
+    try Data((paths.joined(separator: "\0") + "\0").utf8).write(to: list)
+    defer { try? FileManager.default.removeItem(at: list) }
+    _ = try git(project, ["--literal-pathspecs", "checkout", commit, "--pathspec-from-file=" + list.path, "--pathspec-file-nul"])
   }
 
   /// Löscht eine vom Agenten angelegte Datei, aber nur wenn ihr Ordner nach dem Auflösen von Verknüpfungen im Projekt liegt.

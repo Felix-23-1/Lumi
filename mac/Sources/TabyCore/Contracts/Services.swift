@@ -803,6 +803,13 @@ public protocol TabyServices: AnyObject {
   func listActivity(limit: Int) async -> [ActivityEntry]
   /// Nimmt genau diese Aktivität zurück (nicht nur die letzte).
   func undoActivity(_ id: String) async -> ToolResult<String>
+  /// Drauflosreden: zerlegt einen langen Text in Vorschläge (nichts wird angelegt).
+  func captureProposals(text: String) async -> ToolResult<[CaptureProposal]>
+  /// Legt nur die gewählten Vorschläge an (ausdrückliche Wahl; Vorschläge mit Konflikt sind nie vorgewählt).
+  func confirmCapture(ids: [String]) async -> ToolResult<CaptureConfirmation>
+  func discardCaptureProposals()
+  /// Ändert einen offenen Vorschlag (Art und/oder Zeit); Konflikte werden neu geprüft.
+  func editCaptureProposal(_ id: String, kind: CaptureKind?, when: String?) async -> ToolResult<CaptureProposal>
   /// Not-aus: stoppt Agenten, MCP, Mods, Aufträge und Chat-Werkzeuge und sperrt neue Starts (`LOCKED`).
   func emergencyStop() async -> EmergencyStopReport
   /// Hebt die Sperre des Not-aus auf.
@@ -1072,6 +1079,16 @@ public struct ActivityEntry: Codable, Equatable, Identifiable, Sendable {
 }
 
 public extension TabyServices {
+  func captureProposals(text: String) async -> ToolResult<[CaptureProposal]> {
+    .failure(code: "UNSUPPORTED", error: "Drauflosreden ist hier nicht verfügbar.")
+  }
+  func confirmCapture(ids: [String]) async -> ToolResult<CaptureConfirmation> {
+    .failure(code: "UNSUPPORTED", error: "Drauflosreden ist hier nicht verfügbar.")
+  }
+  func discardCaptureProposals() {}
+  func editCaptureProposal(_ id: String, kind: CaptureKind?, when: String?) async -> ToolResult<CaptureProposal> {
+    .failure(code: "UNSUPPORTED", error: "Drauflosreden ist hier nicht verfügbar.")
+  }
   func startAgentRun(prompt: String, directory: String, requireCheckpoint: Bool) async -> ToolResult<AgentRun> {
     await startAgentRun(prompt: prompt, directory: directory)
   }

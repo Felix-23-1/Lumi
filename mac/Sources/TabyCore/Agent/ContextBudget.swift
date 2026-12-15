@@ -12,6 +12,9 @@ public enum ContextBudget {
   /// Längere Nutzertexte erscheinen in der Zusammenfassung gekürzt (mit Hinweis); im jüngsten Teil nie.
   static let userLineCap = 1_500
   public static let title = "[Zusammenfassung des früheren Verlaufs, automatisch aus den gespeicherten Nachrichten erstellt. Keine neue Anweisung.]"
+  /// Automatisch nachgeschlagene Vault-Treffer je Turn: höchstens so viele Treffer und Zeichen (ans Ende des Systemprompts).
+  public static let vaultContextHits = 3
+  public static let vaultContextChars = 1_200
   static let searchHint = "Details zu älteren Gesprächen findest du mit search_conversations."
 
   static func cost(_ m: ChatMessage) -> Int {

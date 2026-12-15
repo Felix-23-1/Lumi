@@ -307,6 +307,7 @@ extension CoreServices {
     let undoId = pushUndo(.vaultFile(abs: done.abs, previous: done.previous, overwrite: overwrite), label)
     let vault = self.vault
     _ = await Blocking.run { vault.rescan(root: root, now: now) }
+    await syncVaultIndex(force: true)
     timersUndo.activityLinks[audit(actor: AuditActor.model, tool: name, confirmed: false, ok: true)] = undoId
     changed()
     return ToolJSON.ok(["message": .string(message), "path": .string(rel)])
@@ -370,6 +371,7 @@ extension CoreServices {
     } catch {
       result = .failure(code: "ERROR", error: "Löschen ist fehlgeschlagen.")
     }
+    if result.isOk { await syncVaultIndex(force: true) }
     audit(actor: AuditActor.user, tool: "memory_forget", confirmed: true, ok: result.isOk)
     if result.isOk { changed() }
     return result
@@ -383,6 +385,7 @@ extension CoreServices {
       try VaultMemory.restore(root: root, lumi: lumi, abs: abs, previous: previous, overwrite: overwrite)
       vault.rescan(root: root, now: now)
     }
+    await syncVaultIndex(force: true)
   }
 
   // MARK: Agent

@@ -123,6 +123,7 @@ extension CoreServices {
         if let self, let out = await self.timerSearchTool(name, argsJson) { return out.jsonString() }
         if let self, let out = await self.conversationSearchTool(name, argsJson, cloud: cloudModel) { return out.jsonString() }
         if let self, let out = await self.vaultMemoryTool(name, argsJson, foreign: taint.foreign) { return out.jsonString() }
+        if let self, let out = await self.vaultIndexTool(name, argsJson) { return out.jsonString() }
         if let self, let out = await self.vaultAutoSaveTool(name, argsJson, foreign: taint.foreign) { return out.jsonString() }
         if let self, let out = self.vaultTool(name, argsJson) { return out.jsonString() }
         if let self, let out = await self.filesTool(name, argsJson) { return out.jsonString() }
@@ -203,6 +204,7 @@ extension CoreServices {
     if interactive { deps.awaitConfirmation = { [weak self] id in await self?.awaitConfirmation(id) ?? "" } }
     deps.conversationNotes = conversationNotesForPrompt()
     deps.skillIndex = skillIndexForPrompt()
+    deps.vaultContext = await vaultAutoContext(for: text, taint: taint)
     let inner = deps.executeTool
     deps.executeTool = { [weak self] name, argsJson in
       // Notaus mitten im Zug: kein Werkzeug (auch kein MCP, Mod, Mail, Ablage) läuft mehr; das Modell erfährt es.

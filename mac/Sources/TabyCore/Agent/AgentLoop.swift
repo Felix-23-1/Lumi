@@ -31,6 +31,8 @@ public struct AgentDeps {
   public var conversationNotes: String = ""
   /// Eine Zeile je Skill und Erinnerung aus dem Lumi-Ordner (gedeckelt); leer = keine.
   public var skillIndex: String = ""
+  /// Automatisch nachgeschlagene Vault-Treffer zur Nutzerfrage (fertig verpackt, höchstens `ContextBudget.vaultContextChars`); leer = keine.
+  public var vaultContext: String = ""
   /// Größe des Verlaufs je Anfrage in Zeichen (siehe `ContextBudget`); 0 = unbegrenzt.
   public var historyBudget: Int = ContextBudget.defaultChars
   /// Obergrenze je Werkzeug-Ergebnis in Zeichen.
@@ -124,7 +126,7 @@ public enum AgentLoop {
         clock: deps.clock, personality: deps.personality,
         customInstructions: deps.customInstructions, overview: overview, memories: memories,
         settings: deps.workSettings, conversationNotes: deps.conversationNotes,
-        skillIndex: deps.skillIndex)
+        skillIndex: deps.skillIndex, vaultContext: deps.vaultContext)
       return ChatMessage(role: .system, content: extra.map { prompt + "\n\n" + $0 } ?? prompt)
     }
     func ask(_ request: [ChatMessage], tools: [ToolDef]?) async throws -> ChatMessage {

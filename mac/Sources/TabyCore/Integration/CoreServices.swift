@@ -217,6 +217,8 @@ public final class CoreServices: TabyServices {
   let captureState = CaptureProposalState()
   /// Index des Markdown-Ordners („Wissen“); baut sich bei der ersten Suche auf.
   let vault = MarkdownVault()
+  /// Lokaler Suchindex des Vaults in der App-Datenbank (VaultSearchService.swift).
+  lazy var vaultIndex = VaultIndex(db: store.db)
   /// Dateipfade, die eine Suche in dieser Sitzung geliefert hat (show_item öffnet nur diese, Vault und Netzlaufwerke).
   var foundFilePaths = Set<String>()
   /// Musikanzeige (MediaAndBackups.swift).
@@ -512,6 +514,9 @@ public final class CoreServices: TabyServices {
     }
 
     if options.plannerInterval != nil { startShareWatch() }
+    if options.plannerInterval != nil {
+      Task { @MainActor [weak self] in await self?.syncVaultIndex(force: true) }  // Index beim Start nachziehen
+    }
 
     if let interval = options.messengerPollInterval {
       messenger.start(interval: interval)

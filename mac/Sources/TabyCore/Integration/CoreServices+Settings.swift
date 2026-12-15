@@ -132,6 +132,10 @@ extension CoreServices {
     if let start = patch.startOnLogin, start != before.startOnLogin { options.applyStartOnLogin?(start) }
     if patch.mcpEnabled != nil || patch.localOnly != nil { applyMcp() }
     if patch.connections != nil || patch.localOnly != nil { applyConnections() }
+    // Vault oder freigegebene Ordner geändert: Index neu abgleichen (Vault getrennt = Index verwerfen).
+    if patch.markdownVaultPath != nil || patch.vaultNotesFolder != nil || patch.vaultWriteFolder != nil {
+      Task { @MainActor [weak self] in await self?.syncVaultIndex(force: true) }
+    }
     changed()
     return updated
   }

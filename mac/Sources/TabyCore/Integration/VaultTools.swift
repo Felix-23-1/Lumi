@@ -129,6 +129,7 @@ extension CoreServices {
     } catch {
       result = .failure(code: "ERROR", error: MarkdownVault.WriteError.failed.message)
     }
+    if result.isOk { await syncVaultIndex(force: true) }
     audit(actor: actor, tool: "save_vault_note", confirmed: confirmed, ok: result.isOk)
     return result
   }

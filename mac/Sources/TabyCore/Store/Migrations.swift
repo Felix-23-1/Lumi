@@ -330,6 +330,15 @@ public enum Migrations {
     Migration(version: 34, sql: "ALTER TABLE tasks ADD COLUMN tags TEXT; ALTER TABLE notes ADD COLUMN tags TEXT; ALTER TABLE notes ADD COLUMN meeting_key TEXT;"),
     // Wichtigkeit einer Aufgabe (high / medium / low).
     Migration(version: 35, sql: "ALTER TABLE tasks ADD COLUMN priority TEXT;"),
+    // Vault-Suche (lokal): Dateien mit Stand, Textabschnitte und FTS5-Trigramm-Index über gefalteten Text.
+    // Der Index ist abgeleitet und jederzeit aus dem Vault neu aufzubauen (siehe VaultIndex).
+    Migration(version: 36, sql: """
+      CREATE TABLE vault_files (path TEXT PRIMARY KEY, mtime INTEGER NOT NULL, size INTEGER NOT NULL, hash TEXT NOT NULL);
+      CREATE TABLE vault_chunks (id INTEGER PRIMARY KEY, path TEXT NOT NULL, title TEXT NOT NULL, heading TEXT NOT NULL, text TEXT NOT NULL);
+      CREATE INDEX vault_chunks_path ON vault_chunks (path);
+      CREATE VIRTUAL TABLE vault_fts USING fts5(folded, tokenize='trigram');
+      CREATE TABLE vault_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+      """),
   ]
 
   /// Wendet alle noch fehlenden Migrationen an (je Migration eine Transaktion).

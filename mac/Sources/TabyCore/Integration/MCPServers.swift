@@ -18,6 +18,7 @@ extension CoreServices {
 
   /// Führt ein Werkzeug aus. Prüft vorher, ob der Server noch aktiv ist und schreiben darf.
   func mcpCall(_ route: MCPRoute, argumentsJSON: String) async -> JSONValue {
+    if isEmergencyStopped { return ToolJSON.failure(code: "LOCKED", error: ToolRegistry.lockedMessage) }
     let allowed = settings.mcpServers.contains {
       $0.id == route.server.id && $0.enabled && ($0.allowWrite || !route.isWrite)
     }
@@ -42,6 +43,7 @@ extension CoreServices {
 
   /// „Testen“ in den Einstellungen: startet den Server kurz, liefert die Werkzeugnamen.
   public func testMCPServer(_ config: MCPServerConfig) async -> ToolResult<[String]> {
+    if isEmergencyStopped { return .failure(code: "LOCKED", error: ToolRegistry.lockedMessage) }
     do {
       return .ok(try await MCPManager.shared.test(config))
     } catch {

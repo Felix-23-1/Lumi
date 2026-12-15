@@ -51,6 +51,8 @@ public enum ToolRegistry {
     mode == .readOnly ? definitions.filter { readOnlyAllowed.contains($0.name) } : definitions
   }
 
+  public static let lockedMessage = "Alles ist angehalten. Gib es frei, damit Lumi weiterarbeitet."
+
   private static func log(_ ctx: ToolContext, _ name: String, _ args: JSONValue, ok: Bool, error: String?) {
     _ = try? ctx.store.actionLog.log(actor: ctx.actor, tool: name, args: args, ok: ok, error: error)
   }
@@ -59,6 +61,10 @@ public enum ToolRegistry {
   /// Fehlern zusätzlich `code` (UNKNOWN_TOOL, READ_ONLY, INVALID_ARGS,
   /// NOT_FOUND, CONFLICT, NO_WRITE_PROVIDER, CALENDAR_ERROR, ERROR) und `error`.
   public static func execute(name: String, args: JSONValue, ctx: ToolContext) async -> JSONValue {
+    // Notaus: Modell und Aufträge (auch lesend) kommen nicht durch; der Nutzer selbst und Rückgängig schon.
+    if ctx.actor != .user, ctx.isLocked?() == true {
+      return ToolJSON.failure(code: "LOCKED", error: lockedMessage)
+    }
     guard let handler = handlers[name] else {
       let error = "Unbekanntes Werkzeug \"\(name)\""
       log(ctx, name, args, ok: false, error: error)

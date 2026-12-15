@@ -95,6 +95,7 @@ extension CoreServices {
 
   /// Führt einen Mod aus (nur eingeschaltet + freigegeben).
   func executeMod(_ id: String, input: JSONValue, confirmed: Bool = false) async -> ToolResult<String> {
+    if isEmergencyStopped { return .failure(code: "LOCKED", error: ToolRegistry.lockedMessage) }
     let result = await runMod(id, input: input)
     audit(actor: AuditActor.mod, tool: id, confirmed: confirmed, ok: result.isOk, summary: "Mod ausgeführt")
     return result
@@ -184,11 +185,14 @@ extension CoreServices {
   func runTriggers(_ t: ModTrigger, only: String? = nil) {
     let ids = ((try? mods.all()) ?? []).filter { $0.manifest.triggers.contains(t) && (only == nil || $0.id == only) }
       .map(\.id)
-    guard !ids.isEmpty else { return }
+    guard !ids.isEmpty, !isEmergencyStopped else { return }
     Task { @MainActor [weak self] in
       guard let self else { return }
       let input = Self.triggerInput(t, now: self.clock.now())
-      for id in ids { _ = await self.executeMod(id, input: input) }
+      for id in ids {
+        if self.isEmergencyStopped { break }  // Notaus während der Reihe: die übrigen Mods starten nicht
+        _ = await self.executeMod(id, input: input)
+      }
       self.emit(.stateChanged)
     }
   }

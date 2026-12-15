@@ -196,6 +196,8 @@ public final class CoreServices: TabyServices {
   /// die Konfliktprüfung bestehen und beide speichern.
   var addEventTail: Task<Void, Never>?
   var chatInFlight = false
+  /// Laufende Modell-Schleifen (Chat, Aufträge), die der Notaus abbricht.
+  let stopRegistry = StopRegistry()
   /// Wartende Bestätigungskarten der Schleife, „für dieses Gespräch erlaubt“ (CoreServices+ConfirmationStep.swift).
   let confirmations = ConfirmationState()
   /// Vom Modell angefragte Lösch-Aktionen (nur im Speicher: nach einem Neustart

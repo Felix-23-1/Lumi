@@ -177,6 +177,15 @@ extension AgentRun {
   }
 }
 
+/// Abbruchmarken der laufenden Modell-Schleifen (von mehreren Fäden angefasst, daher mit Sperre).
+final class StopRegistry: @unchecked Sendable {
+  private let lock = NSLock()
+  private var items: [UUID: @Sendable () -> Void] = [:]
+  func add(_ cancel: @escaping @Sendable () -> Void) -> UUID { let id = UUID(); lock.lock(); items[id] = cancel; lock.unlock(); return id }
+  func remove(_ id: UUID) { lock.lock(); items[id] = nil; lock.unlock() }
+  func cancelAll() { lock.lock(); let all = Array(items.values); lock.unlock(); all.forEach { $0() } }
+}
+
 /// Was das Notaus getroffen hat (für die Meldung in der Oberfläche).
 public struct EmergencyStopReport: Equatable, Sendable {
   public var runs: Int
@@ -354,6 +363,7 @@ extension CoreServices {
   @discardableResult
   public func emergencyStop() async -> EmergencyStopReport {
     agentBook.setLocked(true)
+    stopRegistry.cancelAll()
     let ids = agentBook.runningIds
     for id in ids { agentBook.markStopped(id); agentBook.process(id)?.terminate() }
     let denied = AgentPermissionDecision(behavior: .deny, message: "Lumi wurde angehalten (Notaus).")
@@ -379,6 +389,18 @@ extension CoreServices {
   }
 
   public var isEmergencyStopped: Bool { agentBook.isLocked }
+
+  func requireNotStopped() throws {
+    if isEmergencyStopped { throw LlmError(.unknown, ToolRegistry.lockedMessage) }
+  }
+
+  /// Führt eine Modell-Schleife so aus, dass der Notaus sie abbrechen kann (und bricht ab, wenn der Aufrufer abbricht).
+  func stoppable<T: Sendable>(_ body: @escaping @MainActor () async throws -> T) async throws -> T {
+    let work = Task { @MainActor in try await body() }
+    let id = stopRegistry.add { work.cancel() }
+    defer { stopRegistry.remove(id) }
+    return try await withTaskCancellationHandler { try await work.value } onCancel: { work.cancel() }
+  }
 
   /// Setzt einen Lauf (oder nur einzelne Dateien) auf den Sicherungspunkt vor dem letzten Start zurück. Gibt die Zahl der Dateien zurück.
   func restoreAgentRun(_ id: String, files: [String]? = nil) async -> ToolResult<Int> {

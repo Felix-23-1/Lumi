@@ -6,6 +6,7 @@ extension CoreServices {
   /// Geplanter Auftrag: Agent-Schleife im Lesemodus, Ergebnis in den Chat
   /// (Szenario D), Benachrichtigung übernimmt der Planer.
   func runJob(_ job: Job) async -> JobRunResult {
+    if isEmergencyStopped { return JobRunResult(ok: false, output: ToolRegistry.lockedMessage) }
     // Skill-Auftrag: nur wenn der Skill an und freigegeben ist; sonst überspringen.
     var skill: ModManifest?
     if job.prompt.hasPrefix(SkillCreation.jobPrefix) {
@@ -34,11 +35,12 @@ extension CoreServices {
       getMemories: { [store] in (try? store.memories.list()) ?? [] })
     defer { changed() }
     do {
-      let messages = try await AgentLoop.run(deps, history: [], userText: skill.map { CoreServices.skillUserText($0, input: "") } ?? job.prompt)
+      let jobText = skill.map { CoreServices.skillUserText($0, input: "") } ?? job.prompt
+      let messages = try await stoppable { try await AgentLoop.run(deps, history: [], userText: jobText) }
       let last = messages.last(where: { $0.role == .assistant && ($0.content?.isEmpty == false) })
       return JobRunResult(ok: true, output: last?.content)
     } catch let e as LlmError {
-      return JobRunResult(ok: false, output: e.message)
+      return JobRunResult(ok: false, output: isEmergencyStopped ? ToolRegistry.lockedMessage : e.message)
     } catch {
       return JobRunResult(ok: false, output: "Auftrag fehlgeschlagen.")
     }

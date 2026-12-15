@@ -180,6 +180,7 @@ extension CoreServices {
 
   private func runConfirmed(_ p: (confirmation: PendingConfirmation, name: String, args: JSONValue, mcp: MCPPin?),
                             silent: Bool) async -> (ToolResult<Empty>, JSONValue?) {
+    if isEmergencyStopped { return (.failure(code: "LOCKED", error: ToolRegistry.lockedMessage), nil) }
     var raw: JSONValue?
     if p.name == "telegram_read" {
       // Gelesen wird erst jetzt, auf Bestätigung am Mac; das Ergebnis bleibt am Mac und geht nicht an Telegram.

@@ -11,16 +11,20 @@ public struct ToolContext {
   public var calendar: ToolCalendarAccess
   /// Dienste außerhalb des Speichers (Nachrichten, Fokus, Tagesplan). nil = nicht verbunden.
   public var services: AssistantToolServices?
+  /// Notaus: solange wahr, führt `ToolRegistry` nichts für Modell oder Aufträge aus (Nutzer-Eingaben bleiben).
+  public var isLocked: (@Sendable () -> Bool)?
 
   /// Ohne `calendar` nur das lokale Modul; ohne `clock` die Uhr des Speichers.
   public init(store: Store, calendar: ToolCalendarAccess? = nil, mode: JobMode = .standard,
-              actor: ActionActor = .assistant, clock: Clock? = nil, services: AssistantToolServices? = nil) {
+              actor: ActionActor = .assistant, clock: Clock? = nil, services: AssistantToolServices? = nil,
+              isLocked: (@Sendable () -> Bool)? = nil) {
     self.store = store
     self.clock = clock ?? store.clock
     self.mode = mode
     self.actor = actor
     self.calendar = calendar ?? ProviderCalendarAccess.localOnly(store)
     self.services = services
+    self.isLocked = isLocked
   }
 }
 

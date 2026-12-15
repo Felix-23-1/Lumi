@@ -4,7 +4,8 @@ import UserNotifications
 
 extension CoreServices {
   func toolContext(actor: ActionActor, mode: JobMode = .standard) -> ToolContext {
-    ToolContext(store: store, calendar: calendarAccess, mode: mode, actor: actor, clock: clock, services: self)
+    ToolContext(store: store, calendar: calendarAccess, mode: mode, actor: actor, clock: clock, services: self,
+                isLocked: { [agentBook] in agentBook.isLocked })
   }
 
   func tool(_ name: String, _ args: [String: JSONValue]) async -> JSONValue {
@@ -24,6 +25,7 @@ extension CoreServices {
   }
 
   public func chatSend(_ text: String) async throws -> [ChatMessage] {
+    try requireNotStopped()
     if let msgs = await hermesCommand(text, onPartial: nil) { return msgs }
     if let call = skillCall(text) { return try await runSkill(call.id, input: call.input, onPartial: nil) }
     messenger.noteIslandUse()
@@ -32,6 +34,7 @@ extension CoreServices {
 
   /// Chat-Turn mit Bildern aus „Datei in die Notch“ (nie über globalen Zustand; keine Skills).
   func chatSend(_ text: String, images: [EncodedImage]) async throws -> [ChatMessage] {
+    try requireNotStopped()
     messenger.noteIslandUse()
     return try await chatTurn(text, systemNote: nil, images: images)
   }
@@ -42,6 +45,7 @@ extension CoreServices {
 
   public func chatSendStreaming(_ text: String, onPartial: @escaping @MainActor (String) -> Void,
                                 onStep: @escaping @MainActor (String) -> Void) async throws -> [ChatMessage] {
+    try requireNotStopped()
     if let msgs = await hermesCommand(text, onPartial: onPartial) { return msgs }
     if let call = skillCall(text) { return try await runSkill(call.id, input: call.input, onPartial: onPartial, awaitCards: true) }
     messenger.noteIslandUse()
@@ -55,6 +59,7 @@ extension CoreServices {
                 awaitCards: Bool = false,
                 onPartial: (@MainActor (String) -> Void)? = nil,
                 onStep: (@MainActor (String) -> Void)? = nil) async throws -> [ChatMessage] {
+    try requireNotStopped()
     guard !chatInFlight else {
       throw LlmError(.unknown, "Es läuft noch eine Anfrage. Bitte kurz warten oder abbrechen.")
     }
@@ -192,6 +197,10 @@ extension CoreServices {
     deps.skillIndex = skillIndexForPrompt()
     let inner = deps.executeTool
     deps.executeTool = { [weak self] name, argsJson in
+      // Notaus mitten im Zug: kein Werkzeug (auch kein MCP, Mod, Mail, Ablage) läuft mehr; das Modell erfährt es.
+      if await self?.isEmergencyStopped == true {
+        return ToolJSON.failure(code: "LOCKED", error: ToolRegistry.lockedMessage).jsonString()
+      }
       let out = try await inner(name, argsJson)
       await self?.noteForeignContent(taint, name: name, argsJson: argsJson, result: out)
       return out
@@ -203,7 +212,8 @@ extension CoreServices {
       let partial: (@Sendable (String) -> Void)? = onPartial.map { cb in
         { @Sendable (s: String) in Task { @MainActor in cb(s) } }
       }
-      return try await AgentLoop.run(deps, history: history, userText: text, onPartial: partial)
+      let loopDeps = deps
+      return try await stoppable { try await AgentLoop.run(loopDeps, history: history, userText: text, onPartial: partial) }
     } catch let e as LlmError {
       // Modell scheitert: Standardfragen trotzdem aus Code beantworten (der Nutzer-Turn ist schon gespeichert).
       if e.code != .cancelled, let answer = await offlineAnswer(text) {

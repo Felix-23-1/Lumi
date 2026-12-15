@@ -1,6 +1,6 @@
 // Agent-Schleife (BAUPLAN.md Abschnitt 8), Port von src/main/agent/
 // agent-loop.ts: bis zu 8 Schritte, Systemprompt pro Modell-Anfrage neu
-// gebaut, Verlauf auf die letzten 40 Nachrichten begrenzt. Werkzeugfehler
+// gebaut, Verlauf nach Größe begrenzt (ContextBudget). Werkzeugfehler
 // (unbekannt, abgelehnte Argumente, Ausnahme) brechen die Schleife nicht ab,
 // sondern gehen als ToolResult-JSON zurück ans Modell. Abbruch über
 // Swift-Task-Cancellation (→ LlmError .cancelled).
@@ -31,6 +31,8 @@ public struct AgentDeps {
   public var conversationNotes: String = ""
   /// Eine Zeile je Skill und Erinnerung aus dem Lumi-Ordner (gedeckelt); leer = keine.
   public var skillIndex: String = ""
+  /// Größe des Verlaufs je Anfrage in Zeichen (siehe `ContextBudget`); 0 = unbegrenzt.
+  public var historyBudget: Int = ContextBudget.defaultChars
   /// Obergrenze je Werkzeug-Ergebnis in Zeichen.
   public var maxToolResultChars: Int = AgentLoop.toolResultLimit
   /// Zeitlimit je Werkzeug (Sekunden) und Ausnahmen je Name; 0 = kein Limit.
@@ -143,7 +145,7 @@ public enum AgentLoop {
     for _ in 0..<max(0, deps.maxSteps) {
       try checkCancelled()
       steps += 1
-      let request = [await systemMessage()] + repairHistory(trimHistory(conversation, limit: historyLimit))
+      let request = [await systemMessage()] + repairHistory(ContextBudget.compact(conversation, budget: deps.historyBudget))
       let message = try await ask(request, tools: deps.tools)
       conversation.append(message)
       record(message)
@@ -171,7 +173,7 @@ public enum AgentLoop {
     if !finished && steps > 0 {
       // Schritte aufgebraucht: eine letzte Anfrage ohne Werkzeuge, sonst ein fester Satz aus Code.
       try checkCancelled()
-      let request = [await systemMessage(extra: finalRequestNote)] + repairHistory(trimHistory(conversation, limit: historyLimit))
+      let request = [await systemMessage(extra: finalRequestNote)] + repairHistory(ContextBudget.compact(conversation, budget: deps.historyBudget))
       var text = ""
       do {
         text = (try await ask(request, tools: nil).content ?? "").trimmingCharacters(in: .whitespacesAndNewlines)

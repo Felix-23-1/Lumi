@@ -91,14 +91,15 @@ extension CoreServices {
       ? RetryingLlmClient(primary: baseLlm, fallback: fallbackLlm, pauses: options.llmRetryPauses, sleep: options.llmSleep)
       : baseLlm
     // Verlauf mit Dateinamen (find_files) geht nur an Apple Intelligence, nie an ein Cloud-Modell.
-    let stored = (try? store.messages.list(limit: Self.historyLimit)) ?? []
+    let stored = (try? store.messages.list(limit: Self.contextLoadLimit)) ?? []
+    let cloudModel = !(baseLlm is AppleIntelligenceClient)
     let history = baseLlm is AppleIntelligenceClient ? stored : FileSearch.cloudHistory(stored)
     let s = settings
     let ctx = toolContext(actor: .assistant)
     let mcpRoutes = await mcpRoutesForTurn(s.mcpServers)
     let offered = ToolRegistry.definitions + modToolDefs() + [ModRuntime.createModTool, SkillCreation.tool] + mailToolDefs() + connectorToolDefs()
       + CoreServices.timerSearchToolDefs + filesToolDefs() + PrivateListTools.definitions + mcpToolDefs(mcpRoutes)
-      + [Self.showItemToolDef] + vaultToolDefs + vaultMemoryToolDefs + secretToolDefs + connectionToolDefs()
+      + [Self.showItemToolDef, ConversationSearch.toolDef] + vaultToolDefs + vaultMemoryToolDefs + secretToolDefs + connectionToolDefs()
     // Fremder Text in einem Werkzeug-Ergebnis dieses Turns sperrt Skills, Erinnerungen und Ablage ohne Nachfrage.
     let taint = TurnTaint()
     // Die Schleife wartet nur im Chat der Insel auf Karten; Telegram bekommt wie bisher sofort „wartet auf Bestätigung“.
@@ -114,6 +115,7 @@ extension CoreServices {
         if let self, let out = await self.privateListTool(name, argsJson) { return out.jsonString() }
         if let self, let out = await self.showItemTool(name, argsJson, allowOpen: !fromTelegram) { return out.jsonString() }
         if let self, let out = await self.timerSearchTool(name, argsJson) { return out.jsonString() }
+        if let self, let out = await self.conversationSearchTool(name, argsJson, cloud: cloudModel) { return out.jsonString() }
         if let self, let out = await self.vaultMemoryTool(name, argsJson, foreign: taint.foreign) { return out.jsonString() }
         if let self, let out = await self.vaultAutoSaveTool(name, argsJson, foreign: taint.foreign) { return out.jsonString() }
         if let self, let out = self.vaultTool(name, argsJson) { return out.jsonString() }

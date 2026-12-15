@@ -37,6 +37,7 @@ public enum SystemPrompt {
     - Tagesplan: plan_day erstellt den Plan neu, show_plan zeigt ihn. Wochenziele: list_weekly_goals.
     - Erinnerungen: Bei „erinnere mich …“ nutze remind_me (at = lokaler ISO-String mit Uhrzeit).
     - Anzeigen: Will der Nutzer etwas sehen, öffnen oder gezeigt bekommen („zeig mir“, „öffne“), oder hast du etwas gefunden, das er vermutlich lesen will (Notiz, Aufgabe, Termin, Obsidian-Notiz, Datei), rufe show_item mit kind und id aus dem Fund auf (open=true nur bei ausdrücklichem „öffne“/„zeig“). Sage nie, du könntest etwas nicht anzeigen.
+    - Frühere Gespräche: Bezieht sich der Nutzer auf etwas, das nicht mehr im Verlauf steht, suche mit search_conversations.
     - Antworte auf Deutsch, kurz und konkret.
     \(foreignContentRule)
     """
@@ -107,10 +108,8 @@ public enum SystemPrompt {
                            overview: Overview, memories: [Memory] = [], settings: TabySettings? = nil,
                            conversationNotes: String = "", skillIndex: String = "") -> String {
     let now = clock.now()
-    var parts = [
-      "Heutiges Datum: \(LocalTime.formatDate(now)). Aktuelle Uhrzeit: \(LocalTime.formatTime(now)).",
-      personalityText(personality),
-    ]
+    // Fester Teil zuerst, Datum/Uhrzeit und Überblick zuletzt: so bleibt der Anfang für das Caching des Anbieters gleich.
+    var parts = [personalityText(personality)]
     let custom = customInstructions.trimmingCharacters(in: .whitespacesAndNewlines)
     if !custom.isEmpty { parts.append("Eigene Anweisungen des Nutzers: \(custom)") }
     if let settings { parts.append("Arbeitszeiten des Nutzers: \(WorkWeek.summary(settings)).") }
@@ -134,6 +133,7 @@ public enum SystemPrompt {
     if vaultConnected, settings?.vaultMemory == true, !skillIndex.isEmpty {
       parts.append("Skills und Erinnerungen (Titel, Wann nutzen, Pfad für read_vault_note):\n" + ForeignContent.wrap(skillIndex))
     }
+    parts.append("Heutiges Datum: \(LocalTime.formatDate(now)). Aktuelle Uhrzeit: \(LocalTime.formatTime(now)).")
     // Termine, Notion-Aufgaben und andere Quellen von außen stehen im Überblick.
     parts.append(overviewHeading + "\n" + ForeignContent.wrap(overviewJSON(overview)))
     return parts.joined(separator: "\n\n")

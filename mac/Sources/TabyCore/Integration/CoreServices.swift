@@ -302,6 +302,8 @@ public final class CoreServices: TabyServices {
 
   /// Wie in TS: Chatverlauf für Anzeige und Kontext.
   static let historyLimit = 80
+  /// So viele gespeicherte Nachrichten gehen als Kandidaten in den Kontext; das Budget (`ContextBudget`) kürzt danach.
+  static let contextLoadLimit = 400
 
   static let tokensMovedKey = "calendarTokensMovedToKeychain"
 

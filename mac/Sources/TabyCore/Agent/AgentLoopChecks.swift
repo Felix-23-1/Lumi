@@ -82,7 +82,7 @@ enum AgentLoopChecks {
                        memories: memories)
   }
 
-  @MainActor static var suite: CheckSuite { CheckSuite("AgentLoop", baseCases + ToolCallHygieneChecks.cases + ConfirmationStepChecks.cases) }
+  @MainActor static var suite: CheckSuite { CheckSuite("AgentLoop", baseCases + ToolCallHygieneChecks.cases + ConfirmationStepChecks.cases + ContextBudgetChecks.cases) }
 
   static let baseCases: [CheckCase] = [
     CheckCase("Statussatz: Werkzeugname wird zu einem deutschen Satz, Erweiterungen vor Stichworten") {
@@ -269,13 +269,13 @@ enum AgentLoopChecks {
       try expect(p1.contains("\"t1\"") && p1.contains("14:30"), p1)
       try expect(p2.contains("\"t2\"") && p2.contains("14:31"), p2)
     },
-    CheckCase("Verlauf wird übergeben und auf 40 Nachrichten gekürzt") {
+    CheckCase("Verlauf wird übergeben; kurzer bleibt ganz, zu großer wird nach Größe gekürzt (nicht nach Anzahl)") {
       let history = (0..<50).map { ChatMessage(role: $0 % 2 == 0 ? .user : .assistant, content: "m\($0)") }
       let llm = ScriptedLlmClient([.message(text("ok"))])
       let result = try await AgentLoop.run(deps(llm), history: history, userText: "neu")
       let sent = llm.requests[0].messages
-      try expectEqual(sent.count, 41)
-      try expectEqual(sent[1].content, "m11")
+      try expectEqual(sent.count, 52)
+      try expectEqual(sent[1].content, "m0")
       try expectEqual(sent.last?.content, "neu")
       try expectEqual(result.count, 2)
     },

@@ -18,11 +18,17 @@ public struct CaptureProposal: Equatable, Identifiable, Sendable {
   public var conflicts: [String]
   /// Erklärt, warum der Vorschlag anders ist als gesagt (z. B. Termin ohne Uhrzeit wurde Aufgabe).
   public var hint: String?
+  public init(id: String, kind: CaptureKind, title: String, when: String? = nil, notes: String? = nil,
+              conflicts: [String] = [], hint: String? = nil) {
+    self.id = id; self.kind = kind; self.title = title; self.when = when; self.notes = notes
+    self.conflicts = conflicts; self.hint = hint
+  }
 }
 
 public struct CaptureConfirmation: Equatable, Sendable {
   public var created: [CaptureProposal]
   public var failed: [(id: String, message: String)]
+  public init(created: [CaptureProposal], failed: [(id: String, message: String)]) { self.created = created; self.failed = failed }
   public static func == (a: Self, b: Self) -> Bool {
     a.created == b.created && a.failed.map(\.id) == b.failed.map(\.id) && a.failed.map(\.message) == b.failed.map(\.message)
   }

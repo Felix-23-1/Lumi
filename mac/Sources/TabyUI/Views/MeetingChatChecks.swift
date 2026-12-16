@@ -294,6 +294,26 @@ enum MeetingChatUIChecks {
         try expect(fake.current.meeting == nil && fake.current.tasks.isEmpty, "Nur Zusammenfassung + Notiz: erledigt, nichts angelegt")
       },
 
+      CheckCase("Später zusammenfassen: Sitzung bleibt erhalten, Karte kommt zurück, „Weiter zusammenfassen“ setzt fort, „Verwerfen“ erledigt ohne Anlegen") {
+        let fake = FakeServices(sample: false)
+        fake.current.meeting = MeetingBrief(id: "m1", phase: .ended, title: title, start: "2026-10-11T14:00", end: "2026-10-11T14:38", prepNoteId: "n")
+        let model = AppModel(services: fake, preloaded: fake.current)
+        MeetingChatFakeData.start = .ok(start())
+        let s = MeetingChatSession()
+        s.begin(meetingId: "m1", title: title, now: "2026-10-11T09:00", model: model)
+        await s.settled()
+        s.toggle("c")
+        s.park(model: model)
+        try expect(s.isParked("m1") && !s.holds("m1") && s.undecided == 3, "geparkt: Karte darf erscheinen, 3 offen")
+        try expect(fake.current.meeting != nil, "nicht erledigt")
+        s.begin(meetingId: "m1", title: title, now: "2026-10-11T09:10", model: model)
+        try expect(s.holds("m1") && s.rows.count == 3 && s.rows[1].selected, "Weiter: Liste wie verlassen")
+        s.park(model: model)
+        s.discard(meeting: "m1", model: model)
+        try await Task.sleep(for: .milliseconds(100))
+        try expect(fake.current.meeting == nil && fake.current.tasks.isEmpty && !s.active, "Verwerfen: erledigt, nichts angelegt")
+      },
+
       CheckCase("Karte bleibt: dasselbe Meeting erneut öffnen kehrt zur laufenden Sitzung zurück, ohne sie zu verwerfen") {
         let fake = FakeServices(sample: false)
         let model = AppModel(services: fake, preloaded: fake.current)
@@ -401,6 +421,22 @@ enum MeetingChatUIChecks {
     return [
       SnapshotSpec("meeting-chat-ask", size: size) { card(.asking) },
       SnapshotSpec("meeting-chat-ask-edit", size: size) { card(.asking, editing: "c") },
+      SnapshotSpec("meeting-chat-ask-revised", size: size) {
+        var edited = own2; edited.text = "Abnahme-Termin vorschlagen"; edited.due = "2026-10-13"
+        var q2 = unclear; q2.owner = "ich"; q2.due = "2026-11-27"; q2.text = "Q2-Budget klären"
+        let rev = MeetingChatRevision(proposals: [own1, edited, q2], changes: ["Aufgabe 3 geändert: Datum", "Aufgabe 2 geändert: Titel, Zuständigkeit, Datum"])
+        let base = MeetingChatLogic.rows(start(), settings: settings())
+        let rows = MeetingChatLogic.revised([base[0], base[2], base[1]], rev, settings: settings())
+        var steps = MeetingChatLogic.startSteps(start(), rows: rows)
+        steps += rev.changes.enumerated().map { MeetingChatLogic.Step(id: "rev\($0.offset)", kind: .ok, text: $0.element) }
+        return card(.asking, rows: rows, steps: steps)
+      },
+      SnapshotSpec("meeting-chat-ask-freitext-nomodel", size: size) {
+        let r = MeetingChatLogic.rows(start(), settings: settings())
+        var steps = MeetingChatLogic.startSteps(start(), rows: r)
+        steps.append(.init(id: "rev-err", kind: .warn, text: "Ohne Modell kann ich das nicht umschreiben – ändere die Zeile mit „Ändern“."))
+        return card(.asking, rows: r, steps: steps)
+      },
       SnapshotSpec("meeting-chat-ask-nomodel", size: size) {
         let s = start(own: [own1, unclear], others: [], fromCode: true, hasModel: false)
         return card(.asking, start: s)

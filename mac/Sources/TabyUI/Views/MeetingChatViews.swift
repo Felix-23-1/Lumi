@@ -123,13 +123,16 @@ struct MeetingChatCard: View {
     let n = MeetingChatLogic.selectedCount(session.rows)
     let talk = s.map { MeetingChatLogic.talkOnly(lineCount: $0.lineCount, rows: session.rows, others: $0.others.count) } ?? 0
     return VStack(alignment: .leading, spacing: 6) {
-      if talk > 0 {
-        Text("\(talk == 1 ? "1 Zeile ist" : "\(talk) Zeilen sind") nur Gespräch")
-          .font(.system(size: 11)).foregroundStyle(Theme.tertiary)
+      HStack(spacing: 8) {
+        if talk > 0 {
+          Text("\(talk == 1 ? "1 Zeile ist" : "\(talk) Zeilen sind") nur Gespräch")
+            .font(.system(size: 11)).foregroundStyle(Theme.tertiary)
+        }
+        Spacer(minLength: 0)
+        Button("Später zusammenfassen") { session.park(model: model) }.buttonStyle(RuhigLinkStyle(muted: true))
+          .help("Die Meeting-Karte bleibt, Lumi erinnert dich")
       }
       HStack(spacing: 8) {
-        Button("Später zusammenfassen") { session.park(model: model) }.buttonStyle(PillButtonStyle(kind: .ghost, compact: true))
-          .help("Die Meeting-Karte bleibt, Lumi erinnert dich")
         Spacer(minLength: 0)
         if s?.hasModel == false {
           Button("Modell wählen") { model.onOpenTab?(.settings) }.buttonStyle(PillButtonStyle(kind: .ghost, compact: true))
@@ -195,6 +198,11 @@ struct MeetingChatCard: View {
       Text("\(session.rows.count == 1 ? "1 Vorschlag" : "\(session.rows.count) Vorschläge") noch offen").font(.system(size: 11)).foregroundStyle(Theme.tertiary)
       Spacer(minLength: 0)
       Button("Aufgaben ansehen") { session.showSuggestions() }.buttonStyle(PillButtonStyle(kind: .secondary, compact: true))
+      // Direkt im Ergebnis anlegen (nur deine abgehakten, nur auf Klick); „Aufgaben ansehen“ zeigt vorher die Zitate.
+      if case let n = MeetingChatLogic.selectedCount(session.rows), n > 0 {
+        Button(MeetingChatLogic.createLabel(n)) { session.createTasks(model: model) }
+          .buttonStyle(PillButtonStyle(kind: .primary, compact: true))
+      }
     }
   }
 

@@ -451,6 +451,11 @@ public final class SettingsRepository: @unchecked Sendable {
     if let v = s["vaultAutoSave"]?.boolValue { out.vaultAutoSave = v }
     if let v = s["meetingTemplate"]?.stringValue { out.meetingTemplate = v }
     if let v = s["meetingTemplateAuto"]?.boolValue { out.meetingTemplateAuto = v }
+    if let v = s["eventJobsMaxPerHour"]?.numberValue { out.eventJobsMaxPerHour = min(max(Int(v), 1), 30) }
+    if let v = s["webWatchMinMinutes"]?.numberValue { out.webWatchMinMinutes = min(max(Int(v), 15), 1440) }
+    if let v = s["quietSuggestions"]?.boolValue { out.quietSuggestions = v }
+    if let v = s["quietSuggestionsPerDay"]?.numberValue { out.quietSuggestionsPerDay = min(max(Int(v), 1), 10) }
+    if let v = s["quietSuggestionSources"]?.arrayValue { out.quietSuggestionSources = v.compactMap(\.stringValue) }
     if let v = s["agentMemory"]?.boolValue { out.agentMemory = v }
     if let v = s["networkShares"], let data = v.jsonString().data(using: .utf8),
        let list = try? JSONDecoder().decode([NetworkShare].self, from: data) { out.networkShares = list }
@@ -620,6 +625,11 @@ public final class SettingsRepository: @unchecked Sendable {
     if let v = patch.vaultAutoSave { pairs.append(("vaultAutoSave", .bool(v))) }
     if let v = patch.meetingTemplate { pairs.append(("meetingTemplate", .string(String(v.prefix(2000))))) }
     if let v = patch.meetingTemplateAuto { pairs.append(("meetingTemplateAuto", .bool(v))) }
+    if let v = patch.eventJobsMaxPerHour { pairs.append(("eventJobsMaxPerHour", .number(Double(min(max(v, 1), 30))))) }
+    if let v = patch.webWatchMinMinutes { pairs.append(("webWatchMinMinutes", .number(Double(min(max(v, 15), 1440))))) }
+    if let v = patch.quietSuggestions { pairs.append(("quietSuggestions", .bool(v))) }
+    if let v = patch.quietSuggestionsPerDay { pairs.append(("quietSuggestionsPerDay", .number(Double(min(max(v, 1), 10))))) }
+    if let v = patch.quietSuggestionSources { pairs.append(("quietSuggestionSources", .array(v.filter { ["meetings", "notes", "tasks"].contains($0) }.map { .string($0) }))) }
     if let v = patch.agentMemory { pairs.append(("agentMemory", .bool(v))) }
     if let v = patch.vaultWriteFolder {
       // Nur ein sicherer Ordnername (wie Dateinamen), sonst die Vorgabe „Lumi“.

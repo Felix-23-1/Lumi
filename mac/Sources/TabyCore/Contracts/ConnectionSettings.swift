@@ -49,6 +49,8 @@ public struct ConnectionSettings: Codable, Equatable, Sendable {
   public var telegramReminderLead: Int
   /// Sicherheits-PIN ist gesetzt (Hash im Schlüsselbund `telegram-pin`): mit PIN darf Telegram auch senden/schreiben.
   public var telegramPinEnabled: Bool
+  /// Sprachnachrichten an den Bot (nur vom eigenen Konto, höchstens 2 Minuten) lokal in Text umwandeln und als Vorschläge zurückschicken. Standard aus.
+  public var telegramVoice: Bool
   /// Eigener Relay-Server (lumi-relay, z. B. Ubuntu-VM): übernimmt Telegram-Abruf und Erinnerungen, auch wenn der Mac schläft.
   /// Gemeinsamer Schlüssel nur im Schlüsselbund (`relay-key`).
   public var relayEnabled: Bool
@@ -87,7 +89,7 @@ public struct ConnectionSettings: Codable, Equatable, Sendable {
   public init(webhooks: [WebhookConfig] = [], incomingWebhook: Bool = false, incomingWebhookPort: Int = 8737,
               telegramEnabled: Bool = false, telegramAllowedChats: [String] = [], appleNotesEnabled: Bool = false,
               shortcutsInChat: Bool = true, trialStartedOn: String = "", telegramAccess: TelegramAccess = .confirmOnMac,
-              telegramReminders: Bool = false, telegramReminderLead: Int = 15, telegramPinEnabled: Bool = false,
+              telegramReminders: Bool = false, telegramReminderLead: Int = 15, telegramPinEnabled: Bool = false, telegramVoice: Bool = false,
               relayEnabled: Bool = false, relayURL: String = "", remoteMCPEnabled: Bool = false, remoteMCPPort: Int = 8741,
               remoteMCPWrite: Bool = false, incomingWebhookTailscale: Bool = false, relayAssistant: Bool = false,
               relayAssistantModel: String = "", hermesApiURL: String = "", hermesConfirm: HermesConfirmMode = .manual,
@@ -99,7 +101,7 @@ public struct ConnectionSettings: Codable, Equatable, Sendable {
     self.remoteMCPEnabled = remoteMCPEnabled; self.remoteMCPPort = min(max(remoteMCPPort, 1024), 65535)
     self.remoteMCPWrite = remoteMCPWrite; self.incomingWebhookTailscale = incomingWebhookTailscale
     self.telegramAccess = telegramAccess; self.telegramReminders = telegramReminders
-    self.telegramReminderLead = min(max(telegramReminderLead, 5), 120); self.telegramPinEnabled = telegramPinEnabled
+    self.telegramReminderLead = min(max(telegramReminderLead, 5), 120); self.telegramPinEnabled = telegramPinEnabled; self.telegramVoice = telegramVoice
     self.webhooks = webhooks; self.incomingWebhook = incomingWebhook; self.incomingWebhookPort = incomingWebhookPort
     self.telegramEnabled = telegramEnabled; self.telegramAllowedChats = telegramAllowedChats
     self.appleNotesEnabled = appleNotesEnabled; self.shortcutsInChat = shortcutsInChat; self.trialStartedOn = trialStartedOn
@@ -118,6 +120,7 @@ public struct ConnectionSettings: Codable, Equatable, Sendable {
     telegramReminders = v(.telegramReminders, d.telegramReminders)
     telegramReminderLead = min(max(v(.telegramReminderLead, d.telegramReminderLead), 5), 120)
     telegramPinEnabled = v(.telegramPinEnabled, d.telegramPinEnabled)
+    telegramVoice = v(.telegramVoice, d.telegramVoice)
     relayEnabled = v(.relayEnabled, d.relayEnabled); relayURL = v(.relayURL, d.relayURL)
     remoteMCPEnabled = v(.remoteMCPEnabled, d.remoteMCPEnabled)
     remoteMCPPort = min(max(v(.remoteMCPPort, d.remoteMCPPort), 1024), 65535)

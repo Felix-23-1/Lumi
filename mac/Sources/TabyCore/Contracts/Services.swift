@@ -574,6 +574,14 @@ public protocol TabyServices: AnyObject {
 
   func scheduleJob(_ req: ScheduleJobRequest) async -> ToolResult<Job>
   func cancelJob(_ id: String) async -> ToolResult<Empty>
+  /// Verlauf „Zuletzt ausgelöst“ eines Ereignis-Auftrags (neueste zuerst).
+  func listJobFires(jobId: String, limit: Int) async -> [JobFire]
+  func setJobEnabled(_ id: String, _ enabled: Bool) async -> ToolResult<Job>
+  /// Sofort prüfen (nur Web und Ordner); sonst NOT_SUPPORTED.
+  func checkJobNow(_ id: String) async -> ToolResult<String>
+  /// Ruhige Vorschläge: legt nach Klick eine Aufgabe an (rücknehmbar) / schaltet ein Thema stumm.
+  func acceptQuietSuggestion(topic: String) async -> ToolResult<TabyTask>
+  func muteSuggestion(_ muteKey: String) async
 
   /// Listen aus Apple Erinnerungen (fragt beim ersten Mal nach der Freigabe).
   func appleReminderLists() async -> ToolResult<[ReminderListInfo]>
@@ -1079,6 +1087,17 @@ public struct ActivityEntry: Codable, Equatable, Identifiable, Sendable {
 }
 
 public extension TabyServices {
+  func listJobFires(jobId: String, limit: Int) async -> [JobFire] { [] }
+  func setJobEnabled(_ id: String, _ enabled: Bool) async -> ToolResult<Job> {
+    .failure(code: "NOT_SUPPORTED", error: "Hier nicht verfügbar.")
+  }
+  func checkJobNow(_ id: String) async -> ToolResult<String> {
+    .failure(code: "NOT_SUPPORTED", error: "Hier nicht verfügbar.")
+  }
+  func acceptQuietSuggestion(topic: String) async -> ToolResult<TabyTask> {
+    .failure(code: "NOT_SUPPORTED", error: "Hier nicht verfügbar.")
+  }
+  func muteSuggestion(_ muteKey: String) async {}
   func captureProposals(text: String) async -> ToolResult<[CaptureProposal]> {
     .failure(code: "UNSUPPORTED", error: "Drauflosreden ist hier nicht verfügbar.")
   }

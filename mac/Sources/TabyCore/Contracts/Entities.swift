@@ -223,8 +223,31 @@ public enum JobRule: Codable, Equatable, Sendable {
   /// Der Planer akzeptiert 0 zusätzlich als Sonntag (Altdaten).
   case weekly(days: [Int], time: String)
   case once(at: String)
+  // Ereignisse (Paket E) und Beobachten (Paket B); der Planer überspringt sie.
+  /// {"type":"mail","from":"…","subject":"…"}: beide optional, mindestens eines gesetzt; „enthält“, ohne Groß/Klein.
+  case mail(from: String?, subject: String?)
+  /// {"type":"event_start","title":"…","minutes_before":0}: title optional; minutes_before 0…120.
+  case eventStart(title: String?, minutesBefore: Int)
+  /// {"type":"event_end","title":"…"}
+  case eventEnd(title: String?)
+  /// {"type":"folder","path":"/Users/…"}: absoluter Pfad.
+  case folder(path: String)
+  /// {"type":"focus","started":true}
+  case focus(started: Bool)
+  /// {"type":"web","url":"https://…","contains":"…","interval":60}: contains optional; interval in Minuten.
+  case web(url: String, contains: String?, intervalMinutes: Int)
 
-  private enum CodingKeys: String, CodingKey { case type, time, days, at }
+  /// true für alle Ereignis- und Beobachtungs-Regeln.
+  public var isEvent: Bool {
+    switch self {
+    case .daily, .weekly, .once: false
+    default: true
+    }
+  }
+
+  private enum CodingKeys: String, CodingKey {
+    case type, time, days, at, from, subject, title, minutesBefore = "minutes_before", path, started, url, contains, interval
+  }
 
   public init(from decoder: Decoder) throws {
     let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -233,6 +256,16 @@ public enum JobRule: Codable, Equatable, Sendable {
     case "weekly":
       self = .weekly(days: try c.decode([Int].self, forKey: .days), time: try c.decode(String.self, forKey: .time))
     case "once": self = .once(at: try c.decode(String.self, forKey: .at))
+    case "mail": self = .mail(from: try c.decodeIfPresent(String.self, forKey: .from), subject: try c.decodeIfPresent(String.self, forKey: .subject))
+    case "event_start":
+      self = .eventStart(title: try c.decodeIfPresent(String.self, forKey: .title),
+                         minutesBefore: min(max((try c.decodeIfPresent(Int.self, forKey: .minutesBefore)) ?? 0, 0), 120))
+    case "event_end": self = .eventEnd(title: try c.decodeIfPresent(String.self, forKey: .title))
+    case "folder": self = .folder(path: try c.decode(String.self, forKey: .path))
+    case "focus": self = .focus(started: try c.decode(Bool.self, forKey: .started))
+    case "web":
+      self = .web(url: try c.decode(String.self, forKey: .url), contains: try c.decodeIfPresent(String.self, forKey: .contains),
+                  intervalMinutes: min(max((try c.decodeIfPresent(Int.self, forKey: .interval)) ?? 60, 15), 1440))
     case let other:
       throw DecodingError.dataCorruptedError(forKey: .type, in: c, debugDescription: "unbekannte Regel \(other)")
     }
@@ -247,7 +280,38 @@ public enum JobRule: Codable, Equatable, Sendable {
       try c.encode("weekly", forKey: .type); try c.encode(days, forKey: .days); try c.encode(time, forKey: .time)
     case .once(let at):
       try c.encode("once", forKey: .type); try c.encode(at, forKey: .at)
+    case .mail(let from, let subject):
+      try c.encode("mail", forKey: .type); try c.encodeIfPresent(from, forKey: .from); try c.encodeIfPresent(subject, forKey: .subject)
+    case .eventStart(let title, let minutesBefore):
+      try c.encode("event_start", forKey: .type); try c.encodeIfPresent(title, forKey: .title); try c.encode(minutesBefore, forKey: .minutesBefore)
+    case .eventEnd(let title):
+      try c.encode("event_end", forKey: .type); try c.encodeIfPresent(title, forKey: .title)
+    case .folder(let path):
+      try c.encode("folder", forKey: .type); try c.encode(path, forKey: .path)
+    case .focus(let started):
+      try c.encode("focus", forKey: .type); try c.encode(started, forKey: .started)
+    case .web(let url, let contains, let interval):
+      try c.encode("web", forKey: .type); try c.encode(url, forKey: .url)
+      try c.encodeIfPresent(contains, forKey: .contains); try c.encode(interval, forKey: .interval)
     }
+  }
+}
+
+/// Ausgang eines Ereignis-Laufs im Verlauf „Zuletzt ausgelöst“.
+public enum JobFireStatus: String, Codable, Sendable {
+  case ran, notified, debounced, capped, stopped, failed, baseline, unchanged
+}
+
+public struct JobFire: Codable, Equatable, Identifiable, Sendable {
+  public var id: String
+  public var jobId: String
+  /// Lokale zonenlose ISO-Zeit.
+  public var at: String
+  public var status: JobFireStatus
+  /// Kurzbeschreibung im Code, ohne Inhalte: „Mail von a@b.de“, „Termin „Team“ beginnt“, „Seite geändert“.
+  public var summary: String
+  public init(id: String, jobId: String, at: String, status: JobFireStatus, summary: String) {
+    self.id = id; self.jobId = jobId; self.at = at; self.status = status; self.summary = summary
   }
 }
 

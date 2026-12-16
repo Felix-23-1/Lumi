@@ -437,7 +437,8 @@ final class IslandStore: ObservableObject {
   func mutePostponed() {
     guard let id = PostponeNudge.taskId(in: machine.flash) else { return }
     apply { $0.dismissFlash() }
-    (model.services as? CoreServices)?.muteSuggestion("postponed:\(id)")
+    let services = model.services
+    Task { await services.muteSuggestion("postponed:\(id)") }
   }
 
   /// Mail-Erinnerung: „Später“ schließt die Karte; die nächste kommt nach 2 Stunden.

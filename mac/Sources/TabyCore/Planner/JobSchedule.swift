@@ -31,6 +31,8 @@ public enum JobSchedule {
       return scan(days: nil, time: time, now: now, forward: forward)
     case .weekly(let days, let time):
       return scan(days: days, time: time, now: now, forward: forward)
+    case .mail, .eventStart, .eventEnd, .folder, .focus, .web:
+      return nil  // Ereignisse haben keine Uhrzeit; sie laufen über EventTriggers.
     }
   }
 

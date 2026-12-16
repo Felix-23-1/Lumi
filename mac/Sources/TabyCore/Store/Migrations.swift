@@ -339,6 +339,13 @@ public enum Migrations {
       CREATE VIRTUAL TABLE vault_fts USING fts5(folded, tokenize='trigram');
       CREATE TABLE vault_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
       """),
+    // Ereignis-Aufträge: Verlauf „Zuletzt ausgelöst“ (mit Schlüssel gegen Doppelauslösung) und letzter Stand beim Beobachten.
+    Migration(version: 37, sql: """
+      CREATE TABLE job_fires (id TEXT PRIMARY KEY, job_id TEXT NOT NULL, at TEXT NOT NULL, status TEXT NOT NULL, summary TEXT NOT NULL, key TEXT NOT NULL);
+      CREATE INDEX job_fires_job_at ON job_fires (job_id, at);
+      CREATE UNIQUE INDEX job_fires_job_key ON job_fires (job_id, key);
+      CREATE TABLE job_watch_state (job_id TEXT PRIMARY KEY, fingerprint TEXT NOT NULL, excerpt TEXT NOT NULL, checked_at TEXT, changed_at TEXT, fail_count INTEGER NOT NULL DEFAULT 0, error TEXT, next_at TEXT);
+      """),
   ]
 
   /// Wendet alle noch fehlenden Migrationen an (je Migration eine Transaktion).

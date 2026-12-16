@@ -209,6 +209,16 @@ public struct TabySettings: Codable, Equatable, Sendable {
   public var meetingTemplate: String
   /// Nach der Vorlage zusammenfassen, ohne im Chat nachzufragen (Aufgaben legt Lumi trotzdem nur nach Bestätigung an).
   public var meetingTemplateAuto: Bool
+  /// Höchstens so viele Ereignis-Läufe je Stunde über alle Aufträge (1…30).
+  public var eventJobsMaxPerHour: Int
+  /// Früheste Wiederholung beim Beobachten von Webseiten in Minuten (15…1440).
+  public var webWatchMinMinutes: Int
+  /// Ruhige Vorschläge (nur mit Zustimmung, nie ohne Klick anlegen). Standard aus.
+  public var quietSuggestions: Bool
+  /// Höchstens so viele Vorschläge am Tag (1…10).
+  public var quietSuggestionsPerDay: Int
+  /// Woraus Lumi Vorschläge ableitet: "meetings", "notes" (Vault/Erinnerungen), "tasks" (Aufgaben). Mails nie.
+  public var quietSuggestionSources: [String]
   /// Der Agent bekommt den Lumi-Ordner (Gedächtnis und Skills) mit.
   public var agentMemory: Bool
   /// Netzlaufwerke (SMB), siehe `NetworkShare`.
@@ -320,7 +330,9 @@ public struct TabySettings: Codable, Equatable, Sendable {
               mcpServers: [MCPServerConfig] = [],
               markdownVaultPath: String = "",
               vaultWriteFolder: String = "Lumi",
-              vaultNotesFolder: String = "", vaultAutoSave: Bool = false, meetingTemplate: String = "", meetingTemplateAuto: Bool = false, agentMemory: Bool = false,
+              vaultNotesFolder: String = "", vaultAutoSave: Bool = false, meetingTemplate: String = "", meetingTemplateAuto: Bool = false, eventJobsMaxPerHour: Int = 6, webWatchMinMinutes: Int = 30,
+              quietSuggestions: Bool = false, quietSuggestionsPerDay: Int = 1, quietSuggestionSources: [String] = ["meetings", "notes"],
+              agentMemory: Bool = false,
               networkShares: [NetworkShare] = [],
               notionAccounts: [NotionAccount] = [NotionAccount.legacy],
               microsoftClientId: String = "",
@@ -406,6 +418,9 @@ public struct TabySettings: Codable, Equatable, Sendable {
     self.vaultWriteFolder = vaultWriteFolder
     self.vaultNotesFolder = vaultNotesFolder; self.vaultAutoSave = vaultAutoSave; self.agentMemory = agentMemory
     self.meetingTemplate = meetingTemplate; self.meetingTemplateAuto = meetingTemplateAuto
+    self.eventJobsMaxPerHour = min(max(eventJobsMaxPerHour, 1), 30); self.webWatchMinMinutes = min(max(webWatchMinMinutes, 15), 1440)
+    self.quietSuggestions = quietSuggestions; self.quietSuggestionsPerDay = min(max(quietSuggestionsPerDay, 1), 10)
+    self.quietSuggestionSources = quietSuggestionSources
     self.networkShares = networkShares
     self.notionAccounts = notionAccounts
     self.microsoftClientId = microsoftClientId
@@ -517,6 +532,11 @@ public struct SettingsPatch: Equatable, Sendable {
   public var vaultAutoSave: Bool?
   public var meetingTemplate: String?
   public var meetingTemplateAuto: Bool?
+  public var eventJobsMaxPerHour: Int?
+  public var webWatchMinMinutes: Int?
+  public var quietSuggestions: Bool?
+  public var quietSuggestionsPerDay: Int?
+  public var quietSuggestionSources: [String]?
   public var agentMemory: Bool?
   public var networkShares: [NetworkShare]?
   public var notionAccounts: [NotionAccount]?
@@ -594,7 +614,8 @@ public struct SettingsPatch: Equatable, Sendable {
               mcpServers: [MCPServerConfig]? = nil,
               markdownVaultPath: String? = nil,
               vaultWriteFolder: String? = nil,
-              vaultNotesFolder: String? = nil, vaultAutoSave: Bool? = nil, meetingTemplate: String? = nil, meetingTemplateAuto: Bool? = nil, agentMemory: Bool? = nil,
+              vaultNotesFolder: String? = nil, vaultAutoSave: Bool? = nil, meetingTemplate: String? = nil, meetingTemplateAuto: Bool? = nil, eventJobsMaxPerHour: Int? = nil, webWatchMinMinutes: Int? = nil,
+              quietSuggestions: Bool? = nil, quietSuggestionsPerDay: Int? = nil, quietSuggestionSources: [String]? = nil, agentMemory: Bool? = nil,
               networkShares: [NetworkShare]? = nil,
               notionAccounts: [NotionAccount]? = nil,
               microsoftClientId: String? = nil,
@@ -679,6 +700,9 @@ public struct SettingsPatch: Equatable, Sendable {
     self.vaultWriteFolder = vaultWriteFolder
     self.vaultNotesFolder = vaultNotesFolder; self.vaultAutoSave = vaultAutoSave; self.agentMemory = agentMemory
     self.meetingTemplate = meetingTemplate; self.meetingTemplateAuto = meetingTemplateAuto
+    self.eventJobsMaxPerHour = eventJobsMaxPerHour; self.webWatchMinMinutes = webWatchMinMinutes
+    self.quietSuggestions = quietSuggestions; self.quietSuggestionsPerDay = quietSuggestionsPerDay
+    self.quietSuggestionSources = quietSuggestionSources
     self.networkShares = networkShares
     self.notionAccounts = notionAccounts
     self.microsoftClientId = microsoftClientId

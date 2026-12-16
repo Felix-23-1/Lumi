@@ -794,6 +794,11 @@ enum SettingsLogic {
       vaultAutoSave: new.vaultAutoSave != old.vaultAutoSave ? new.vaultAutoSave : nil,
       meetingTemplate: new.meetingTemplate != old.meetingTemplate ? new.meetingTemplate : nil,
       meetingTemplateAuto: new.meetingTemplateAuto != old.meetingTemplateAuto ? new.meetingTemplateAuto : nil,
+      eventJobsMaxPerHour: new.eventJobsMaxPerHour != old.eventJobsMaxPerHour ? new.eventJobsMaxPerHour : nil,
+      webWatchMinMinutes: new.webWatchMinMinutes != old.webWatchMinMinutes ? new.webWatchMinMinutes : nil,
+      quietSuggestions: new.quietSuggestions != old.quietSuggestions ? new.quietSuggestions : nil,
+      quietSuggestionsPerDay: new.quietSuggestionsPerDay != old.quietSuggestionsPerDay ? new.quietSuggestionsPerDay : nil,
+      quietSuggestionSources: new.quietSuggestionSources != old.quietSuggestionSources ? new.quietSuggestionSources : nil,
       agentMemory: new.agentMemory != old.agentMemory ? new.agentMemory : nil,
       networkShares: new.networkShares != old.networkShares ? new.networkShares : nil,
       notionAccounts: new.notionAccounts != old.notionAccounts ? new.notionAccounts : nil,
@@ -1028,6 +1033,15 @@ enum SettingsLogic {
       return "\(d.joined(separator: ", ")) \(time)"
     case .once(let at):
       return "einmalig \(GermanDate.short(at))" + (GermanDate.time(at).map { " \($0)" } ?? "")
+    case .mail(let from, let subject):
+      return "bei Mail" + [from.map { " von \($0)" }, subject.map { " mit „\($0)“" }].compactMap { $0 }.joined()
+    case .eventStart(let title, let minutes):
+      return (title.map { "bei Termin „\($0)“" } ?? "bei jedem Termin") + (minutes > 0 ? ", \(minutes) Min. vorher" : ", zu Beginn")
+    case .eventEnd(let title): return title.map { "wenn Termin „\($0)“ endet" } ?? "wenn ein Termin endet"
+    case .folder(let path): return "wenn sich „\((path as NSString).lastPathComponent)“ ändert"
+    case .focus(let started): return started ? "wenn der Fokus startet" : "wenn der Fokus endet"
+    case .web(let url, let contains, let minutes):
+      return "beobachtet \(url)" + (contains.map { " auf „\($0)“" } ?? "") + ", alle \(minutes) Min."
     }
   }
 }

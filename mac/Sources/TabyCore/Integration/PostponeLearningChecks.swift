@@ -64,7 +64,7 @@ enum PostponeLearningChecks {
       let rig = try IntegrationRig()
       guard case .ok(let t) = await rig.svc.addTask(title: "Steuer", notes: nil, due: "2026-10-12") else { throw CheckFailure(message: "Aufgabe", location: "") }
       await postpone(rig.svc, t.id, times: 3)
-      rig.svc.muteSuggestion("postponed:\(t.id)")
+      await rig.svc.muteSuggestion("postponed:\(t.id)")
       await rig.svc.packageFourTick()
       try expect(cards(rig.log).isEmpty, "stumm")
     },

@@ -95,7 +95,7 @@ extension CoreServices {
   }
 
   /// „Nicht mehr fragen“: gilt dauerhaft, auch nach einem Neustart.
-  public func muteSuggestion(_ muteKey: String) {
+  public func muteSuggestion(_ muteKey: String) async {
     var channel = p4.suggestions ?? SuggestionChannel(memory: store.loadSuggestionMemory())
     channel.mute(muteKey)
     p4.suggestions = channel

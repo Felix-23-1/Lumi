@@ -1,0 +1,312 @@
+// „Meeting zusammenfassen“ im Chat (Mockup meeting-zusammenfassen-chat.html): Lumi fragt „Was davon sind
+// Aufgaben?“, zeigt eine Vorschlagsliste (Haken, Zitat, [mm:ss], Datum, Konflikt) und fasst danach zusammen.
+// Nur Bausteine aus „Ruhig (Flow)“: Abschnittskopf, Aufgaben-Ring, leise Werkzeugzeilen, Textknöpfe, Knöpfe.
+import AppKit
+import SwiftUI
+import TabyCore
+
+struct MeetingChatCard: View {
+  @ObservedObject var session: MeetingChatSession
+  @EnvironmentObject private var model: AppModel
+  @Environment(\.tabyNow) private var nowEnv
+  @State private var mailNote: String?
+
+  private var now: String { NowResolver.now(nowEnv) }
+  private var today: String { NowResolver.today(nowEnv) }
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 8) {
+      contextLine
+      switch session.phase {
+      case .idle: EmptyView()
+      case .loading:
+        HStack(spacing: 8) {
+          TypingDots()
+          Text("Lumi liest die Mitschrift …").font(.system(size: 12)).foregroundStyle(Theme.secondary)
+        }
+      case .empty(let msg): emptyBlock(msg)
+      case .failed(let msg): failedBlock(msg)
+      case .asking, .working: askingBlock
+      case .summary: summaryBlock
+      }
+    }
+    .frame(maxWidth: .infinity, alignment: .leading)
+    .disabled(session.phase == .working)
+    .onAppear { session.now = now }
+    .accessibilityElement(children: .contain)
+  }
+
+  // MARK: Kopf
+
+  private var contextLine: some View {
+    HStack(spacing: 4) {
+      Text("\(MeetingChatLogic.subtitle(session.title)) · Aus der Meeting-Karte geöffnet")
+        .font(.system(size: 11)).foregroundStyle(Theme.tertiary).lineLimit(1)
+      if let id = noteId {
+        Button("Termin-Notiz") { model.focusedNoteId = id; model.onDetach?(.notes) }.buttonStyle(RuhigLinkStyle())
+      }
+      Spacer(minLength: 0)
+    }
+  }
+
+  private var noteId: String? { model.state?.notes.first { $0.meetingKey == session.meetingId }?.id }
+
+  // MARK: Zustände
+
+  private func emptyBlock(_ msg: String) -> some View {
+    VStack(alignment: .leading, spacing: 8) {
+      steps
+      Text(msg).font(.system(size: 13)).foregroundStyle(Theme.text)
+      Text("Schreib ein paar Stichpunkte in die Termin-Notiz oder erzähl mir unten kurz, was rauskam.")
+        .font(.system(size: 12)).foregroundStyle(Theme.secondary)
+      HStack(spacing: 8) {
+        Button("Stichpunkte ergänzen") { if let id = noteId { model.focusedNoteId = id; model.onDetach?(.notes) } }
+          .buttonStyle(PillButtonStyle(kind: .primary, compact: true))
+        Button("Schließen") { session.finish(model: model) }
+          .buttonStyle(PillButtonStyle(kind: .ghost, compact: true))
+      }
+    }
+  }
+
+  private func failedBlock(_ msg: String) -> some View {
+    VStack(alignment: .leading, spacing: 8) {
+      Banner(symbol: "exclamationmark.circle", text: msg, tint: Theme.warn)
+      Button("Schließen") { session.finish(model: model) }.buttonStyle(PillButtonStyle(kind: .ghost, compact: true))
+    }
+  }
+
+  private var steps: some View {
+    VStack(alignment: .leading, spacing: 0) {
+      ForEach(session.steps) { step in
+        MeetingChatStepRow(step: step, undoable: session.undoable(step)) { session.undo(step.id, model: model) }
+      }
+    }
+  }
+
+  // MARK: Frage
+
+  private var askingBlock: some View {
+    let s = session.start
+    let started = s.map { MeetingChatLogic.lead($0, rows: session.rows) } ?? ""
+    return VStack(alignment: .leading, spacing: 8) {
+      Text(started).font(.system(size: 13)).foregroundStyle(Theme.text).lineSpacing(2).fixedSize(horizontal: false, vertical: true)
+        .padding(.trailing, 30)
+      steps
+      ForEach(session.rows) { row in
+        MeetingChatRowView(row: row, fromCode: s?.fromCode ?? false, today: today, editing: session.editing == row.id,
+                           onToggle: { session.toggle(row.id) }, onEdit: { session.editing = row.id },
+                           onCancel: { session.editing = nil },
+                           onSave: { t, d in session.edit(row.id, title: t, dueText: d, model: model) },
+                           onDrop: { session.drop(row.id) })
+      }
+      if let others = MeetingChatLogic.othersLine(s?.others ?? []) {
+        Text(others).font(.system(size: 11)).foregroundStyle(Theme.tertiary).fixedSize(horizontal: false, vertical: true)
+      }
+      if session.rows.contains(where: \.unclear) {
+        Text("Bei Zeilen mit „Zuständig unklar“ weiß ich nicht, wer es macht – hak sie an, wenn es deine sind.")
+          .font(.system(size: 11)).foregroundStyle(Theme.tertiary).fixedSize(horizontal: false, vertical: true)
+      }
+      actions
+    }
+  }
+
+  private var actions: some View {
+    let n = MeetingChatLogic.selectedCount(session.rows)
+    let talk = s.map { MeetingChatLogic.talkOnly(lineCount: $0.lineCount, rows: session.rows, others: $0.others.count) } ?? 0
+    return VStack(alignment: .leading, spacing: 6) {
+      if talk > 0 {
+        Text("\(talk == 1 ? "1 Zeile ist" : "\(talk) Zeilen sind") nur Gespräch")
+          .font(.system(size: 11)).foregroundStyle(Theme.tertiary)
+      }
+      HStack(spacing: 8) {
+        Spacer(minLength: 0)
+        if s?.hasModel == false {
+          Button("Modell wählen") { model.onOpenTab?(.settings) }.buttonStyle(PillButtonStyle(kind: .ghost, compact: true))
+        } else {
+          Button("Nur Zusammenfassung") { session.summarizeOnly(model: model) }
+            .buttonStyle(PillButtonStyle(kind: .secondary, compact: true))
+        }
+        Button(MeetingChatLogic.createLabel(n)) { session.createTasks(model: model) }
+          .buttonStyle(PillButtonStyle(kind: .primary, compact: true))
+          .disabled(n == 0)
+      }
+      .fixedSize(horizontal: false, vertical: true)
+    }
+    .padding(.top, 2)
+  }
+
+  private var s: MeetingChatStart? { session.start }
+
+  // MARK: Zusammenfassung
+
+  private var summaryBlock: some View {
+    VStack(alignment: .leading, spacing: 8) {
+      steps
+      if let draft = session.summary {
+        VStack(alignment: .leading, spacing: 10) {
+          ForEach(Array(MeetingChatLogic.sections(draft).enumerated()), id: \.offset) { _, sec in
+            VStack(alignment: .leading, spacing: 4) {
+              RuhigCap(text: sec.heading.isEmpty ? "Kurz" : sec.heading, count: nil)
+              ForEach(Array(sec.items.enumerated()), id: \.offset) { _, item in
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                  Text("·").foregroundStyle(Theme.tertiary)
+                  Text(item).foregroundStyle(Theme.text).fixedSize(horizontal: false, vertical: true)
+                }
+                .font(.system(size: 13))
+              }
+            }
+          }
+        }
+        summaryActions(draft)
+        if session.noteWritten { writtenLine }
+        if let line = MeetingChatLogic.templateLine(s?.templateSections ?? []) {
+          Text(line).font(.system(size: 11)).foregroundStyle(Theme.tertiary)
+        }
+      } else if let err = session.summaryError {
+        Text(err).font(.system(size: 13)).foregroundStyle(Theme.text)
+        HStack(spacing: 8) {
+          if s?.hasModel == false { Button("Modell wählen") { model.onOpenTab?(.settings) }.buttonStyle(PillButtonStyle(kind: .secondary, compact: true)) }
+          else { Button("Nochmal versuchen") { session.retrySummary(model: model) }.buttonStyle(PillButtonStyle(kind: .secondary, compact: true)) }
+          Spacer(minLength: 0)
+          Button("Fertig") { session.finish(model: model) }.buttonStyle(PillButtonStyle(kind: .primary, compact: true))
+        }
+        if !session.rows.isEmpty { Text("Die Vorschläge oben bleiben, du kannst sie noch anlegen.").font(.system(size: 11)).foregroundStyle(Theme.tertiary) }
+      }
+      if !session.rows.isEmpty, session.phase == .summary, session.summary != nil {
+        pendingTasks
+      }
+    }
+  }
+
+  /// Noch nicht angelegte Vorschläge nach „Nur Zusammenfassung“ bleiben abrufbar.
+  private var pendingTasks: some View {
+    HStack(spacing: 8) {
+      Text("\(session.rows.count == 1 ? "1 Vorschlag" : "\(session.rows.count) Vorschläge") noch offen").font(.system(size: 11)).foregroundStyle(Theme.tertiary)
+      Spacer(minLength: 0)
+      Button("Aufgaben ansehen") { session.showSuggestions() }.buttonStyle(PillButtonStyle(kind: .secondary, compact: true))
+    }
+  }
+
+  private func summaryActions(_ draft: MeetingSummaryDraft) -> some View {
+    VStack(alignment: .leading, spacing: 6) {
+      HStack(spacing: 2) {
+        Button("Kopieren") {
+          NSPasteboard.general.clearContents()
+          NSPasteboard.general.setString(draft.text, forType: .string)
+        }.buttonStyle(RuhigLinkStyle(muted: true))
+        Button("Als Vorlage merken") { session.rememberTemplate(model: model) }.buttonStyle(RuhigLinkStyle(muted: true))
+        Button("Nachbereitung entwerfen") {
+          Task { let r = await model.services.draftMeetingFollowUp(eventId: session.meetingId); mailNote = r.isOk ? "Entwurf in Apple Mail geöffnet. Gesendet wird nichts." : r.errorMessage }
+        }.buttonStyle(RuhigLinkStyle(muted: true))
+        Spacer(minLength: 0)
+      }
+      HStack(spacing: 8) {
+        if let mailNote { Text(mailNote).font(.system(size: 11)).foregroundStyle(Theme.accent).lineLimit(2) }
+        Spacer(minLength: 0)
+        if session.noteWritten {
+          Button("Fertig") { session.finish(model: model) }.buttonStyle(PillButtonStyle(kind: .primary, compact: true))
+        } else {
+          Button("In die Notiz übernehmen") { session.now = now; session.writeNote(model: model) }
+            .buttonStyle(PillButtonStyle(kind: .primary, compact: true))
+        }
+      }
+    }
+  }
+
+  private var writtenLine: some View {
+    HStack(spacing: 6) {
+      Image(systemName: "checkmark.circle").font(.system(size: 11)).foregroundStyle(Theme.accent)
+      Text(MeetingChatLogic.writtenText(now: session.noteWrittenAt ?? now)).font(.system(size: 12)).foregroundStyle(Theme.secondary)
+      if let id = noteId { Button("Notiz öffnen") { model.focusedNoteId = id; model.onDetach?(.notes) }.buttonStyle(RuhigLinkStyle()) }
+    }
+  }
+}
+
+// MARK: - Zeilen
+
+/// Leise Werkzeugzeile („Mitschrift gelesen: …“, „Konflikt: …“) wie in ToolRowView.
+struct MeetingChatStepRow: View {
+  let step: MeetingChatLogic.Step
+  var undoable = false
+  var onUndo: () -> Void = {}
+
+  var body: some View {
+    HStack(spacing: 6) {
+      Group {
+        switch step.kind {
+        case .ok: Image(systemName: "checkmark.circle").foregroundStyle(Theme.tertiary)
+        case .warn: RuhigDot(kind: .warn)
+        case .err: Image(systemName: "xmark.circle").foregroundStyle(Theme.warn)
+        }
+      }
+      .font(.system(size: 11)).frame(width: 18)
+      Text(step.text).font(.system(size: 12)).foregroundStyle(step.kind == .err ? Theme.warn : Theme.tertiary)
+        .strikethrough(step.undone).lineLimit(2)
+      if step.undone { Text("zurückgenommen").font(.system(size: 12)).foregroundStyle(Theme.tertiary) }
+      if undoable { Button("Rückgängig", action: onUndo).buttonStyle(RuhigLinkStyle()) }
+      Spacer(minLength: 0)
+    }
+    .frame(minHeight: 22)
+    .accessibilityElement(children: .combine)
+  }
+}
+
+/// Ein Vorschlag: Ring zum Abhaken, Titel, darunter Zitat · [mm:ss] · Zuständig · Datum; „Ändern“ beim Überfahren.
+struct MeetingChatRowView: View {
+  let row: MeetingChatLogic.Row
+  let fromCode: Bool
+  let today: String
+  var editing = false
+  var onToggle: () -> Void = {}
+  var onEdit: () -> Void = {}
+  var onCancel: () -> Void = {}
+  var onSave: (String, String) -> Void = { _, _ in }
+  var onDrop: () -> Void = {}
+  @State private var hover = false
+  @State private var title = ""
+  @State private var due = ""
+
+  var body: some View {
+    HStack(alignment: .top, spacing: 10) {
+      RuhigRing(checked: row.selected, action: onToggle)
+        .accessibilityLabel("Als Aufgabe anlegen: \(row.candidate.text)")
+        .accessibilityValue(row.selected ? "ausgewählt" : "nicht ausgewählt")
+      if editing { editor } else { content }
+    }
+    .padding(.vertical, 4)
+    .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(hover && !editing ? Theme.surface2 : .clear).padding(.horizontal, -8))
+    .onHover { h in withAnimation(Theme.ease(0.18)) { hover = h } }
+  }
+
+  private var content: some View {
+    HStack(alignment: .top, spacing: 8) {
+      VStack(alignment: .leading, spacing: 2) {
+        Text(row.candidate.text).font(.system(size: 13)).foregroundStyle(row.selected ? Theme.text : Theme.secondary)
+          .fixedSize(horizontal: false, vertical: true)
+        Text(MeetingChatLogic.meta(row, fromCode: fromCode, today: today))
+          .font(.system(size: 12)).foregroundStyle(Theme.tertiary).fixedSize(horizontal: false, vertical: true)
+        if let w = row.warning {
+          RuhigMeta(text: w, dot: .warn, tone: Theme.secondary)
+        }
+      }
+      Spacer(minLength: 0)
+      Button("Ändern") { title = row.candidate.text; due = ""; onEdit() }
+        .buttonStyle(RuhigLinkStyle(muted: true)).opacity(hover ? 1 : 0)
+        .accessibilityLabel("\(row.candidate.text) ändern")
+    }
+  }
+
+  private var editor: some View {
+    VStack(alignment: .leading, spacing: 6) {
+      Color.clear.frame(height: 0).onAppear { if title.isEmpty { title = row.candidate.text } }
+      RuhigField(placeholder: "Aufgabe", text: $title, icon: "pencil", showsReturn: false)
+      RuhigField(placeholder: "Datum, z. B. bis Freitag (leer = bleibt)", text: $due, icon: "calendar", showsReturn: false)
+      HStack(spacing: 8) {
+        Button("Nicht meine") { onDrop() }.buttonStyle(PillButtonStyle(kind: .ghost, compact: true))
+        Spacer(minLength: 0)
+        Button("Abbrechen") { onCancel() }.buttonStyle(PillButtonStyle(kind: .secondary, compact: true))
+        Button("Übernehmen") { onSave(title, due) }.buttonStyle(PillButtonStyle(kind: .primary, compact: true))
+      }
+    }
+  }
+}

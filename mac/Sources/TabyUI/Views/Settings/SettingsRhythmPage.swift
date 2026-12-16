@@ -36,6 +36,9 @@ extension SettingsView {
       .calm(Theme.spring, value: form.meetingCompanion)
       .tabyCard()
 
+      MeetingTemplateEditor(template: $form.meetingTemplate, auto: $form.meetingTemplateAuto, notes: model.state?.notes ?? [])
+        .tabyCard()
+
       VStack(alignment: .leading, spacing: 8) {
         SectionHeader(symbol: "bell.badge", title: "Lumi fragt von selbst nach", info: "Nie während Fokus oder Terminen; Aufgaben nur in deiner Arbeitszeit. Aus: Lumi meldet sich dazu nicht von selbst.")
         PillToggle(title: "Überfällige Aufgaben", isOn: $form.overdueAsk)

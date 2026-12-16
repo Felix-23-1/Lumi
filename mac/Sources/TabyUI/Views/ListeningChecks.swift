@@ -122,7 +122,7 @@ enum ListeningChecks {
         let fake = FakeServices(sample: false)
         fake.current.meeting = ended
         let model = AppModel(services: fake, preloaded: fake.current)
-        return wrap(MeetingCardView(meeting: ended, saved: nil, onSaved: { _ in }, onDone: {}, detected: items)
+        return wrap(MeetingCardView(meeting: ended, saved: nil, onSaved: { _ in }, onDone: {})
           .padding(14).background(p.island), model)
       })
     }

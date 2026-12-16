@@ -38,15 +38,20 @@ public struct MeetingChatStart: Equatable, Sendable {
 @MainActor
 public protocol MeetingChatServices: AnyObject {
   /// Liest die Mitschrift und liefert Vorschläge; legt nichts an. Leere Mitschrift: Fehler „EMPTY“.
-  func meetingChatStart(_ id: String) async -> ToolResult<MeetingChatStart>
+  /// `forceAsk`: einmalig nachfragen, auch wenn „ohne Rückfrage“ an ist.
+  func meetingChatStart(_ id: String, forceAsk: Bool) async -> ToolResult<MeetingChatStart>
   /// Zusammenfassung nach der Vorlage (nil = gespeicherte); schreibt nichts. Ohne Modell: Fehler „NO_MODEL“.
   func meetingChatSummarize(_ id: String, template: String?) async -> ToolResult<MeetingSummaryDraft>
   /// Hängt die Zusammenfassung an die Termin-Notiz (mit Rückgängig).
   func meetingChatWriteSummary(_ id: String, text: String) async -> ToolResult<Note>
 }
 
+extension MeetingChatServices {
+  public func meetingChatStart(_ id: String) async -> ToolResult<MeetingChatStart> { await meetingChatStart(id, forceAsk: false) }
+}
+
 extension CoreServices: MeetingChatServices {
-  public func meetingChatStart(_ id: String) async -> ToolResult<MeetingChatStart> {
+  public func meetingChatStart(_ id: String, forceAsk: Bool) async -> ToolResult<MeetingChatStart> {
     guard let note = try? store.notes.get(meetingKey: id) else {
       return .failure(code: "EMPTY", error: "Zu diesem Termin gibt es noch keine Notiz.")
     }
@@ -69,7 +74,7 @@ extension CoreServices: MeetingChatServices {
       hasModel: found.hasModel, templateSections: MeetingSummary.hasTemplate(s.meetingTemplate)
         ? MeetingSummary.sections(template: s.meetingTemplate).map(\.name) : [])
     // Vorlage + „ohne Rückfrage“: sofort in die Notiz; Aufgaben bleiben trotzdem bei deinem Klick.
-    if MeetingSummary.isAuto(template: s.meetingTemplate, auto: s.meetingTemplateAuto), found.hasModel,
+    if !forceAsk, MeetingSummary.isAuto(template: s.meetingTemplate, auto: s.meetingTemplateAuto), found.hasModel,
        case .ok(let draft) = await meetingChatSummarize(id, template: nil),
        case .ok = await meetingChatWriteSummary(id, text: draft.text) {
       result.summary = draft

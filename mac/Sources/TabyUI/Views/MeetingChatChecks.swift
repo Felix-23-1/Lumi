@@ -1,0 +1,298 @@
+// Prüfungen und Snapshots für „Meeting zusammenfassen“ im Chat: Logik (Zeilen, Texte, Änderungen), Vorlage-Editor
+// und der Ablauf der Sitzung gegen FakeServices (Kern-Grenze); den echten Kern prüft TabyCore (MeetingChatChecks).
+import SwiftUI
+import TabyCore
+
+/// FakeServices als Kern-Ersatz für den Chat-Ablauf (nur Prüfungen und Vorschauen füllen die Werte).
+@MainActor enum MeetingChatFakeData {
+  static var start: ToolResult<MeetingChatStart> = .failure(code: "EMPTY", error: "In der Termin-Notiz steht noch nichts.")
+  static var summary: ToolResult<MeetingSummaryDraft> = .failure(code: "NO_MODEL", error: "Ohne Modell kann ich nicht zusammenfassen.")
+  static var written: [String] = []
+  static var forceAsk: [Bool] = []
+}
+
+extension FakeServices: MeetingChatServices {
+  public func meetingChatStart(_ id: String, forceAsk: Bool) async -> ToolResult<MeetingChatStart> {
+    MeetingChatFakeData.forceAsk.append(forceAsk)
+    return MeetingChatFakeData.start
+  }
+  public func meetingChatSummarize(_ id: String, template: String?) async -> ToolResult<MeetingSummaryDraft> { MeetingChatFakeData.summary }
+  public func meetingChatWriteSummary(_ id: String, text: String) async -> ToolResult<Note> {
+    MeetingChatFakeData.written.append(text)
+    return .ok(Note(id: "n", title: "T", content: text, createdAt: "", updatedAt: ""))
+  }
+}
+
+enum MeetingChatUIChecks {
+  static let title = "Angebot Müller GmbH"
+  static let own1 = ActionCandidate(id: "a", text: "Angebot an Müller schicken", owner: "ich", due: "2026-10-16", confidence: .clear,
+                                    evidence: "ich schicke bis Freitag das Angebot", atSeconds: 761)
+  static let own2 = ActionCandidate(id: "b", text: "Abnahme-Termin vorschlagen", owner: "ich", due: "2026-10-19", confidence: .clear,
+                                    evidence: "Lass uns nächsten Montag abnehmen", atSeconds: 1815)
+  static let unclear = ActionCandidate(id: "c", text: "Über Q2-Budget reden", owner: nil, due: nil, confidence: .guess,
+                                       evidence: "Wir sollten mal über Q2 reden", atSeconds: 1623)
+  static let anna = ActionCandidate(id: "d", text: "Folie 3 mit neuen Preisen", owner: "Anna", due: "2026-10-14", confidence: .clear,
+                                    evidence: "Anna, passt du Folie 3 an?", atSeconds: 1267)
+
+  static func settings(vacation: Bool = true) -> TabySettings {
+    var s = TabySettings.defaults
+    if vacation { s.freeDays.vacations = ["2026-10-19..2026-10-23"] }
+    return s
+  }
+
+  static func start(own: [ActionCandidate] = [own1, unclear, own2], others: [ActionCandidate] = [anna], fromCode: Bool = false,
+                    hasModel: Bool = true, lines: Int = 146) -> MeetingChatStart {
+    MeetingChatStart(title: title, lineCount: lines, minutes: 38, own: own, others: others, fromCode: fromCode, hasModel: hasModel)
+  }
+
+  static let draft = MeetingSummaryDraft(text: "### Kurz\n- Müller will das Angebot in zwei Varianten.\n- Start im Januar, Preis bleibt offen.\n\n### Entscheidungen\n- Zwei Varianten: Basis und Plus\n- Projektstart 11. Januar\n\n### Offene Fragen\n- Wer gibt das Q2-Budget frei?\n\n### Aufgaben\n- Angebot an Müller schicken\n- Folie 3 mit neuen Preisen")
+
+  @MainActor static var cases: [CheckCase] {
+    [
+      CheckCase("Meeting im Chat: nur klare eigene Zusagen vorgewählt, unklare und Vermutungen nicht") {
+        let rows = MeetingChatLogic.rows(start(), settings: settings())
+        try expectEqual(rows.map(\.selected), [true, false, true])
+        try expectEqual(MeetingChatLogic.selectedCount(rows), 2)
+        try expectEqual(MeetingChatLogic.createLabel(2), "2 Aufgaben anlegen")
+        try expectEqual(MeetingChatLogic.createLabel(1), "1 Aufgabe anlegen")
+        try expectEqual(MeetingChatLogic.createLabel(0), "Aufgaben anlegen")
+        try expect(rows[1].unclear, "Zuständig unklar")
+      },
+
+      CheckCase("Meeting im Chat: Zeile mit Zitat, [mm:ss], Zuständigem und Datum; Urlaub und Konflikt vom Code") {
+        let rows = MeetingChatLogic.rows(start(), settings: settings())
+        let meta = MeetingChatLogic.meta(rows[0], fromCode: false, today: "2026-10-11").replacingOccurrences(of: "\u{00A0}", with: " ")
+        try expectEqual(meta, "„ich schicke bis Freitag das Angebot“ · [12:41] · Ich · Fr. 16. Okt.")
+        try expectEqual(rows[0].warning, nil)
+        try expectEqual(rows[2].warning, "Urlaub")
+        let steps = MeetingChatLogic.startSteps(start(), rows: rows)
+        try expect(steps.contains { $0.text == "Mitschrift gelesen: 146 Zeilen, 38 Min" }, steps.map(\.text).joined(separator: "|"))
+        try expect(steps.contains { $0.kind == .warn && $0.text.contains("Urlaub") }, "Konfliktzeile")
+        let unclearMeta = MeetingChatLogic.meta(rows[1], fromCode: false, today: "2026-10-11")
+        try expect(unclearMeta.contains("Zuständig unklar") && unclearMeta.contains("klingt nach offener Frage"), unclearMeta)
+      },
+
+      CheckCase("Meeting im Chat: Aufgaben anderer stehen nur als Hinweis, nie in der Liste") {
+        let s = start()
+        let rows = MeetingChatLogic.rows(s, settings: settings())
+        try expect(!rows.contains { $0.candidate.owner == "Anna" }, "Anna nicht in der Liste")
+        try expectEqual(MeetingChatLogic.othersLine(s.others), "Für andere, wird nicht angelegt: Anna – Folie 3 mit neuen Preisen")
+        try expectEqual(MeetingChatLogic.othersLine([]), nil)
+        try expectEqual(MeetingChatLogic.talkOnly(lineCount: 146, rows: rows, others: 1), 142)
+      },
+
+      CheckCase("Meeting im Chat: ehrlich ohne Modell und ohne Treffer") {
+        let noModel = start(own: [own1], fromCode: true, hasModel: false)
+        try expect(MeetingChatLogic.lead(noModel, rows: MeetingChatLogic.rows(noModel, settings: settings())).hasPrefix("Ohne Modell kann ich nicht zusammenfassen."), "Hinweis")
+        let rows = MeetingChatLogic.rows(noModel, settings: settings())
+        try expect(MeetingChatLogic.meta(rows[0], fromCode: true, today: "2026-10-11").contains("Auslöser „ich schicke“, „bis Freitag“"), MeetingChatLogic.meta(rows[0], fromCode: true, today: ""))
+        try expect(MeetingChatLogic.startSteps(noModel, rows: rows).contains { $0.kind == .err && $0.text == "Kein Modell erreichbar" }, "Fehlerzeile")
+        let none = start(own: [], others: [])
+        try expectEqual(MeetingChatLogic.lead(none, rows: []), "Ich habe keine Aufgabe von dir gefunden.")
+      },
+
+      CheckCase("Meeting im Chat: Ändern setzt Titel und Datum neu (Parser), prüft Urlaub neu und macht die Zeile zu deiner") {
+        let rows = MeetingChatLogic.rows(start(), settings: settings())
+        let e = MeetingChatLogic.edited(rows[1], title: "Q2-Budget klären", dueText: "bis Montag", now: "2026-10-11T09:00", settings: settings())
+        try expectEqual(e.candidate.text, "Q2-Budget klären")
+        try expectEqual(e.candidate.due, "2026-10-12")
+        try expectEqual(e.candidate.owner, "ich")
+        try expectEqual(e.warning, nil)
+        let vac = MeetingChatLogic.edited(rows[1], title: "", dueText: "20.10.2026", now: "2026-10-11T09:00", settings: settings())
+        try expectEqual(vac.candidate.text, "Über Q2-Budget reden", "leerer Titel ändert nichts")
+        try expectEqual(vac.warning, "Urlaub")
+        let same = MeetingChatLogic.edited(rows[0], title: "", dueText: "irgendwann", now: "2026-10-11T09:00", settings: settings())
+        try expectEqual(same.candidate.due, "2026-10-16", "nicht verstandenes Datum bleibt")
+      },
+
+      CheckCase("Meeting im Chat: Zusammenfassung in Abschnitte, Vorlage-Zeile") {
+        let secs = MeetingChatLogic.sections(draft)
+        try expectEqual(secs.map(\.heading), ["Kurz", "Entscheidungen", "Offene Fragen", "Aufgaben"])
+        try expectEqual(secs[1].items, ["Zwei Varianten: Basis und Plus", "Projektstart 11. Januar"])
+        try expectEqual(MeetingChatLogic.templateLine(["Kurz", "Risiken"]), "Nach deiner Vorlage: Kurz · Risiken")
+        try expectEqual(MeetingChatLogic.templateLine([]), nil)
+        try expectEqual(MeetingChatLogic.writtenText(now: "2026-10-11T14:41"), "In die Termin-Notiz übernommen · 14:41")
+      },
+
+      CheckCase("Vorlage-Editor: ziehen, umbenennen (nicht doppelt), entfernen (einer bleibt), hinzufügen, Standard") {
+        typealias L = MeetingTemplateLogic
+        let base = MeetingSummary.defaultSections
+        try expectEqual(L.move(base, from: 3, to: 0).map(\.name), ["Aufgaben", "Kurz", "Entscheidungen", "Offene Fragen"])
+        try expectEqual(L.rename(base, at: 0, to: "Überblick").first?.name, "Überblick")
+        try expectEqual(L.rename(base, at: 0, to: "entscheidungen").first?.name, "Kurz", "Dublette abgelehnt")
+        try expectEqual(L.remove(base, at: 1).map(\.name), ["Kurz", "Offene Fragen", "Aufgaben"])
+        try expectEqual(L.remove([MeetingSummary.Section(name: "Kurz")], at: 0).count, 1)
+        try expectEqual(L.add(base, name: "Risiken").last?.name, "Risiken")
+        try expectEqual(L.add(base, name: "  ").count, 4)
+        try expectEqual(L.add(base, name: "kurz").count, 4)
+        try expectEqual(MeetingSummary.template(from: L.move(L.move(base, from: 3, to: 0), from: 0, to: 3)), "", "zurückgezogen = Standard")
+        try expect(MeetingTemplateLogic.autoText(false).hasPrefix("Aus:") && MeetingTemplateLogic.autoText(true).hasPrefix("An:"), "Satz")
+      },
+
+      CheckCase("Vorlage-Editor: Vorschau nimmt die letzte Zusammenfassung, fehlende Abschnitte bleiben leer") {
+        let old = Note(id: "1", title: "Alt – Agenda", content: "## Zusammenfassung\n### Kurz\n- alt\n", createdAt: "", updatedAt: "2026-10-01T10:00", meetingKey: "a")
+        let new = Note(id: "2", title: "Müller – Agenda", content: "## Zusammenfassung\n### Kurz\n- Erster\n- Zweiter\n- Dritter\n\n### Entscheidungen\n- Start Januar\n", createdAt: "", updatedAt: "2026-10-05T10:00", meetingKey: "b")
+        let p = MeetingTemplateLogic.preview(sections: [.init(name: "Kurz"), .init(name: "Risiken")], notes: [old, new])
+        try expectEqual(p?.title, "Müller")
+        try expectEqual(p?.rows.first?.items, ["Erster", "Zweiter"])
+        try expectEqual(p?.rows.last?.items, [])
+        try expect(MeetingTemplateLogic.preview(sections: [], notes: []) == nil, "ohne Meeting keine Vorschau")
+      },
+
+      CheckCase("Sitzung: Knopf öffnet den Chat, Mitschrift lesen, nichts angelegt bis zum Klick; Anlegen, Zusammenfassung, Notiz") {
+        let fake = FakeServices(sample: false)
+        let model = AppModel(services: fake, preloaded: fake.current)
+        var opened: TabyTab?
+        model.onOpenTab = { opened = $0 }
+        MeetingChatFakeData.start = .ok(start())
+        MeetingChatFakeData.summary = .ok(draft)
+        MeetingChatFakeData.written = []
+        let s = MeetingChatSession()
+        s.begin(meetingId: "m1", title: title, now: "2026-10-11T09:00", model: model)
+        try expectEqual(opened, .chat)
+        try expectEqual(s.phase, .loading)
+        await s.settled()
+        try expectEqual(s.phase, .asking)
+        try expectEqual(s.rows.count, 3)
+        try expectEqual(fake.current.tasks.count, 0, "nichts angelegt vor dem Klick")
+        s.toggle("c")
+        s.createTasks(model: model)
+        await s.settled()
+        try expectEqual(s.phase, .summary)
+        try expectEqual(fake.current.tasks.map(\.title), ["Angebot an Müller schicken", "Über Q2-Budget reden", "Abnahme-Termin vorschlagen"])
+        try expect(s.steps.contains { $0.text == "3 Aufgaben angelegt" && $0.undoCount == 3 }, s.steps.map(\.text).joined(separator: "|"))
+        try expect(s.summary != nil && !s.noteWritten, "Zusammenfassung steht im Chat, Notiz noch nicht")
+        try expectEqual(MeetingChatFakeData.written.count, 0, "Notiz erst nach „In die Notiz übernehmen“")
+        s.writeNote(model: model)
+        await s.settled()
+        try expect(s.noteWritten && MeetingChatFakeData.written == [draft.text], "Notiz geschrieben")
+        let last = try expectNotNil(s.steps.last)
+        try expect(s.undoable(last) && !s.undoable(s.steps.first { $0.id == "made" }!), "nur die jüngste Zeile bietet Rückgängig")
+      },
+
+      CheckCase("Sitzung: „Nur Zusammenfassung“ legt nichts an; ohne Modell ehrlicher Fehler und Wiederholen") {
+        let fake = FakeServices(sample: false)
+        let model = AppModel(services: fake, preloaded: fake.current)
+        MeetingChatFakeData.start = .ok(start(own: [own1], hasModel: false, lines: 1))
+        MeetingChatFakeData.summary = .failure(code: "NO_MODEL", error: "Ohne Modell kann ich nicht zusammenfassen.")
+        let s = MeetingChatSession()
+        s.begin(meetingId: "m1", title: title, now: "2026-10-11T09:00", model: model)
+        await s.settled()
+        s.summarizeOnly(model: model)
+        await s.settled()
+        try expectEqual(s.phase, .summary)
+        try expectEqual(s.summaryError, "Ohne Modell kann ich nicht zusammenfassen.")
+        try expectEqual(fake.current.tasks.count, 0)
+        MeetingChatFakeData.summary = .ok(draft)
+        s.retrySummary(model: model)
+        await s.settled()
+        try expect(s.summary != nil && s.summaryError == nil, "Wiederholen klappt")
+      },
+
+      CheckCase("Sitzung: leere Mitschrift zeigt den Hinweis; „Diesmal nachfragen“ reicht forceAsk durch; Auto schreibt schon geschrieben") {
+        let fake = FakeServices(sample: false)
+        let model = AppModel(services: fake, preloaded: fake.current)
+        MeetingChatFakeData.start = .failure(code: "EMPTY", error: "In der Termin-Notiz steht noch nichts.")
+        let s = MeetingChatSession()
+        s.begin(meetingId: "m1", title: title, now: "2026-10-11T09:00", model: model)
+        await s.settled()
+        try expectEqual(s.phase, .empty("In der Termin-Notiz steht noch nichts."))
+        var auto = start()
+        auto.summary = draft; auto.summaryWritten = true; auto.templateSections = ["Kurz", "Entscheidungen"]
+        MeetingChatFakeData.start = .ok(auto)
+        MeetingChatFakeData.forceAsk = []
+        s.begin(meetingId: "m1", title: title, now: "2026-10-11T14:41", forceAsk: true, model: model)
+        await s.settled()
+        try expectEqual(MeetingChatFakeData.forceAsk, [true])
+        try expectEqual(s.phase, .summary)
+        try expect(s.noteWritten && s.noteWrittenAt == "2026-10-11T14:41", "Notiz schon geschrieben")
+        try expect(s.steps.contains { $0.id == "note" && $0.undoCount == 1 }, "Rückgängig an der Notiz-Zeile")
+        try expectEqual(fake.current.tasks.count, 0, "auch mit Vorlage keine Aufgabe ohne Klick")
+      },
+    ]
+  }
+
+  // MARK: Snapshots
+
+  @MainActor private static func wrap<V: View>(_ v: V, _ model: AppModel) -> AnyView {
+    AnyView(v.environmentObject(model).tabyNow(ViewChecks.now).environment(\.tabySnapshot, true))
+  }
+
+  @MainActor private static func card(_ phase: MeetingChatSession.Phase, start s: MeetingChatStart? = start(),
+                                      rows: [MeetingChatLogic.Row]? = nil, steps: [MeetingChatLogic.Step]? = nil,
+                                      summary: MeetingSummaryDraft? = nil, written: Bool = false, error: String? = nil,
+                                      editing: String? = nil, height: CGFloat = 520) -> AnyView {
+    let fake = FakeServices(sample: false)
+    let model = AppModel(services: fake, preloaded: fake.current)
+    let session = MeetingChatSession()
+    let r = rows ?? s.map { MeetingChatLogic.rows($0, settings: settings()) } ?? []
+    session.preview(title: title, phase: phase, start: s, rows: r, steps: steps ?? s.map { MeetingChatLogic.startSteps($0, rows: r) } ?? [],
+                    summary: summary, noteWritten: written, noteWrittenAt: "2026-10-11T14:41", summaryError: error)
+    session.editing = editing
+    return wrap(MeetingChatCard(session: session).padding(14).frame(width: TabLayout.contentWidth, alignment: .topLeading)
+      .background(Theme.palette.island), model)
+  }
+
+  /// Die Karte nach dem Meeting (Mockup 1a ohne, 1b mit Vorlage und „ohne Rückfrage“).
+  @MainActor private static func endedCard(template: Bool) -> AnyView {
+    let meeting = MeetingBrief(id: "m1", phase: .ended, title: title, start: "2026-10-11T14:00", end: "2026-10-11T14:38", prepNoteId: "n-9")
+    let fake = FakeServices(sample: false)
+    fake.current.meeting = meeting
+    if template {
+      fake.current.settings.meetingTemplate = "Kurz\nEntscheidungen\nOffene Fragen\nAufgaben"
+      fake.current.settings.meetingTemplateAuto = true
+    }
+    let model = AppModel(services: fake, preloaded: fake.current)
+    return wrap(MeetingCardView(meeting: meeting, saved: nil, onSaved: { _ in }, onDone: {}).padding(14)
+      .background(Theme.palette.island), model)
+  }
+
+  @MainActor static var snapshots: [SnapshotSpec] {
+    let size = CGSize(width: TabLayout.contentWidth, height: 520)
+    return [
+      SnapshotSpec("meeting-chat-ask", size: size) { card(.asking) },
+      SnapshotSpec("meeting-chat-ask-edit", size: size) { card(.asking, editing: "c") },
+      SnapshotSpec("meeting-chat-ask-nomodel", size: size) {
+        let s = start(own: [own1, unclear], others: [], fromCode: true, hasModel: false)
+        return card(.asking, start: s)
+      },
+      SnapshotSpec("meeting-chat-summary", size: CGSize(width: TabLayout.contentWidth, height: 560)) {
+        var steps = MeetingChatLogic.startSteps(start(), rows: [])
+        steps.append(.init(id: "made", kind: .ok, text: "2 Aufgaben angelegt", undoCount: 2))
+        return card(.summary, rows: [], steps: steps, summary: draft)
+      },
+      SnapshotSpec("meeting-chat-summary-written", size: CGSize(width: TabLayout.contentWidth, height: 560)) {
+        var steps = [MeetingChatLogic.linesStep(start())]
+        steps.append(.init(id: "sum", kind: .ok, text: "Zusammengefasst"))
+        steps.append(.init(id: "note", kind: .ok, text: "In die Termin-Notiz geschrieben", undoCount: 1))
+        return card(.summary, rows: [], steps: steps, summary: draft, written: true)
+      },
+      SnapshotSpec("meeting-chat-auto", size: CGSize(width: TabLayout.contentWidth, height: 600)) {
+        var s = start()
+        s.templateSections = ["Kurz", "Entscheidungen", "Offene Fragen", "Aufgaben"]
+        let rows = MeetingChatLogic.rows(s, settings: settings())
+        let steps = [MeetingChatLogic.linesStep(s),
+                     MeetingChatLogic.Step(id: "tpl", kind: .ok, text: "Nach deiner Vorlage zusammengefasst: 4 Abschnitte"),
+                     MeetingChatLogic.Step(id: "note", kind: .ok, text: "In die Termin-Notiz geschrieben", undoCount: 1)]
+        return card(.summary, start: s, rows: rows, steps: steps, summary: draft, written: true)
+      },
+      SnapshotSpec("meeting-chat-empty", size: CGSize(width: TabLayout.contentWidth, height: 200)) {
+        card(.empty("In der Termin-Notiz steht noch nichts."), start: nil, steps: [])
+      },
+      SnapshotSpec("meeting-chat-nomodel-summary", size: CGSize(width: TabLayout.contentWidth, height: 260)) {
+        let s = start(own: [], others: [], hasModel: false)
+        return card(.summary, start: s, rows: [], steps: [MeetingChatLogic.linesStep(s), .init(id: "nomodel", kind: .err, text: "Kein Modell erreichbar")],
+                    error: "Ohne Modell kann ich nicht zusammenfassen.")
+      },
+      SnapshotSpec("meeting-card-ended", size: CGSize(width: TabLayout.contentWidth, height: 190)) { endedCard(template: false) },
+      SnapshotSpec("meeting-card-ended-template", size: CGSize(width: TabLayout.contentWidth, height: 190)) { endedCard(template: true) },
+      SnapshotSpec("meeting-template-editor", size: CGSize(width: TabLayout.contentWidth, height: 520)) {
+        let fake = FakeServices(sample: false)
+        let model = AppModel(services: fake, preloaded: fake.current)
+        let note = Note(id: "n", title: "Angebot Müller GmbH – Agenda", content: "## Zusammenfassung\n" + draft.text, createdAt: "", updatedAt: "2026-10-10T10:00", meetingKey: "k")
+        return wrap(MeetingTemplateEditor(template: .constant("Kurz | 2 Sätze\nEntscheidungen | Beschlossenes\nRisiken"), auto: .constant(true), notes: [note])
+          .padding(14).frame(width: TabLayout.contentWidth).background(Theme.palette.island), model)
+      },
+    ]
+  }
+}

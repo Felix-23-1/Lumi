@@ -10,6 +10,8 @@ struct ChatView: View {
   @EnvironmentObject private var model: AppModel
   @StateObject private var chat: ChatController
   @ObservedObject private var voice = VoiceChat.shared
+  /// „Meeting zusammenfassen“: Lumi fragt hier, was Aufgaben sind (Karte unter dem Verlauf).
+  @ObservedObject private var meetingChat = MeetingChatSession.shared
   @State private var focusTick = 0
   @State private var showMore = false
   @FocusState private var inputFocused: Bool
@@ -55,6 +57,7 @@ struct ChatView: View {
   ]
 
   private static let bottomId = "chat-bottom"
+  private static let meetingId = "chat-meeting"
 
   private var display: [DisplayMessage] {
     var d = ChatLogic.display(state.messages, rows: true, running: chat.thinking, pending: state.pendingConfirmations,
@@ -264,7 +267,7 @@ struct ChatView: View {
     ScrollViewReader { proxy in
       CappedScroll(maxHeight: 252) {
         VStack(alignment: .leading, spacing: 8) {
-          if display.isEmpty && !chat.thinking {
+          if display.isEmpty && !chat.thinking && !meetingChat.active {
             VStack(alignment: .leading, spacing: 6) {
               // Die Figur begrüßt groß; ab der ersten Nachricht sitzt sie klein in der Eingabe.
               HStack(spacing: 12) {
@@ -303,6 +306,9 @@ struct ChatView: View {
             bubble(m).id(m.id)
               .transition(.asymmetric(insertion: .move(edge: .bottom).combined(with: .opacity), removal: .opacity))
           }
+          if meetingChat.active {
+            MeetingChatCard(session: meetingChat).id(Self.meetingId).transition(.opacity)
+          }
           if chat.thinking && chat.partialText == nil && !(display.last { !$0.queued }?.row.map { $0.phase == .running || $0.phase == .waiting } ?? false) {
             HStack(spacing: 8) {
               TypingDots()
@@ -322,6 +328,8 @@ struct ChatView: View {
       .defaultScrollAnchor(.bottom)
       .onChange(of: display.count) { _, _ in scrollToEnd(proxy) }
       .onChange(of: chat.thinking) { _, _ in scrollToEnd(proxy) }
+      // Neue Vorschlagsliste: oben anfangen zu lesen, nicht bei den Knöpfen.
+      .onChange(of: meetingChat.phase) { _, _ in withAnimation(Theme.spring) { proxy.scrollTo(Self.meetingId, anchor: .top) } }
       .onChange(of: chat.partialText) { _, _ in scrollToEnd(proxy, animated: false) }
       .onAppear { DispatchQueue.main.async { scrollToEnd(proxy, animated: false) } }
     }

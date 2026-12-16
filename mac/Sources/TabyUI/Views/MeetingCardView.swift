@@ -26,12 +26,8 @@ struct MeetingCardView: View {
   @State private var query = ""
   @State private var picked: MeetingPrepLogic.Selection
   @State private var prepError: String?
-  /// Einwilligung zum Mitschreiben bzw. Aufgaben-Prüfung nach dem Termin sind offen.
+  /// Einwilligung zum Mitschreiben nach dem Termin ist offen.
   @State private var listenOpen = false
-  @State private var reviewOpen = false
-  /// Nachher-Karte: erkannte Aufgaben aus der Mitschrift (nil = noch nicht geprüft), und ob sie schon angelegt sind.
-  @State private var detected: [ActionCandidate]?
-  @State private var detectedDone: String?
   /// Zählt die Änderungen an „Noch im Meeting“, damit die Karte neu zeichnet.
   @State private var liveTick = 0
   /// Ablage für „Noch im Meeting“ (in Prüfungen eine eigene Suite).
@@ -39,9 +35,7 @@ struct MeetingCardView: View {
 
   /// `prepOpen`/`prepMore`: Auswahl gleich offen (Snapshots/Prüfungen).
   init(meeting: MeetingBrief, saved: String?, onSaved: @escaping (String) -> Void, onDone: @escaping () -> Void,
-       prepOpen: Bool = false, prepMore: Bool = false, listenOpen: Bool = false, defaults: UserDefaults = .standard,
-       detected: [ActionCandidate]? = nil) {
-    _detected = State(initialValue: detected)
+       prepOpen: Bool = false, prepMore: Bool = false, listenOpen: Bool = false, defaults: UserDefaults = .standard) {
     self.meeting = meeting; self.saved = saved; self.onSaved = onSaved; self.onDone = onDone; self.defaults = defaults
     _showPrep = State(initialValue: prepOpen)
     _listenOpen = State(initialValue: listenOpen)
@@ -215,9 +209,7 @@ struct MeetingCardView: View {
 
   private var ended: some View {
     VStack(alignment: .leading, spacing: 10) {
-      if reviewOpen {
-        ListeningReviewView(meeting: meeting, onClose: { reviewOpen = false })
-      } else if isRunning {
+      if isRunning {
         runningContent
       } else {
         endedContent
@@ -284,60 +276,11 @@ struct MeetingCardView: View {
       } else {
         notesEnd
       }
-      detectedRow
       followUpRow
-      reviewRow
-    }
-    .task { await detectActions() }
-  }
-
-  /// „3 Aufgaben erkannt“ mit Zitat und „Anlegen“; angelegt wird erst nach dem Klick.
-  @ViewBuilder private var detectedRow: some View {
-    if let detectedDone {
-      Label(detectedDone, systemImage: "checkmark.circle")
-        .font(.system(size: 12)).foregroundStyle(Theme.accent)
-    } else if let items = detected, let title = ListeningLogic.detectedTitle(items) {
-      VStack(alignment: .leading, spacing: 6) {
-        RuhigCap(text: title, count: nil)
-        if let quote = ListeningLogic.detectedQuote(items) {
-          Text(quote).font(.system(size: 12)).foregroundStyle(Theme.secondary).lineLimit(2)
-        }
-        HStack(spacing: 8) {
-          Button("Anlegen") { acceptDetected(items) }
-            .buttonStyle(PillButtonStyle(kind: .primary, compact: true))
-          Button("Ansehen") { reviewOpen = true }
-            .buttonStyle(PillButtonStyle(kind: .secondary, compact: true))
-          Spacer(minLength: 0)
-        }
-      }
     }
   }
 
-  private func detectActions() async {
-    guard detected == nil, meeting.prepNoteId != nil else { return }
-    let r = await model.services.extractMeetingActions(meeting.id)
-    detected = r.value ?? []
-  }
-
-  private func acceptDetected(_ items: [ActionCandidate]) {
-    busy = true
-    Task {
-      let r = await ViewActions.acceptListenActions(model, meeting.id, ListeningLogic.chosen(items, ListeningLogic.preselected(items)))
-      busy = false
-      if r.error == nil { detectedDone = r.count == 1 ? "1 Aufgabe angelegt" : "\(r.count) Aufgaben angelegt" }
-    }
-  }
-
-  /// Aufgaben aus der Mitschrift prüfen: Vorschläge abhaken, dann anlegen.
-  private var reviewRow: some View {
-    HStack(spacing: 8) {
-      Button("Aufgaben prüfen") { reviewOpen = true }
-        .buttonStyle(PillButtonStyle(kind: .secondary, compact: true))
-      Spacer(minLength: 0)
-    }
-  }
-
-  /// Mit Termin-Notiz: Zusammenfassung aus der Mitschrift erstellen (Aufgaben werden angelegt).
+  /// Mit Termin-Notiz: „Meeting zusammenfassen“ schaltet in den Chat, dort fragt Lumi, was Aufgaben sind.
   private func preparedEnd(_ noteId: String) -> some View {
     VStack(alignment: .leading, spacing: 10) {
       if let saved {
@@ -353,7 +296,7 @@ struct MeetingCardView: View {
       }
       HStack(spacing: 8) {
         if saved == nil {
-          Button("Zusammenfassung erstellen") { summarize() }
+          Button("Meeting zusammenfassen") { startChat() }
             .buttonStyle(PillButtonStyle(kind: .primary, compact: true))
         } else {
           Button("Fertig") { onDone() }
@@ -363,6 +306,23 @@ struct MeetingCardView: View {
         Button("Notiz öffnen") { openNote(noteId) }
           .buttonStyle(PillButtonStyle(kind: .secondary, compact: true))
       }
+      if saved == nil { summaryHint }
+    }
+  }
+
+  /// Ein Satz sagt vorher, was passiert: Lumi fragt nach, oder fasst nach deiner Vorlage zusammen.
+  @ViewBuilder private var summaryHint: some View {
+    let s = model.state?.settings
+    if let s, MeetingSummary.isAuto(template: s.meetingTemplate, auto: s.meetingTemplateAuto) {
+      HStack(spacing: 4) {
+        Text("Nach deiner Vorlage · \(MeetingSummary.sections(template: s.meetingTemplate).count) Abschnitte")
+          .font(.system(size: 11)).foregroundStyle(Theme.tertiary).lineLimit(1)
+        Button("Vorlage ändern") { SettingsPage.requested = .rhythm; model.onDetach?(.settings) }.buttonStyle(RuhigLinkStyle())
+        Button("Diesmal nachfragen") { startChat(forceAsk: true) }.buttonStyle(RuhigLinkStyle(muted: true))
+      }
+    } else {
+      Text("Lumi fragt im Chat, was davon Aufgaben sind. Angelegt wird erst nach deinem Klick.")
+        .font(.system(size: 11)).foregroundStyle(Theme.tertiary)
     }
   }
 
@@ -470,18 +430,9 @@ struct MeetingCardView: View {
     }
   }
 
-  private func summarize() {
-    busy = true
-    error = nil
-    Task {
-      let r = await ViewActions.summarizeMeeting(model, meeting.id)
-      busy = false
-      if let e = r.error {
-        error = e
-      } else {
-        onSaved(MeetingPrepLogic.summaryText(taskCount: r.tasks))
-      }
-    }
+  /// Chat öffnen; dort liest Lumi die Mitschrift und fragt. Die Karte bleibt, bis du im Chat „Fertig“ sagst.
+  private func startChat(forceAsk: Bool = false) {
+    MeetingChatSession.shared.begin(meetingId: meeting.id, title: meeting.title, now: now, forceAsk: forceAsk, model: model)
   }
 
   private func draftFollowUp() {

@@ -138,6 +138,10 @@ extension CoreServices {
     case "cancel_job":
       let t = (try? store.jobs.get(id))??.name
       return t.map { "Auftrag „\($0)“ stoppen" } ?? "Auftrag stoppen"
+    case "add_trigger":
+      let rule = args.objectValue.flatMap { try? ToolArgs($0).jobRule() }
+      let prompt = (args["prompt"]?.stringValue ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+      return "Auslöser anlegen: \(rule.map(EventTriggers.ruleText) ?? "Ereignis") · \(prompt.isEmpty ? "nur melden" : "„\(prompt.prefix(120))“")"
     case "save_vault_note":
       // Der Name und der Ordner sind die, die tatsächlich geschrieben werden.
       let file = MarkdownVault.safeFileName(args["title"]?.stringValue ?? "")

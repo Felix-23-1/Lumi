@@ -37,6 +37,7 @@ enum AuditSummary {
     "remember_fact": "Fakt gemerkt", "forget_fact": "Fakt vergessen",
     "send_message": "Nachricht gesendet", "send_mail": "Mail gesendet", "draft_reply": "Mail-Entwurf geöffnet",
     "mark_inbox_done": "Eingang erledigt", "cancel_job": "Auftrag abgebrochen",
+    "add_trigger": "Auslöser angelegt", "job_event_run": "Auftrag ausgelöst",
     "move_event": "Termin verschoben", "delete_event": "Termin gelöscht",
     "memory_save": "Gemerkt", "memory_forget": "Vergessen",
     "save_skill": "Skill gemerkt", "update_skill": "Skill aktualisiert",

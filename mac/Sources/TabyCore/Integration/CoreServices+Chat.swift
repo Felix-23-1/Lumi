@@ -149,6 +149,8 @@ extension CoreServices {
           // Webhook und Telegram laufen nie ohne Bestätigung in der Insel.
           return await self.confirmCard(name, argsJson, def: defsByName[name], interactive: interactive)
         }
+        // Auslöser entstehen nur aus den eigenen Worten des Nutzers, nie aus Mail, Web oder fremden Notizen.
+        if name == "add_trigger", taint.foreign { return ToolJSON.failure(code: "FOREIGN_SOURCE", error: CoreServices.triggerForeignRefusal).jsonString() }
         if ToolRegistry.confirmationRequired.contains(name), let self {
           return await self.confirmCard(name, argsJson, def: defsByName[name], interactive: interactive)
         }

@@ -135,7 +135,33 @@ public struct ToolArgs: Equatable, Sendable {
     }
   }
 
-  /// Validiert die JobRule-Union ({type:"daily"|"weekly"|"once", …}).
+  private func optionalText(_ key: String, max: Int) throws -> String? {
+    guard let t = try optionalString(key)?.trimmingCharacters(in: .whitespacesAndNewlines), !t.isEmpty else { return nil }
+    guard t.count <= max else { throw ToolValidationError("\"\(key)\" darf höchstens \(max) Zeichen haben") }
+    return t
+  }
+
+  private func optionalInt(_ key: String, _ range: ClosedRange<Int>, default def: Int) throws -> Int {
+    guard let v = present(key) else { return def }
+    guard case .number(let n) = v, n.rounded() == n, range.contains(Int(n)) else {
+      throw ToolValidationError("\"\(key)\" muss eine ganze Zahl von \(range.lowerBound) bis \(range.upperBound) sein")
+    }
+    return Int(n)
+  }
+
+  /// Ordner: absolut (oder ~), nach Auflösen von Verknüpfungen unter dem Home-Ordner.
+  private func requireHomeFolder(_ key: String) throws -> String {
+    let raw = try requireString(key).trimmingCharacters(in: .whitespacesAndNewlines)
+    let expanded = (raw as NSString).expandingTildeInPath
+    guard expanded.hasPrefix("/") else { throw ToolValidationError("\"\(key)\" muss ein absoluter Pfad sein") }
+    let url = URL(fileURLWithPath: expanded).standardizedFileURL
+    let home = URL(fileURLWithPath: NSHomeDirectory()).resolvingSymlinksInPath().path
+    let real = url.resolvingSymlinksInPath().path
+    guard real.hasPrefix(home + "/") else { throw ToolValidationError("\"\(key)\" muss ein Ordner in deinem Benutzerordner sein") }
+    return url.path
+  }
+
+  /// Validiert die JobRule-Union (Zeit: daily/weekly/once; Ereignis: mail, event_start, event_end, folder, focus, web).
   public func jobRule(_ key: String = "rule") throws -> JobRule {
     guard case .object(let o)? = raw[key] else { throw ToolValidationError("\"\(key)\" muss ein Objekt sein") }
     let rule = ToolArgs(o)
@@ -143,7 +169,27 @@ public struct ToolArgs: Equatable, Sendable {
     case "daily": return .daily(time: try rule.requireTime("time"))
     case "weekly": return .weekly(days: try rule.requireWeekdays("days"), time: try rule.requireTime("time"))
     case "once": return .once(at: try rule.requireLocalDateTime("at"))
-    default: throw ToolValidationError("\"\(key).type\" muss \"daily\", \"weekly\" oder \"once\" sein")
+    case "mail":
+      let from = try rule.optionalText("from", max: 100), subject = try rule.optionalText("subject", max: 100)
+      guard from != nil || subject != nil else { throw ToolValidationError("Mail-Auslöser braucht \"from\" oder \"subject\"") }
+      return .mail(from: from, subject: subject)
+    case "event_start":
+      return .eventStart(title: try rule.optionalText("title", max: 100),
+                         minutesBefore: try rule.optionalInt("minutes_before", 0...120, default: 0))
+    case "event_end": return .eventEnd(title: try rule.optionalText("title", max: 100))
+    case "folder": return .folder(path: try rule.requireHomeFolder("path"))
+    case "focus":
+      guard let started = try rule.optionalBool("started") else { throw ToolValidationError("\"started\" fehlt") }
+      return .focus(started: started)
+    case "web":
+      let url = try rule.requireString("url").trimmingCharacters(in: .whitespacesAndNewlines)
+      guard let u = URL(string: url), u.scheme == "https", let host = u.host, !host.isEmpty else {
+        throw ToolValidationError("\"url\" muss eine https-Adresse sein")
+      }
+      return .web(url: url, contains: try rule.optionalText("contains", max: 100),
+                  intervalMinutes: try rule.optionalInt("interval", 30...1440, default: 60))
+    default:
+      throw ToolValidationError("\"\(key).type\" muss \"daily\", \"weekly\", \"once\", \"mail\", \"event_start\", \"event_end\", \"folder\", \"focus\" oder \"web\" sein")
     }
   }
 }

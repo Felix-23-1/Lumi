@@ -348,7 +348,7 @@ enum JobTools {
     ToolDef(
       name: "schedule_job",
       description:
-        "Legt einen wiederkehrenden (oder einmaligen) Auftrag an, den der Planer später im Lesemodus ausführt.",
+        "Legt einen wiederkehrenden (oder einmaligen) Auftrag an, den der Planer später im Lesemodus ausführt. Nur Zeitregeln; bei Ereignissen (Mail, Termin, Ordner, Fokus) add_trigger nutzen.",
       parameters: ToolSchema.object([
         "name": ToolSchema.string(),
         "prompt": ToolSchema.string("Anweisung, die der Planer zur Zeit ausführt"),
@@ -365,6 +365,26 @@ enum JobTools {
           "required": ["type"],
         ],
       ], required: ["name", "prompt", "rule"])),
+    ToolDef(
+      name: "add_trigger",
+      description:
+        "Legt einen Auftrag an, der bei einem Ereignis läuft (Mail kommt, Termin beginnt oder endet, Datei in einem Ordner ändert sich, Fokus startet oder endet). Der Nutzer bestätigt immer. Leerer prompt = nur melden, ohne Modell.",
+      parameters: ToolSchema.object([
+        "name": ToolSchema.string(),
+        "prompt": ToolSchema.string("Anweisung für das Ereignis; leer = nur melden"),
+        "rule": [
+          "type": "object",
+          "description":
+            "{type:\"mail\",from?,subject?} | {type:\"event_start\",title?,minutes_before?:0-120} | {type:\"event_end\",title?} | {type:\"folder\",path:\"/Users/…\"} | {type:\"focus\",started:true|false}",
+          "properties": [
+            "type": ["type": "string", "enum": ["mail", "event_start", "event_end", "folder", "focus", "web"]],
+            "from": ["type": "string"], "subject": ["type": "string"], "title": ["type": "string"],
+            "minutes_before": ["type": "integer"], "path": ["type": "string"], "started": ["type": "boolean"],
+            "url": ["type": "string"], "contains": ["type": "string"], "interval": ["type": "integer"],
+          ],
+          "required": ["type"],
+        ],
+      ], required: ["name", "prompt", "rule"])),
     ToolDef(name: "list_jobs", description: "Listet alle geplanten Aufträge.", parameters: ToolSchema.object()),
     ToolDef(name: "cancel_job", description: "Stoppt einen geplanten Auftrag; ein schon beendeter wird entfernt.",
             parameters: ToolSchema.object(["id": ToolSchema.string("Auftrags-ID")], required: ["id"])),
@@ -375,6 +395,21 @@ enum JobTools {
       let name = try args.requireString("name")
       let prompt = try args.requireString("prompt")
       let rule = try args.jobRule()
+      if rule.isEvent {
+        return ToolJSON.failure(code: "INVALID_ARGS", error: "Ereignisse legt add_trigger an, nicht schedule_job.")
+      }
+      return ToolJSON.ok(["job": ToolJSON.encode(try ctx.store.jobs.add(name: name, prompt: prompt, rule: rule))])
+    },
+    "add_trigger": { ctx, args in
+      let name = try args.requireString("name")
+      let prompt = (try args.optionalString("prompt") ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+      let rule = try args.jobRule()
+      guard rule.isEvent else {
+        return ToolJSON.failure(code: "INVALID_ARGS", error: "Zeitregeln legt schedule_job an, nicht add_trigger.")
+      }
+      if case .web = rule, !EventTriggers.webSupported {
+        return ToolJSON.failure(code: "NOT_SUPPORTED", error: "Webseiten beobachten ist noch nicht verfügbar.")
+      }
       return ToolJSON.ok(["job": ToolJSON.encode(try ctx.store.jobs.add(name: name, prompt: prompt, rule: rule))])
     },
     "list_jobs": { ctx, _ in

@@ -33,6 +33,7 @@ extension CoreServices {
     do {
       let overview = MailTriage.overview(try await mailBackend.inbox(days: 7, limit: 40), now: now)
       mailCache = overview
+      noteMailTrigger(overview.messages)
       emit(.stateChanged)
       return .ok(overview)
     } catch {

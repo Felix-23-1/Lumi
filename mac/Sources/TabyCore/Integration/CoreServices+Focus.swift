@@ -14,6 +14,7 @@ extension CoreServices {
       p4.focus.begin(shortcutOn: s.focusShortcutOn, hideApps: s.focusHideApps)
       autoStatusSoon()
       runTriggers(.focusStarted)
+      noteFocusTrigger(started: true, sessionId: f.id)
       if taskId != nil { await reflowDay(runningTaskId: taskId, blockEnd: LocalTime.parse(f.endsAt)) }
       emit(.stateChanged)
       return .ok(f)
@@ -65,7 +66,10 @@ extension CoreServices {
 
   public func stopFocus() async {
     focusTimer?.cancel()
-    if let f = try? store.focus.current() { try? store.focus.finish(f.id, completed: false) }
+    if let f = try? store.focus.current() {
+      try? store.focus.finish(f.id, completed: false)
+      if f.phase == .work { noteFocusTrigger(started: false, sessionId: f.id) }
+    }
     if p4.focus.active { p4.focus.end(shortcutOff: settings.focusShortcutOff) }
     autoStatusSoon()
     emit(.stateChanged)
@@ -101,6 +105,7 @@ extension CoreServices {
       autoStatusSoon()
       emit(.focusFinished(f))
       runTriggers(.focusFinished)
+      noteFocusTrigger(started: false, sessionId: f.id)
       if p4.focus.active { p4.focus.end(shortcutOff: settings.focusShortcutOff) }
       emit(.stateChanged)
       return
@@ -113,6 +118,7 @@ extension CoreServices {
     emit(.focusFinished(f))
     if f.phase == .work {
       runTriggers(.focusFinished)
+      noteFocusTrigger(started: false, sessionId: f.id)
       if p4.focus.active { p4.focus.end(shortcutOff: settings.focusShortcutOff) }
     }
     if f.phase == .work,

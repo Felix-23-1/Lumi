@@ -34,7 +34,7 @@ public enum ToolRegistry {
   /// Nur echte Änderungen landen (auch bei Erfolg) im Protokoll.
   public static let mutatingTools: Set<String> = [
     "add_task", "remind_me", "update_task", "complete_task", "reopen_task", "delete_task", "add_note", "update_note",
-    "delete_note", "add_event", "delete_event", "move_event", "schedule_job", "cancel_job",
+    "delete_note", "add_event", "delete_event", "move_event", "schedule_job", "add_trigger", "cancel_job",
     "remember_fact", "forget_fact", "postpone_tasks",
     "check_habit", "add_habit", "send_message", "start_focus", "stop_focus", "plan_day",
   ]
@@ -43,7 +43,7 @@ public enum ToolRegistry {
   /// Die Bestätigung selbst setzt der Dienst (CoreServices) durch.
   public static let confirmationRequired: Set<String> = [
     "delete_task", "delete_note", "cancel_job", "forget_fact", "delete_event", "move_event",
-    "remember_fact", "send_message", "save_vault_note", "find_secret",
+    "remember_fact", "send_message", "save_vault_note", "find_secret", "add_trigger",
   ]
 
   /// Werkzeuge, die dem Modell im jeweiligen Modus angeboten werden.

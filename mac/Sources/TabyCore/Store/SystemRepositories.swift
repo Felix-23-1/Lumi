@@ -87,9 +87,12 @@ public final class RemindersRepository: @unchecked Sendable {
 public final class JobsRepository: @unchecked Sendable {
   let db: Database
   let clock: Clock
+  /// Verlauf und Beobachtungs-Stand der Ereignis-Auslöser (Paket E).
+  public let fires: JobFiresRepository
 
   public init(db: Database, clock: Clock) {
     self.db = db; self.clock = clock
+    self.fires = JobFiresRepository(db: db)
   }
 
   private func toJob(_ r: SQLRow) -> Job? {
@@ -125,7 +128,16 @@ public final class JobsRepository: @unchecked Sendable {
   public func cancel(_ id: String) throws -> Bool {
     if try db.run("UPDATE jobs SET enabled = 0 WHERE id = ? AND enabled = 1", [.text(id)]) > 0 { return true }
     try db.run("DELETE FROM job_runs WHERE job_id = ?", [.text(id)])
+    try fires.deleteAll(jobId: id)
     return try db.run("DELETE FROM jobs WHERE id = ?", [.text(id)]) > 0
+  }
+
+  /// Schaltet einen Auftrag an oder aus (aus = gestoppt, wie bei `cancel`); false, wenn unbekannt.
+  @discardableResult
+  public func setEnabled(_ id: String, _ on: Bool) throws -> Bool {
+    guard try get(id) != nil else { return false }
+    try db.run("UPDATE jobs SET enabled = ? WHERE id = ?", [.of(on), .text(id)])
+    return true
   }
 
   public func markRan(_ id: String, at: String) throws {
@@ -164,6 +176,113 @@ public final class JobsRepository: @unchecked Sendable {
     guard keepDays > 0 else { return }
     let cutoff = StoreDates.shiftDateOnly(StoreDates.today(clock), -(keepDays - 1))
     try db.run("DELETE FROM job_runs WHERE started_at < ?", [.text(cutoff)])
+  }
+}
+
+/// Letzter Stand eines beobachteten Auslösers (Mail-Grundlinie, Ordner, Webseite).
+public struct JobWatchState: Equatable, Sendable {
+  public var jobId: String
+  public var fingerprint: String
+  public var excerpt: String
+  public var checkedAt: String?
+  public var changedAt: String?
+  public var failCount: Int
+  public var error: String?
+  public var nextAt: String?
+  public init(jobId: String, fingerprint: String, excerpt: String = "", checkedAt: String? = nil, changedAt: String? = nil,
+              failCount: Int = 0, error: String? = nil, nextAt: String? = nil) {
+    self.jobId = jobId; self.fingerprint = fingerprint; self.excerpt = excerpt; self.checkedAt = checkedAt
+    self.changedAt = changedAt; self.failCount = failCount; self.error = error; self.nextAt = nextAt
+  }
+}
+
+/// Verlauf der Ereignis-Läufe (`job_fires`) und Beobachtungs-Stand (`job_watch_state`).
+public final class JobFiresRepository: @unchecked Sendable {
+  /// Ausgeführt zählt, was wirklich gelaufen oder gemeldet wurde (nicht entprellt, gedrosselt, angehalten).
+  static let executed = "'ran', 'notified', 'failed'"
+  static let bundlePrefix = "bundle:"
+  let db: Database
+
+  init(db: Database) { self.db = db }
+
+  private func toFire(_ r: SQLRow) -> JobFire {
+    JobFire(id: r.text("id"), jobId: r.text("job_id"), at: r.text("at"),
+            status: JobFireStatus(rawValue: r.text("status")) ?? .failed, summary: r.text("summary"))
+  }
+
+  /// Legt einen Eintrag an; false, wenn der Schlüssel für diesen Auftrag schon da ist.
+  @discardableResult
+  public func add(jobId: String, at: String, status: JobFireStatus, summary: String, key: String) throws -> JobFire? {
+    let fire = JobFire(id: StoreIds.make(), jobId: jobId, at: at, status: status, summary: summary)
+    let n = try db.run("INSERT OR IGNORE INTO job_fires (id, job_id, at, status, summary, key) VALUES (?, ?, ?, ?, ?, ?)",
+                       [.text(fire.id), .text(jobId), .text(at), .text(status.rawValue), .text(summary), .text(key)])
+    return n > 0 ? fire : nil
+  }
+
+  public func exists(jobId: String, key: String) throws -> Bool {
+    try !db.query("SELECT 1 AS x FROM job_fires WHERE job_id = ? AND key = ?", [.text(jobId), .text(key)]).isEmpty
+  }
+
+  public func setStatus(_ id: String, _ status: JobFireStatus) throws {
+    try db.run("UPDATE job_fires SET status = ? WHERE id = ?", [.text(status.rawValue), .text(id)])
+  }
+
+  /// Neueste zuerst.
+  public func list(jobId: String, limit: Int) throws -> [JobFire] {
+    try db.query("SELECT * FROM job_fires WHERE job_id = ? ORDER BY at DESC, rowid DESC LIMIT ?",
+                 [.text(jobId), .int(Int64(max(limit, 0)))]).map(toFire)
+  }
+
+  /// Zeit des letzten echten Laufs oder der letzten Meldung (ohne Sammelmeldungen).
+  public func lastExecuted(jobId: String) throws -> JobFire? {
+    try db.query("SELECT * FROM job_fires WHERE job_id = ? AND status IN (\(Self.executed)) AND key NOT LIKE ? ORDER BY at DESC, rowid DESC LIMIT 1",
+                 [.text(jobId), .text(Self.bundlePrefix + "%")]).first.map(toFire)
+  }
+
+  /// Entprellte Einträge nach `at` (für die Sammelmeldung).
+  public func debounced(jobId: String, since at: String) throws -> [JobFire] {
+    try db.query("SELECT * FROM job_fires WHERE job_id = ? AND status = 'debounced' AND at >= ? ORDER BY at, rowid",
+                 [.text(jobId), .text(at)]).map(toFire)
+  }
+
+  /// Ausgeführte Läufe aller Aufträge seit `at` (Obergrenze je Stunde).
+  public func countSince(_ at: String) throws -> Int {
+    Int(try db.query("SELECT COUNT(*) AS n FROM job_fires WHERE at >= ? AND status IN (\(Self.executed)) AND key NOT LIKE ?",
+                     [.text(at), .text(Self.bundlePrefix + "%")]).first?.int("n") ?? 0)
+  }
+
+  /// Älter als `before` löschen und je Auftrag nur die jüngsten `keep` behalten.
+  public func prune(before: String, keep: Int = 200) throws {
+    try db.run("DELETE FROM job_fires WHERE at < ?", [.text(before)])
+    for r in try db.query("SELECT job_id FROM job_fires GROUP BY job_id HAVING COUNT(*) > ?", [.int(Int64(keep))]) {
+      try db.run("DELETE FROM job_fires WHERE job_id = ? AND id NOT IN (SELECT id FROM job_fires WHERE job_id = ? ORDER BY at DESC, rowid DESC LIMIT ?)",
+                 [.text(r.text("job_id")), .text(r.text("job_id")), .int(Int64(keep))])
+    }
+  }
+
+  public func deleteAll(jobId: String) throws {
+    try db.run("DELETE FROM job_fires WHERE job_id = ?", [.text(jobId)])
+    try db.run("DELETE FROM job_watch_state WHERE job_id = ?", [.text(jobId)])
+  }
+
+  public func watchState(jobId: String) throws -> JobWatchState? {
+    try db.query("SELECT * FROM job_watch_state WHERE job_id = ?", [.text(jobId)]).first.map {
+      JobWatchState(jobId: $0.text("job_id"), fingerprint: $0.text("fingerprint"), excerpt: $0.text("excerpt"),
+                    checkedAt: $0.string("checked_at"), changedAt: $0.string("changed_at"),
+                    failCount: Int($0.int("fail_count") ?? 0), error: $0.string("error"), nextAt: $0.string("next_at"))
+    }
+  }
+
+  public func setWatchState(_ s: JobWatchState) throws {
+    try db.run("""
+      INSERT OR REPLACE INTO job_watch_state (job_id, fingerprint, excerpt, checked_at, changed_at, fail_count, error, next_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+      """, [.text(s.jobId), .text(s.fingerprint), .text(s.excerpt), .of(s.checkedAt), .of(s.changedAt),
+            .of(s.failCount), .of(s.error), .of(s.nextAt)])
+  }
+
+  public func deleteWatchState(jobId: String) throws {
+    try db.run("DELETE FROM job_watch_state WHERE job_id = ?", [.text(jobId)])
   }
 }
 
@@ -451,6 +570,7 @@ public final class SettingsRepository: @unchecked Sendable {
     if let v = s["vaultAutoSave"]?.boolValue { out.vaultAutoSave = v }
     if let v = s["meetingTemplate"]?.stringValue { out.meetingTemplate = v }
     if let v = s["meetingTemplateAuto"]?.boolValue { out.meetingTemplateAuto = v }
+    if let v = s["meetingFollowUpMinutes"]?.numberValue { out.meetingFollowUpMinutes = max(0, min(120, Int(v))) }
     if let v = s["eventJobsMaxPerHour"]?.numberValue { out.eventJobsMaxPerHour = min(max(Int(v), 1), 30) }
     if let v = s["webWatchMinMinutes"]?.numberValue { out.webWatchMinMinutes = min(max(Int(v), 15), 1440) }
     if let v = s["quietSuggestions"]?.boolValue { out.quietSuggestions = v }
@@ -625,6 +745,7 @@ public final class SettingsRepository: @unchecked Sendable {
     if let v = patch.vaultAutoSave { pairs.append(("vaultAutoSave", .bool(v))) }
     if let v = patch.meetingTemplate { pairs.append(("meetingTemplate", .string(String(v.prefix(2000))))) }
     if let v = patch.meetingTemplateAuto { pairs.append(("meetingTemplateAuto", .bool(v))) }
+    if let v = patch.meetingFollowUpMinutes { pairs.append(("meetingFollowUpMinutes", .number(Double(max(0, min(120, v)))))) }
     if let v = patch.eventJobsMaxPerHour { pairs.append(("eventJobsMaxPerHour", .number(Double(min(max(v, 1), 30))))) }
     if let v = patch.webWatchMinMinutes { pairs.append(("webWatchMinMinutes", .number(Double(min(max(v, 15), 1440))))) }
     if let v = patch.quietSuggestions { pairs.append(("quietSuggestions", .bool(v))) }

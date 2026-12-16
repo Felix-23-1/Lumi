@@ -129,7 +129,7 @@ enum ActionItemChecks {
         try expect(out.map(\.atSeconds) == out.map(\.atSeconds).sorted(), "unsortiert")
       },
 
-      CheckCase("Anlegen: Warten auf Name mit Stand und Kennzeichen, Zitat in der Notiz, Dublette übersprungen") {
+      CheckCase("Anlegen: nur eigene Aufgaben, Aufgaben anderer nie (auch nicht als „Warten auf“), Dublette übersprungen") {
         let rig = try IntegrationRig()
         let id = try await meeting(rig)
         let mine = ActionCandidate(id: "a", text: "Angebot schicken", owner: "ich", due: "2026-10-16", confidence: .clear,
@@ -139,19 +139,21 @@ enum ActionItemChecks {
         guard case .ok(let made) = await rig.svc.acceptMeetingActions(id, [mine, anna, mine]) else {
           throw CheckFailure(message: "Anlegen fehlgeschlagen", location: "")
         }
-        try expectEqual(made.count, 2)
+        try expectEqual(made.count, 1)
         try expectEqual(made[0].title, "Angebot schicken")
         try expectEqual(made[0].due, "2026-10-16")
         try expectEqual(made[0].tags, ["meeting"])
-        try expectEqual(made[1].title, "Warten auf Anna: Preisliste prüfen")
-        try expectEqual(made[1].status, .needsInfo)
-        try expectEqual(made[1].tags, ["meeting", "wartet-auf"])
         try expect(made[0].notes?.contains("[00:10]") == true && made[0].notes?.contains("Kundentermin") == true, made[0].notes ?? "")
         guard case .ok(let again) = await rig.svc.acceptMeetingActions(id, [mine, anna]) else {
           throw CheckFailure(message: "zweites Anlegen fehlgeschlagen", location: "")
         }
         try expectEqual(again.count, 0)
-        try expectEqual(try rig.svc.store.tasks.list().count, 2)
+        let all = try rig.svc.store.tasks.list()
+        try expectEqual(all.count, 1)
+        try expect(!all.contains { $0.title.contains("Anna") || $0.title.contains("Preisliste") }, "Aufgabe von Anna angelegt")
+        // Jede angelegte Aufgabe ist einzeln rückgängig machbar.
+        _ = await rig.svc.undoLast()
+        try expectEqual(try rig.svc.store.tasks.list().count, 0)
       },
     ]
   }

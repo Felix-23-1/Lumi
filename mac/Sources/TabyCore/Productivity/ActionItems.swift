@@ -37,6 +37,37 @@ public enum ActionItems {
     }
   }
 
+  /// Von dir getippte Stichpunkte (ohne Zeit und Sprecher) als eigene Aussagen; Meta-Zeilen der Mitschrift fallen weg.
+  public static func typedLines(_ minutes: String) -> [Line] {
+    minutes.components(separatedBy: .newlines).compactMap { raw in
+      guard parse(raw).isEmpty, let text = MeetingPrep.bulletText(raw),
+            !text.hasPrefix("Einwilligung"), !text.hasPrefix("Mitschrift ") else { return nil }
+      return Line(seconds: 0, speaker: .me, text: text)
+    }
+  }
+
+  public enum Ownership: Equatable, Sendable { case own, unclear, other }
+
+  /// Wem die Aufgabe gehört: „ich“ = dir, ein Name = jemand anderem, sonst unklar (dann fragt Lumi).
+  public static func ownership(_ c: ActionCandidate) -> Ownership {
+    guard let o = c.owner?.trimmingCharacters(in: .whitespaces), !o.isEmpty else { return .unclear }
+    return o.lowercased() == "ich" ? .own : .other
+  }
+
+  /// Wörter im Satz, die ihn zum Vorschlag machen (für „Auslöser …“ ohne Modell), höchstens zwei.
+  public static func triggers(in text: String) -> [String] {
+    let patterns = [#"\bich\b[^.!?]{0,40}?(?:mach|schick|send|schreib|kümmer|übernehm|erledig|prüf|kläre|buch|organisier|erstell|besorg|melde|rufe|plane|leite)\w*"#,
+                    #"kannst du|könntest du|passt du|machst du|schickst du"#, #"muss noch|aufgabe:|to-?do"#,
+                    #"wir sollten|wir müssten|könnte jemand"#, #"(?:bis|spätestens)\s+\p{L}+\.?"#]
+    var out: [String] = []
+    for p in patterns {
+      guard let r = text.range(of: p, options: [.regularExpression, .caseInsensitive]) else { continue }
+      out.append(String(text[r]))
+      if out.count == 2 { break }
+    }
+    return out
+  }
+
   public static func stamp(_ seconds: Int) -> String { String(format: "%02d:%02d", seconds / 60, seconds % 60) }
 
   // MARK: - Modell
@@ -173,10 +204,13 @@ public enum ActionItems {
     for p in patterns {
       if let g = groups(p, in: line.text, options: []), !stop.contains(g[1].lowercased()) { return g[1] }
     }
-    if line.speaker == .me, has(#"\bich\b"#, line.text), isStrong(line.text) { return "ich" }
+    if line.speaker == .me, has(#"\bich\b"#, line.text), isStrong(line.text) || has(meVerbAfter, line.text) { return "ich" }
     if line.speaker == .other, has(#"\bdu\b|\bkannst du\b|\bkönntest du\b"#, line.text), isStrong(line.text) { return "ich" }
     return nil
   }
+
+  /// „… schicke ich …“: Ich-Aussage mit Verb davor.
+  static let meVerbAfter = #"(mach|schick|send|schreib|kümmer|übernehm|erledig|prüf|kläre|buch|organisier|erstell|besorg|melde|rufe|plane|leite)\w*\s+ich\b"#
 
   static func isStrong(_ t: String) -> Bool {
     has(#"\bich\b[^.!?]{0,40}?(mach|schick|send|schreib|kümmer|übernehm|erledig|prüf|kläre|buch|organisier|erstell|besorg|melde|rufe|plane|leite)"#, t)

@@ -1,0 +1,114 @@
+// „Meeting zusammenfassen“ im Chat: Lumi liest die Mitschrift, schlägt DEINE Aufgaben vor (mit Zitat, Zeit,
+// Datum, vom Code geprüft) und fasst nach deiner Vorlage zusammen. Angelegt wird nie ohne deinen Klick.
+// Vertragswunsch: `MeetingChatServices` gehört in `TabyServices`; bis dahin erreicht die Oberfläche es über einen Cast.
+import Foundation
+
+public struct MeetingSummaryDraft: Equatable, Sendable {
+  /// Inhalt des Abschnitts „Zusammenfassung“ („### Kurz“ + Stichpunkte …).
+  public var text: String
+  public init(text: String) { self.text = text }
+}
+
+public struct MeetingChatStart: Equatable, Sendable {
+  public var title: String
+  /// Zeilen der Mitschrift mit Inhalt (ohne Meta-Zeilen) und ihre Dauer in Minuten (0 = unbekannt).
+  public var lineCount: Int
+  public var minutes: Int
+  /// Deine Aufgaben und unklare (Zuständiger fehlt: nicht vorgewählt), nach Zeit, höchstens `MeetingPrep.maxSummaryTasks`.
+  public var own: [ActionCandidate]
+  /// Aufgaben anderer Personen: stehen nur in der Zusammenfassung, werden nie angelegt.
+  public var others: [ActionCandidate]
+  /// Kein Modell hat geantwortet: die Vorschläge stammen aus Auslösern im Code.
+  public var fromCode: Bool
+  public var hasModel: Bool
+  /// Nur mit Vorlage und „ohne Rückfrage“: Zusammenfassung ist schon in der Notiz (rückgängig machbar).
+  public var summary: MeetingSummaryDraft?
+  public var summaryWritten: Bool
+  /// Abschnittsnamen der Vorlage (leer = Standard, ohne eigene Vorlage).
+  public var templateSections: [String]
+  public init(title: String, lineCount: Int, minutes: Int, own: [ActionCandidate], others: [ActionCandidate],
+              fromCode: Bool, hasModel: Bool, summary: MeetingSummaryDraft? = nil, summaryWritten: Bool = false,
+              templateSections: [String] = []) {
+    self.title = title; self.lineCount = lineCount; self.minutes = minutes; self.own = own; self.others = others
+    self.fromCode = fromCode; self.hasModel = hasModel; self.summary = summary; self.summaryWritten = summaryWritten
+    self.templateSections = templateSections
+  }
+}
+
+@MainActor
+public protocol MeetingChatServices: AnyObject {
+  /// Liest die Mitschrift und liefert Vorschläge; legt nichts an. Leere Mitschrift: Fehler „EMPTY“.
+  func meetingChatStart(_ id: String) async -> ToolResult<MeetingChatStart>
+  /// Zusammenfassung nach der Vorlage (nil = gespeicherte); schreibt nichts. Ohne Modell: Fehler „NO_MODEL“.
+  func meetingChatSummarize(_ id: String, template: String?) async -> ToolResult<MeetingSummaryDraft>
+  /// Hängt die Zusammenfassung an die Termin-Notiz (mit Rückgängig).
+  func meetingChatWriteSummary(_ id: String, text: String) async -> ToolResult<Note>
+}
+
+extension CoreServices: MeetingChatServices {
+  public func meetingChatStart(_ id: String) async -> ToolResult<MeetingChatStart> {
+    guard let note = try? store.notes.get(meetingKey: id) else {
+      return .failure(code: "EMPTY", error: "Zu diesem Termin gibt es noch keine Notiz.")
+    }
+    let minutes = MeetingPrep.mitschrift(in: note.content)
+    let spoken = ActionItems.parse(minutes)
+    let lines = spoken + ActionItems.typedLines(minutes)
+    guard !lines.isEmpty else {
+      return .failure(code: "EMPTY", error: "In der Termin-Notiz steht noch nichts.")
+    }
+    let title = (await meetingEvent(id))?.title ?? "Termin"
+    let found = await meetingCandidates(id, lines: lines)
+    let rank: [ActionCandidate.Confidence: Int] = [.marked: 0, .clear: 1, .guess: 2]
+    let mine = found.items.filter { ActionItems.ownership($0) != .other }
+    let own = mine.sorted { rank[$0.confidence]! < rank[$1.confidence]! }.prefix(MeetingPrep.maxSummaryTasks)
+      .sorted { $0.atSeconds < $1.atSeconds }
+    let s = settings
+    var result = MeetingChatStart(
+      title: title, lineCount: lines.count, minutes: Int((Double(spoken.map(\.seconds).max() ?? 0) / 60).rounded()),
+      own: Array(own), others: found.items.filter { ActionItems.ownership($0) == .other }, fromCode: found.fromCode,
+      hasModel: found.hasModel, templateSections: MeetingSummary.hasTemplate(s.meetingTemplate)
+        ? MeetingSummary.sections(template: s.meetingTemplate).map(\.name) : [])
+    // Vorlage + „ohne Rückfrage“: sofort in die Notiz; Aufgaben bleiben trotzdem bei deinem Klick.
+    if MeetingSummary.isAuto(template: s.meetingTemplate, auto: s.meetingTemplateAuto), found.hasModel,
+       case .ok(let draft) = await meetingChatSummarize(id, template: nil),
+       case .ok = await meetingChatWriteSummary(id, text: draft.text) {
+      result.summary = draft
+      result.summaryWritten = true
+    }
+    return .ok(result)
+  }
+
+  public func meetingChatSummarize(_ id: String, template: String?) async -> ToolResult<MeetingSummaryDraft> {
+    guard let note = try? store.notes.get(meetingKey: id) else {
+      return .failure(code: "EMPTY", error: "Zu diesem Termin gibt es noch keine Notiz.")
+    }
+    let minutes = MeetingPrep.mitschrift(in: note.content)
+    guard !minutes.isEmpty else { return .failure(code: "EMPTY", error: "In der Termin-Notiz steht noch nichts.") }
+    guard !limitReached, let llm = cheapLlmClient() else {
+      return .failure(code: "NO_MODEL", error: "Ohne Modell kann ich nicht zusammenfassen.")
+    }
+    let title = (await meetingEvent(id))?.title ?? "Termin"
+    let sections = MeetingSummary.sections(template: template ?? settings.meetingTemplate)
+    let maxChars = llm is AppleIntelligenceClient ? MeetingPrep.appleModelChars : MeetingPrep.modelChars
+    let prompt = MeetingSummary.summaryPrompt(title: title, minutes: minutes, sections: sections, maxChars: maxChars)
+    let reply = try? await llm.chat(messages: [ChatMessage(role: .user, content: prompt)], tools: nil)
+    let parsed = MeetingPrep.parseSummary(reply?.content ?? "")
+    guard !parsed.summary.isEmpty else {
+      return .failure(code: "FAILED", error: "Das Modell hat nicht geantwortet. Versuch es gleich noch einmal.")
+    }
+    return .ok(MeetingSummaryDraft(text: parsed.summary))
+  }
+
+  public func meetingChatWriteSummary(_ id: String, text: String) async -> ToolResult<Note> {
+    do { try requireNotStopped() } catch { return .failure(code: "LOCKED", error: ToolRegistry.lockedMessage) }
+    guard let note = try? store.notes.get(meetingKey: id) else {
+      return .failure(code: "NOT_FOUND", error: "Zu diesem Termin gibt es noch keine Notiz.")
+    }
+    guard let updated = try? store.notes.update(note.id, content: MeetingPrep.withSummary(text, in: note.content)) else {
+      return .failure(code: "ERROR", error: "Die Zusammenfassung konnte nicht gespeichert werden.")
+    }
+    pushUndo(.updatedNote(note), "Zusammenfassung in die Notiz übernommen")
+    emit(.stateChanged)
+    return .ok(updated)
+  }
+}

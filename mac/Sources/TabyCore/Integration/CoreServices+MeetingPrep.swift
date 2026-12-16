@@ -37,18 +37,6 @@ extension CoreServices {
     return lines.isEmpty ? nil : lines
   }
 
-  /// Zusammenfassung und Aufgaben vom Modell. nil = kein Modell, Fehler oder leere Antwort.
-  private func meetingSummaryByModel(title: String, minutes: String) async
-    -> (summary: String, tasks: [String])? {
-    guard !limitReached, let llm = cheapLlmClient() else { return nil }
-    let maxChars = llm is AppleIntelligenceClient ? MeetingPrep.appleModelChars : MeetingPrep.modelChars
-    let prompt = MeetingPrep.summaryPrompt(title: title, minutes: minutes, maxChars: maxChars)
-    let reply = try? await llm.chat(messages: [ChatMessage(role: .user, content: prompt)], tools: nil)
-    guard let text = reply?.content else { return nil }
-    let parsed = MeetingPrep.parseSummary(text)
-    return parsed.summary.isEmpty ? nil : parsed
-  }
-
   /// Notiz-Rahmen zum Termin mit Agenda aus den gewählten Notizen; eine Termin-Notiz pro Termin.
   public func prepareMeeting(_ id: String, noteIds: [String], taskIds: [String]) async -> ToolResult<Note> {
     guard let meeting = await meetingEvent(id) else {
@@ -81,38 +69,19 @@ extension CoreServices {
     return .ok(note)
   }
 
-  /// Zusammenfassung aus der Mitschrift an die Termin-Notiz hängen, Aufgaben anlegen,
-  /// Karte schließen (wie submitMeetingNotes).
+  /// Zusammenfassung aus der Mitschrift (nach deiner Vorlage) an die Termin-Notiz hängen und die Karte schließen.
+  /// Legt KEINE Aufgaben an (das tut erst „Aufgaben anlegen“ nach deinem Klick, siehe MeetingChat) und braucht ein Modell.
   public func summarizeMeeting(_ id: String) async -> ToolResult<MeetingNotesResult> {
-    guard let note = try? store.notes.get(meetingKey: id) else {
-      return .failure(code: "EMPTY", error: "Zu diesem Termin gibt es noch keine Notiz. Bereite den Termin zuerst vor.")
-    }
-    let minutes = MeetingPrep.mitschrift(in: note.content)
-    guard !minutes.isEmpty else {
-      return .failure(code: "EMPTY", error: "Die Mitschrift ist leer. Schreib zuerst Stichpunkte in die Termin-Notiz.")
-    }
-    let title = (await meetingEvent(id))?.title ?? "Termin"
-    // Ohne Modell: die Mitschrift selbst ist die Zusammenfassung, ihre Aufzählungspunkte die Aufgaben.
-    let model = await meetingSummaryByModel(title: title, minutes: minutes)
-    let summary = model?.summary ?? minutes
-    // Mitschrift-Zeilen („- [mm:ss] Ich: …“) sind keine Aufgaben-Aufzählung; echte Zusagen findet „Aufgaben prüfen“.
-    let typed = minutes.components(separatedBy: .newlines).filter { ActionItems.parse($0).isEmpty }.joined(separator: "\n")
-    let tasks = Array(MeetingPrep.mergedTasks(MeetingCompanion.tasksFromNotes(typed), model?.tasks ?? [])
-      .prefix(MeetingPrep.maxSummaryTasks))
-    let updated: Note
-    do {
-      updated = try store.notes.update(note.id, content: MeetingPrep.withSummary(summary, in: note.content)) ?? note
-    } catch {
-      return .failure(code: "ERROR", error: "Die Zusammenfassung konnte nicht gespeichert werden.")
-    }
-    var created: [TabyTask] = []
-    for t in tasks {
-      if case .ok(let task) = await addTask(title: t, notes: "Aus: \(title)", due: nil) {
-        created.append(task)
+    switch await meetingChatSummarize(id, template: nil) {
+    case .failure(let code, let error): return .failure(code: code, error: error)
+    case .ok(let draft):
+      switch await meetingChatWriteSummary(id, text: draft.text) {
+      case .failure(let code, let error): return .failure(code: code, error: error)
+      case .ok(let note):
+        if p4.meeting?.id == id { p4.meeting = nil }
+        emit(.stateChanged)
+        return .ok(MeetingNotesResult(note: note, tasks: []))
       }
     }
-    if p4.meeting?.id == id { p4.meeting = nil }
-    emit(.stateChanged)
-    return .ok(MeetingNotesResult(note: updated, tasks: created))
   }
 }

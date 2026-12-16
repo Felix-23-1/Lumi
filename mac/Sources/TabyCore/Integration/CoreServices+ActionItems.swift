@@ -7,10 +7,17 @@ extension CoreServices {
     guard let note = try? store.notes.get(meetingKey: id) else {
       return .failure(code: "EMPTY", error: "Zu diesem Termin gibt es noch keine Notiz.")
     }
-    let lines = ActionItems.parse(MeetingPrep.mitschrift(in: note.content))
+    let minutes = MeetingPrep.mitschrift(in: note.content)
+    let lines = ActionItems.parse(minutes) + ActionItems.typedLines(minutes)
     guard !lines.isEmpty else {
       return .failure(code: "EMPTY", error: "Die Mitschrift ist leer. Es gibt nichts zu prüfen.")
     }
+    return .ok(await meetingCandidates(id, lines: lines).items)
+  }
+
+  /// Aufgaben-Kandidaten aus den Zeilen: vom Modell, sonst nach Auslösern im Code (`fromCode`).
+  func meetingCandidates(_ id: String, lines: [ActionItems.Line]) async
+    -> (items: [ActionCandidate], fromCode: Bool, hasModel: Bool) {
     let reference = (await meetingEvent(id)).flatMap { LocalTime.parse($0.start) } ?? clock.now()
     let llm = limitReached ? nil : cheapLlmClient()
     let maxChars = llm is AppleIntelligenceClient ? MeetingPrep.appleModelChars : MeetingPrep.modelChars
@@ -26,31 +33,36 @@ extension CoreServices {
       found.append(ActionItems.markedCandidate(marker: marker, context: context, modelText: text, today: reference))
     }
     var fromModel: [ActionCandidate] = []
+    var modelAnswered = false
     if let llm {
       let prompt = ActionItems.prompt(lines: lines, maxChars: maxChars)
       let reply = try? await llm.chat(messages: [ChatMessage(role: .user, content: prompt)], tools: nil)
-      if let raws = reply?.content.flatMap { ActionItems.parseReply($0) } {
+      if let raws = reply?.content.flatMap({ ActionItems.parseReply($0) }) {
+        modelAnswered = true
         fromModel = ActionItems.candidates(from: raws, lines: lines, today: reference)
       }
     }
-    found += fromModel.isEmpty ? ActionItems.fallbackCandidates(lines: lines, today: reference) : fromModel
-    return .ok(ActionItems.merged(found))
+    // Hat das Modell geantwortet, gilt seine Antwort (auch „nichts“); sonst suchen Auslöser im Code.
+    found += modelAnswered ? fromModel : ActionItems.fallbackCandidates(lines: lines, today: reference)
+    return (ActionItems.merged(found), !modelAnswered, llm != nil)
   }
 
+  /// Legt nur DEINE Aufgaben an (Zuständiger „ich“ oder von dir bestätigt, wenn unklar). Aufgaben anderer
+  /// Personen legt Lumi nie an, auch nicht als „Warten auf …“. Jede Aufgabe ist einzeln rückgängig machbar.
   public func acceptMeetingActions(_ id: String, _ items: [ActionCandidate]) async -> ToolResult<[TabyTask]> {
+    do { try requireNotStopped() } catch { return .failure(code: "LOCKED", error: ToolRegistry.lockedMessage) }
     let noteTitle = (try? store.notes.get(meetingKey: id))??.title ?? "Termin-Notiz"
     var open = Set(((try? store.tasks.list()) ?? []).filter { !$0.done }.map { $0.title.lowercased() })
     var created: [TabyTask] = []
-    for item in items {
-      let waiting = item.owner.flatMap { $0.lowercased() == "ich" || $0.isEmpty ? nil : $0 }
-      let title = waiting.map { "Warten auf \($0): \(item.text)" } ?? item.text
-      guard open.insert(title.lowercased()).inserted else { continue }
+    for item in items where ActionItems.ownership(item) != .other {
+      guard open.insert(item.text.lowercased()).inserted else { continue }
       var notes = item.evidence.isEmpty ? "" : "„\(item.evidence)“ "
-      notes += "[\(ActionItems.stamp(item.atSeconds))]\nAus: \(noteTitle)"
-      guard case .ok(var task) = await addTask(title: title, notes: notes, due: item.due) else { continue }
-      let patch = TaskPatch(status: waiting == nil ? nil : TaskStatus.needsInfo.rawValue,
-                            tags: waiting == nil ? ["meeting"] : ["meeting", "wartet-auf"])
-      if case .ok(let updated) = await updateTask(task.id, patch) { task = updated }
+      notes += item.atSeconds > 0 ? "[\(ActionItems.stamp(item.atSeconds))]\nAus: \(noteTitle)" : "Aus: \(noteTitle)"
+      var args: [String: JSONValue] = ["title": .string(item.text), "notes": .string(notes), "tags": .array([.string("meeting")])]
+      if let due = item.due { args["due"] = .string(due) }
+      let r = await runUndoable("add_task", .object(args), ctx: toolContext(actor: .user), confirmed: true, undoCreated: true)
+      guard r["ok"]?.boolValue == true, let taskId = r["task"]?["id"]?.stringValue,
+            let task = (try? store.tasks.get(taskId)) ?? nil else { continue }
       created.append(task)
     }
     emit(.stateChanged)

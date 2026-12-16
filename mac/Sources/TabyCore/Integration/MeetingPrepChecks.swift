@@ -140,73 +140,33 @@ enum MeetingPrepChecks {
         _ = await svc.prepareMeeting(meeting.id, noteIds: [], taskIds: [])
         let result = await svc.summarizeMeeting(meeting.id)
         try expect(!result.isOk, "leere Mitschrift muss scheitern")
-        try expect(result.errorMessage?.contains("Mitschrift") == true, result.errorMessage ?? "")
+        try expect(result.errorMessage?.contains("steht noch nichts") == true, result.errorMessage ?? "")
       },
 
-      CheckCase("Zusammenfassung ohne Modell: Mitschrift wird Zusammenfassung, Aufgaben aus Stichpunkten") {
+      CheckCase("Zusammenfassung ohne Modell: ehrlicher Fehler, nichts geschrieben, nichts angelegt") {
         let rig = try IntegrationRig()
         let svc = rig.svc
-        _ = await svc.addEvent(AddEventRequest(event: NewEvent(title: "Kundentermin", start: "2026-10-12T08:08",
-                                                               end: "2026-10-12T09:00")))
-        await svc.packageFourTick()
-        guard let meeting = await svc.state().meeting else { throw CheckFailure(message: "keine Karte", location: "") }
-        guard case .ok(let prep) = await svc.prepareMeeting(meeting.id, noteIds: [], taskIds: []) else {
-          throw CheckFailure(message: "Vorbereitung fehlgeschlagen", location: "")
-        }
-        let filled = MeetingPrep.replaceSection(MeetingPrep.notesHeading,
-                                                body: "- Angebot schicken\nTODO: Angebot prüfen\nLief gut", in: prep.content)
-        _ = try svc.store.notes.update(prep.id, content: filled)
-        guard case .ok(let result) = await svc.summarizeMeeting(meeting.id) else {
-          throw CheckFailure(message: "Zusammenfassung fehlgeschlagen", location: "")
-        }
-        try expectEqual(result.tasks.map(\.title), ["Angebot schicken", "Angebot prüfen"])
-        try expect(result.note.content.contains("## Zusammenfassung\n- Angebot schicken\nTODO: Angebot prüfen\nLief gut"),
-                   result.note.content)
-        let closed = await svc.state()
-        try expect(closed.meeting == nil, "Karte geschlossen")
+        let id = try await ActionItemChecks.meeting(rig, minutes: "- Angebot schicken\nTODO: Angebot prüfen\nLief gut")
+        let before = try svc.store.notes.get(meetingKey: id)?.content
+        let result = await svc.summarizeMeeting(id)
+        try expect(!result.isOk && result.errorMessage?.contains("Ohne Modell") == true, result.errorMessage ?? "")
+        try expectEqual(try svc.store.notes.get(meetingKey: id)?.content, before)
+        try expectEqual(try svc.store.tasks.list().count, 0)
       },
 
-      CheckCase("Zusammenfassung: eine lange Mitschrift (146 Zeilen) macht keine 146 Aufgaben") {
-        let rig = try IntegrationRig()
-        let svc = rig.svc
-        _ = await svc.addEvent(AddEventRequest(event: NewEvent(title: "Kundentermin", start: "2026-10-12T08:08",
-                                                               end: "2026-10-12T09:00")))
-        await svc.packageFourTick()
-        guard let meeting = await svc.state().meeting else { throw CheckFailure(message: "keine Karte", location: "") }
-        guard case .ok(let prep) = await svc.prepareMeeting(meeting.id, noteIds: [], taskIds: []) else {
-          throw CheckFailure(message: "Vorbereitung fehlgeschlagen", location: "")
-        }
-        let transcript = (0..<146).map { i in
-          String(format: "- [%02d:%02d] %@: Satz Nummer %d", i / 60, i % 60, i % 2 == 0 ? "Ich" : "Andere", i)
-        }.joined(separator: "\n") + "\n- Angebot schicken"
-        let filled = MeetingPrep.replaceSection(MeetingPrep.notesHeading, body: transcript, in: prep.content)
-        _ = try svc.store.notes.update(prep.id, content: filled)
-        guard case .ok(let result) = await svc.summarizeMeeting(meeting.id) else {
-          throw CheckFailure(message: "Zusammenfassung fehlgeschlagen", location: "")
-        }
-        try expectEqual(result.tasks.map(\.title), ["Angebot schicken"])
-      },
-
-      CheckCase("Zusammenfassung mit Modell: Zusammenfassung und Aufgaben aus der Antwort, Notiz + Aufgaben angelegt") {
+      CheckCase("Zusammenfassung mit Modell: Zusammenfassung in der Notiz, aber keine Aufgabe ohne Klick") {
         let rig = try IntegrationRig(modelReplies: [StubServer.text("Zusammenfassung:\n- Preis geklärt\nAufgaben:\n- Rechnung senden\n")])
         await rig.configureModel()
         let svc = rig.svc
-        _ = await svc.addEvent(AddEventRequest(event: NewEvent(title: "Kundentermin", start: "2026-10-12T08:08",
-                                                               end: "2026-10-12T09:00")))
-        await svc.packageFourTick()
-        guard let meeting = await svc.state().meeting else { throw CheckFailure(message: "keine Karte", location: "") }
-        guard case .ok(let prep) = await svc.prepareMeeting(meeting.id, noteIds: [], taskIds: []) else {
-          throw CheckFailure(message: "Vorbereitung fehlgeschlagen", location: "")
-        }
-        let filled = MeetingPrep.replaceSection(MeetingPrep.notesHeading, body: "Preis ist offen\nLief gut", in: prep.content)
-        _ = try svc.store.notes.update(prep.id, content: filled)
-        guard case .ok(let result) = await svc.summarizeMeeting(meeting.id) else {
+        let id = try await ActionItemChecks.meeting(rig, minutes: "Preis ist offen\nLief gut")
+        guard case .ok(let result) = await svc.summarizeMeeting(id) else {
           throw CheckFailure(message: "Zusammenfassung fehlgeschlagen", location: "")
         }
-        try expectEqual(result.tasks.map(\.title), ["Rechnung senden"])
+        try expectEqual(result.tasks.count, 0)
         try expect(result.note.content.hasSuffix("## Zusammenfassung\n- Preis geklärt\n\n### Aufgaben\n- Rechnung senden\n"), result.note.content)
-        let saved = await svc.state()
-        try expect(saved.tasks.contains { $0.title == "Rechnung senden" }, "Aufgabe gespeichert")
+        try expectEqual(try svc.store.tasks.list().count, 0)
+        let closed = await svc.state()
+        try expect(closed.meeting == nil, "Karte geschlossen")
       },
     ]
   }

@@ -18,10 +18,12 @@ public struct CaptureProposal: Equatable, Identifiable, Sendable {
   public var conflicts: [String]
   /// Erklärt, warum der Vorschlag anders ist als gesagt (z. B. Termin ohne Uhrzeit wurde Aufgabe).
   public var hint: String?
+  /// Termin: Kalenderquelle zum Schreiben (nil = Standard laut Einstellungen).
+  public var calendar: String?
   public init(id: String, kind: CaptureKind, title: String, when: String? = nil, notes: String? = nil,
-              conflicts: [String] = [], hint: String? = nil) {
+              conflicts: [String] = [], hint: String? = nil, calendar: String? = nil) {
     self.id = id; self.kind = kind; self.title = title; self.when = when; self.notes = notes
-    self.conflicts = conflicts; self.hint = hint
+    self.conflicts = conflicts; self.hint = hint; self.calendar = calendar
   }
 }
 
@@ -38,6 +40,10 @@ public struct CaptureConfirmation: Equatable, Sendable {
 @MainActor
 final class CaptureProposalState {
   var proposals: [CaptureProposal] = []
+  /// Vom Nutzer geänderte Vorschläge (Art, Zeit, Kalender): die Live-Liste überschreibt sie nie.
+  var touched: Set<String> = []
+  /// Zählt jedes Verwerfen/Neu-Zerlegen: eine Live-Antwort, die danach eintrifft, wird verworfen.
+  var epoch = 0
 }
 
 /// Reine Logik: Prompt, Schema, Antwort-Prüfung, Fallback.
@@ -142,10 +148,20 @@ extension CoreServices {
     do { try requireNotStopped() } catch { return .failure(code: "LOCKED", error: ToolRegistry.lockedMessage) }
     let input = text.trimmingCharacters(in: .whitespacesAndNewlines)
     guard !input.isEmpty else { return .failure(code: "EMPTY", error: "Es gibt nichts zu erfassen.") }
+    let list = await buildCaptureProposals(input, useModel: true, checkConflicts: true)
+    captureState.proposals = list
+    captureState.touched = []
+    captureState.epoch += 1
+    return .ok(list)
+  }
+
+  /// Zerlegt `input` zu Vorschlägen, ohne etwas zu speichern. `useModel: false` = nur der Parser (Live-Liste: kein Netz, keine Kosten);
+  /// `checkConflicts: false` lässt die Kalenderprüfung weg (während des Sprechens, Konflikte erst danach).
+  func buildCaptureProposals(_ input: String, useModel: Bool, checkConflicts: Bool) async -> [CaptureProposal] {
     let now = clock.now()
 
     var raws: [CaptureSplitter.Raw]?
-    if !limitReached, let llm = cheapLlmClient() {
+    if useModel, !limitReached, let llm = cheapLlmClient() {
       // Keine Werkzeuge: Fremdtext im Diktat kann nichts auslösen, nur Zeilen werden vorgeschlagen.
       let reply = try? await llm.chat(messages: [ChatMessage(role: .user, content: CaptureSplitter.prompt(input))], tools: nil)
       raws = reply?.content.flatMap { CaptureSplitter.parse($0) }
@@ -173,7 +189,7 @@ extension CoreServices {
       case .event:
         if let due, due.contains("T") {
           p.when = due
-          p.conflicts = await conflictTexts(title: title, start: due, ctx: ctx)
+          if checkConflicts { p.conflicts = await conflictTexts(title: title, start: due, ctx: ctx) }
         } else {
           p.kind = .task
           p.when = due
@@ -182,11 +198,10 @@ extension CoreServices {
       }
       proposals.append(p)
     }
-    captureState.proposals = proposals
-    return .ok(proposals)
+    return proposals
   }
 
-  private func conflictTexts(title: String, start: String, ctx: ToolContext) async -> [String] {
+  func conflictTexts(title: String, start: String, ctx: ToolContext) async -> [String] {
     let check = await EventTools.checkConflicts(NewEvent(title: title, start: start), calendar: ctx.calendar,
                                                 bufferMinutes: settings.bufferMinutes)
     return check.conflicts.map { EventTools.conflictMessage([$0], bufferMinutes: settings.bufferMinutes) }
@@ -237,6 +252,7 @@ extension CoreServices {
       return .failure(code: "NOT_FOUND", error: "Diesen Vorschlag gibt es nicht mehr.")
     }
     captureState.proposals[current] = p
+    captureState.touched.insert(id)
     return .ok(p)
   }
 
@@ -263,6 +279,7 @@ extension CoreServices {
         name = "add_event"
         args["start"] = .string(p.when ?? "")
         if let n = p.notes { args["notes"] = .string(n) }
+        if let c = p.calendar { args["calendar"] = .string(c) }
         if !p.conflicts.isEmpty { args["allow_conflict"] = true }  // der Nutzer hat den Konflikt gesehen und gewählt
       }
       let r = await runUndoable(name, .object(args), ctx: ctx, confirmed: true, undoCreated: true)
@@ -279,5 +296,5 @@ extension CoreServices {
   }
 
   /// Verwirft die offene Liste, ohne etwas anzulegen.
-  public func discardCaptureProposals() { captureState.proposals = [] }
+  public func discardCaptureProposals() { captureState.proposals = []; captureState.touched = []; captureState.epoch += 1 }
 }

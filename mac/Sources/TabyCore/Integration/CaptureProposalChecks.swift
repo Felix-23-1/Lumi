@@ -203,6 +203,6 @@ enum CaptureProposalChecks {
         let gone = await svc.editCaptureProposal(p[0].id, kind: .note, when: nil)
         try expect(!gone.isOk, "nach Verwerfen nichts mehr offen")
       },
-    ]
+    ] + CaptureRambleChecks.integration
   }
 }

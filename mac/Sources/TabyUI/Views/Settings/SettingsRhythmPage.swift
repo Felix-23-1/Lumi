@@ -31,6 +31,11 @@ extension SettingsView {
             NumberStepper(value: $form.meetingLeadMinutes, step: 1, range: 1...60, unit: " Min")
           }
           .transition(.move(edge: .top).combined(with: .opacity))
+          FieldRow(label: "Meeting-Notizen erinnern", info: "Lumi erinnert dich höchstens zweimal, wenn nach „Meeting zusammenfassen“ Aufgaben oder Zusammenfassung noch offen sind. Nie bei Fokus oder Terminen.", inline: true) {
+            RuhigSeg(items: [(id: 0, title: "Nie"), (id: 5, title: "5 Min"), (id: 10, title: "10 Min"), (id: 15, title: "15 Min"), (id: 30, title: "30 Min")],
+                     selected: form.meetingFollowUpMinutes) { form.meetingFollowUpMinutes = $0 }
+          }
+          .transition(.move(edge: .top).combined(with: .opacity))
         }
       }
       .calm(Theme.spring, value: form.meetingCompanion)

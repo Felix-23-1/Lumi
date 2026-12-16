@@ -854,7 +854,8 @@ final class IslandStore: ObservableObject {
       .sink { [weak self] newState in
         guard let self else { return }
         if let s = newState { self.observeMascotEvents(s) }
-        if let m = newState?.meeting, m != self.meetingCard {
+        // Läuft „Meeting zusammenfassen“ im Chat, steht die Karte zurück (sie ist nicht erledigt und kommt wieder).
+        if let m = newState?.meeting, m != self.meetingCard, !MeetingChatSession.shared.holds(m.id) {
           self.meetingSaved = nil
           self.meetingCard = m
         }

@@ -35,7 +35,14 @@ final class MeetingChatSession: ObservableObject {
   @Published var editing: String?
   /// Zustand vor „arbeitet“: dorthin kehrt die Anzeige zurück, solange Lumi rechnet.
   @Published private(set) var returnPhase: Phase = .asking
+  /// Lumi ändert gerade die Liste nach deinem Freitext (statt „legt an und fasst zusammen“).
+  @Published private(set) var revising = false
+  /// Die Vorschlagsliste ist abgeschlossen („Aufgaben anlegen“ oder „Nur Zusammenfassung“ gewählt).
+  private(set) var listDone = false
+  /// „Später zusammenfassen“: Sitzung bleibt erhalten (Liste, Zusammenfassung), die Meeting-Karte steht wieder da.
+  @Published private(set) var parked = false
   private var seq = 0
+  private weak var lastModel: AppModel?
 
   /// Lokale Zeit ("yyyy-MM-ddTHH:mm") aus der injizierten Uhr der Ansicht; kein `Date()` in der Logik.
   var now = ""
@@ -47,21 +54,37 @@ final class MeetingChatSession: ObservableObject {
     steps.append(.init(id: "\(base)-\(seq)", kind: kind, text: text, undoCount: undoCount, undoLabel: undoLabel))
   }
   var active: Bool { phase != .idle }
+  /// Die Vorschlagsliste ist offen: dein Freitext im Chat ändert sie.
+  var listOpen: Bool { phase == .asking }
+  /// Läuft die Sitzung für dieses Meeting? Dann steht die Karte in der Insel zurück (sie ist nicht erledigt).
+  func holds(_ id: String) -> Bool { phase != .idle && meetingId == id && !parked }
+  /// Die Sitzung wartet auf die Karte („Weiter zusammenfassen“).
+  func isParked(_ id: String) -> Bool { phase != .idle && meetingId == id && parked }
+  /// Offene Vorschläge für die Karte („2 Aufgaben nicht entschieden“).
+  var undecided: Int { listDone ? 0 : rows.count }
   /// Wartet, bis die laufende Arbeit fertig ist (Prüfungen).
   func settled() async { await task?.value }
 
   /// Knopf „Meeting zusammenfassen“: Chat öffnen, Mitschrift lesen. Nichts wird angelegt.
   func begin(meetingId: String, title: String, now: String, forceAsk: Bool = false, model: AppModel) {
+    lastModel = model
+    // Dasselbe Meeting läuft schon (z. B. nach einem Reiterwechsel): dorthin zurück, nichts verwerfen.
+    if active, self.meetingId == meetingId, !forceAsk { parked = false; touch(model); model.onOpenTab?(.chat); return }
+    parked = false
     task?.cancel()
     self.now = now
+    listDone = false; revising = false
     self.meetingId = meetingId; self.title = title
     start = nil; rows = []; steps = []; summary = nil; summaryError = nil; noteWritten = false; noteWrittenAt = nil; editing = nil
     phase = .loading
+    touch(model)
     model.onOpenTab?(.chat)
     task = Task { await self.load(model, forceAsk: forceAsk) }
   }
 
   private func chatServices(_ model: AppModel) -> MeetingChatServices? { model.services as? MeetingChatServices }
+  /// Aktivität melden: die Erinnerung an offene Meeting-Notizen zählt ab hier neu.
+  private func touch(_ model: AppModel) { chatServices(model)?.meetingChatTouch(meetingId) }
 
   private func load(_ model: AppModel, forceAsk: Bool) async {
     guard let svc = chatServices(model) else { phase = .failed("Das geht in dieser Ansicht nicht."); return }
@@ -90,6 +113,7 @@ final class MeetingChatSession: ObservableObject {
   func toggle(_ id: String) {
     guard let i = rows.firstIndex(where: { $0.id == id }) else { return }
     rows[i].selected.toggle()
+    if let model = lastModel { touch(model) }
   }
 
   func edit(_ id: String, title: String, dueText: String, model: AppModel) {
@@ -112,6 +136,7 @@ final class MeetingChatSession: ObservableObject {
       switch made {
       case .failure(_, let msg): self.add("made", .err, msg)
       case .ok(let tasks):
+        self.listDone = true
         let skipped = chosen.count - tasks.count
         self.add("made", .ok, MeetingChatLogic.createdText(tasks.count) + (skipped > 0 ? " · \(skipped) gab es schon" : ""),
                  undoCount: tasks.isEmpty ? nil : tasks.count, undoLabel: MeetingChatLogic.tasksUndoLabel)
@@ -125,6 +150,7 @@ final class MeetingChatSession: ObservableObject {
   /// „Nur Zusammenfassung“: legt nichts an.
   func summarizeOnly(model: AppModel) {
     guard phase == .asking else { return }
+    listDone = true
     run(model) { svc in await self.summarizeIfNeeded(svc, model: model) }
   }
 
@@ -209,13 +235,16 @@ final class MeetingChatSession: ObservableObject {
     return steps.last { $0.undoCount != nil && !$0.undone }?.id == step.id
   }
 
-  /// „Fertig“: Karte schließen, Gespräch beenden.
+  /// „Fertig“ / „Schließen“: beendet das Gespräch. Die Meeting-Karte wird nur dann erledigt, wenn alles besprochen
+  /// ist: Liste abgeschlossen UND Zusammenfassung übernommen oder bewusst verworfen. Sonst kommt die Karte zurück
+  /// (nichts geht verloren).
   func finish(model: AppModel) {
     let id = meetingId
+    let complete = listDone && phase == .summary
     task?.cancel()
-    phase = .idle
+    phase = .idle; revising = false; parked = false
     Task {
-      await model.services.dismissMeeting(id)
+      if complete { await model.services.dismissMeeting(id) }
       await model.refresh()
     }
   }
@@ -229,10 +258,66 @@ final class MeetingChatSession: ObservableObject {
     meetingId = "preview"
   }
 
-  func reset() { task?.cancel(); phase = .idle; start = nil; rows = []; steps = []; summary = nil; summaryError = nil; noteWritten = false; editing = nil }
+  /// Abbruch (Chat geleert): die Meeting-Karte kommt zurück, nichts gilt als erledigt.
+  func reset(model: AppModel? = nil) {
+    task?.cancel(); phase = .idle; revising = false; listDone = false; parked = false
+    start = nil; rows = []; steps = []; summary = nil; summaryError = nil; noteWritten = false; editing = nil
+    if let model { Task { await model.refresh() } }
+  }
+
+  /// „Später zusammenfassen“: nichts geht verloren, die Karte kommt zurück und führt mit „Weiter zusammenfassen“ hierher;
+  /// nach `meetingFollowUpMinutes` erinnert Lumi (Code im Takt, siehe `meetingFollowUpTick`).
+  func park(model: AppModel) {
+    guard active else { return }
+    parked = true
+    touch(model)
+    Task { await model.refresh() }
+  }
+
+  /// „Verwerfen“ auf der Karte: bewusst fertig, ohne weiter zusammenzufassen. Es wird nichts angelegt.
+  func discard(meeting id: String, model: AppModel) {
+    reset()
+    Task { await model.services.dismissMeeting(id); await model.refresh() }
+  }
+
+  enum Outcome { case handled, passThrough, restore }
+
+  /// Freitext bei offener Liste: Lumi ändert die Vorschläge (Titel, Datum, Zuständigkeit, entfernen, hinzufügen).
+  /// Angelegt wird nichts. `.passThrough` = keine Änderung erkannt, der Text geht in den normalen Chat;
+  /// `.restore` = ging nicht (kein Modell, Notaus, Fehler), der Text soll in der Eingabe bleiben.
+  func revise(_ text: String, model: AppModel, done: @escaping (Outcome) -> Void) {
+    guard phase == .asking, chatServices(model) != nil else { done(.passThrough); return }
+    revising = true
+    run(model) { svc in
+      let result = await svc.meetingChatRevise(self.meetingId, proposals: self.rows.map(\.candidate), instruction: text)
+      self.revising = false
+      var outcome = Outcome.handled
+      switch result {
+      case .failure(_, let msg):
+        self.add("rev-err", .warn, msg)
+        outcome = .restore
+      case .ok(let rev) where !rev.isChange:
+        outcome = .passThrough
+      case .ok(let rev):
+        self.apply(rev, model: model)
+      }
+      self.phase = .asking
+      done(outcome)
+    }
+  }
+
+  private func apply(_ rev: MeetingChatRevision, model: AppModel) {
+    rows = MeetingChatLogic.revised(rows, rev, settings: model.state?.settings ?? .defaults)
+    if !rev.movedToOthers.isEmpty { start?.others.append(contentsOf: rev.movedToOthers) }
+    for line in rev.changes { add("rev", .ok, line) }
+    for line in rev.notices { add("rev-n", .warn, line) }
+    editing = nil
+  }
 
   private func run(_ model: AppModel, _ body: @escaping (MeetingChatServices) async -> Void) {
     guard let svc = chatServices(model) else { return }
+    lastModel = model
+    touch(model)
     returnPhase = phase == .working ? returnPhase : phase
     phase = .working
     task = Task { await body(svc); await model.refresh() }

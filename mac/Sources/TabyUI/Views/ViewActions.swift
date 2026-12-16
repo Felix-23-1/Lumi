@@ -268,6 +268,20 @@ final class ChatController: ObservableObject {
       model.onOpenResearch?(rest.isEmpty ? nil : rest)
       return
     }
+    // Vorschlagsliste „Meeting zusammenfassen“ offen: der Text ändert die Liste; ist es keine Änderung, wird normal geantwortet.
+    if !thinking, MeetingChatSession.shared.listOpen {
+      input = ""
+      let speak = dictated
+      dictated = false
+      MeetingChatSession.shared.revise(text, model: model) { [weak self] outcome in
+        switch outcome {
+        case .handled: break
+        case .passThrough: self?.submit(text, model, speak: speak)
+        case .restore: self?.input = text
+        }
+      }
+      return
+    }
     input = ""
     let speak = dictated
     dictated = false

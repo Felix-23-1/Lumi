@@ -7,6 +7,7 @@ import TabyCore
 @MainActor enum MeetingChatFakeData {
   static var start: ToolResult<MeetingChatStart> = .failure(code: "EMPTY", error: "In der Termin-Notiz steht noch nichts.")
   static var summary: ToolResult<MeetingSummaryDraft> = .failure(code: "NO_MODEL", error: "Ohne Modell kann ich nicht zusammenfassen.")
+  static var revise: ToolResult<MeetingChatRevision> = .failure(code: "NO_MODEL", error: "Ohne Modell kann ich das nicht umschreiben – ändere die Zeile mit „Ändern“.")
   static var written: [String] = []
   static var forceAsk: [Bool] = []
 }
@@ -17,6 +18,9 @@ extension FakeServices: MeetingChatServices {
     return MeetingChatFakeData.start
   }
   public func meetingChatSummarize(_ id: String, template: String?) async -> ToolResult<MeetingSummaryDraft> { MeetingChatFakeData.summary }
+  public func meetingChatRevise(_ id: String, proposals: [ActionCandidate], instruction: String) async -> ToolResult<MeetingChatRevision> {
+    MeetingChatFakeData.revise
+  }
   public func meetingChatWriteSummary(_ id: String, text: String) async -> ToolResult<Note> {
     MeetingChatFakeData.written.append(text)
     return .ok(Note(id: "n", title: "T", content: text, createdAt: "", updatedAt: ""))
@@ -229,6 +233,130 @@ enum MeetingChatUIChecks {
         try expect(s.noteWritten && s.noteWrittenAt == "2026-10-11T14:41", "Notiz schon geschrieben")
         try expect(s.steps.contains { $0.id.hasPrefix("note") && $0.undoCount == 1 }, "Rückgängig an der Notiz-Zeile")
         try expectEqual(fake.current.tasks.count, 0, "auch mit Vorlage keine Aufgabe ohne Klick")
+      },
+
+      CheckCase("Karte bleibt: Klick auf „Meeting zusammenfassen“ erledigt nichts; erst Liste UND Zusammenfassung erledigen sie") {
+        let fake = FakeServices(sample: false)
+        fake.current.meeting = MeetingBrief(id: "m1", phase: .ended, title: title, start: "2026-10-11T14:00", end: "2026-10-11T14:38", prepNoteId: "n")
+        let model = AppModel(services: fake, preloaded: fake.current)
+        MeetingChatFakeData.start = .ok(start())
+        MeetingChatFakeData.summary = .ok(draft)
+        let s = MeetingChatSession()
+        s.begin(meetingId: "m1", title: title, now: "2026-10-11T09:00", model: model)
+        await s.settled()
+        try expect(fake.current.meeting != nil && s.holds("m1") && !s.holds("m2"), "Karte noch da, Sitzung hält sie nur zurück")
+        // Schließen bei offener Liste: Abbruch, Karte kommt wieder (nicht erledigt).
+        s.finish(model: model)
+        try await Task.sleep(for: .milliseconds(100))
+        try expect(fake.current.meeting != nil && !s.holds("m1"), "Abbruch: Karte bleibt erhalten und wird wieder gezeigt")
+        // Liste angelegt, Zusammenfassung steht: „Schließen“ verwirft sie bewusst, dann ist das Meeting fertig.
+        s.begin(meetingId: "m1", title: title, now: "2026-10-11T09:00", model: model)
+        await s.settled()
+        s.createTasks(model: model)
+        await s.settled()
+        try expect(fake.current.meeting != nil, "nach Anlegen noch nicht erledigt")
+        s.finish(model: model)
+        try await Task.sleep(for: .milliseconds(100))
+        try expect(fake.current.meeting == nil, "Liste abgeschlossen + Zusammenfassung abgeschlossen: Karte erledigt")
+      },
+
+      CheckCase("Karte bleibt: Zusammenfassung ohne entschiedene Liste, Chat leeren und Neustart erledigen die Karte nicht; „Nur Zusammenfassung“ + übernehmen schon") {
+        let fake = FakeServices(sample: false)
+        let brief = MeetingBrief(id: "m1", phase: .ended, title: title, start: "2026-10-11T14:00", end: "2026-10-11T14:38", prepNoteId: "n")
+        fake.current.meeting = brief
+        let model = AppModel(services: fake, preloaded: fake.current)
+        MeetingChatFakeData.start = .ok(start())
+        MeetingChatFakeData.summary = .ok(draft)
+        let s = MeetingChatSession()
+        var auto = start()
+        auto.summary = draft; auto.summaryWritten = true
+        MeetingChatFakeData.start = .ok(auto)
+        s.begin(meetingId: "m1", title: title, now: "2026-10-11T09:00", model: model)
+        await s.settled()
+        try expectEqual(s.phase, .summary)
+        s.finish(model: model)
+        try await Task.sleep(for: .milliseconds(100))
+        try expect(fake.current.meeting != nil, "Notiz geschrieben, aber Liste nie entschieden: Karte bleibt")
+        MeetingChatFakeData.start = .ok(start())
+        s.begin(meetingId: "m1", title: title, now: "2026-10-11T09:00", model: model)
+        await s.settled()
+        s.reset(model: model)
+        try await Task.sleep(for: .milliseconds(100))
+        try expect(fake.current.meeting != nil && !s.holds("m1"), "Chat leeren = Abbruch: Karte kommt wieder")
+        s.begin(meetingId: "m1", title: title, now: "2026-10-11T09:00", model: model)
+        await s.settled()
+        s.summarizeOnly(model: model)
+        await s.settled()
+        s.writeNote(model: model)
+        await s.settled()
+        s.finish(model: model)
+        try await Task.sleep(for: .milliseconds(100))
+        try expect(fake.current.meeting == nil && fake.current.tasks.isEmpty, "Nur Zusammenfassung + Notiz: erledigt, nichts angelegt")
+      },
+
+      CheckCase("Karte bleibt: dasselbe Meeting erneut öffnen kehrt zur laufenden Sitzung zurück, ohne sie zu verwerfen") {
+        let fake = FakeServices(sample: false)
+        let model = AppModel(services: fake, preloaded: fake.current)
+        MeetingChatFakeData.start = .ok(start())
+        let s = MeetingChatSession()
+        s.begin(meetingId: "m1", title: title, now: "2026-10-11T09:00", model: model)
+        await s.settled()
+        s.toggle("c")
+        let before = s.rows
+        var opened: TabyTab?
+        model.onOpenTab = { opened = $0 }
+        s.begin(meetingId: "m1", title: title, now: "2026-10-11T09:05", model: model)
+        try expectEqual(opened, .chat)
+        try expect(s.rows == before && s.phase == .asking, "Auswahl bleibt")
+      },
+
+      CheckCase("Freitext in der Sitzung: Liste ändert sich (Zeile, entfernt, hinzugefügt, andere Person), nichts angelegt; Frage geht in den Chat; ohne Modell bleibt der Text") {
+        let fake = FakeServices(sample: false)
+        let model = AppModel(services: fake, preloaded: fake.current)
+        MeetingChatFakeData.start = .ok(start())
+        let s = MeetingChatSession()
+        s.begin(meetingId: "m1", title: title, now: "2026-10-11T09:00", model: model)
+        await s.settled()
+        try expect(s.listOpen, "Liste offen")
+        var edited = own2; edited.text = "Angebot an Frau Meier schicken"; edited.due = "2026-10-16"
+        var gone = unclear; gone.owner = "Anna"
+        let added = ActionCandidate(id: "rev-1", text: "Raum buchen", owner: "ich", confidence: .marked, evidence: "")
+        MeetingChatFakeData.revise = .ok(MeetingChatRevision(proposals: [own1, edited, added], movedToOthers: [gone],
+                                                            changes: ["Aufgabe 3 geändert: Titel, Datum"], notices: []))
+        var outcome: MeetingChatSession.Outcome?
+        s.revise("Aufgabe 3 heißt eigentlich …", model: model) { outcome = $0 }
+        await s.settled()
+        try expect(outcome == .handled, "behandelt")
+        try expectEqual(s.rows.map(\.candidate.text), ["Angebot an Müller schicken", "Angebot an Frau Meier schicken", "Raum buchen"])
+        try expectEqual(s.rows.map(\.selected), [true, true, true], "geänderte und neue Zeilen sind angehakt")
+        try expect(s.start?.others.contains { $0.id == "c" } == true, "andere Person: nur Hinweis")
+        try expect(s.steps.contains { $0.text == "Aufgabe 3 geändert: Titel, Datum" }, "Schritt sichtbar")
+        try expectEqual(s.phase, .asking)
+        try expectEqual(fake.current.tasks.count, 0, "nichts angelegt vor „Aufgaben anlegen“")
+        MeetingChatFakeData.revise = .ok(MeetingChatRevision(proposals: s.rows.map(\.candidate)))
+        s.revise("Wann ist das Meeting?", model: model) { outcome = $0 }
+        await s.settled()
+        try expect(outcome == .passThrough, "Frage = normaler Chat")
+        MeetingChatFakeData.revise = .failure(code: "NO_MODEL", error: "Ohne Modell kann ich das nicht umschreiben – ändere die Zeile mit „Ändern“.")
+        s.revise("Aufgabe 1 heißt B", model: model) { outcome = $0 }
+        await s.settled()
+        try expect(outcome == .restore && s.steps.last?.text.hasPrefix("Ohne Modell") == true && s.phase == .asking, "ehrlicher Hinweis, Text bleibt")
+        s.createTasks(model: model)
+        await s.settled()
+        try expect(s.listOpen == false, "nach dem Anlegen kein Freitext-Eingang mehr")
+      },
+
+      CheckCase("Freitext: Zeilen-Logik behält Haken unveränderter Zeilen, wählt „unklar“ ab und prüft Urlaub am neuen Datum") {
+        var rows = MeetingChatLogic.rows(start(), settings: settings())
+        rows[0].selected = false
+        var unclearNow = own2; unclearNow.owner = nil
+        var onVacation = own1; onVacation.due = "2026-10-20"
+        let rev = MeetingChatRevision(proposals: [onVacation, unclear, unclearNow])
+        let out = MeetingChatLogic.revised(rows, rev, settings: settings())
+        try expectEqual(out[0].warning, "Urlaub")
+        try expect(out[0].selected, "geänderte Zeile ist deine Entscheidung (angehakt)")
+        try expectEqual(out[1].selected, false, "unveränderte Zeile bleibt wie sie war")
+        try expectEqual(out[2].selected, false, "Zuständigkeit abgewählt")
       },
     ]
   }

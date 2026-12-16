@@ -147,6 +147,16 @@ enum MeetingChatLogic {
     return r
   }
 
+  /// Liste nach einer Freitext-Änderung: unveränderte Zeilen bleiben (samt Haken); geänderte oder neue werden zu deinen
+  /// (angehakt) oder, bei „unklar“, abgewählt; Urlaub und Feiertag am neuen Datum prüft der Code.
+  static func revised(_ rows: [Row], _ rev: MeetingChatRevision, settings: TabySettings) -> [Row] {
+    rev.proposals.map { c in
+      if let old = rows.first(where: { $0.id == c.id }), old.candidate == c { return old }
+      return Row(candidate: c, selected: ActionItems.ownership(c) == .own,
+                 warning: MeetingSummary.dueWarning(settings: settings, due: c.due))
+    }
+  }
+
   /// Abschnitte der Zusammenfassung für die Anzeige: (Überschrift, Stichpunkte).
   static func sections(_ draft: MeetingSummaryDraft) -> [(heading: String, items: [String])] {
     MeetingOutline.parse("## Zusammenfassung\n" + draft.text).first?.subs.map { ($0.heading, $0.items) } ?? []

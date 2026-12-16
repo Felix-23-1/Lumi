@@ -33,6 +33,15 @@ final class ProductivityRuntime {
   /// Mails, die schon auf Terminvorschläge geprüft wurden (nur im Speicher; „schon gefragt“ merkt der Kanal).
   var scannedMails: Set<String> = []
   var inboxActionRunning = false
+  /// Offene Meeting-Notizen (Sitzung „Meeting zusammenfassen“ läuft oder wurde unterbrochen), je Termin; erledigt = weg.
+  var meetingFollowUps: [String: MeetingNotesReminder] = [:]
+  /// Ereignis-Auslöser (Paket E): letzter Termin-Takt, Ordner-Prüfung und -Wartezeit, Drossel-Hinweis, laufende Läufe.
+  var eventCheckedAt: Date?
+  var folderChecked: [String: Date] = [:]
+  var folderPending: [String: (fingerprint: String, since: Date)] = [:]
+  var cappedFlashHour: String?
+  var firesPrunedHour: String?
+  var eventRuns: [String: Task<Void, Never>] = [:]
   let focus: FocusEnvironment
   let speech = SpeechRecognizer()
 
@@ -51,6 +60,7 @@ extension CoreServices {
     p4.todayEvents = events
     await syncAutoStatus()
     await checkMeetings(events, s)
+    await eventTriggerTick(events: events)
     nextUpAfterMeetingTick(events, s)
     runScheduledMods()
     await replanIfNeeded(events, s)
@@ -66,6 +76,7 @@ extension CoreServices {
       await self.telegramReminderTick(await self.reminderWindowEvents(), s)
     }
     overdueAskTick(flush: false)
+    meetingFollowUpTick()
     postponeNudgeTick(flush: false)
     await networkWatchTick(flush: false)
     flushSuggestions()
@@ -289,6 +300,7 @@ extension CoreServices {
   }
 
   public func dismissMeeting(_ id: String) async {
+    p4.meetingFollowUps[id] = nil
     guard p4.meeting?.id == id else { return }
     p4.meeting = nil
     emit(.stateChanged)

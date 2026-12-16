@@ -9,6 +9,7 @@ import TabyCore
 
 struct MeetingCardView: View {
   let meeting: MeetingBrief
+  @ObservedObject private var session = MeetingChatSession.shared
   /// Rückmeldung nach dem Speichern (solange gesetzt, bleibt die Karte stehen).
   let saved: String?
   let onSaved: (String) -> Void
@@ -295,7 +296,12 @@ struct MeetingCardView: View {
         Banner(symbol: "exclamationmark.circle", text: error, tint: Theme.warn)
       }
       HStack(spacing: 8) {
-        if saved == nil {
+        if saved == nil, session.isParked(meeting.id) {
+          Button("Weiter zusammenfassen") { startChat() }
+            .buttonStyle(PillButtonStyle(kind: .primary, compact: true))
+          Button("Verwerfen") { session.discard(meeting: meeting.id, model: model); onDone() }
+            .buttonStyle(PillButtonStyle(kind: .ghost, compact: true))
+        } else if saved == nil {
           Button("Meeting zusammenfassen") { startChat() }
             .buttonStyle(PillButtonStyle(kind: .primary, compact: true))
         } else {
@@ -313,9 +319,13 @@ struct MeetingCardView: View {
   /// Ein Satz sagt vorher, was passiert: Lumi fragt nach, oder fasst nach deiner Vorlage zusammen.
   @ViewBuilder private var summaryHint: some View {
     let s = model.state?.settings
-    if let s, MeetingSummary.isAuto(template: s.meetingTemplate, auto: s.meetingTemplateAuto) {
+    if session.isParked(meeting.id) {
+      Text("Notizen offen" + (session.undecided > 0 ? " · \(session.undecided == 1 ? "1 Aufgabe" : "\(session.undecided) Aufgaben") nicht entschieden" : "")
+           + ", Zusammenfassung nicht übernommen. Die Karte bleibt, bis das Meeting fertig besprochen ist.")
+        .font(.system(size: 11)).foregroundStyle(Theme.tertiary)
+    } else if let s, MeetingSummary.isAuto(template: s.meetingTemplate, auto: s.meetingTemplateAuto) {
       HStack(spacing: 4) {
-        Text("Nach deiner Vorlage · \(MeetingSummary.sections(template: s.meetingTemplate).count) Abschnitte")
+        Text("Nach deiner Vorlage: " + MeetingSummary.sections(template: s.meetingTemplate).map(\.name).joined(separator: " · "))
           .font(.system(size: 11)).foregroundStyle(Theme.tertiary).lineLimit(1)
         Button("Vorlage ändern") { SettingsPage.requested = .rhythm; model.onDetach?(.settings) }.buttonStyle(RuhigLinkStyle())
         Button("Diesmal nachfragen") { startChat(forceAsk: true) }.buttonStyle(RuhigLinkStyle(muted: true))
@@ -430,18 +440,11 @@ struct MeetingCardView: View {
     }
   }
 
-  /// Chat öffnen; dort liest Lumi die Mitschrift und fragt. Die Karte wird zuerst geschlossen (sie hat in der Insel
-  /// Vorrang vor dem Chat und käme sonst zurück); die Vorschläge und der Rest laufen dann im Chat.
+  /// Chat öffnen; dort liest Lumi die Mitschrift und fragt. Die Karte wird NICHT erledigt: sie steht in der Insel
+  /// nur zurück, solange die Sitzung läuft (IslandStore), und kommt wieder, wenn der Nutzer abbricht.
   private func startChat(forceAsk: Bool = false) {
-    busy = true
-    let id = meeting.id, title = meeting.title, at = now
-    Task {
-      await model.services.dismissMeeting(id)
-      await model.refresh()
-      busy = false
-      onDone()
-      MeetingChatSession.shared.begin(meetingId: id, title: title, now: at, forceAsk: forceAsk, model: model)
-    }
+    MeetingChatSession.shared.begin(meetingId: meeting.id, title: meeting.title, now: now, forceAsk: forceAsk, model: model)
+    onDone()
   }
 
   private func draftFollowUp() {

@@ -31,7 +31,8 @@ struct MeetingChatCard: View {
       case .working:
         HStack(spacing: 8) {
           TypingDots()
-          Text(session.returnPhase == .summary ? "Lumi schreibt …" : "Lumi legt an und fasst zusammen …")
+          Text(session.revising ? "Lumi ändert die Liste …"
+               : (session.returnPhase == .summary ? "Lumi schreibt …" : "Lumi legt an und fasst zusammen …"))
             .font(.system(size: 12)).foregroundStyle(Theme.secondary)
         }
         if session.returnPhase == .summary { summaryBlock } else { askingBlock }
@@ -127,7 +128,8 @@ struct MeetingChatCard: View {
           .font(.system(size: 11)).foregroundStyle(Theme.tertiary)
       }
       HStack(spacing: 8) {
-        Button("Schließen") { session.finish(model: model) }.buttonStyle(PillButtonStyle(kind: .ghost, compact: true))
+        Button("Später zusammenfassen") { session.park(model: model) }.buttonStyle(PillButtonStyle(kind: .ghost, compact: true))
+          .help("Die Meeting-Karte bleibt, Lumi erinnert dich")
         Spacer(minLength: 0)
         if s?.hasModel == false {
           Button("Modell wählen") { model.onOpenTab?(.settings) }.buttonStyle(PillButtonStyle(kind: .ghost, compact: true))

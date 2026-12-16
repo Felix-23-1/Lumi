@@ -44,9 +44,16 @@ public protocol MeetingChatServices: AnyObject {
   func meetingChatSummarize(_ id: String, template: String?) async -> ToolResult<MeetingSummaryDraft>
   /// Hängt die Zusammenfassung an die Termin-Notiz (mit Rückgängig).
   func meetingChatWriteSummary(_ id: String, text: String) async -> ToolResult<Note>
+  /// Freitext zur offenen Vorschlagsliste („Aufgabe 2 heißt eigentlich …“): ändert die Liste, legt nichts an.
+  /// `isChange == false` heißt: keine Änderung erkannt (z. B. eine Frage), dann gehört der Text in den normalen Chat.
+  /// Ohne Modell: Fehler „NO_MODEL“; Notaus: „LOCKED“.
+  func meetingChatRevise(_ id: String, proposals: [ActionCandidate], instruction: String) async -> ToolResult<MeetingChatRevision>
+  /// Meldet Aktivität in der Sitzung: ab jetzt zählt die Erinnerung an offene Meeting-Notizen (bis „erledigt“).
+  func meetingChatTouch(_ id: String)
 }
 
 extension MeetingChatServices {
+  public func meetingChatTouch(_ id: String) {}
   public func meetingChatStart(_ id: String) async -> ToolResult<MeetingChatStart> { await meetingChatStart(id, forceAsk: false) }
 }
 
@@ -117,5 +124,21 @@ extension CoreServices: MeetingChatServices {
     pushUndo(.updatedNote(note), "Zusammenfassung in die Notiz übernommen")
     emit(.stateChanged)
     return .ok(updated)
+  }
+
+  public func meetingChatRevise(_ id: String, proposals: [ActionCandidate], instruction: String) async -> ToolResult<MeetingChatRevision> {
+    do { try requireNotStopped() } catch { return .failure(code: "LOCKED", error: ToolRegistry.lockedMessage) }
+    let text = instruction.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !text.isEmpty else { return .failure(code: "INVALID", error: "Es gibt nichts zu ändern.") }
+    guard !limitReached, let llm = cheapLlmClient() else {
+      return .failure(code: "NO_MODEL", error: "Ohne Modell kann ich das nicht umschreiben – ändere die Zeile mit „Ändern“.")
+    }
+    // Keine Werkzeuge, keine Mitschrift im Prompt: nur Liste und deine Worte.
+    let prompt = MeetingRevision.prompt(proposals: proposals, instruction: text)
+    guard let reply = try? await llm.chat(messages: [ChatMessage(role: .user, content: prompt)], tools: nil),
+          let content = reply.content else {
+      return .failure(code: "FAILED", error: "Das Modell hat nicht geantwortet. Versuch es gleich noch einmal.")
+    }
+    return .ok(MeetingRevision.apply(reply: content, to: proposals, now: clock.now()))
   }
 }

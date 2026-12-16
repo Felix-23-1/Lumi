@@ -70,7 +70,8 @@ final class RambleModel: ObservableObject {
 
   /// Alle zurückgenommen (Kopfzeile „zurückgenommen“).
   var undone: Bool { !created.isEmpty && created.allSatisfy { undoneIds.contains($0.id) } }
-  var canRestore: Bool { extra != nil }
+  var canRestore: Bool { extra != nil || previewRestore }
+  private var previewRestore = false
   /// Kalenderwahl nur, wenn es mehr als einen beschreibbaren gibt.
   var offersCalendars: Bool { calendars.count >= 2 }
 
@@ -458,7 +459,8 @@ final class RambleModel: ObservableObject {
                created: [CaptureProposal] = [], failures: [Failure] = [], skipped: [CaptureProposal] = [],
                undone: Bool = false, undoneIds: Set<String> = [], notice: String? = nil,
                calendars: [CaptureCalendar] = [], slots: [String: CaptureSlot] = [:], listening: Bool = false,
-               finalizing: Bool = false) {
+               finalizing: Bool = false, restorable: Bool = false) {
+    previewRestore = restorable
     self.phase = phase; self.proposals = proposals
     self.selected = selected ?? RambleLogic.defaultSelection(proposals)
     self.declined = declined; self.heard = heard; self.fallback = fallback; self.truncated = truncated

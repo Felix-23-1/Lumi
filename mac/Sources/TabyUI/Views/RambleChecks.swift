@@ -300,10 +300,11 @@ enum RambleChecks {
   }
 
   /// Die Schnellerfassung mit vorbereitetem Zustand (400 hoch, damit die Liste ganz zu sehen ist).
-  @MainActor private static func card(locked: Bool = false, micDenied: Bool = false, text: String = "",
+  @MainActor private static func card(locked: Bool = false, micDenied: Bool = false, text: String = "", dictating: String? = nil,
                                       _ setup: (RambleModel) -> Void) -> AnyView {
     let stub = StubServices()
     let model = AppModel(services: stub)
+    if let dictating { model.listening = true; model.transcript = dictating; model.listenLevel = 0.5 }
     model.stop.preview(locked: locked)
     let ramble = RambleModel(services: stub)
     setup(ramble)
@@ -356,6 +357,41 @@ enum RambleChecks {
                         p("c", .task, "Milch kaufen"),
                         p("d", .task, "Bis Freitag die Folien", when: "2026-12-18")]
         return card { $0.preview(phase: .list, proposals: fallback, heard: heard, fallback: .noModel) }
+      },
+      SnapshotSpec("view-ramble-1b-live", size: size) {
+        let spoken = "… Milch kaufen, und bis Freitag die Folien. Physio nächste Woche"
+        return card(dictating: spoken) {
+          $0.preview(phase: .live, proposals: [p("a", .task, "Zahnarzt anrufen"), p("b", .event, "Angebot besprechen", when: "2026-12-16T15:00", notes: "mit Jonas"),
+                                                 p("c", .task, "Milch kaufen"), p("d", .task, "Folien fertig machen", when: "2026-12-18")],
+                     heard: spoken, listening: true)
+        }
+      },
+      SnapshotSpec("view-ramble-1b2-live-finalizing", size: size) {
+        card(text: heard) {
+          $0.preview(phase: .live, proposals: Array(seven.prefix(4)), heard: heard, finalizing: true)
+        }
+      },
+      SnapshotSpec("view-ramble-3a-conflict-slot-calendar", size: size) {
+        card {
+          $0.preview(phase: .list, proposals: Array(seven.prefix(3)), heard: heard,
+                     calendars: [CaptureCalendar(id: "local", name: "Lokal", isDefault: true), CaptureCalendar(id: "work", name: "CalDAV-Kalender", isDefault: false)],
+                     slots: ["b": .free(start: "2026-12-16T16:00", end: "2026-12-16T17:00")])
+        }
+      },
+      SnapshotSpec("view-ramble-3e-no-slot", size: size) {
+        card {
+          $0.preview(phase: .list, proposals: Array(seven.prefix(3)), heard: heard,
+                     slots: ["b": .none(reason: "Am gleichen Tag ist bis 18:00 nichts mehr frei.")])
+        }
+      },
+      SnapshotSpec("view-ramble-4d-restore", size: size) {
+        card {
+          $0.preview(phase: .created, proposals: [seven[1], seven[6]], created: [seven[0], seven[3], seven[5]],
+                     failures: [.init(id: "b", title: "Angebot besprechen", message: "Kalender „Arbeit“ ist nur lesbar.")],
+                     skipped: [seven[6]], undoneIds: ["d"],
+                     calendars: [CaptureCalendar(id: "local", name: "Lokal", isDefault: true), CaptureCalendar(id: "work", name: "Arbeit", isDefault: false)],
+                     restorable: true)
+        }
       },
       SnapshotSpec("view-ramble-6a-empty", size: CGSize(width: TabLayout.contentWidth, height: 200)) {
         card { $0.preview(phase: .empty, heard: "Ähm, also … ja, mal sehen, was da noch war.") }

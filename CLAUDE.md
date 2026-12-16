@@ -29,3 +29,4 @@ Vorher `mac/RELEASE-NOTES.txt` mit den Neuerungen füllen und committen (wird al
 - Was du nicht lösen oder prüfen kannst (z. B. Systemfreigabe am echten Mac): in `docs/BLOCKERS.md` und `docs/HANDTEST.md` eintragen und im Bericht ehrlich sagen.
 - Vor einer Notion-Implementierung die aktuelle Notion-API-Doku lesen.
 - Kleine, nachvollziehbare Commits pro Aufgabe.
+- **Handbuch ist Pflicht:** Jede neue Funktion, Einstellung, jedes Werkzeug, Kürzel und jeder Reiter wird im selben Auftrag im Handbuch (`mac/Sources/TabyUI/Views/Handbook*.swift`, durchsuchbar in der App) beschrieben und `mac/docs/HANDBUCH.txt` neu erzeugt (`TabyChecks --write-handbook docs/HANDBUCH.txt`). Der Abdeckungs-Check muss grün sein. Ziel: saubere Dokumentation, der Nutzer muss nie raten.

@@ -45,8 +45,8 @@ public enum MeetingSummary {
     !template.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && sections(template: template) != defaultSections
   }
 
-  /// Ohne Rückfrage zusammenfassen: nur mit eigener Vorlage und eingeschaltetem Schalter.
-  public static func isAuto(template: String, auto: Bool) -> Bool { auto && hasTemplate(template) }
+  /// Ohne Rückfrage zusammenfassen entscheidet allein der Schalter; ohne eigene Vorlage gilt der Standard-Aufbau.
+  public static func isAuto(template: String, auto: Bool) -> Bool { auto }
 
   public static func summaryPrompt(title: String, minutes: String, sections: [Section], maxChars: Int) -> String {
     let blocks = sections.map { s -> String in

@@ -257,9 +257,9 @@ struct ChatView: View {
           .transition(.opacity)
       }
       StopButton(center: model.stop)
-      Button("Verlauf leeren") { Task { await chat.clear(model) } }
+      Button("Verlauf leeren") { meetingChat.reset(); Task { await chat.clear(model) } }
         .buttonStyle(PillButtonStyle(kind: .link, compact: true))
-        .disabled(display.isEmpty || chat.thinking)
+        .disabled((display.isEmpty && !meetingChat.active) || chat.thinking)
     }
   }
 

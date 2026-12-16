@@ -167,7 +167,28 @@ enum MeetingChatUIChecks {
         await s.settled()
         try expect(s.noteWritten && MeetingChatFakeData.written == [draft.text], "Notiz geschrieben")
         let last = try expectNotNil(s.steps.last)
-        try expect(s.undoable(last) && !s.undoable(s.steps.first { $0.id == "made" }!), "nur die jüngste Zeile bietet Rückgängig")
+        try expect(s.undoable(last) && !s.undoable(s.steps.first { $0.id.hasPrefix("made") }!), "nur die jüngste Zeile bietet Rückgängig")
+      },
+
+      CheckCase("Sitzung: Rückgängig nimmt nur zurück, was oben liegt; sonst ehrlicher Hinweis, nichts Fremdes") {
+        let fake = FakeServices(sample: false)
+        let model = AppModel(services: fake, preloaded: fake.current)
+        MeetingChatFakeData.start = .ok(start())
+        MeetingChatFakeData.summary = .ok(draft)
+        let s = MeetingChatSession()
+        s.begin(meetingId: "m1", title: title, now: "2026-10-11T09:00", model: model)
+        await s.settled()
+        s.createTasks(model: model)
+        await s.settled()
+        let made = try expectNotNil(s.steps.first { $0.id.hasPrefix("made") })
+        // Oben auf dem Stapel liegt etwas anderes: nichts wird zurückgenommen.
+        fake.current.undoLabel = "Aufgabe gelöscht"
+        await model.refresh()
+        s.undo(made.id, model: model)
+        try await Task.sleep(for: .milliseconds(150))
+        try expect(fake.current.undoLabel == "Aufgabe gelöscht", "fremder Schritt bleibt")
+        try expect(!(s.steps.first { $0.id == made.id }?.undone ?? true), "nicht als zurückgenommen markiert")
+        try expect(s.steps.contains { $0.kind == .warn && $0.text.contains("nicht mehr zurücknehmen") }, "ehrlicher Hinweis")
       },
 
       CheckCase("Sitzung: „Nur Zusammenfassung“ legt nichts an; ohne Modell ehrlicher Fehler und Wiederholen") {
@@ -206,7 +227,7 @@ enum MeetingChatUIChecks {
         try expectEqual(MeetingChatFakeData.forceAsk, [true])
         try expectEqual(s.phase, .summary)
         try expect(s.noteWritten && s.noteWrittenAt == "2026-10-11T14:41", "Notiz schon geschrieben")
-        try expect(s.steps.contains { $0.id == "note" && $0.undoCount == 1 }, "Rückgängig an der Notiz-Zeile")
+        try expect(s.steps.contains { $0.id.hasPrefix("note") && $0.undoCount == 1 }, "Rückgängig an der Notiz-Zeile")
         try expectEqual(fake.current.tasks.count, 0, "auch mit Vorlage keine Aufgabe ohne Klick")
       },
     ]
@@ -258,7 +279,7 @@ enum MeetingChatUIChecks {
       },
       SnapshotSpec("meeting-chat-summary", size: CGSize(width: TabLayout.contentWidth, height: 560)) {
         var steps = MeetingChatLogic.startSteps(start(), rows: [])
-        steps.append(.init(id: "made", kind: .ok, text: "2 Aufgaben angelegt", undoCount: 2))
+        steps.append(.init(id: "made", kind: .ok, text: "2 Aufgaben angelegt", undoCount: 2, undoLabel: MeetingChatLogic.tasksUndoLabel))
         return card(.summary, rows: [], steps: steps, summary: draft)
       },
       SnapshotSpec("meeting-chat-summary-written", size: CGSize(width: TabLayout.contentWidth, height: 560)) {

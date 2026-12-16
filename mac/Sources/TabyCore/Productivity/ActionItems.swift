@@ -139,6 +139,17 @@ public enum ActionItems {
     }
   }
 
+  /// Ohne Modell: von dir getippte Zeilen ohne Auslöser als Vermutung (nicht vorgewählt, Zuständiger unklar).
+  public static func typedGuesses(_ typed: [Line], today: Date) -> [ActionCandidate] {
+    typed.filter { !isTrigger($0.text) }.map { line in
+      var c = build(text: MeetingPrep.clip(stripLabel(line.text), maxChars: 100), line: line, duePhrase: dueAfterBis(line.text),
+                    modelOwner: nil, today: today, evidence: line.text)
+      c.confidence = .guess
+      c.owner = nil
+      return c
+    }
+  }
+
   /// Merker: die Aussagen der letzten 30 s davor; `text` formuliert das Modell, sonst die letzte Aussage gekürzt.
   public static func markerContexts(lines: [Line]) -> [(marker: Line, context: [Line])] {
     lines.filter { $0.speaker == .marker }.map { m in
@@ -196,7 +207,7 @@ public enum ActionItems {
     return day < LocalTime.formatDate(today) ? nil : day
   }
 
-  /// "ich" nur bei Ich-Form von „Ich“ oder „du“-Auftrag von „Andere“; sonst Name aus dem Text.
+  /// "ich" nur bei Ich-Form von „Ich“; ein „du“ von „Andere“ bleibt unklar; sonst Name aus dem Text.
   static func ownerByCode(_ line: Line) -> String? {
     let stop: Set<String> = ["wir", "ich", "du", "das", "es", "man", "jemand", "sie", "er", "wer", "dann", "also", "und", "ja", "nein"]
     let patterns = [#"^\s*(\p{Lu}\p{L}{1,19})[,:]?\s+(?:kannst|könntest|magst|würdest|machst|schickst|kümmerst)\b"#,
@@ -205,7 +216,7 @@ public enum ActionItems {
       if let g = groups(p, in: line.text, options: []), !stop.contains(g[1].lowercased()) { return g[1] }
     }
     if line.speaker == .me, has(#"\bich\b"#, line.text), isStrong(line.text) || has(meVerbAfter, line.text) { return "ich" }
-    if line.speaker == .other, has(#"\bdu\b|\bkannst du\b|\bkönntest du\b"#, line.text), isStrong(line.text) { return "ich" }
+    // „Kannst du …?“ von „Andere“: wer „du“ ist, weiß ich bei mehreren Teilnehmern nicht – dann fragt Lumi (unklar).
     return nil
   }
 

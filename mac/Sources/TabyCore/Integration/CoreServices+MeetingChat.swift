@@ -52,6 +52,7 @@ extension MeetingChatServices {
 
 extension CoreServices: MeetingChatServices {
   public func meetingChatStart(_ id: String, forceAsk: Bool) async -> ToolResult<MeetingChatStart> {
+    do { try requireNotStopped() } catch { return .failure(code: "LOCKED", error: ToolRegistry.lockedMessage) }
     guard let note = try? store.notes.get(meetingKey: id) else {
       return .failure(code: "EMPTY", error: "Zu diesem Termin gibt es noch keine Notiz.")
     }
@@ -62,7 +63,7 @@ extension CoreServices: MeetingChatServices {
       return .failure(code: "EMPTY", error: "In der Termin-Notiz steht noch nichts.")
     }
     let title = (await meetingEvent(id))?.title ?? "Termin"
-    let found = await meetingCandidates(id, lines: lines)
+    let found = await meetingCandidates(id, lines: lines, typed: ActionItems.typedLines(minutes))
     let rank: [ActionCandidate.Confidence: Int] = [.marked: 0, .clear: 1, .guess: 2]
     let mine = found.items.filter { ActionItems.ownership($0) != .other }
     let own = mine.sorted { rank[$0.confidence]! < rank[$1.confidence]! }.prefix(MeetingPrep.maxSummaryTasks)
@@ -71,7 +72,7 @@ extension CoreServices: MeetingChatServices {
     var result = MeetingChatStart(
       title: title, lineCount: lines.count, minutes: Int((Double(spoken.map(\.seconds).max() ?? 0) / 60).rounded()),
       own: Array(own), others: found.items.filter { ActionItems.ownership($0) == .other }, fromCode: found.fromCode,
-      hasModel: found.hasModel, templateSections: MeetingSummary.hasTemplate(s.meetingTemplate)
+      hasModel: found.hasModel, templateSections: MeetingSummary.hasTemplate(s.meetingTemplate) || s.meetingTemplateAuto
         ? MeetingSummary.sections(template: s.meetingTemplate).map(\.name) : [])
     // Vorlage + „ohne Rückfrage“: sofort in die Notiz; Aufgaben bleiben trotzdem bei deinem Klick.
     if !forceAsk, MeetingSummary.isAuto(template: s.meetingTemplate, auto: s.meetingTemplateAuto), found.hasModel,
@@ -84,6 +85,7 @@ extension CoreServices: MeetingChatServices {
   }
 
   public func meetingChatSummarize(_ id: String, template: String?) async -> ToolResult<MeetingSummaryDraft> {
+    do { try requireNotStopped() } catch { return .failure(code: "LOCKED", error: ToolRegistry.lockedMessage) }
     guard let note = try? store.notes.get(meetingKey: id) else {
       return .failure(code: "EMPTY", error: "Zu diesem Termin gibt es noch keine Notiz.")
     }

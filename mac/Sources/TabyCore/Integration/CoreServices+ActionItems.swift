@@ -16,7 +16,8 @@ extension CoreServices {
   }
 
   /// Aufgaben-Kandidaten aus den Zeilen: vom Modell, sonst nach Auslösern im Code (`fromCode`).
-  func meetingCandidates(_ id: String, lines: [ActionItems.Line]) async
+  /// `typed`: die von dir getippten Zeilen (stehen auch in `lines`); ohne Modell werden sie als Vermutung angeboten.
+  func meetingCandidates(_ id: String, lines: [ActionItems.Line], typed: [ActionItems.Line] = []) async
     -> (items: [ActionCandidate], fromCode: Bool, hasModel: Bool) {
     let reference = (await meetingEvent(id)).flatMap { LocalTime.parse($0.start) } ?? clock.now()
     let llm = limitReached ? nil : cheapLlmClient()
@@ -43,7 +44,8 @@ extension CoreServices {
       }
     }
     // Hat das Modell geantwortet, gilt seine Antwort (auch „nichts“); sonst suchen Auslöser im Code.
-    found += modelAnswered ? fromModel : ActionItems.fallbackCandidates(lines: lines, today: reference)
+    found += modelAnswered ? fromModel
+      : ActionItems.fallbackCandidates(lines: lines, today: reference) + ActionItems.typedGuesses(typed, today: reference)
     return (ActionItems.merged(found), !modelAnswered, llm != nil)
   }
 

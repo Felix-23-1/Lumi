@@ -430,9 +430,18 @@ struct MeetingCardView: View {
     }
   }
 
-  /// Chat öffnen; dort liest Lumi die Mitschrift und fragt. Die Karte bleibt, bis du im Chat „Fertig“ sagst.
+  /// Chat öffnen; dort liest Lumi die Mitschrift und fragt. Die Karte wird zuerst geschlossen (sie hat in der Insel
+  /// Vorrang vor dem Chat und käme sonst zurück); die Vorschläge und der Rest laufen dann im Chat.
   private func startChat(forceAsk: Bool = false) {
-    MeetingChatSession.shared.begin(meetingId: meeting.id, title: meeting.title, now: now, forceAsk: forceAsk, model: model)
+    busy = true
+    let id = meeting.id, title = meeting.title, at = now
+    Task {
+      await model.services.dismissMeeting(id)
+      await model.refresh()
+      busy = false
+      onDone()
+      MeetingChatSession.shared.begin(meetingId: id, title: title, now: at, forceAsk: forceAsk, model: model)
+    }
   }
 
   private func draftFollowUp() {

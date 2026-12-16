@@ -26,7 +26,7 @@ enum MeetingChatChecks {
         try expectEqual(MeetingSummary.template(from: MeetingSummary.defaultSections), "")
         try expectEqual(MeetingSummary.template(from: s), "Kurz | 2 Sätze\nRisiken")
         try expect(!MeetingSummary.hasTemplate("Kurz | 2 Sätze\nEntscheidungen | Beschlossenes\nOffene Fragen\nAufgaben | mit Zuständigem und Datum"), "Standard ist keine Vorlage")
-        try expect(MeetingSummary.isAuto(template: "Risiken", auto: true) && !MeetingSummary.isAuto(template: "Risiken", auto: false) && !MeetingSummary.isAuto(template: "", auto: true), "auto")
+        try expect(MeetingSummary.isAuto(template: "Risiken", auto: true) && !MeetingSummary.isAuto(template: "Risiken", auto: false) && MeetingSummary.isAuto(template: "", auto: true), "der Schalter entscheidet allein")
         let prompt = MeetingSummary.summaryPrompt(title: "T", minutes: "x", sections: s, maxChars: 100)
         try expect(prompt.contains("## Kurz\n- (2 Sätze;") && prompt.contains("## Risiken"), prompt)
       },
@@ -112,6 +112,33 @@ enum MeetingChatChecks {
         try expectEqual(try rig.svc.store.notes.get(meetingKey: id)?.content ?? "", before)
       },
 
+      CheckCase("Schalter an ohne eigene Vorlage: Standard-Aufbau, Notiz geschrieben, Abschnitte benannt, keine Aufgabe") {
+        let rig = try IntegrationRig(modelReplies: [noItems, summaryReply])
+        await rig.configureModel()
+        _ = await rig.svc.updateSettings(SettingsPatch(meetingTemplateAuto: true), apiKey: nil)
+        let id = try await ActionItemChecks.meeting(rig)
+        guard case .ok(let start) = await rig.svc.meetingChatStart(id) else { throw CheckFailure(message: "Start fehlgeschlagen", location: "") }
+        try expect(start.summaryWritten, "geschrieben")
+        try expectEqual(start.templateSections, ["Kurz", "Entscheidungen", "Offene Fragen", "Aufgaben"])
+        try expectEqual(try rig.svc.store.tasks.list().count, 0)
+      },
+
+      CheckCase("Ohne Modell: getippte Stichpunkte ohne Auslöser werden als Vermutung angeboten (nicht vorgewählt, unklar)") {
+        let rig = try IntegrationRig()
+        let id = try await ActionItemChecks.meeting(rig, minutes: "- Angebot schicken\n- Folie 3 prüfen")
+        guard case .ok(let start) = await rig.svc.meetingChatStart(id) else { throw CheckFailure(message: "Start fehlgeschlagen", location: "") }
+        try expectEqual(start.own.map(\.text).sorted(), ["Angebot schicken", "Folie 3 prüfen"])
+        try expect(start.own.allSatisfy { $0.confidence == .guess && ActionItems.ownership($0) == .unclear }, "unklar und nicht sicher")
+        try expectEqual(try rig.svc.store.tasks.list().count, 0)
+      },
+
+      CheckCase("„Kannst du …?“ von „Andere“ bleibt unklar (bei mehreren Teilnehmern weiß Lumi nicht, wer „du“ ist)") {
+        let line = ActionItems.Line(seconds: 5, speaker: .other, text: "Kannst du die Preisliste prüfen bis Freitag?")
+        let c = ActionItems.build(text: "Preisliste prüfen", line: line, duePhrase: "bis Freitag", modelOwner: nil,
+                                  today: ActionItemChecks.today, evidence: line.text)
+        try expectEqual(ActionItems.ownership(c), .unclear)
+      },
+
       CheckCase("Schalter aus: auch mit Vorlage fragt Lumi (nichts in die Notiz)") {
         let rig = try IntegrationRig(modelReplies: [noItems, summaryReply])
         await rig.configureModel()
@@ -127,6 +154,11 @@ enum MeetingChatChecks {
         let id = try await ActionItemChecks.meeting(rig)
         guard case .ok(let start) = await rig.svc.meetingChatStart(id) else { throw CheckFailure(message: "Start fehlgeschlagen", location: "") }
         _ = await rig.svc.emergencyStop()
+        let sv = await rig.svc.meetingChatStart(id)
+        let sm = await rig.svc.meetingChatSummarize(id, template: nil)
+        guard case .failure(let c0, _) = sv, case .failure(let c00, _) = sm else { throw CheckFailure(message: "LOCKED erwartet", location: "") }
+        try expectEqual(c0, "LOCKED")
+        try expectEqual(c00, "LOCKED")
         let w = await rig.svc.meetingChatWriteSummary(id, text: "### Kurz\n- x")
         guard case .failure(let c1, _) = w else { throw CheckFailure(message: "LOCKED erwartet", location: "") }
         let a = await rig.svc.acceptMeetingActions(id, start.own)

@@ -33,10 +33,19 @@ final class MeetingChatSession: ObservableObject {
   @Published private(set) var noteWritten = false
   @Published private(set) var noteWrittenAt: String?
   @Published var editing: String?
+  /// Zustand vor „arbeitet“: dorthin kehrt die Anzeige zurück, solange Lumi rechnet.
+  @Published private(set) var returnPhase: Phase = .asking
+  private var seq = 0
 
   /// Lokale Zeit ("yyyy-MM-ddTHH:mm") aus der injizierten Uhr der Ansicht; kein `Date()` in der Logik.
   var now = ""
   private var task: Task<Void, Never>?
+
+  /// Neue Zeile mit eindeutiger Kennung (derselbe Schritt kann nach Rückgängig erneut vorkommen).
+  private func add(_ base: String, _ kind: MeetingChatLogic.Step.Kind, _ text: String, undoCount: Int? = nil, undoLabel: String? = nil) {
+    seq += 1
+    steps.append(.init(id: "\(base)-\(seq)", kind: kind, text: text, undoCount: undoCount, undoLabel: undoLabel))
+  }
   var active: Bool { phase != .idle }
   /// Wartet, bis die laufende Arbeit fertig ist (Prüfungen).
   func settled() async { await task?.value }
@@ -61,14 +70,15 @@ final class MeetingChatSession: ObservableObject {
     switch r {
     case .failure(let code, let msg):
       phase = code == "EMPTY" ? .empty(msg) : .failed(msg)
-    case .ok(let s):
+    case .ok(var s):
+      if !title.isEmpty { s.title = title }
       start = s
       rows = MeetingChatLogic.rows(s, settings: model.state?.settings ?? .defaults)
       steps = MeetingChatLogic.startSteps(s, rows: rows)
       if s.summaryWritten, let d = s.summary {
         summary = d; noteWritten = true; noteWrittenAt = now
-        steps.append(.init(id: "tpl", kind: .ok, text: "Nach deiner Vorlage zusammengefasst: \(s.templateSections.count) Abschnitte"))
-        steps.append(.init(id: "note", kind: .ok, text: "In die Termin-Notiz geschrieben", undoCount: 1))
+        add("tpl", .ok, "Nach deiner Vorlage zusammengefasst: \(s.templateSections.count) Abschnitte")
+        add("note", .ok, "In die Termin-Notiz geschrieben", undoCount: 1, undoLabel: MeetingChatLogic.noteUndoLabel)
         phase = .summary
       } else {
         phase = .asking
@@ -100,11 +110,11 @@ final class MeetingChatSession: ObservableObject {
     run(model) { svc in
       let made = await model.services.acceptMeetingActions(self.meetingId, chosen)
       switch made {
-      case .failure(_, let msg): self.steps.append(.init(id: "made", kind: .err, text: msg))
+      case .failure(_, let msg): self.add("made", .err, msg)
       case .ok(let tasks):
         let skipped = chosen.count - tasks.count
-        self.steps.append(.init(id: "made", kind: .ok, text: MeetingChatLogic.createdText(tasks.count)
-                                  + (skipped > 0 ? " · \(skipped) gab es schon" : ""), undoCount: tasks.isEmpty ? nil : tasks.count))
+        self.add("made", .ok, MeetingChatLogic.createdText(tasks.count) + (skipped > 0 ? " · \(skipped) gab es schon" : ""),
+                 undoCount: tasks.isEmpty ? nil : tasks.count, undoLabel: MeetingChatLogic.tasksUndoLabel)
         self.rows.removeAll { r in chosen.contains { $0.id == r.id } }
         model.react(.itemAdded)
       }
@@ -128,7 +138,7 @@ final class MeetingChatSession: ObservableObject {
     switch await svc.meetingChatSummarize(meetingId, template: nil) {
     case .ok(let d):
       summary = d
-      steps.append(.init(id: "sum", kind: .ok, text: "Zusammengefasst" + (start?.templateSections.isEmpty == false ? " nach deiner Vorlage" : "")))
+      add("sum", .ok, "Zusammengefasst" + (start?.templateSections.isEmpty == false ? " nach deiner Vorlage" : ""))
     case .failure(_, let msg): summaryError = msg
     }
     phase = .summary
@@ -142,9 +152,9 @@ final class MeetingChatSession: ObservableObject {
       case .ok:
         self.noteWritten = true
         self.noteWrittenAt = self.now
-        self.steps.append(.init(id: "note", kind: .ok, text: "In die Termin-Notiz geschrieben", undoCount: 1))
+        self.add("note", .ok, "In die Termin-Notiz geschrieben", undoCount: 1, undoLabel: MeetingChatLogic.noteUndoLabel)
         model.react(.celebrate)
-      case .failure(_, let msg): self.steps.append(.init(id: "note", kind: .err, text: msg))
+      case .failure(_, let msg): self.add("note", .err, msg)
       }
       self.phase = .summary
     }
@@ -161,18 +171,34 @@ final class MeetingChatSession: ObservableObject {
     let template = MeetingSummary.template(from: names.map { MeetingSummary.Section(name: $0) })
     Task {
       _ = await model.services.updateSettings(SettingsPatch(meetingTemplate: template), apiKey: nil)
-      steps.append(.init(id: "tpl-saved", kind: .ok, text: "Als Vorlage gemerkt: " + names.joined(separator: " · ")))
+      add("tpl-saved", .ok, "Als Vorlage gemerkt: " + names.joined(separator: " · "))
       await model.refresh()
     }
   }
 
-  /// „Rückgängig“ an der letzten Zeile: nimmt genau ihre Schritte vom Rückgängig-Stapel zurück.
+  /// „Rückgängig“ an der jüngsten Zeile: nimmt nur zurück, was oben auf dem Rückgängig-Stapel liegt (Bezeichnung
+  /// stimmt), nie etwas anderes, das dazwischen passiert ist. Ist der Stapel schon weiter (er hält nur 10 Schritte),
+  /// sagt Lumi ehrlich, wie viel zurückgenommen wurde.
   func undo(_ stepId: String, model: AppModel) {
-    guard let i = steps.firstIndex(where: { $0.id == stepId }), let n = steps[i].undoCount, !steps[i].undone else { return }
+    guard let i = steps.firstIndex(where: { $0.id == stepId }), let n = steps[i].undoCount, let label = steps[i].undoLabel,
+          !steps[i].undone else { return }
     Task {
-      for _ in 0..<n { _ = await model.services.undoLast() }
-      steps[i].undone = true
-      if stepId == "note" { noteWritten = false; noteWrittenAt = nil }
+      var done = 0
+      for _ in 0..<n {
+        await model.refresh()
+        guard model.state?.undoLabel == label, case .ok = await model.services.undoLast() else { break }
+        done += 1
+      }
+      if let j = steps.firstIndex(where: { $0.id == stepId }) {
+        if done == n {
+          steps[j].undone = true
+          if label == MeetingChatLogic.noteUndoLabel { noteWritten = false; noteWrittenAt = nil }
+        } else {
+          steps[j].undoCount = n - done
+          add("undo", .warn, done == 0 ? "Das lässt sich nicht mehr zurücknehmen (zwischendurch ist etwas anderes passiert)"
+                                       : "Nur \(done) von \(n) zurückgenommen – den Rest findest du unter „Rückgängig“ oben")
+        }
+      }
       await model.refresh()
     }
   }
@@ -203,10 +229,11 @@ final class MeetingChatSession: ObservableObject {
     meetingId = "preview"
   }
 
-  func reset() { task?.cancel(); phase = .idle; start = nil; rows = []; steps = []; summary = nil; noteWritten = false; editing = nil }
+  func reset() { task?.cancel(); phase = .idle; start = nil; rows = []; steps = []; summary = nil; summaryError = nil; noteWritten = false; editing = nil }
 
   private func run(_ model: AppModel, _ body: @escaping (MeetingChatServices) async -> Void) {
     guard let svc = chatServices(model) else { return }
+    returnPhase = phase == .working ? returnPhase : phase
     phase = .working
     task = Task { await body(svc); await model.refresh() }
   }

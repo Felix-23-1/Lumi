@@ -26,8 +26,15 @@ struct MeetingChatCard: View {
         }
       case .empty(let msg): emptyBlock(msg)
       case .failed(let msg): failedBlock(msg)
-      case .asking, .working: askingBlock
+      case .asking: askingBlock
       case .summary: summaryBlock
+      case .working:
+        HStack(spacing: 8) {
+          TypingDots()
+          Text(session.returnPhase == .summary ? "Lumi schreibt …" : "Lumi legt an und fasst zusammen …")
+            .font(.system(size: 12)).foregroundStyle(Theme.secondary)
+        }
+        if session.returnPhase == .summary { summaryBlock } else { askingBlock }
       }
     }
     .frame(maxWidth: .infinity, alignment: .leading)
@@ -57,7 +64,7 @@ struct MeetingChatCard: View {
     VStack(alignment: .leading, spacing: 8) {
       steps
       Text(msg).font(.system(size: 13)).foregroundStyle(Theme.text)
-      Text("Schreib ein paar Stichpunkte in die Termin-Notiz oder erzähl mir unten kurz, was rauskam.")
+      Text("Schreib ein paar Stichpunkte in die Termin-Notiz, dann fasse ich sie zusammen.")
         .font(.system(size: 12)).foregroundStyle(Theme.secondary)
       HStack(spacing: 8) {
         Button("Stichpunkte ergänzen") { if let id = noteId { model.focusedNoteId = id; model.onDetach?(.notes) } }
@@ -78,7 +85,8 @@ struct MeetingChatCard: View {
   private var steps: some View {
     VStack(alignment: .leading, spacing: 0) {
       ForEach(session.steps) { step in
-        MeetingChatStepRow(step: step, undoable: session.undoable(step)) { session.undo(step.id, model: model) }
+        ToolRowView(row: step.toolRow(undoable: session.undoable(step)), onUndo: { session.undo(step.id, model: model) })
+          .padding(.vertical, -3)
       }
     }
   }
@@ -119,6 +127,7 @@ struct MeetingChatCard: View {
           .font(.system(size: 11)).foregroundStyle(Theme.tertiary)
       }
       HStack(spacing: 8) {
+        Button("Schließen") { session.finish(model: model) }.buttonStyle(PillButtonStyle(kind: .ghost, compact: true))
         Spacer(minLength: 0)
         if s?.hasModel == false {
           Button("Modell wählen") { model.onOpenTab?(.settings) }.buttonStyle(PillButtonStyle(kind: .ghost, compact: true))
@@ -206,6 +215,7 @@ struct MeetingChatCard: View {
         if session.noteWritten {
           Button("Fertig") { session.finish(model: model) }.buttonStyle(PillButtonStyle(kind: .primary, compact: true))
         } else {
+          Button("Schließen") { session.finish(model: model) }.buttonStyle(PillButtonStyle(kind: .ghost, compact: true))
           Button("In die Notiz übernehmen") { session.now = now; session.writeNote(model: model) }
             .buttonStyle(PillButtonStyle(kind: .primary, compact: true))
         }
@@ -223,33 +233,6 @@ struct MeetingChatCard: View {
 }
 
 // MARK: - Zeilen
-
-/// Leise Werkzeugzeile („Mitschrift gelesen: …“, „Konflikt: …“) wie in ToolRowView.
-struct MeetingChatStepRow: View {
-  let step: MeetingChatLogic.Step
-  var undoable = false
-  var onUndo: () -> Void = {}
-
-  var body: some View {
-    HStack(spacing: 6) {
-      Group {
-        switch step.kind {
-        case .ok: Image(systemName: "checkmark.circle").foregroundStyle(Theme.tertiary)
-        case .warn: RuhigDot(kind: .warn)
-        case .err: Image(systemName: "xmark.circle").foregroundStyle(Theme.warn)
-        }
-      }
-      .font(.system(size: 11)).frame(width: 18)
-      Text(step.text).font(.system(size: 12)).foregroundStyle(step.kind == .err ? Theme.warn : Theme.tertiary)
-        .strikethrough(step.undone).lineLimit(2)
-      if step.undone { Text("zurückgenommen").font(.system(size: 12)).foregroundStyle(Theme.tertiary) }
-      if undoable { Button("Rückgängig", action: onUndo).buttonStyle(RuhigLinkStyle()) }
-      Spacer(minLength: 0)
-    }
-    .frame(minHeight: 22)
-    .accessibilityElement(children: .combine)
-  }
-}
 
 /// Ein Vorschlag: Ring zum Abhaken, Titel, darunter Zitat · [mm:ss] · Zuständig · Datum; „Ändern“ beim Überfahren.
 struct MeetingChatRowView: View {

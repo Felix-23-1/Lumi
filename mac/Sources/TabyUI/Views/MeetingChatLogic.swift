@@ -22,8 +22,20 @@ enum MeetingChatLogic {
     var text: String
     /// So viele Rückgängig-Schritte nimmt „Rückgängig“ zurück (nil = nicht rücknehmbar).
     var undoCount: Int?
+    /// Bezeichnung dieses Schritts auf dem Rückgängig-Stapel; nur dann wird zurückgenommen, wenn er oben liegt.
+    var undoLabel: String?
     var undone = false
+
+    /// Gleiche leise Zeile wie im Chat-Verlauf (ToolRowView).
+    func toolRow(undoable: Bool) -> ToolRow {
+      ToolRow(id: id, tool: "meeting_chat", phase: kind == .ok ? .done : (kind == .warn ? .waiting : .failed),
+              title: kind == .err ? "Nicht geklappt" : text, subject: kind == .err ? text : nil, note: nil,
+              undoAvailable: undoable, undone: undone)
+    }
   }
+
+  static let tasksUndoLabel = "Aufgabe angelegt"
+  static let noteUndoLabel = "Zusammenfassung in die Notiz übernommen"
 
   static func subtitle(_ title: String) -> String { "Zum Meeting „\(title)“" }
 

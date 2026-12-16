@@ -203,6 +203,7 @@ public final class FakeServices: TabyServices {
     if let v = patch.vaultAutoSave { s.vaultAutoSave = v }
     if let v = patch.meetingTemplate { s.meetingTemplate = v }
     if let v = patch.meetingTemplateAuto { s.meetingTemplateAuto = v }
+    if let v = patch.meetingFollowUpMinutes { s.meetingFollowUpMinutes = v }
     if let v = patch.eventJobsMaxPerHour { s.eventJobsMaxPerHour = v }
     if let v = patch.webWatchMinMinutes { s.webWatchMinMinutes = v }
     if let v = patch.quietSuggestions { s.quietSuggestions = v }

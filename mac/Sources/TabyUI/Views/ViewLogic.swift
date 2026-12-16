@@ -794,6 +794,7 @@ enum SettingsLogic {
       vaultAutoSave: new.vaultAutoSave != old.vaultAutoSave ? new.vaultAutoSave : nil,
       meetingTemplate: new.meetingTemplate != old.meetingTemplate ? new.meetingTemplate : nil,
       meetingTemplateAuto: new.meetingTemplateAuto != old.meetingTemplateAuto ? new.meetingTemplateAuto : nil,
+      meetingFollowUpMinutes: new.meetingFollowUpMinutes != old.meetingFollowUpMinutes ? new.meetingFollowUpMinutes : nil,
       eventJobsMaxPerHour: new.eventJobsMaxPerHour != old.eventJobsMaxPerHour ? new.eventJobsMaxPerHour : nil,
       webWatchMinMinutes: new.webWatchMinMinutes != old.webWatchMinMinutes ? new.webWatchMinMinutes : nil,
       quietSuggestions: new.quietSuggestions != old.quietSuggestions ? new.quietSuggestions : nil,

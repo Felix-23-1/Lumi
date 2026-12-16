@@ -7,7 +7,7 @@ import TabyCore
 
 @MainActor
 final class RambleModel: ObservableObject {
-  enum Phase: Equatable { case idle, sorting, list, empty, created }
+  enum Phase: Equatable { case idle, sorting, live, list, empty, created }
 
   struct Failure: Equatable, Identifiable { var id: String; var title: String; var message: String }
 
@@ -23,7 +23,8 @@ final class RambleModel: ObservableObject {
   @Published private(set) var failures: [Failure] = []
   /// Vorschläge, die beim Anlegen nicht gewählt waren (stehen leise unter der Zusammenfassung).
   @Published private(set) var skipped: [CaptureProposal] = []
-  @Published private(set) var undone = false
+  /// Zurückgenommene Einträge (Kennungen aus `created`); „Wiederherstellen“ legt sie neu an.
+  @Published private(set) var undoneIds: Set<String> = []
   @Published private(set) var busy = false
   /// Satz zum letzten Fehler (Zerlegen, Anlegen, Rückgängig), nicht gesperrt.
   @Published private(set) var notice: String?
@@ -35,12 +36,45 @@ final class RambleModel: ObservableObject {
   @Published var editingTime: String?
   @Published var timeDraft = ""
 
+  /// Beschreibbare Kalender (nur gefüllt, wenn der Kern `RambleServices` kennt).
+  @Published private(set) var calendars: [CaptureCalendar] = []
+  /// Verschiebe-Vorschläge des Codes je Termin mit Überschneidung.
+  @Published private(set) var slots: [String: CaptureSlot] = [:]
+  /// Live-Liste: Diktat läuft, die Liste wächst mit.
+  /// Zeile, auf der der Tastaturzeiger steht (Pfeiltasten, Leertaste setzt den Haken).
+  @Published var cursor: String?
+  @Published private(set) var liveActive = false
+  /// Nach dem Diktat: endgültige Zerlegung läuft (die Zeilen bleiben stehen).
+  @Published private(set) var finalizing = false
+
   private let services: TabyServices
+  private let extra: RambleServices?
+  private let clock: Clock
+  private let sleeper: (TimeInterval) async -> Void
   private var sortTask: Task<Void, Never>?
+  private var gate = RambleLiveGate()
+  private var wakeTask: Task<Void, Never>?
+  private var liveRunning = false
+  /// Zeilen, die der Nutzer angefasst hat (abgewählt, geändert): die Live-Liste lässt sie in Ruhe.
+  private var touched: Set<String> = []
 
-  init(services: TabyServices) { self.services = services }
+  /// `extra`: Live-Liste, Kalenderwahl, Verschiebe-Vorschlag, Wiederherstellen (Standard: der Kern, falls er es kann).
+  /// `clock`/`sleeper`: Prüfungen setzen eine eigene Zeit und warten nicht wirklich.
+  init(services: TabyServices, extra: RambleServices? = nil, clock: Clock = SystemClock(),
+       sleeper: @escaping (TimeInterval) async -> Void = { try? await Task.sleep(nanoseconds: UInt64($0 * 1_000_000_000)) }) {
+    self.services = services
+    self.extra = extra ?? (services as? RambleServices)
+    self.clock = clock
+    self.sleeper = sleeper
+  }
 
-  var isActive: Bool { phase != .idle }
+  /// Alle zurückgenommen (Kopfzeile „zurückgenommen“).
+  var undone: Bool { !created.isEmpty && created.allSatisfy { undoneIds.contains($0.id) } }
+  var canRestore: Bool { extra != nil }
+  /// Kalenderwahl nur, wenn es mehr als einen beschreibbaren gibt.
+  var offersCalendars: Bool { calendars.count >= 2 }
+
+  var isActive: Bool { phase != .idle || liveActive }
 
   var selectedCount: Int { proposals.filter { selected.contains($0.id) }.count }
   var buttons: RambleLogic.Buttons { RambleLogic.buttons(proposals, selected: selected) }
@@ -76,7 +110,9 @@ final class RambleModel: ObservableObject {
       selected = RambleLogic.defaultSelection(list)
       declined = []
       rowErrors = [:]
+      touched = []
       phase = list.isEmpty ? .empty : .list
+      await loadExtras()
     case .failure(let code, let message):
       phase = .idle
       if RambleLogic.isLocked(code: code) { lockedSeen = true } else { notice = message }
@@ -86,6 +122,7 @@ final class RambleModel: ObservableObject {
   /// „Abbrechen“ während des Sortierens: der Text bleibt im Feld.
   func cancelSorting() {
     sortTask?.cancel()
+    if finalizing { return discard() }  // endgültige Zerlegung abgebrochen: nichts bleibt offen, der Text steht im Feld
     guard phase == .sorting else { return }
     phase = .idle
     services.discardCaptureProposals()
@@ -95,6 +132,7 @@ final class RambleModel: ObservableObject {
 
   func toggle(_ id: String) {
     guard let p = proposals.first(where: { $0.id == id }) else { return }
+    touched.insert(id)
     if selected.contains(id) {
       selected.remove(id)
       if !p.conflicts.isEmpty { declined.insert(id) }
@@ -105,13 +143,13 @@ final class RambleModel: ObservableObject {
   }
 
   /// „Trotzdem anlegen“: ausdrückliche Wahl für einen Vorschlag mit Überschneidung.
-  func acceptConflict(_ id: String) { selected.insert(id); declined.remove(id) }
-  func declineConflict(_ id: String) { selected.remove(id); declined.insert(id) }
+  func acceptConflict(_ id: String) { touched.insert(id); selected.insert(id); declined.remove(id) }
+  func declineConflict(_ id: String) { touched.insert(id); selected.remove(id); declined.insert(id) }
   /// „Ändern“: zurück zur offenen Frage.
   func reopenConflict(_ id: String) { selected.remove(id); declined.remove(id) }
 
   func selectAll() { selected = RambleLogic.defaultSelection(proposals); declined = [] }
-  func selectNone() { selected = [] }
+  func selectNone() { touched.formUnion(proposals.map(\.id)); selected = [] }
 
   // MARK: Ändern
 
@@ -121,10 +159,12 @@ final class RambleModel: ObservableObject {
     rowErrors[id] = nil
     switch await services.editCaptureProposal(id, kind: kind, when: when) {
     case .ok(let new):
+      touched.insert(id)
       if let i = proposals.firstIndex(where: { $0.id == id }) { proposals[i] = new }
       selected = RambleLogic.reconcile(selected: selected, old: old, new: new)
       declined.remove(id)
       if editingTime == id { editingTime = nil; timeDraft = "" }
+      await refreshSlot(id)
     case .failure(let code, let message):
       if RambleLogic.isLocked(code: code) { lockedSeen = true } else { rowErrors[id] = message }
     }
@@ -153,7 +193,8 @@ final class RambleModel: ObservableObject {
     case .ok(let done):
       let before = proposals
       let doneIds = Set(done.created.map(\.id))
-      created += done.created
+      created += done.created.filter { c in !created.contains { $0.id == c.id } }
+      undoneIds.subtract(doneIds)
       let newFailures = done.failed.map { f in
         Failure(id: f.id, title: before.first { $0.id == f.id }?.title ?? "Eintrag", message: f.message)
       }
@@ -163,7 +204,6 @@ final class RambleModel: ObservableObject {
       proposals = before.filter { !doneIds.contains($0.id) }
       skipped = proposals.filter { !failedIds.contains($0.id) }
       phase = .created
-      undone = false
     case .failure(let code, let message):
       if RambleLogic.isLocked(code: code) { lockedSeen = true } else { notice = message }
     }
@@ -178,31 +218,236 @@ final class RambleModel: ObservableObject {
     guard phase == .created, !undone, !busy else { return }
     busy = true
     defer { busy = false }
-    var reverted = 0
-    for p in created.reversed() {
+    var steps = 0
+    for p in created.reversed() where !undoneIds.contains(p.id) {
       switch await services.undoLast() {
       case .ok(let label):
-        reverted += 1
+        steps += 1
         if label != RambleLogic.undoLabel(p.kind) {
-          notice = "Nach \(reverted) \(reverted == 1 ? "Schritt" : "Schritten") angehalten: zuletzt wurde „\(label)“ zurückgenommen."
-          return finishUndo(reverted)
+          notice = "Nach \(steps) \(steps == 1 ? "Schritt" : "Schritten") angehalten: zuletzt wurde „\(label)“ zurückgenommen."
+          return
         }
+        undoneIds.insert(p.id)
       case .failure(let code, let message):
         if RambleLogic.isLocked(code: code) { lockedSeen = true }
-        notice = reverted == 0 ? message : "\(reverted) von \(created.count) zurückgenommen. \(message)"
-        return finishUndo(reverted)
+        notice = undoneIds.isEmpty ? message : "\(undoneIds.count) von \(created.count) zurückgenommen. \(message)"
+        return
       }
     }
-    finishUndo(reverted)
   }
 
-  private func finishUndo(_ n: Int) { undone = n > 0 }
+  // MARK: Tastatur
+
+  func moveCursor(_ delta: Int) { cursor = RambleLogic.moveCursor(ids: proposals.map(\.id), current: cursor, delta: delta) }
+
+  /// Leertaste: Haken der Zeile unter dem Zeiger umschalten (bei Überschneidung wie ein Klick auf den Haken).
+  func toggleCursor() { if let cursor { toggle(cursor) } }
+
+  // MARK: Doch anlegen, Wiederherstellen
+
+  /// „Doch anlegen“: ein nicht angelegter Vorschlag (abgewählt oder Überschneidung abgelehnt) wird jetzt angelegt.
+  /// Der Vorschlag steht noch im Kern; ein Termin mit Überschneidung gilt als bewusst gewählt (die Zeile hat sie gezeigt).
+  func createLater(_ id: String) async {
+    guard let p = proposals.first(where: { $0.id == id }) else { return }
+    touched.insert(id)
+    selected.insert(id)
+    declined.remove(p.id)
+    await confirm([id])
+  }
+
+  /// „Wiederherstellen“: legt einen zurückgenommenen Eintrag NEU an (der Kern kennt kein Zurück-Zurück).
+  func restore(_ id: String) async {
+    guard let extra, undoneIds.contains(id), let p = created.first(where: { $0.id == id }), !busy else { return }
+    busy = true
+    defer { busy = false }
+    notice = nil
+    switch await extra.restoreCapture(p) {
+    case .ok(let done):
+      if done.created.contains(where: { $0.id == id }) {
+        undoneIds.remove(id)
+      } else {
+        notice = "„\(p.title)“ ließ sich nicht wiederherstellen: \(done.failed.first?.message ?? "unbekannter Fehler")"
+      }
+    case .failure(let code, let message):
+      if RambleLogic.isLocked(code: code) { lockedSeen = true } else { notice = message }
+    }
+  }
+
+  func restoreAll() async {
+    for p in created where undoneIds.contains(p.id) { await restore(p.id) }
+  }
+
+  // MARK: Kalender und Verschiebe-Vorschlag
+
+  /// Kalenderliste und Vorschläge nach dem Zerlegen laden (still, ohne Fehlermeldung).
+  private func loadExtras() async {
+    guard let extra else { return }
+    calendars = await extra.captureCalendars()
+    for p in proposals where p.kind == .event && !p.conflicts.isEmpty { await refreshSlot(p.id) }
+  }
+
+  /// Hat der Termin eine Überschneidung, fragt das den Code nach der nächsten freien Zeit; sonst entfällt der Vorschlag.
+  private func refreshSlot(_ id: String) async {
+    guard let extra else { return }
+    guard let p = proposals.first(where: { $0.id == id }), p.kind == .event, !p.conflicts.isEmpty else { slots[id] = nil; return }
+    if case .ok(let slot) = await extra.captureSlot(id) { slots[id] = slot } else { slots[id] = nil }
+  }
+
+  /// „16:00 nehmen“: übernimmt die vorgeschlagene Zeit; der Haken kommt nur, wenn danach nichts mehr überschneidet.
+  func takeSlot(_ id: String) async {
+    guard let extra, case .free(let start, _)? = slots[id], let old = proposals.first(where: { $0.id == id }) else { return }
+    rowErrors[id] = nil
+    switch await extra.setCaptureTime(id, start: start) {
+    case .ok(let new):
+      touched.insert(id)
+      if let i = proposals.firstIndex(where: { $0.id == id }) { proposals[i] = new }
+      declined.remove(id)
+      if new.conflicts.isEmpty { selected.insert(id) } else { selected = RambleLogic.reconcile(selected: selected, old: old, new: new) }
+      await refreshSlot(id)
+    case .failure(let code, let message):
+      if RambleLogic.isLocked(code: code) { lockedSeen = true } else { rowErrors[id] = message }
+    }
+  }
+
+  /// Anderen Kalender für einen Termin wählen; die Überschneidungs-Prüfung läuft neu.
+  func setCalendar(_ id: String, _ calendar: String) async {
+    guard let extra, let old = proposals.first(where: { $0.id == id }) else { return }
+    rowErrors[id] = nil
+    switch await extra.setCaptureCalendar(id, calendar: calendar) {
+    case .ok(let new):
+      touched.insert(id)
+      if let i = proposals.firstIndex(where: { $0.id == id }) { proposals[i] = new }
+      selected = RambleLogic.reconcile(selected: selected, old: old, new: new)
+      await refreshSlot(id)
+    case .failure(let code, let message):
+      if RambleLogic.isLocked(code: code) { lockedSeen = true } else { rowErrors[id] = message }
+    }
+  }
+
+  /// „Anderen Kalender“ bei einem fehlgeschlagenen Termin: Kalender wechseln und gleich erneut anlegen.
+  func retry(_ id: String, calendar: String) async {
+    await setCalendar(id, calendar)
+    if rowErrors[id] == nil { await confirm([id]) }
+  }
+
+  /// Name des Kalenders, in den der Termin geschrieben wird.
+  func calendarName(_ p: CaptureProposal) -> String? {
+    (p.calendar.flatMap { id in calendars.first { $0.id == id } } ?? calendars.first { $0.isDefault })?.name
+  }
+
+  /// Kalender, die für diesen Termin noch zur Wahl stehen (nicht der jetzige).
+  func otherCalendars(_ p: CaptureProposal) -> [CaptureCalendar] {
+    let current = p.calendar ?? calendars.first { $0.isDefault }?.id
+    return calendars.filter { $0.id != current }
+  }
+
+  // MARK: Live-Liste
+
+  /// Diktat beginnt: die Liste darf mitwachsen (nur ohne Sperre und nur mit einem Kern, der es kann).
+  func beginLive() {
+    guard extra != nil, phase == .idle, !liveActive else { return }
+    liveActive = true
+    gate = RambleLiveGate()
+    touched = []
+  }
+
+  /// Neuer Zwischenstand des Diktats. Entprellt: Satzende oder Pause, höchstens alle paar Sekunden ein Lauf.
+  func liveFeed(_ text: String) {
+    guard liveActive, !lockedSeen else { return }
+    // Nur, wenn es nach mehreren Dingen aussieht; ein einzelner Gedanke bleibt ein Gedanke.
+    guard RambleLogic.looksLikeMany(text) else { _ = gate.feed(text, now: clock.now()); return }
+    schedule(gate.feed(text, now: clock.now()))
+  }
+
+  private func schedule(_ decision: RambleLiveGate.Decision) {
+    wakeTask?.cancel()
+    wakeTask = nil
+    switch decision {
+    case .idle: break
+    case .run: Task { [weak self] in await self?.runLive() }
+    case .wait(let seconds):
+      wakeTask = Task { [weak self] in
+        guard let self else { return }
+        await sleeper(seconds)
+        guard !Task.isCancelled, liveActive else { return }
+        schedule(gate.decide(clock.now()))
+      }
+    }
+  }
+
+  private func runLive() async {
+    guard let extra, liveActive, !liveRunning else { return }
+    liveRunning = true
+    defer { liveRunning = false }
+    let text = gate.text
+    gate.ran(at: clock.now())
+    let result = await extra.liveCaptureProposals(text: text, protecting: touched, final: false)
+    guard liveActive, !finalizing else { return }
+    switch result {
+    case .ok(let list): applyLive(list, text: text)
+    case .failure(let code, _):
+      if RambleLogic.isLocked(code: code) { lockedSeen = true; stopLive() }  // sonst (verworfen …) bleibt die Liste, wie sie war
+    }
+    if liveActive { schedule(gate.decide(clock.now())) }
+  }
+
+  private func applyLive(_ list: [CaptureProposal], text: String) {
+    guard !list.isEmpty else { return }
+    selected = RambleLogic.liveSelection(old: proposals, new: list, selected: selected)
+    // Neue Zeilen sind gewählt; vom Nutzer Abgewähltes bleibt abgewählt (die Kennung bleibt gleich).
+    proposals = list
+    declined = declined.intersection(list.map(\.id))
+    heard = text
+    truncated = RambleLogic.isTruncated(inputChars: text.count, proposals: list.count)
+    if phase == .idle { phase = .live }
+  }
+
+  /// Notaus oder Abbruch: das Mitwachsen endet, die Zeilen bleiben (als Liste) lesbar stehen.
+  func stopLive() {
+    liveActive = false
+    wakeTask?.cancel()
+    wakeTask = nil
+    if phase == .live { phase = .list }
+  }
+
+  /// Diktat zu Ende: eine endgültige Zerlegung mit Modell und Kalenderprüfung, vorhandene Auswahl bleibt.
+  /// Ohne Zeilen bis hierher geht es wie bisher (viel gesagt: Liste, sonst bleibt der Text im Feld).
+  func finishLive(_ text: String) async {
+    guard liveActive else { return }
+    stopLive()
+    let input = text.trimmingCharacters(in: .whitespacesAndNewlines)
+    if proposals.isEmpty { if RambleLogic.looksLikeMany(input) { sort(input) }; return }
+    guard !input.isEmpty, let extra else { return }
+    phase = .live  // Zeilen bleiben sichtbar, bis das Ergebnis da ist
+    finalizing = true
+    heard = input
+    let result = await extra.liveCaptureProposals(text: input, protecting: touched, final: true)
+    guard finalizing else { return }  // inzwischen verworfen
+    finalizing = false
+    switch result {
+    case .ok(let list):
+      selected = RambleLogic.liveSelection(old: proposals, new: list, selected: selected)
+      proposals = list
+      declined = declined.intersection(list.map(\.id))
+      truncated = RambleLogic.isTruncated(inputChars: input.count, proposals: list.count)
+      rowErrors = [:]
+      let state = await services.state()
+      fallback = RambleLogic.fallbackReason(model: state.settings.llmModel, limitReached: state.usage.limitReached)
+      phase = list.isEmpty ? .empty : .list
+      await loadExtras()
+    case .failure(let code, let message):
+      // Die Zeilen aus dem Diktat bleiben als Liste stehen.
+      phase = .list
+      if RambleLogic.isLocked(code: code) { lockedSeen = true } else { notice = message }
+    }
+  }
 
   // MARK: Ende
 
   /// Verwirft die offene Liste im Kern; nichts wird angelegt.
   func discard() {
     sortTask?.cancel()
+    wakeTask?.cancel()
     services.discardCaptureProposals()
     reset()
   }
@@ -211,19 +456,26 @@ final class RambleModel: ObservableObject {
   func preview(phase: Phase, proposals: [CaptureProposal] = [], selected: Set<String>? = nil, declined: Set<String> = [],
                heard: String = "", fallback: RambleLogic.Fallback? = nil, truncated: Bool = false,
                created: [CaptureProposal] = [], failures: [Failure] = [], skipped: [CaptureProposal] = [],
-               undone: Bool = false, notice: String? = nil) {
+               undone: Bool = false, undoneIds: Set<String> = [], notice: String? = nil,
+               calendars: [CaptureCalendar] = [], slots: [String: CaptureSlot] = [:], listening: Bool = false,
+               finalizing: Bool = false) {
     self.phase = phase; self.proposals = proposals
     self.selected = selected ?? RambleLogic.defaultSelection(proposals)
     self.declined = declined; self.heard = heard; self.fallback = fallback; self.truncated = truncated
-    self.created = created; self.failures = failures; self.skipped = skipped; self.undone = undone; self.notice = notice
+    self.created = created; self.failures = failures; self.skipped = skipped
+    self.undoneIds = undone ? Set(created.map(\.id)) : undoneIds
+    self.notice = notice; self.calendars = calendars; self.slots = slots
+    self.liveActive = listening; self.finalizing = finalizing
   }
 
   /// Zurück in die Eingabe (Zusammenfassung schließen, Liste bleibt im Kern nicht offen).
   func reset() {
     phase = .idle
     proposals = []; selected = []; declined = []; created = []; failures = []; skipped = []
-    undone = false; truncated = false; fallback = nil; notice = nil; rowErrors = [:]
+    undoneIds = []; truncated = false; fallback = nil; notice = nil; rowErrors = [:]
     editingTime = nil; timeDraft = ""
+    cursor = nil; calendars = []; slots = [:]; touched = []; liveActive = false; finalizing = false; liveRunning = false
+    wakeTask?.cancel(); wakeTask = nil
   }
 }
 

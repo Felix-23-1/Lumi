@@ -106,6 +106,9 @@ private struct QuickCaptureContent: View {
                         onKeepAsNote: keepAsNote, onSpeakAgain: speakAgain)
       case .idle, .sorting:
         inputArea
+      case .live:
+        inputArea
+        RambleLiveView(ramble: ramble)
       }
     }
     .padding(12)
@@ -117,6 +120,12 @@ private struct QuickCaptureContent: View {
       focusTick += 1
     }
     .onChange(of: model.captureDraft) { _, _ in consumeDraft() }
+    .onChange(of: model.transcript) { _, t in
+      if model.listening, capture.kind == .auto, !locked { ramble.liveFeed(t) }
+    }
+    // Diktat gestartet (Mikrofon-Knopf, Halten-Kürzel oder Menüleiste): die Liste darf mitwachsen.
+    .onChange(of: model.listening) { _, on in if on, capture.kind == .auto, !locked { ramble.beginLive() } }
+    .onChange(of: locked) { _, now in if now { ramble.stopLive() } }
     .onChange(of: ramble.phase) { _, new in if new == .list { listShown += 1 } }
     .onExitCommand { escape() }
   }
@@ -181,6 +190,8 @@ private struct QuickCaptureContent: View {
     guard let draft = model.captureDraft else { return }
     capture.text = draft
     model.captureDraft = nil
+    // Das Diktat ist zu Ende (auch von außen beendet): die Live-Liste wird endgültig zerlegt.
+    if ramble.liveActive, !locked { Task { await ramble.finishLive(draft) } }
   }
 
   private func toggleMic() {
@@ -189,8 +200,11 @@ private struct QuickCaptureContent: View {
         await model.stopListening(submit: false)
         consumeDraft()
         focusTick += 1
-        // Viel auf einmal gesagt: gleich zerlegen (nichts wird angelegt, erst die Liste).
-        if RambleLogic.usesList(kind: capture.kind, text: capture.text), !locked { ramble.sort(capture.text) }
+        // Viel auf einmal gesagt: gleich zerlegen (nichts wird angelegt, erst die Liste). Mit Live-Liste macht das `finishLive`.
+        if ramble.liveActive {
+          let t = capture.text.trimmingCharacters(in: .whitespacesAndNewlines)
+          if t.isEmpty { ramble.discard() } else { Task { await ramble.finishLive(t) } }
+        } else if ramble.phase == .idle, RambleLogic.usesList(kind: capture.kind, text: capture.text), !locked { ramble.sort(capture.text) }
       } else {
         let serial = model.flashSerial
         await model.startListening()
@@ -228,9 +242,14 @@ private struct QuickCaptureContent: View {
   private func escape() {
     switch ramble.phase {
     case .sorting: ramble.cancelSorting()
+    case .live:
+      // Abbruch beim Diktat: Mikrofon aus, nichts wird gespeichert, der Text bleibt weg.
+      ramble.discard()
+      Task { await model.stopListening(submit: false); model.captureDraft = nil }
+      focusTick += 1
     case .list, .empty: ramble.discard(); focusTick += 1
     case .created: ramble.reset(); onDone()
-    case .idle: onDone()
+    case .idle: ramble.discard(); onDone()
     }
   }
 

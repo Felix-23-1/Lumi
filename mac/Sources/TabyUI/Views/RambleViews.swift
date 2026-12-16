@@ -60,6 +60,62 @@ struct RambleTick: View {
   }
 }
 
+// MARK: - Live-Liste
+
+/// Link-Menü im Stil der Ruhig-Links (im Bild ein einfacher Text, das Menü rendert nur im echten Fenster).
+struct RambleMenuLink: View {
+  let title: String
+  var muted = false
+  let items: [(id: String, title: String)]
+  let onPick: (String) -> Void
+  @Environment(\.tabySnapshot) private var snapshot
+
+  var body: some View {
+    let label = Text(title).font(.system(size: 12, weight: .semibold)).foregroundStyle(muted ? Theme.tertiary : Theme.accent)
+    if snapshot {
+      label.padding(.horizontal, 6)
+    } else {
+      Menu {
+        ForEach(items, id: \.id) { item in Button(item.title) { onPick(item.id) } }
+      } label: { label }
+      .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+    }
+  }
+}
+
+/// Während des Diktats: die Zeilen wachsen mit (gedämpft), Überschneidungen kommen erst nach dem Sprechen.
+struct RambleLiveView: View {
+  @ObservedObject var ramble: RambleModel
+  @Environment(\.tabySnapshot) private var snapshot
+
+  private var rowList: some View {
+    VStack(alignment: .leading, spacing: 2) {
+      ForEach(ramble.proposals) { p in RambleProposalRow(ramble: ramble, proposal: p) }
+    }
+  }
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 6) {
+      RuhigCap(text: RambleLogic.liveCap(ramble.proposals.count))
+      Group {
+        if snapshot { rowList } else { ScrollView(.vertical, showsIndicators: false) { rowList }.frame(maxHeight: 170).fixedSize(horizontal: false, vertical: true) }
+      }
+      .opacity(ramble.finalizing ? 0.6 : 0.8)
+      if ramble.finalizing {
+        HStack(spacing: 6) {
+          TypingDots()
+          Text(RambleLogic.liveFinalizing).font(.system(size: 11)).foregroundStyle(Theme.secondary)
+          Spacer(minLength: 0)
+          Button("Abbrechen") { ramble.cancelSorting() }.buttonStyle(RuhigLinkStyle(muted: true))
+        }
+      } else {
+        Text(RambleLogic.liveHint).font(.system(size: 11)).foregroundStyle(Theme.tertiary).fixedSize(horizontal: false, vertical: true)
+      }
+    }
+    .accessibilityElement(children: .contain)
+  }
+}
+
 // MARK: - Vorschlagsliste
 
 struct RambleListView: View {
@@ -76,6 +132,7 @@ struct RambleListView: View {
     return max(110, 220 - CGFloat(notices) * 50)
   }
   @Environment(\.tabySnapshot) private var snapshot
+  @FocusState private var keysFocused: Bool
 
   var body: some View {
     VStack(alignment: .leading, spacing: 10) {
@@ -108,6 +165,12 @@ struct RambleListView: View {
         Label(n, systemImage: "exclamationmark.circle").font(.system(size: 12)).foregroundStyle(Theme.warn)
       }
     }
+    // Pfeiltasten wählen die Zeile, Leertaste setzt den Haken, ⏎ legt an (wie bisher).
+    .focusable().focusEffectDisabled().focused($keysFocused)
+    .onAppear { keysFocused = true }
+    .onKeyPress(.downArrow) { ramble.moveCursor(1); return .handled }
+    .onKeyPress(.upArrow) { ramble.moveCursor(-1); return .handled }
+    .onKeyPress(.space) { guard ramble.cursor != nil else { return .ignored }; ramble.toggleCursor(); return .handled }
   }
 
   private var rowList: some View {
@@ -196,8 +259,9 @@ struct RambleProposalRow: View {
         Spacer(minLength: 8)
         RuhigMeta(text: RambleLogic.rowTime(proposal))
       }
+      .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(ramble.cursor == proposal.id ? Theme.surface2 : .clear))
       .contentShape(Rectangle())
-      .onTapGesture { ramble.toggle(proposal.id) }
+      .onTapGesture { ramble.cursor = proposal.id; ramble.toggle(proposal.id) }
       sub
         .padding(.leading, 54).padding(.bottom, 6)
     }
@@ -229,11 +293,39 @@ struct RambleProposalRow: View {
   @ViewBuilder private var sub: some View {
     if !proposal.conflicts.isEmpty {
       conflictLine
+      slotLine
     } else if proposal.hint != nil {
       hintLine
     }
+    calendarLine
     if let e = ramble.rowErrors[proposal.id] {
       Text(e).font(.system(size: 12)).foregroundStyle(Theme.warn)
+    }
+  }
+
+  /// Termin: in welchen Kalender er geschrieben wird (nur, wenn es mehr als einen beschreibbaren gibt).
+  @ViewBuilder private var calendarLine: some View {
+    if proposal.kind == .event, ramble.offersCalendars, let name = ramble.calendarName(proposal) {
+      HStack(spacing: 2) {
+        Text(RambleLogic.calendarLine(name)).font(.system(size: 12)).foregroundStyle(Theme.tertiary)
+        RambleMenuLink(title: "ändern", muted: true,
+                       items: ramble.otherCalendars(proposal).map { ($0.id, $0.name) }) { id in
+          Task { await ramble.setCalendar(proposal.id, id) }
+        }
+      }
+    }
+  }
+
+  /// Verschiebe-Vorschlag des Codes: nächste freie Zeit am selben Tag, ein Klick übernimmt sie; ohne freie Zeit steht das da.
+  @ViewBuilder private var slotLine: some View {
+    if proposal.kind == .event, let slot = ramble.slots[proposal.id] {
+      let t = RambleLogic.slotText(slot)
+      HStack(alignment: .firstTextBaseline, spacing: 4) {
+        Text(t.line).font(.system(size: 12)).foregroundStyle(Theme.tertiary).fixedSize(horizontal: false, vertical: true)
+        if let action = t.action {
+          Button(action) { Task { await ramble.takeSlot(proposal.id) } }.buttonStyle(RuhigLinkStyle())
+        }
+      }
     }
   }
 
@@ -304,6 +396,11 @@ struct RambleSummaryView: View {
               .buttonStyle(RuhigLinkStyle()).disabled(ramble.busy)
               .help("Nimmt alle gerade angelegten Einträge zurück (Termine auch aus dem Kalender)")
           }
+          if ramble.canRestore, !ramble.undoneIds.isEmpty {
+            Button(ramble.undoneIds.count == 1 ? RambleLogic.restoreText : "Alle wiederherstellen") { Task { await ramble.restoreAll() } }
+              .buttonStyle(RuhigLinkStyle(muted: true)).disabled(locked || ramble.busy)
+              .help(RambleLogic.restoreHelp)
+          }
         }
         ForEach(ramble.created) { p in createdRow(p) }
       }
@@ -315,7 +412,9 @@ struct RambleSummaryView: View {
             Image(systemName: RambleLogic.kindSymbol(p.kind)).font(.system(size: 13)).foregroundStyle(Theme.tertiary).frame(width: 18)
             Text(p.title).font(.system(size: 13)).foregroundStyle(Theme.tertiary).lineLimit(1)
             Spacer(minLength: 8)
-            RuhigMeta(text: p.conflicts.isEmpty ? "abgewählt" : "Überschneidung")
+            RuhigMeta(text: RambleLogic.skippedReason(p, declined: ramble.declined.contains(p.id)))
+            Button(RambleLogic.lateCreate) { Task { await ramble.createLater(p.id) } }
+              .buttonStyle(RuhigLinkStyle(muted: true)).disabled(locked || ramble.busy)
           }
         }
       }
@@ -327,16 +426,21 @@ struct RambleSummaryView: View {
   }
 
   private func createdRow(_ p: CaptureProposal) -> some View {
-    RuhigRow(minHeight: 34, spacing: 10) {
-      Image(systemName: ramble.undone ? RambleLogic.kindSymbol(p.kind) : "checkmark.circle")
-        .font(.system(size: 13)).foregroundStyle(ramble.undone ? Theme.tertiary : Theme.accent).frame(width: 18)
-      if ramble.undone {
+    let gone = ramble.undoneIds.contains(p.id)
+    return RuhigRow(minHeight: 34, spacing: 10) {
+      Image(systemName: gone ? RambleLogic.kindSymbol(p.kind) : "checkmark.circle")
+        .font(.system(size: 13)).foregroundStyle(gone ? Theme.tertiary : Theme.accent).frame(width: 18)
+      if gone {
         RuhigStrikeText(text: p.title, struck: true)
       } else {
         Text(p.title).font(.system(size: 13)).foregroundStyle(Theme.text).lineLimit(1)
       }
       Spacer(minLength: 8)
-      RuhigMeta(text: ramble.undone ? "zurückgenommen" : RambleLogic.whereText(p))
+      RuhigMeta(text: gone ? "zurückgenommen" : RambleLogic.whereText(p))
+      if gone, ramble.canRestore {
+        Button(RambleLogic.restoreText) { Task { await ramble.restore(p.id) } }
+          .buttonStyle(RuhigLinkStyle(muted: true)).disabled(locked || ramble.busy).help(RambleLogic.restoreHelp)
+      }
     }
   }
 
@@ -346,7 +450,15 @@ struct RambleSummaryView: View {
       Text("„\(f.title)“ nicht angelegt: \(f.message)").font(.system(size: 12)).foregroundStyle(Theme.secondary)
         .fixedSize(horizontal: false, vertical: true)
       Spacer(minLength: 4)
-      Button("Nochmal") { Task { await ramble.retry(f.id) } }.buttonStyle(RuhigLinkStyle()).disabled(locked || ramble.busy)
+      let others = ramble.proposals.first(where: { $0.id == f.id && $0.kind == .event }).map { ramble.otherCalendars($0) } ?? []
+      if !others.isEmpty {
+        RambleMenuLink(title: RambleLogic.otherCalendar, items: others.map { ($0.id, $0.name) }) { id in
+          Task { await ramble.retry(f.id, calendar: id) }
+        }
+        .disabled(locked || ramble.busy)
+      }
+      Button("Nochmal") { Task { await ramble.retry(f.id) } }.buttonStyle(RuhigLinkStyle(muted: !others.isEmpty))
+        .disabled(locked || ramble.busy)
     }
   }
 

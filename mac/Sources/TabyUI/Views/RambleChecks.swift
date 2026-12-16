@@ -290,7 +290,7 @@ enum RambleChecks {
         try expectEqual(m2.phase, .idle)
         try expectEqual(s2.rambleDiscards, 1)
       },
-    ]
+    ] + RambleLiveChecks.cases
   }
 
   // MARK: - Bilder

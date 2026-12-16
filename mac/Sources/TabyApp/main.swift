@@ -282,6 +282,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     claim(settings.explainShortcut) { [weak self] in self?.explainSelection() }
     // Fest belegt: Bildschirmausschnitt einkreisen und per Stimme dazu fragen.
     claim(settings.circleShortcut) { [weak self] in self?.circleAndAsk() }
+    // Fest belegt (kein Einstellungsfeld im Vertrag): Drauflosreden – halten und sprechen, Loslassen zerlegt in die Liste.
+    claim(Self.rambleShortcut, onPress: { [weak self] in self?.startRamble() }, onRelease: { [weak self] in self?.stopRamble() })
     // Fest belegt: Anfrage-Recherche öffnen (Eingabe, Fortschritt, Rückfragen in der Notch).
     claim(Self.researchShortcut) { [weak self] in self?.island?.openResearch() }
     model?.shortcutConflicts = refused
@@ -291,6 +293,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
   static let explainShortcut = "Control+Option+E"
   static let circleShortcut = "Control+Option+K"
   static let researchShortcut = "Control+Option+R"
+  static let rambleShortcut = "Control+Option+D"
 
   /// „Lumi, erklär mir das“: markierten Text holen, Karte zeigen, Erklärung holen.
   /// Erklärung für einen schon vorhandenen Text (Rechtsklick → Dienste → „Mit Lumi erklären“, braucht keine Freigabe).
@@ -434,6 +437,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     VoiceChatShortcut.toggle(model)
   }
 
+  private var rambleActive = false
+
+  /// Drauflosreden: Schnellerfassung öffnen und sofort zuhören; Loslassen beendet das Diktat (Text → Liste, nichts wird angelegt).
+  private func startRamble() {
+    guard !rambleActive, let model else { return }
+    rambleActive = true
+    island?.openQuickCapture()
+    Task { await model.startListening() }
+  }
+
+  private func stopRamble() {
+    guard rambleActive, let model else { return }
+    rambleActive = false
+    Task { await model.stopListening(submit: false) }
+  }
+
+  /// Menüleiste: Diktat starten; beendet wird es mit dem Mikrofon-Knopf in der Schnellerfassung.
+  @objc private func startRambleFromMenu() {
+    guard let model, !model.listening else { island?.openQuickCapture(); return }
+    island?.openQuickCapture()
+    Task { await model.startListening() }
+  }
+
   private func stopVoice() {
     guard voiceActive, let model else { return }
     voiceActive = false
@@ -486,6 +512,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     updateItem = update
     menu.addItem(.separator())
     menu.addItem(withTitle: "Lumi öffnen", action: #selector(openIsland), keyEquivalent: "").target = self
+    let ramble = menu.addItem(withTitle: "Drauflosreden", action: #selector(startRambleFromMenu), keyEquivalent: "d")
+    ramble.keyEquivalentModifierMask = [.control, .option]
+    ramble.target = self
     menu.addItem(withTitle: "Einstellungen…", action: #selector(openSettings), keyEquivalent: ",").target = self
     menu.addItem(withTitle: "Nach Updates suchen…", action: #selector(openUpdates), keyEquivalent: "").target = self
     menu.addItem(withTitle: "Einrichtung…", action: #selector(showOnboarding), keyEquivalent: "").target = self

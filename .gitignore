@@ -19,3 +19,8 @@ mac/scripts/license-backup-anleitung.txt
 docs/design-team/
 docs/archive/
 docs/ROADMAP.md
+docs/decisions/
+docs/HANDTEST.md
+docs/HANDTEST-RUNDE4.md
+docs/BLOCKERS.md
+docs/LICENSE-KEYS.md

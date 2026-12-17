@@ -229,8 +229,11 @@ public struct PendingConfirmation: Codable, Equatable, Identifiable, Sendable {
   public var expiresAt: String?
   /// Nur harmlose Schreib-Werkzeuge: „Für dieses Gespräch erlauben“ ist möglich.
   public var canRemember: Bool
+  /// Chat, in dem die Karte entstand (nil = Hauptchat/unbekannt); die Karte erscheint nur dort.
+  public var threadId: String?
   public init(id: String, tool: String, summary: String, createdAt: String, detail: String? = nil,
-              expiresAt: String? = nil, canRemember: Bool = false) {
+              expiresAt: String? = nil, canRemember: Bool = false, threadId: String? = nil) {
+    self.threadId = threadId
     self.id = id; self.tool = tool; self.summary = summary; self.createdAt = createdAt; self.detail = detail
     self.expiresAt = expiresAt; self.canRemember = canRemember
   }

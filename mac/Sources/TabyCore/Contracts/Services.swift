@@ -445,6 +445,8 @@ public protocol TabyServices: AnyObject, MeetingChatServices {
   func chatNewThread() async
   func chatSwitch(_ id: String) async -> ToolResult<Empty>
   func chatRename(_ id: String, title: String) async -> ToolResult<ChatThread>
+  /// Macht einen Hermes-Chat wieder zu einem normalen Chat (Plan S1, Ausweg); `on` true = Hermes-Chat, false = normaler Chat.
+  func chatSetHermes(_ id: String, on: Bool) async -> ToolResult<ChatThread>
   /// Löscht für immer (Nachrichten, Dokumente, Gesprächs-Abschnitte im Vault). `main`: Fehler „MAIN“ → `chatClear`.
   func chatDelete(_ id: String) async -> ToolResult<ChatDeleteReport>
   func chatDeleteAll() async -> ToolResult<ChatDeleteReport>
@@ -1129,6 +1131,7 @@ public extension TabyServices {
   func chatNewThread() async {}
   func chatSwitch(_ id: String) async -> ToolResult<Empty> { .failure(code: "NOT_SUPPORTED", error: "Hier nicht verfügbar.") }
   func chatRename(_ id: String, title: String) async -> ToolResult<ChatThread> { .failure(code: "NOT_SUPPORTED", error: "Hier nicht verfügbar.") }
+  func chatSetHermes(_ id: String, on: Bool) async -> ToolResult<ChatThread> { .failure(code: "NOT_SUPPORTED", error: "Hier nicht verfügbar.") }
   func chatDelete(_ id: String) async -> ToolResult<ChatDeleteReport> { .failure(code: "NOT_SUPPORTED", error: "Hier nicht verfügbar.") }
   func chatDeleteAll() async -> ToolResult<ChatDeleteReport> { .failure(code: "NOT_SUPPORTED", error: "Hier nicht verfügbar.") }
   func chatSearchThreads(_ query: String, limit: Int) async -> [ChatThreadHit] { [] }

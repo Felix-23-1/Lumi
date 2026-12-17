@@ -2,7 +2,7 @@
 // Bauplan: docs/design-team/O-chat-verlauf-dokumente-bauplan.md (Abschnitt 2). Nur der Orchestrator ändert diese Datei.
 import Foundation
 
-public enum ChatThreadKind: String, Codable, Sendable { case main, normal, meeting }
+public enum ChatThreadKind: String, Codable, Sendable { case main, normal, meeting, hermes }
 
 /// Laufzeitzustand eines Chats, wird nicht gespeichert.
 public enum ChatThreadActivity: String, Codable, Sendable { case idle, answering, queued, waitingForYou, stopped }

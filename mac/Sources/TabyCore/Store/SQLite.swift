@@ -92,6 +92,7 @@ public final class Database: @unchecked Sendable {
     sqlite3_busy_timeout(h, 5000)
     if path != ":memory:" { DatabaseBackup.beforeMigrate(db, clock: clock) }
     try db.execute("PRAGMA foreign_keys = ON;")
+    try db.execute("PRAGMA secure_delete = ON;")  // gelöschte Chats bleiben nicht in freien Seiten stehen
     if path != ":memory:" { try db.execute("PRAGMA journal_mode = WAL;") }
     try Migrations.migrate(db, clock: clock)
     return db

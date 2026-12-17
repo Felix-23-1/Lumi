@@ -346,6 +346,20 @@ public enum Migrations {
       CREATE UNIQUE INDEX job_fires_job_key ON job_fires (job_id, key);
       CREATE TABLE job_watch_state (job_id TEXT PRIMARY KEY, fingerprint TEXT NOT NULL, excerpt TEXT NOT NULL, checked_at TEXT, changed_at TEXT, fail_count INTEGER NOT NULL DEFAULT 0, error TEXT, next_at TEXT);
       """),
+    // Mehrere Chats (Bauplan O): Chats, Besitzer der Nachrichten (alte Nachrichten gehören dem Hauptchat) und Dokumente.
+    // Die Zeile des Hauptchats legt `ChatThreadRepository` mit der injizierten Uhr an.
+    Migration(version: 38, sql: """
+      CREATE TABLE chat_threads (
+        id TEXT PRIMARY KEY, title TEXT NOT NULL, kind TEXT NOT NULL, meeting_key TEXT,
+        created_at TEXT NOT NULL, updated_at TEXT NOT NULL, title_source TEXT NOT NULL DEFAULT 'auto', saved_path TEXT);
+      ALTER TABLE messages ADD COLUMN thread_id TEXT NOT NULL DEFAULT 'main';
+      CREATE INDEX messages_thread ON messages (thread_id, created_at);
+      CREATE TABLE chat_documents (
+        id TEXT PRIMARY KEY, thread_id TEXT NOT NULL, title TEXT NOT NULL, kind TEXT NOT NULL,
+        content TEXT NOT NULL, version INTEGER NOT NULL, replaces TEXT, foreign_text INTEGER NOT NULL DEFAULT 0,
+        created_at TEXT NOT NULL, note_id TEXT, vault_path TEXT);
+      CREATE INDEX chat_documents_thread ON chat_documents (thread_id);
+      """),
   ]
 
   /// Wendet alle noch fehlenden Migrationen an (je Migration eine Transaktion).

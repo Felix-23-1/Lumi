@@ -526,10 +526,10 @@ enum StoreChecks {
     },
     CheckCase("Chat: Rundreise inkl. tool_calls, Reihenfolge, Limit, Leeren") {
       let (store, _) = try freshStore()
-      try store.messages.add(ChatMessage(role: .user, content: "Hallo"))
+      try store.messages.add(ChatMessage(role: .user, content: "Hallo"), thread: "main")
       try store.messages.add(ChatMessage(role: .assistant, content: nil,
-                                         toolCalls: [ToolCall(id: "c1", name: "add_task", arguments: "{}")]))
-      try store.messages.add(ChatMessage(role: .tool, content: "{\"ok\":true}", name: "add_task", toolCallId: "c1"))
+                                         toolCalls: [ToolCall(id: "c1", name: "add_task", arguments: "{}")]), thread: "main")
+      try store.messages.add(ChatMessage(role: .tool, content: "{\"ok\":true}", name: "add_task", toolCallId: "c1"), thread: "main")
       let all = try store.messages.list(limit: 50)
       try expectEqual(all.map(\.role), [.user, .assistant, .tool])
       try expectEqual(all[1].toolCalls?.first?.function.name, "add_task")
@@ -542,13 +542,13 @@ enum StoreChecks {
       let (store, clock) = try freshStore("2024-03-10T08:00")
       for (day, text) in [("2024-03-01T10:00", "alt"), ("2024-03-08T10:00", "mittel"), ("2024-03-10T09:00", "heute")] {
         clock.set(try expectNotNil(LocalTime.parse(day)))
-        try store.messages.add(ChatMessage(role: .user, content: text))
+        try store.messages.add(ChatMessage(role: .user, content: text), thread: "main")
       }
-      try store.messages.prune(keepDays: 0)
+      try store.messages.prune(keepDays: 0, threads: store.chatThreads)
       try expectEqual(try store.messages.list(limit: 50).count, 3)
-      try store.messages.prune(keepDays: 7)  // 04.03. bis 10.03. bleiben: „alt“ (01.03.) fällt weg
+      try store.messages.prune(keepDays: 7, threads: store.chatThreads)  // 04.03. bis 10.03. bleiben: „alt“ (01.03.) fällt weg
       try expectEqual(try store.messages.list(limit: 50).compactMap(\.content), ["mittel", "heute"])
-      try store.messages.prune(keepDays: 1)  // nur heute
+      try store.messages.prune(keepDays: 1, threads: store.chatThreads)  // nur heute
       try expectEqual(try store.messages.list(limit: 50).compactMap(\.content), ["heute"])
     },
     CheckCase("Protokoll: ok und Fehler, neueste zuerst") {

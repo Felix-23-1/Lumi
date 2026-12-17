@@ -15,6 +15,7 @@ public final class Store: @unchecked Sendable {
   public let jobs: JobsRepository
   public let dailyState: DailyStateRepository
   public let messages: MessagesRepository
+  public let chatThreads: ChatThreadRepository
   public let actionLog: ActionLogRepository
   public let calendarSources: CalendarSourcesRepository
   public let settings: SettingsRepository
@@ -50,6 +51,7 @@ public final class Store: @unchecked Sendable {
     jobs = JobsRepository(db: db, clock: clock)
     dailyState = DailyStateRepository(db: db)
     messages = MessagesRepository(db: db, clock: clock)
+    chatThreads = ChatThreadRepository(db: db, clock: clock)
     actionLog = ActionLogRepository(db: db, clock: clock)
     calendarSources = CalendarSourcesRepository(db: db)
     settings = SettingsRepository(db: db)

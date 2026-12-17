@@ -322,30 +322,45 @@ public final class MessagesRepository: @unchecked Sendable {
     self.db = db; self.clock = clock
   }
 
-  /// Speichert die vollständige Nachricht (inkl. tool_calls) als JSON.
+  /// Speichert die vollständige Nachricht (inkl. tool_calls) als JSON im Chat `thread` (kein Standardwert: jede Schreibstelle nennt ihren Chat).
   @discardableResult
-  public func add(_ message: ChatMessage) throws -> String {
+  public func add(_ message: ChatMessage, thread: String) throws -> String {
     let id = StoreIds.make()
-    try db.run("INSERT INTO messages (id, json, created_at) VALUES (?, ?, ?)",
-               [.text(id), .text(jsonText(message)), .text(StoreDates.now(clock))])
+    let now = StoreDates.now(clock)
+    try db.run("INSERT INTO messages (id, json, created_at, thread_id) VALUES (?, ?, ?, ?)",
+               [.text(id), .text(jsonText(message)), .text(now), .text(thread)])
+    _ = try? db.run("UPDATE chat_threads SET updated_at = ? WHERE id = ?", [.text(now), .text(thread)])
     return id
   }
 
-  /// Die letzten `limit` Nachrichten in Einfüge-Reihenfolge (älteste zuerst).
-  public func list(limit: Int) throws -> [ChatMessage] {
-    let rows = try db.query("SELECT * FROM messages ORDER BY created_at DESC, rowid DESC LIMIT ?", [.of(limit)])
+  /// Die letzten `limit` Nachrichten des Chats in Einfüge-Reihenfolge (älteste zuerst).
+  public func list(limit: Int, thread: String = ChatThreadRepository.mainId) throws -> [ChatMessage] {
+    let rows = try db.query("SELECT * FROM messages WHERE thread_id = ? ORDER BY created_at DESC, rowid DESC LIMIT ?",
+                            [.text(thread), .of(limit)])
     return rows.compactMap { try? JSONDecoder().decode(ChatMessage.self, from: Data($0.text("json").utf8)) }.reversed()
   }
 
-  public func clear() throws {
-    try db.run("DELETE FROM messages")
+  public func count(thread: String) -> Int {
+    Int(((try? db.query("SELECT COUNT(*) AS n FROM messages WHERE thread_id = ?", [.text(thread)])) ?? []).first?.int("n") ?? 0)
   }
 
-  /// Löscht Nachrichten vor dem Zeitraum der letzten `keepDays` Tage (heute zählt mit; 0 = nie löschen).
-  public func prune(keepDays: Int) throws {
+  /// Zahl der Nutzer-Nachrichten im Chat (für „erster Turn“).
+  public func userCount(thread: String) -> Int {
+    ((try? list(limit: 500, thread: thread)) ?? []).filter { $0.role == .user }.count
+  }
+
+  /// Leert einen Chat (Standard: Hauptchat); die Chat-Zeile bleibt.
+  public func clear(thread: String = ChatThreadRepository.mainId) throws {
+    try db.run("DELETE FROM messages WHERE thread_id = ?", [.text(thread)])
+  }
+
+  /// Aufbewahrung der letzten `keepDays` Tage (heute zählt mit; 0 = nie, -1 = Aus: siehe `CoreServices.purgeChatsIfOff`).
+  /// Der Hauptchat endet nie und wird je Nachricht beschnitten; jeder andere Chat verschwindet ganz, wenn seine letzte Nachricht zu alt ist.
+  public func prune(keepDays: Int, threads: ChatThreadRepository) throws {
     guard keepDays > 0 else { return }
     let cutoff = StoreDates.shiftDateOnly(StoreDates.today(clock), -(keepDays - 1))
-    try db.run("DELETE FROM messages WHERE created_at < ?", [.text(cutoff)])
+    try db.run("DELETE FROM messages WHERE thread_id = 'main' AND created_at < ?", [.text(cutoff)])
+    threads.deleteOlderThan(cutoff)
   }
 }
 

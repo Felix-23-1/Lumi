@@ -23,7 +23,10 @@ private final class RambleFake: RambleServices {
   var timeCalls: [(id: String, start: String)] = []
   var timeResult: ToolResult<CaptureProposal>?
   var restored: [String] = []
+  var undoCalls: [String] = []
+  var undoResult: ToolResult<String> = .ok("Aufgabe angelegt")
   var restoreFail: String?
+  var undoFailIds: Set<String> = []
 
   func liveCaptureProposals(text: String, protecting: Set<String>, final: Bool) async -> ToolResult<[CaptureProposal]> {
     liveCalls.append((text, protecting, final))
@@ -39,6 +42,10 @@ private final class RambleFake: RambleServices {
     timeCalls.append((id, start))
     return timeResult ?? .failure(code: "NOT_FOUND", error: "weg")
   }
+  var categoryResult: ToolResult<CaptureProposal> = .failure(code: "INVALID", error: "Diese Kategorie gibt es nicht.")
+  func setCaptureCategory(_ id: String, category: String?) async -> ToolResult<CaptureProposal> { categoryResult }
+  func addCategorizedTask(text: String, category: String?) async -> ToolResult<TabyTask> { .failure(code: "ERROR", error: "-") }
+  func undoCaptured(_ id: String) async -> ToolResult<String> { undoCalls.append(id); if undoFailIds.contains(id) { return .failure(code: "EMPTY", error: "Nichts zum Rückgängigmachen.") }; return undoResult }
   func restoreCapture(_ proposal: CaptureProposal) async -> ToolResult<CaptureConfirmation> {
     restored.append(proposal.id)
     if let restoreFail { return .ok(CaptureConfirmation(created: [], failed: [(proposal.id, restoreFail)])) }
@@ -285,9 +292,9 @@ enum RambleLiveChecks {
         await wait { q.model.phase == .list }
         q.model.selected = ["a", "f"]
         await q.model.create(all: false)
-        q.stub.rambleUndos = [.ok("Notiz angelegt"), .failure(code: "EMPTY", error: "Nichts zum Rückgängigmachen.")]
+        q.fake.undoFailIds = ["f"]
         await q.model.undoAll()
-        try expectEqual(q.model.undoneIds, ["f"])
+        try expectEqual(q.model.undoneIds, ["a"])
         try expect(q.model.notice != nil, "Hinweis")
       },
 

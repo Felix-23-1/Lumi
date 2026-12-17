@@ -18,6 +18,8 @@ final class QuickCaptureModel: ObservableObject {
 
   @Published var text = ""
   @Published var kind: Kind = .auto
+  /// Kategorie-Kennung für „Aufgabe“ (nil = keine); gesetzt wird sie beim Anlegen.
+  @Published var category: String?
   @Published private(set) var phase: Phase = .editing
   private let services: TabyServices
 
@@ -31,6 +33,13 @@ final class QuickCaptureModel: ObservableObject {
     let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
     guard !t.isEmpty, phase != .sending else { return false }
     phase = .sending
+    // Gewählte Kategorie: die Aufgabe geht direkt in den Kern (Datum aus dem Text), das Modell kann sie nicht setzen.
+    if kind == .task, let category, let rs = services as? RambleServices {
+      switch await rs.addCategorizedTask(text: t, category: category) {
+      case .ok: phase = .done("Aufgabe angelegt."); text = ""; return true
+      case .failure(_, let message): phase = .failed(message); return false
+      }
+    }
     do {
       let messages = try await services.quickCapture((kind.hint ?? "") + t)
       let reply = messages.last(where: { $0.role == .assistant && ($0.content?.isEmpty == false) })?.content
@@ -48,6 +57,9 @@ final class QuickCaptureModel: ObservableObject {
 struct QuickCapturePreview {
   var ramble: RambleModel
   var micDenied = false
+  var kind: QuickCaptureModel.Kind = .auto
+  var category: String?
+  var addingCategory = false
 }
 
 public struct QuickCaptureView: View {
@@ -71,6 +83,9 @@ private struct QuickCaptureContent: View {
   @StateObject private var ramble: RambleModel
   @State private var focusTick = 0
   @State private var micDenied = false
+  @State private var addingCategory = false
+  @State private var newCategoryName = ""
+  @State private var categoryError: String?
   /// Wie oft die Liste schon kam: der Erklärsatz unter dem Feld verschwindet nach dreimal (Mockup 1a).
   @AppStorage("rambleListShown") private var listShown = 0
   @Environment(\.tabySnapshot) private var snapshot
@@ -78,7 +93,10 @@ private struct QuickCaptureContent: View {
 
   init(services: TabyServices, onDone: @escaping () -> Void, preview: QuickCapturePreview? = nil) {
     self.onDone = onDone
-    _capture = StateObject(wrappedValue: QuickCaptureModel(services: services))
+    let c = QuickCaptureModel(services: services)
+    if let preview { c.kind = preview.kind; c.category = preview.category }
+    _addingCategory = State(initialValue: preview?.addingCategory ?? false)
+    _capture = StateObject(wrappedValue: c)
     _ramble = StateObject(wrappedValue: preview?.ramble ?? RambleModel(services: services))
     _micDenied = State(initialValue: preview?.micDenied ?? false)
   }
@@ -105,8 +123,11 @@ private struct QuickCaptureContent: View {
         RambleEmptyView(heard: ramble.heard, onDiscard: { ramble.discard(); focusTick += 1 },
                         onKeepAsNote: keepAsNote, onSpeakAgain: speakAgain)
       case .idle, .sorting:
+        if ramble.phase == .sorting { RambleHeader(title: "Schnellerfassung", subtitle: RambleLogic.sortingTitle) }
+        else if model.listening { listenHeader }
         inputArea
       case .live:
+        if ramble.finalizing { RambleHeader(title: "Schnellerfassung", subtitle: RambleLogic.sortingTitle) } else { listenHeader }
         inputArea
         RambleLiveView(ramble: ramble)
       }
@@ -128,6 +149,18 @@ private struct QuickCaptureContent: View {
     .onChange(of: locked) { _, now in if now { ramble.stopLive() } }
     .onChange(of: ramble.phase) { _, new in if new == .list { listShown += 1 } }
     .onExitCommand { escape() }
+  }
+
+  /// Kopf beim Diktat: „Schnellerfassung · Hört zu · 0:14“ (die Sekunden laufen im echten Fenster mit).
+  @ViewBuilder private var listenHeader: some View {
+    if snapshot || ramble.liveStartedAt == nil {
+      RambleHeader(title: "Schnellerfassung", subtitle: "Hört zu · \(RambleLogic.listenTime(ramble.previewElapsed ?? 0))")
+    } else {
+      TimelineView(.periodic(from: .now, by: 1)) { tl in
+        RambleHeader(title: "Schnellerfassung",
+                     subtitle: "Hört zu · \(RambleLogic.listenTime(Int(tl.date.timeIntervalSince(ramble.liveStartedAt ?? tl.date))))")
+      }
+    }
   }
 
   /// Feld, Art-Auswahl und Statuszeile (wie bisher; „Automatisch“ erkennt mehrere Dinge).
@@ -157,7 +190,44 @@ private struct QuickCaptureContent: View {
           .buttonStyle(RuhigLinkStyle())
       }
     }
+    if capture.kind == .task { categoryChips }
     statusLine
+  }
+
+  private var categoryDefs: [TaskCategoryDef] { model.state?.settings.taskCategories ?? TaskCategoryDef.builtIn }
+
+  /// Kategorien wie in der Aufgabenansicht (gleiche Bausteine, gleiche Quelle); wählen, abwählen oder eine neue anlegen.
+  @ViewBuilder private var categoryChips: some View {
+    VStack(alignment: .leading, spacing: 6) {
+      WrapLayout(spacing: 4) {
+        ForEach(categoryDefs) { def in
+          ChoiceChip(text: def.name, symbol: def.symbol, selected: capture.category == def.id) {
+            capture.category = capture.category == def.id ? nil : def.id
+          }
+        }
+        ChoiceChip(text: "Neue Kategorie", symbol: "plus", selected: addingCategory) { addingCategory.toggle(); categoryError = nil }
+      }
+      if addingCategory {
+        RuhigField(placeholder: "Name der Kategorie", text: $newCategoryName, icon: "tag", focusTick: 1, showsReturn: true,
+                   onSubmit: addCategory) {
+          Button("Abbrechen") { addingCategory = false; newCategoryName = ""; categoryError = nil }.buttonStyle(RuhigLinkStyle(muted: true))
+        }
+      }
+      if let categoryError { Text(categoryError).font(.system(size: 11)).foregroundStyle(Theme.red) }
+    }
+  }
+
+  /// Neue Kategorie prüfen, in den Einstellungen speichern und gleich wählen (wie in der Aufgabenansicht).
+  private func addCategory() {
+    var list = categoryDefs
+    if let err = TaskCategoryLogic.add(name: newCategoryName, symbol: "tag.fill", to: &list) { categoryError = err; return }
+    let id = TaskCategoryLogic.id(from: newCategoryName)
+    Task {
+      _ = await model.services.updateSettings(SettingsPatch(taskCategories: list), apiKey: nil)
+      await model.refresh()
+      capture.category = id
+      categoryError = nil; newCategoryName = ""; addingCategory = false
+    }
   }
 
   private var canSend: Bool { capture.canSend && ramble.phase != .sorting && !locked }
@@ -259,20 +329,35 @@ private struct QuickCaptureContent: View {
     } else if micDenied {
       RambleNotice(title: RambleLogic.micTitle, detail: RambleLogic.micDetail,
                    action: ("Systemeinstellungen öffnen", openMicSettings))
-    } else if ramble.phase == .sorting {
-      HStack(spacing: 6) {
-        TypingDots()
-        Text("Teile in Einträge auf, lese Datum, prüfe Kalender …").font(.system(size: 11)).foregroundStyle(Theme.secondary)
-        Spacer(minLength: 0)
-        Button("Abbrechen") { ramble.cancelSorting() }.buttonStyle(RuhigLinkStyle(muted: true))
+    } else if ramble.phase == .sorting || ramble.finalizing {
+      VStack(alignment: .leading, spacing: 6) {
+        HStack(spacing: 6) {
+          RuhigDot(kind: .accent)
+          Text("Gehört: \(RambleLogic.heardSummary(text: ramble.heard, seconds: ramble.heardSeconds))").font(.system(size: 11)).foregroundStyle(Theme.secondary)
+          Spacer(minLength: 0)
+        }
+        sortingLine
       }
     } else if let n = ramble.notice {
       Label(n, systemImage: "exclamationmark.circle").font(.system(size: 12)).foregroundStyle(Theme.warn).lineLimit(3)
     } else if model.listening {
-      Text("Ich höre zu – sprich einfach drauflos. Mikrofon klicken beendet, Esc schließt.")
-        .font(.system(size: 11)).foregroundStyle(Theme.secondary)
+      HStack(spacing: 6) {
+        Text(ramble.liveActive ? RambleLogic.liveStopHint : "Ich höre zu – sprich einfach drauflos. Mikrofon klicken beendet, Esc schließt.")
+          .font(.system(size: 11)).foregroundStyle(Theme.secondary)
+        Spacer(minLength: 0)
+        if ramble.liveActive { Button("Abbrechen") { escape() }.buttonStyle(RuhigLinkStyle(muted: true)) }
+      }
     } else {
       captureStatus
+    }
+  }
+
+  private var sortingLine: some View {
+    HStack(spacing: 6) {
+      TypingDots()
+      Text("Teile in Einträge auf, lese Datum, prüfe Kalender …").font(.system(size: 11)).foregroundStyle(Theme.secondary)
+      Spacer(minLength: 0)
+      Button("Abbrechen") { ramble.cancelSorting() }.buttonStyle(RuhigLinkStyle(muted: true))
     }
   }
 
@@ -313,6 +398,7 @@ private struct QuickCaptureContent: View {
   }
 
   private func send() {
+    if model.listening { toggleMic(); return }  // ⏎ beendet das Diktat
     guard canSend else { return }
     // Mehrere Dinge auf einmal: erst die Liste zeigen, angelegt wird nach der Bestätigung.
     if RambleLogic.usesList(kind: capture.kind, text: capture.text) {

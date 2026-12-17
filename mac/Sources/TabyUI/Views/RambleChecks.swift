@@ -301,6 +301,7 @@ enum RambleChecks {
 
   /// Die Schnellerfassung mit vorbereitetem Zustand (400 hoch, damit die Liste ganz zu sehen ist).
   @MainActor private static func card(locked: Bool = false, micDenied: Bool = false, text: String = "", dictating: String? = nil,
+                                      kind: QuickCaptureModel.Kind = .auto, category: String? = nil, addingCategory: Bool = false,
                                       _ setup: (RambleModel) -> Void) -> AnyView {
     let stub = StubServices()
     let model = AppModel(services: stub)
@@ -309,7 +310,7 @@ enum RambleChecks {
     let ramble = RambleModel(services: stub)
     setup(ramble)
     model.captureDraft = text.isEmpty ? nil : text
-    return wrap(QuickCaptureView(onDone: {}, preview: QuickCapturePreview(ramble: ramble, micDenied: micDenied)), model)
+    return wrap(QuickCaptureView(onDone: {}, preview: QuickCapturePreview(ramble: ramble, micDenied: micDenied, kind: kind, category: category, addingCategory: addingCategory)), model)
   }
 
   private static let size = CGSize(width: TabLayout.contentWidth, height: 600)
@@ -318,7 +319,7 @@ enum RambleChecks {
     [
       SnapshotSpec("view-ramble-1-entry", size: CGSize(width: TabLayout.contentWidth, height: 130)) { card { _ in } },
       SnapshotSpec("view-ramble-1c-sorting", size: CGSize(width: TabLayout.contentWidth, height: 130)) {
-        card(text: heard) { $0.preview(phase: .sorting, heard: heard) }
+        card(text: heard) { $0.preview(phase: .sorting, heard: heard, heardSeconds: 22) }
       },
       SnapshotSpec("view-ramble-2a-list", size: size) {
         card { $0.preview(phase: .list, proposals: seven, heard: heard) }
@@ -340,7 +341,7 @@ enum RambleChecks {
       },
       SnapshotSpec("view-ramble-4a-created", size: size) {
         let done = [seven[0], seven[3], seven[5]]
-        return card { $0.preview(phase: .created, created: done, skipped: [seven[1], seven[6]]) }
+        return card { $0.preview(phase: .created, created: done, skipped: [seven[1], seven[6]], restorable: true, toast: 3) }
       },
       SnapshotSpec("view-ramble-4b-failed", size: size) {
         card {
@@ -358,12 +359,18 @@ enum RambleChecks {
                         p("d", .task, "Bis Freitag die Folien", when: "2026-12-18")]
         return card { $0.preview(phase: .list, proposals: fallback, heard: heard, fallback: .noModel) }
       },
+      SnapshotSpec("view-ramble-7a-task-categories", size: CGSize(width: TabLayout.contentWidth, height: 200)) {
+        card(text: "Folien fertig machen", kind: .task, category: "arbeit") { _ in }
+      },
+      SnapshotSpec("view-ramble-7b-new-category", size: CGSize(width: TabLayout.contentWidth, height: 240)) {
+        card(text: "Folien fertig machen", kind: .task, addingCategory: true) { _ in }
+      },
       SnapshotSpec("view-ramble-1b-live", size: size) {
         let spoken = "… Milch kaufen, und bis Freitag die Folien. Physio nächste Woche"
         return card(dictating: spoken) {
           $0.preview(phase: .live, proposals: [p("a", .task, "Zahnarzt anrufen"), p("b", .event, "Angebot besprechen", when: "2026-12-16T15:00", notes: "mit Jonas"),
                                                  p("c", .task, "Milch kaufen"), p("d", .task, "Folien fertig machen", when: "2026-12-18")],
-                     heard: spoken, listening: true)
+                     heard: spoken, listening: true, elapsed: 14)
         }
       },
       SnapshotSpec("view-ramble-1b2-live-finalizing", size: size) {

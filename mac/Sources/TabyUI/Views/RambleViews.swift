@@ -101,15 +101,12 @@ struct RambleLiveView: View {
         if snapshot { rowList } else { ScrollView(.vertical, showsIndicators: false) { rowList }.frame(maxHeight: 170).fixedSize(horizontal: false, vertical: true) }
       }
       .opacity(ramble.finalizing ? 0.6 : 0.8)
-      if ramble.finalizing {
+      if !ramble.finalizing {
         HStack(spacing: 6) {
           TypingDots()
-          Text(RambleLogic.liveFinalizing).font(.system(size: 11)).foregroundStyle(Theme.secondary)
+          Text("hört weiter zu …").font(.system(size: 11)).foregroundStyle(Theme.secondary)
           Spacer(minLength: 0)
-          Button("Abbrechen") { ramble.cancelSorting() }.buttonStyle(RuhigLinkStyle(muted: true))
         }
-      } else {
-        Text(RambleLogic.liveHint).font(.system(size: 11)).foregroundStyle(Theme.tertiary).fixedSize(horizontal: false, vertical: true)
       }
     }
     .accessibilityElement(children: .contain)
@@ -158,9 +155,6 @@ struct RambleListView: View {
       }
       rows
       actions
-      if let held = RambleLogic.heldBackText(ramble.heldBack) {
-        Text(held).font(.system(size: 11)).foregroundStyle(Theme.tertiary).fixedSize(horizontal: false, vertical: true)
-      }
       if let n = ramble.notice {
         Label(n, systemImage: "exclamationmark.circle").font(.system(size: 12)).foregroundStyle(Theme.warn)
       }
@@ -210,6 +204,9 @@ struct RambleListView: View {
       }
       .buttonStyle(DetailButtonStyle(kind: .ghost))
       Spacer(minLength: 0)
+      if let held = RambleLogic.heldBackShort(ramble.heldBack) {
+        Text(held).font(.system(size: 11)).foregroundStyle(Theme.tertiary).lineLimit(1)
+      }
       if let second = b.secondary {
         Button(second) { Task { await create(all: b.primaryIsChosen) } }
           .buttonStyle(RuhigButtonStyle())
@@ -284,6 +281,13 @@ struct RambleProposalRow: View {
       ForEach([CaptureKind.task, .event, .note].filter { $0 != proposal.kind }, id: \.self) { k in
         Button("Als \(RambleLogic.kindTitle(k))") { Task { await ramble.edit(proposal.id, kind: k) } }
       }
+      if proposal.kind == .task, !ramble.categories.isEmpty {
+        Divider()
+        ForEach(ramble.categories) { c in
+          Button("Kategorie: \(c.name)") { Task { await ramble.setCategory(proposal.id, c.id) } }
+        }
+        if proposal.category != nil { Button("Ohne Kategorie") { Task { await ramble.setCategory(proposal.id, nil) } } }
+      }
     } label: { kindIcon }
     .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
     .help("Art ändern (\(RambleLogic.kindTitle(proposal.kind)))")
@@ -298,6 +302,9 @@ struct RambleProposalRow: View {
       hintLine
     }
     calendarLine
+    if proposal.kind == .task, let name = ramble.categoryName(proposal) {
+      Text("Kategorie: \(name)").font(.system(size: 12)).foregroundStyle(Theme.tertiary)
+    }
     if let e = ramble.rowErrors[proposal.id] {
       Text(e).font(.system(size: 12)).foregroundStyle(Theme.warn)
     }
@@ -422,6 +429,16 @@ struct RambleSummaryView: View {
         Label(n, systemImage: "exclamationmark.circle").font(.system(size: 12)).foregroundStyle(Theme.warn)
       }
       footer
+      if let n = ramble.toast {
+        HStack(spacing: 8) {
+          Text(RambleLogic.toastText(n)).font(.system(size: 12)).foregroundStyle(Theme.text)
+          Spacer(minLength: 4)
+          if !ramble.undone { Button("Alle rückgängig") { Task { await ramble.undoAll() } }.buttonStyle(RuhigLinkStyle()).disabled(locked || ramble.busy) }
+        }
+        .padding(.horizontal, 12).padding(.vertical, 6)
+        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Theme.surface2))
+        .transition(.opacity)
+      }
     }
   }
 
@@ -437,6 +454,11 @@ struct RambleSummaryView: View {
       }
       Spacer(minLength: 8)
       RuhigMeta(text: gone ? "zurückgenommen" : RambleLogic.whereText(p))
+      if !gone, ramble.canRestore {
+        Button("Rückgängig") { Task { await ramble.undoOne(p.id) } }
+          .buttonStyle(RuhigLinkStyle()).disabled(locked || ramble.busy)
+          .help("Nimmt nur diesen Eintrag zurück (Termine auch aus dem Kalender)")
+      }
       if gone, ramble.canRestore {
         Button(RambleLogic.restoreText) { Task { await ramble.restore(p.id) } }
           .buttonStyle(RuhigLinkStyle(muted: true)).disabled(locked || ramble.busy).help(RambleLogic.restoreHelp)

@@ -68,6 +68,28 @@ extension RambleLogic {
     return ids[min(max(i + delta, 0), ids.count - 1)]
   }
 
+  /// „0:14“
+  static func listenTime(_ seconds: Int) -> String { String(format: "%d:%02d", max(0, seconds) / 60, max(0, seconds) % 60) }
+
+  /// Sätze/Zeilen eines Textes (mindestens 1 bei Inhalt).
+  static func sentenceCount(_ text: String) -> Int {
+    let n = text.replacingOccurrences(of: #"(?<!\d)[.!?]\s+"#, with: "\n", options: .regularExpression)
+      .components(separatedBy: CharacterSet(charactersIn: "\n;")).filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }.count
+    return text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? 0 : max(1, n)
+  }
+
+  /// „Gehört: 7 Sätze, 0:22“ (ohne Dauer beim Tippen).
+  static func heardSummary(text: String, seconds: Int?) -> String {
+    let n = sentenceCount(text)
+    let base = "\(n) \(n == 1 ? "Satz" : "Sätze")"
+    return seconds.map { "\(base), \(listenTime($0))" } ?? base
+  }
+
+  static let liveStopHint = "Mikrofon klicken oder ⏎ beendet · Esc bricht ab, nichts wird gespeichert"
+  static let sortingTitle = "Lumi sortiert …"
+  static func heldBackShort(_ n: Int) -> String? { n > 0 ? "ohne \(n) mit Überschneidung" : nil }
+  static func toastText(_ n: Int) -> String { createdTitle(n) }
+
   static let liveHint = "Ich höre zu – die Liste wächst mit. Angelegt wird erst nach dem Sprechen und deinem Ja."
   static let liveFinalizing = "Sortiere endgültig und prüfe den Kalender …"
   static func liveCap(_ n: Int) -> String { "Erkannt bisher · \(n)" }

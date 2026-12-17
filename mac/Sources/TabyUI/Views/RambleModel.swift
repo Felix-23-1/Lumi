@@ -38,6 +38,8 @@ final class RambleModel: ObservableObject {
 
   /// Beschreibbare Kalender (nur gefüllt, wenn der Kern `RambleServices` kennt).
   @Published private(set) var calendars: [CaptureCalendar] = []
+  /// Kategorien der Aufgaben (Einstellungen), für das Menü an der Art-Markierung.
+  @Published private(set) var categories: [TaskCategoryDef] = []
   /// Verschiebe-Vorschläge des Codes je Termin mit Überschneidung.
   @Published private(set) var slots: [String: CaptureSlot] = [:]
   /// Live-Liste: Diktat läuft, die Liste wächst mit.
@@ -46,6 +48,15 @@ final class RambleModel: ObservableObject {
   @Published private(set) var liveActive = false
   /// Nach dem Diktat: endgültige Zerlegung läuft (die Zeilen bleiben stehen).
   @Published private(set) var finalizing = false
+  /// Toast nach dem Anlegen: „N Einträge angelegt · Alle rückgängig“, 6 Sekunden.
+  @Published private(set) var toast: Int?
+  static let toastSeconds: TimeInterval = 6
+  /// Beginn des Diktats (für „Hört zu · 0:14“) und Dauer des letzten Diktats (für „Gehört: 7 Sätze, 0:22“).
+  private(set) var liveStartedAt: Date?
+  @Published private(set) var heardSeconds: Int?
+  /// Nur für Bilder: feste Sekunden im Kopf.
+  private(set) var previewElapsed: Int?
+  private var toastTask: Task<Void, Never>?
 
   private let services: TabyServices
   private let extra: RambleServices?
@@ -205,6 +216,7 @@ final class RambleModel: ObservableObject {
       proposals = before.filter { !doneIds.contains($0.id) }
       skipped = proposals.filter { !failedIds.contains($0.id) }
       phase = .created
+      if !done.created.isEmpty { showToast(done.created.count) }
     case .failure(let code, let message):
       if RambleLogic.isLocked(code: code) { lockedSeen = true } else { notice = message }
     }
@@ -219,6 +231,20 @@ final class RambleModel: ObservableObject {
     guard phase == .created, !undone, !busy else { return }
     busy = true
     defer { busy = false }
+    toast = nil
+    // Mit dem Kern (RambleServices): je Eintrag über die Aktivität, ohne Rücksicht auf die Stapel-Reihenfolge.
+    if let extra {
+      for p in created where !undoneIds.contains(p.id) {
+        switch await extra.undoCaptured(p.id) {
+        case .ok: undoneIds.insert(p.id)
+        case .failure(let code, let message):
+          if RambleLogic.isLocked(code: code) { lockedSeen = true }
+          notice = undoneIds.isEmpty ? message : "\(undoneIds.count) von \(created.count) zurückgenommen. \(message)"
+          return
+        }
+      }
+      return
+    }
     var steps = 0
     for p in created.reversed() where !undoneIds.contains(p.id) {
       switch await services.undoLast() {
@@ -243,6 +269,34 @@ final class RambleModel: ObservableObject {
 
   /// Leertaste: Haken der Zeile unter dem Zeiger umschalten (bei Überschneidung wie ein Klick auf den Haken).
   func toggleCursor() { if let cursor { toggle(cursor) } }
+
+  // MARK: Rückgängig je Eintrag, Toast
+
+  /// „Rückgängig“ an einer Zeile: nimmt genau diesen Eintrag zurück, die anderen bleiben.
+  func undoOne(_ id: String) async {
+    guard let extra, !undoneIds.contains(id), created.contains(where: { $0.id == id }), !busy else { return }
+    busy = true
+    defer { busy = false }
+    notice = nil
+    switch await extra.undoCaptured(id) {
+    case .ok: undoneIds.insert(id)
+    case .failure(let code, let message):
+      if RambleLogic.isLocked(code: code) { lockedSeen = true } else { notice = message }
+    }
+  }
+
+  private func showToast(_ n: Int) {
+    toast = n
+    toastTask?.cancel()
+    toastTask = Task { [weak self] in
+      guard let self else { return }
+      await sleeper(Self.toastSeconds)
+      guard !Task.isCancelled else { return }
+      toast = nil
+    }
+  }
+
+  func dismissToast() { toastTask?.cancel(); toast = nil }
 
   // MARK: Doch anlegen, Wiederherstellen
 
@@ -284,6 +338,7 @@ final class RambleModel: ObservableObject {
   private func loadExtras() async {
     guard let extra else { return }
     calendars = await extra.captureCalendars()
+    categories = await services.state().settings.taskCategories
     for p in proposals where p.kind == .event && !p.conflicts.isEmpty { await refreshSlot(p.id) }
   }
 
@@ -331,6 +386,21 @@ final class RambleModel: ObservableObject {
     if rowErrors[id] == nil { await confirm([id]) }
   }
 
+  /// Kategorie einer Aufgabe setzen (nil = keine); gesetzt wird sie beim Anlegen.
+  func setCategory(_ id: String, _ category: String?) async {
+    guard let extra else { return }
+    rowErrors[id] = nil
+    switch await extra.setCaptureCategory(id, category: category) {
+    case .ok(let new):
+      touched.insert(id)
+      if let i = proposals.firstIndex(where: { $0.id == id }) { proposals[i] = new }
+    case .failure(let code, let message):
+      if RambleLogic.isLocked(code: code) { lockedSeen = true } else { rowErrors[id] = message }
+    }
+  }
+
+  func categoryName(_ p: CaptureProposal) -> String? { p.category.flatMap { id in categories.first { $0.id == id }?.name } }
+
   /// Name des Kalenders, in den der Termin geschrieben wird.
   func calendarName(_ p: CaptureProposal) -> String? {
     (p.calendar.flatMap { id in calendars.first { $0.id == id } } ?? calendars.first { $0.isDefault })?.name
@@ -348,6 +418,8 @@ final class RambleModel: ObservableObject {
   func beginLive() {
     guard extra != nil, phase == .idle, !liveActive else { return }
     liveActive = true
+    liveStartedAt = clock.now()
+    heardSeconds = nil
     gate = RambleLiveGate()
     touched = []
   }
@@ -415,6 +487,7 @@ final class RambleModel: ObservableObject {
   /// Ohne Zeilen bis hierher geht es wie bisher (viel gesagt: Liste, sonst bleibt der Text im Feld).
   func finishLive(_ text: String) async {
     guard liveActive else { return }
+    if let start = liveStartedAt { heardSeconds = Int(clock.now().timeIntervalSince(start)) }
     stopLive()
     let input = text.trimmingCharacters(in: .whitespacesAndNewlines)
     if proposals.isEmpty { if RambleLogic.looksLikeMany(input) { sort(input) }; return }
@@ -449,6 +522,7 @@ final class RambleModel: ObservableObject {
   func discard() {
     sortTask?.cancel()
     wakeTask?.cancel()
+    toastTask?.cancel()
     services.discardCaptureProposals()
     reset()
   }
@@ -458,15 +532,15 @@ final class RambleModel: ObservableObject {
                heard: String = "", fallback: RambleLogic.Fallback? = nil, truncated: Bool = false,
                created: [CaptureProposal] = [], failures: [Failure] = [], skipped: [CaptureProposal] = [],
                undone: Bool = false, undoneIds: Set<String> = [], notice: String? = nil,
-               calendars: [CaptureCalendar] = [], slots: [String: CaptureSlot] = [:], listening: Bool = false,
-               finalizing: Bool = false, restorable: Bool = false) {
-    previewRestore = restorable
+               calendars: [CaptureCalendar] = [], categories: [TaskCategoryDef] = [], slots: [String: CaptureSlot] = [:], listening: Bool = false,
+               finalizing: Bool = false, restorable: Bool = false, elapsed: Int? = nil, heardSeconds: Int? = nil, toast: Int? = nil) {
+    previewRestore = restorable; previewElapsed = elapsed; self.heardSeconds = heardSeconds; self.toast = toast
     self.phase = phase; self.proposals = proposals
     self.selected = selected ?? RambleLogic.defaultSelection(proposals)
     self.declined = declined; self.heard = heard; self.fallback = fallback; self.truncated = truncated
     self.created = created; self.failures = failures; self.skipped = skipped
     self.undoneIds = undone ? Set(created.map(\.id)) : undoneIds
-    self.notice = notice; self.calendars = calendars; self.slots = slots
+    self.notice = notice; self.categories = categories; self.calendars = calendars; self.slots = slots
     self.liveActive = listening; self.finalizing = finalizing
   }
 
@@ -476,7 +550,7 @@ final class RambleModel: ObservableObject {
     proposals = []; selected = []; declined = []; created = []; failures = []; skipped = []
     undoneIds = []; truncated = false; fallback = nil; notice = nil; rowErrors = [:]
     editingTime = nil; timeDraft = ""
-    cursor = nil; calendars = []; slots = [:]; touched = []; liveActive = false; finalizing = false; liveRunning = false
+    toast = nil; toastTask?.cancel(); cursor = nil; calendars = []; slots = [:]; touched = []; liveActive = false; finalizing = false; liveRunning = false
     wakeTask?.cancel(); wakeTask = nil
   }
 }

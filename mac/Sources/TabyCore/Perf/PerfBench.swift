@@ -41,6 +41,10 @@ final class MarkProto: URLProtocol, @unchecked Sendable {
   }
 }
 
+extension Sequence {
+  func asyncMap<T>(_ f: (Element) async -> T) async -> [T] { var out: [T] = []; for e in self { out.append(await f(e)) }; return out }
+}
+
 public enum PerfBench {
   static func ms(_ d: Duration) -> Double { Double(d.components.seconds) * 1000 + Double(d.components.attoseconds) / 1e15 }
   static func time(_ body: () throws -> Void) rethrows -> Double {
@@ -149,6 +153,18 @@ public enum PerfBench {
     p("overview() (lokaler Kalender)", median(xs))
     xs = []; for _ in 0..<10 { xs.append(await timeA { _ = await svc.state() }) }
     p("state() komplett (AppModel.refresh-Kern)", median(xs))
+    do {  // Aufteilung von state(): welche Teile laufen auf dem Hauptakteur
+      let today = LocalTime.formatDate(clock.now())
+      p("  state: todaysBirthdays", median(await (0..<10).asyncMap { _ in await timeA { _ = await svc.todaysBirthdays() } }))
+      p("  state: currentVaultNoteCount", median((0..<10).map { _ in time { _ = svc.currentVaultNoteCount() } }))
+      p("  state: planner.onAppStart", median(await (0..<10).asyncMap { _ in await timeA { _ = await svc.planner.onAppStart() } }))
+      p("  state: planner.dayEndOnAppStart", median(await (0..<10).asyncMap { _ in await timeA { _ = await svc.planner.dayEndOnAppStart() } }))
+      p("  state: settings (2 Zugriffe)", median((0..<10).map { _ in time { _ = svc.settings; _ = svc.settings } }))
+      p("  state: NotionTaskOwnership.categories", median((0..<10).map { _ in time { _ = NotionTaskOwnership.categories(store: svc.store) } }))
+      p("  state: StateStoreValues.read", median((0..<10).map { _ in time { _ = StateStoreValues.read(svc.store, settings: svc.settings, today: today, weekMonday: WeeklyReviewBuilder.monday(of: today), thread: ChatThreadRepository.mainId) } }))
+      p("  state: inboxItems", median(await (0..<10).asyncMap { _ in await timeA { _ = await svc.inboxItems() } }))
+      p("  state: mods.all", median((0..<10).map { _ in time { _ = try? svc.mods.all() } }))
+    }
     let st = await svc.state()
     xs = []; for _ in 0..<50 { let a = st; xs.append(time { _ = (a == st) }) }
     p("AppState == AppState (Vergleich in refresh, gleich)", median(xs))

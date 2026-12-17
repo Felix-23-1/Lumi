@@ -12,25 +12,27 @@ enum ConversationSearch {
   static let maxScan = 5000
 
   struct Row { var createdAt: String; var message: ChatMessage }
-  struct Hit: Equatable { var date: String; var role: String; var snippet: String }
+  struct Hit: Equatable { var date: String; var role: String; var snippet: String; var chat: String = "" }
+  struct Chat { var id: String; var title: String; var rows: [Row] }
 
   static let toolDef = ToolDef(
     name: toolName,
-    description: "Sucht in früheren Chat-Nachrichten (deine und die des Nutzers), die nicht mehr im Verlauf stehen. Liefert kurze Ausschnitte mit Datum, neueste zuerst. Nur lesen.",
+    description: "Sucht in früheren Chat-Nachrichten (deine und die des Nutzers) in allen Chats oder nur in diesem. Liefert kurze Ausschnitte mit Datum und Chat-Titel, neueste zuerst. Nur lesen.",
     parameters: ToolSchema.object([
       "query": ToolSchema.string("Suchbegriffe (alle müssen in derselben Nachricht vorkommen)"),
       "limit": ["type": "integer", "description": "Anzahl Treffer (Standard 5, höchstens 10)"],
+      "scope": ["type": "string", "enum": ["this", "all"], "description": "this = nur dieser Chat, all = alle Chats (Standard)"],
     ], required: ["query"]))
 
   private static let options: String.CompareOptions = [.caseInsensitive, .diacriticInsensitive]
 
   /// Reine Suche über die Zeilen (älteste zuerst). Die jüngste Nutzernachricht und alles danach (der laufende Turn)
   /// zählt nicht mit. `cloud`: Turns mit `find_files` ausblenden.
-  static func search(_ rows: [Row], query: String, limit: Int, cloud: Bool) -> [Hit] {
+  static func search(_ rows: [Row], query: String, limit: Int, cloud: Bool, cutRunningTurn: Bool = true) -> [Hit] {
     let terms = query.split(whereSeparator: \.isWhitespace).prefix(maxTerms).map(String.init)
     guard !terms.isEmpty else { return [] }
     var rows = rows
-    if let last = rows.lastIndex(where: { $0.message.role == .user }) { rows.removeSubrange(last...) }
+    if cutRunningTurn, let last = rows.lastIndex(where: { $0.message.role == .user }) { rows.removeSubrange(last...) }
     var hiddenTurn = Set<Int>()
     var turn = -1
     var turnOf: [Int] = []
@@ -49,6 +51,37 @@ enum ConversationSearch {
     return hits
   }
 
+  /// Suche über mehrere Chats: Turns und Abschneiden gelten je Chat, damit sich Turns nie vermischen. Den laufenden Turn gibt es nur im
+  /// Chat `current`; die jüngste Frage eines anderen Chats ist echter Verlauf und bleibt auffindbar. Neueste zuerst, jeder Treffer trägt den Chat-Titel.
+  static func search(chats: [Chat], current: String, query: String, limit: Int, cloud: Bool) -> [Hit] {
+    var all: [Hit] = []
+    for c in chats {
+      all += search(c.rows, query: query, limit: limit, cloud: cloud, cutRunningTurn: c.id == current).map { var h = $0; h.chat = c.title; return h }
+    }
+    return Array(all.enumerated().sorted { $0.element.date != $1.element.date ? $0.element.date > $1.element.date : $0.offset < $1.offset }
+      .map(\.element).prefix(min(max(limit, 1), maxLimit)))
+  }
+
+  /// Verlaufs-Suche der Oberfläche (reiner Code): erst Titel, dann Nachrichten; alle Wörter müssen vorkommen, ohne Akzente und Groß/Klein.
+  /// Höchstens ein Treffer je Chat (der Titel gewinnt, sonst die jüngste passende Nachricht). `messages`: neueste zuerst.
+  static func threadHits(threads: [ChatThread], messages: [(thread: String, createdAt: String, message: ChatMessage)],
+                         query: String, limit: Int) -> [ChatThreadHit] {
+    let terms = query.split(whereSeparator: \.isWhitespace).map(String.init)
+    guard !terms.isEmpty else { return [] }
+    let match = { (text: String) in terms.allSatisfy { text.range(of: $0, options: options) != nil } }
+    var out = threads.filter { match($0.title) }.map {
+      ChatThreadHit(threadId: $0.id, title: $0.title, date: $0.updatedAt, snippet: $0.title, inTitle: true)
+    }
+    var seen = Set(out.map(\.threadId))
+    let titles = Dictionary(threads.map { ($0.id, $0.title) }, uniquingKeysWith: { a, _ in a })
+    for m in messages where m.message.role == .user || m.message.role == .assistant {
+      guard let t = titles[m.thread], !seen.contains(m.thread), let text = m.message.content, match(text) else { continue }
+      seen.insert(m.thread)
+      out.append(ChatThreadHit(threadId: m.thread, title: t, date: m.createdAt, snippet: snippet(text, around: terms[0]), inTitle: false))
+    }
+    return Array(out.prefix(min(max(limit, 1), 50)))
+  }
+
   /// Etwa `snippetChars` Zeichen um die erste Fundstelle, Zeilenumbrüche zu Leerzeichen.
   static func snippet(_ text: String, around term: String) -> String {
     let flat = text.split(whereSeparator: \.isNewline).joined(separator: " ")
@@ -61,6 +94,20 @@ enum ConversationSearch {
 }
 
 extension CoreServices {
+  /// Neueste `maxScan` Nachrichten (alle Chats oder einer), neueste zuerst.
+  private func scanMessages(thread: String?) -> [(thread: String, createdAt: String, message: ChatMessage)] {
+    let rows = (try? store.db.query("SELECT json, created_at, thread_id FROM messages" + (thread == nil ? "" : " WHERE thread_id = ?")
+                                    + " ORDER BY created_at DESC, rowid DESC LIMIT ?",
+                                    (thread.map { [SQLValue.text($0)] } ?? []) + [.of(ConversationSearch.maxScan)])) ?? []
+    return rows.compactMap { r in
+      (try? JSONDecoder().decode(ChatMessage.self, from: Data(r.text("json").utf8))).map { (r.text("thread_id"), r.text("created_at"), $0) }
+    }
+  }
+
+  public func chatSearchThreads(_ query: String, limit: Int) async -> [ChatThreadHit] {
+    ConversationSearch.threadHits(threads: store.chatThreads.list(), messages: scanMessages(thread: nil), query: query, limit: limit)
+  }
+
   /// Führt `search_conversations` aus; nil, wenn der Name nicht passt. `cloud`: das Modell läuft nicht auf dem Mac.
   func conversationSearchTool(_ name: String, _ argsJson: String, cloud: Bool) -> JSONValue? {
     guard name == ConversationSearch.toolName else { return nil }
@@ -68,13 +115,16 @@ extension CoreServices {
     let query = (args["query"]?.stringValue ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
     guard !query.isEmpty else { return ToolJSON.failure(code: "VALIDATION", error: "Suchbegriff fehlt.") }
     let limit = args["limit"]?.numberValue.map { Int($0) } ?? ConversationSearch.defaultLimit
-    let rows = ((try? store.db.query("SELECT json, created_at FROM messages ORDER BY created_at DESC, rowid DESC LIMIT ?",
-                                     [.of(ConversationSearch.maxScan)])) ?? []).reversed().compactMap { r -> ConversationSearch.Row? in
-      guard let m = try? JSONDecoder().decode(ChatMessage.self, from: Data(r.text("json").utf8)) else { return nil }
-      return ConversationSearch.Row(createdAt: r.text("created_at"), message: m)
-    }
-    let hits = ConversationSearch.search(Array(rows), query: query, limit: limit, cloud: cloud).map { h -> JSONValue in
-      .object(["date": .string(h.date), "role": .string(h.role), "snippet": .string(ForeignContent.wrap(h.snippet))])
+    let current = turnThread
+    let only = args["scope"]?.stringValue == "this" ? current : nil
+    let titles = Dictionary(store.chatThreads.list().map { ($0.id, $0.title) }, uniquingKeysWith: { a, _ in a })
+    // Je Chat in zeitlicher Reihenfolge (älteste zuerst): so bilden sich Turns nie über Chats hinweg.
+    var byChat: [String: [ConversationSearch.Row]] = [:]
+    for m in scanMessages(thread: only).reversed() { byChat[m.thread, default: []].append(.init(createdAt: m.createdAt, message: m.message)) }
+    let chats = byChat.keys.sorted().map { ConversationSearch.Chat(id: $0, title: titles[$0] ?? "Chat", rows: byChat[$0] ?? []) }
+    let hits = ConversationSearch.search(chats: chats, current: current, query: query, limit: limit, cloud: cloud).map { h -> JSONValue in
+      .object(["date": .string(h.date), "role": .string(h.role), "chat": .string(ForeignContent.wrap(h.chat)),
+               "snippet": .string(ForeignContent.wrap(h.snippet))])
     }
     return ToolJSON.ok(["hits": .array(hits), "note": .string(ForeignContent.note)])
   }

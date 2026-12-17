@@ -41,7 +41,9 @@ extension CoreServices {
     return absolute.hasPrefix(base + "/") ? String(absolute.dropFirst(base.count + 1)) : absolute
   }
 
-  public func vaultFolderChoices() async -> [VaultFolderChoice] {
+  public func vaultFolderChoices() async -> [VaultFolderChoice] { await vaultFolderChoices(purpose: .chat) }
+
+  public func vaultFolderChoices(purpose: VaultFolderPurpose) async -> [VaultFolderChoice] {
     let root = settings.markdownVaultPath
     guard !root.isEmpty else { return [] }
     let lumi = lumiFolderName, notes = vaultNotesWriteFolder
@@ -59,7 +61,7 @@ extension CoreServices {
     var seen = Set<String>(), choices: [VaultFolderChoice] = []
     func add(_ p: String, _ scope: VaultScope) {
       guard seen.insert(p).inserted else { return }
-      choices.append(VaultFolderChoice(path: p, group: scope, isDefault: p == chatDefault, isRecent: p == recent))
+      choices.append(VaultFolderChoice(path: p, group: scope, isDefault: p == (purpose == .chat ? chatDefault : docDefault), isRecent: p == recent))
     }
     for (p, s) in found { add(p, s) }
     add(chatDefault, .memory); add(docDefault, .memory)   // die Standardordner gibt es vielleicht noch nicht; sie entstehen beim Schreiben
@@ -159,7 +161,15 @@ extension CoreServices {
 
   public func chatSaveToVault(_ id: String, folder: String, fileName: String, includeTools: Bool,
                               deleteAfter: Bool, onConflict: WriteConflict) async -> ToolResult<FileHit> {
-    if let stop = preflightWrite() { return stop }
+    switch await chatSaveToVaultResult(id, folder: folder, fileName: fileName, includeTools: includeTools, deleteAfter: deleteAfter, onConflict: onConflict) {
+    case .ok(let r): return .ok(r.file)
+    case .failure(let code, let msg): return .failure(code: code, error: msg)
+    }
+  }
+
+  public func chatSaveToVaultResult(_ id: String, folder: String, fileName: String, includeTools: Bool,
+                                    deleteAfter: Bool, onConflict: WriteConflict) async -> ToolResult<ChatSaveResult> {
+    if let stop = preflightWrite() { return stop.mapFile() }
     guard let thread = store.chatThreads.get(id) else { return .failure(code: "NOT_FOUND", error: "Diesen Chat gibt es nicht mehr.") }
     guard thread.messageCount > 0 else { return .failure(code: "EMPTY", error: "Dieser Chat ist noch leer.") }
     if deleteAfter && thread.kind == .main {
@@ -173,17 +183,20 @@ extension CoreServices {
     let r = renderedChat(thread, includeTools: includeTools)
     let result = await writeVerified(root: root, name: name, header: r.header, body: r.body, folder: target, conflict: onConflict)
     audit(actor: AuditActor.user, tool: "save_chat_to_vault", confirmed: true, ok: result.isOk)
-    guard case .ok(let hit) = result else { return result }
+    guard case .ok(let hit) = result else { return result.mapFile() }
     store.chatThreads.setSavedPath(id, Self.vaultRelative(hit.path, root: root))
     emit(.stateChanged)
+    var report: ChatDeleteReport?
     if deleteAfter {
       // Erst jetzt, wo die Datei sicher liegt und zurückgelesen ist.
-      if case .failure(_, let msg) = await chatDelete(id) {
+      switch await chatDelete(id) {
+      case .ok(let rep): report = rep
+      case .failure(_, let msg):
         return .failure(code: "SAVED_NOT_DELETED", error: "Gesichert nach \(Self.vaultRelative(hit.path, root: root)), aber der Chat konnte nicht gelöscht werden: \(msg)")
       }
     }
     changed()
-    return result
+    return .ok(ChatSaveResult(file: hit, deleted: report))
   }
 
   // MARK: - Dokumente
@@ -271,5 +284,15 @@ extension CoreServices {
     audit(actor: AuditActor.user, tool: "save_document_to_notes", confirmed: true, ok: result.isOk)
     if case .ok(let note) = result { store.chatDocuments.setNote(id, noteId: note.id); emit(.stateChanged) }
     return result
+  }
+}
+
+extension ToolResult where Value == FileHit {
+  /// Fehler eines Dateiergebnisses als Fehler eines anderen Ergebnistyps weiterreichen.
+  fileprivate func mapFile() -> ToolResult<ChatSaveResult> {
+    switch self {
+    case .ok(let hit): return .ok(ChatSaveResult(file: hit))
+    case .failure(let code, let msg): return .failure(code: code, error: msg)
+    }
   }
 }

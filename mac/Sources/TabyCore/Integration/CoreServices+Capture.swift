@@ -26,7 +26,8 @@ extension CoreServices {
     do {
       // Erfasster Text kann fremd sein (markierte Webseite): nur Anlegen erlaubt, nichts Mächtigeres.
       let messages = try await chatTurn(text, systemNote: Self.captureInstruction,
-                                        toolFilter: { ["add_task", "add_note", "add_event"].contains($0) })
+                                        toolFilter: { ["add_task", "add_note", "add_event"].contains($0) },
+                                        thread: ChatThreadRepository.mainId, queue: false)
       // Nur Text geantwortet, nichts angelegt: der Gedanke wird trotzdem als Aufgabe gesichert.
       if captureItemIds().subtracting(before).isEmpty {
         try saveCaptureAsTask(text)

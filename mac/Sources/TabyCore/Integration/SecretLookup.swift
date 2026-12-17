@@ -358,7 +358,7 @@ extension CoreServices {
       text = error
       result = .failure(code: code, error: error)
     }
-    appendMessages([ChatMessage(role: .assistant, content: text)])
+    appendMessages([ChatMessage(role: .assistant, content: text)], thread: turnThread)
     changed()
     return result
   }

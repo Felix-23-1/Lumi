@@ -3,10 +3,11 @@ import Foundation
 import UserNotifications
 
 extension CoreServices {
-  func appendMessages(_ messages: [ChatMessage]) {
+  /// Schreibt in den Chat `thread` (kein Standardwert: jede Schreibstelle nennt ihren Chat; Eingänge ohne Chat nehmen `main`).
+  func appendMessages(_ messages: [ChatMessage], thread: String) {
     // Wartet die Schleife gerade auf eine Karte, kommen Zeilen erst nach dem Zug, sonst stünden sie zwischen Aufruf und Ergebnis.
-    if confirmations.holdMessages { confirmations.held += messages; return }
-    for m in messages { _ = try? store.messages.add(m) }
+    if confirmations.holdMessages { confirmations.held.append((messages, thread)); return }
+    for m in messages { _ = try? store.messages.add(m, thread: thread) }
   }
 
   func overview() async -> Overview {
@@ -26,8 +27,9 @@ extension CoreServices {
     let notionCategories = NotionTaskOwnership.categories(store: store)  // einmal je Zustand, ohne Notion-Verknüpfungen leer
     // Reine Speicher-Lesezugriffe im Hintergrund (Database ist per Lock threadsicher); AppState wird danach auf dem Hauptthread gebaut.
     let today = LocalTime.formatDate(clock.now())
+    let activeThread = chatRuntime.activeThread
     let values = await Task.detached(priority: .userInitiated) { [store] in
-      StateStoreValues.read(store, settings: s, today: today, weekMonday: WeeklyReviewBuilder.monday(of: today))
+      StateStoreValues.read(store, settings: s, today: today, weekMonday: WeeklyReviewBuilder.monday(of: today), thread: activeThread)
     }.value
     var state = AppState(
       overview: ov,
@@ -89,6 +91,8 @@ extension CoreServices {
       inbox: await inboxItems(), undoLabels: currentUndoLabels()
     )
     state.saveError = saveError
+    state.activeChatThreadId = activeThread
+    state.chatThreads = values.chatThreads.map { var t = $0; t.activity = chatActivity(t.id); return t }
     state.listening = listenSession?.info
     state.speaking = speaker.isSpeaking
     return state
@@ -108,6 +112,7 @@ struct StateStoreValues: Sendable {
   var jobs: [Job] = []
   var calendarSources: [CalendarSourceConfig] = []
   var messages: [ChatMessage] = []
+  var chatThreads: [ChatThread] = []
   var usage = UsageSummary()
   var focus: FocusSession?
   var focusMinutesToday = 0
@@ -118,14 +123,15 @@ struct StateStoreValues: Sendable {
   var taskPriority: [String] = []
   var notionSources: [NotionSource] = []
 
-  static func read(_ store: Store, settings s: TabySettings, today: String, weekMonday: String) -> StateStoreValues {
+  static func read(_ store: Store, settings s: TabySettings, today: String, weekMonday: String, thread: String) -> StateStoreValues {
     var v = StateStoreValues()
     v.tasks = (try? store.tasks.list()) ?? []
     v.notes = (try? store.notes.list()) ?? []
     v.habits = (try? store.habits.list()) ?? []
     v.jobs = (try? store.jobs.list()) ?? []
     v.calendarSources = (try? store.calendarSources.list()) ?? []
-    v.messages = (try? store.messages.list(limit: CoreServices.historyLimit)) ?? []
+    v.messages = (try? store.messages.list(limit: CoreServices.historyLimit, thread: thread)) ?? []
+    v.chatThreads = store.chatThreads.list()
     v.usage = (try? store.usage.summary(dailyLimit: s.dailyCostLimitUsd, monthlyLimit: s.monthlyCostLimitUsd)) ?? UsageSummary()
     v.focus = try? store.focus.current()
     v.focusMinutesToday = (try? store.focus.minutesToday()) ?? 0

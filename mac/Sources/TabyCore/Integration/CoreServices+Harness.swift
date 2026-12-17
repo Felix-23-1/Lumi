@@ -374,6 +374,7 @@ extension CoreServices {
   public func emergencyStop() async -> EmergencyStopReport {
     agentBook.setLocked(true)
     stopRegistry.cancelAll()
+    clearChatQueue()  // wartende Nachrichten starten nie; die Oberfläche behält sie als Entwurf
     let ids = agentBook.runningIds
     for id in ids { agentBook.markStopped(id); agentBook.process(id)?.terminate() }
     let denied = AgentPermissionDecision(behavior: .deny, message: "Lumi wurde angehalten (Notaus).")

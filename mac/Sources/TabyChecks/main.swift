@@ -1,6 +1,7 @@
 // Prüfprogramm (ersetzt XCTest ohne Xcode).
 //   swift run TabyChecks                 alle Prüfungen
 //   swift run TabyChecks Store Planner   nur Suiten, deren Name passt
+//   swift run TabyChecks --case Chats:   nur Prüfungen, deren Name den Text enthält
 //   swift run TabyChecks --snapshots DIR [FILTER]   UI als PNG rendern
 //   swift run TabyChecks --write-handbook DATEI     Handbuch als Text schreiben (docs/HANDBUCH.txt)
 import AppKit
@@ -9,13 +10,15 @@ import TabyCore
 import TabyUI
 
 @MainActor
-func runChecks(filters: [String]) async -> Int32 {
+func runChecks(filters: [String], caseFilter: String? = nil) async -> Int32 {
   let suites = CoreChecks.all + UIChecks.all
   var passed = 0
   var failed: [(String, String)] = []
   for suite in suites where filters.isEmpty || filters.contains(where: { suite.name.localizedCaseInsensitiveContains($0) }) {
-    print("▸ \(suite.name) (\(suite.cases.count))")
-    for c in suite.cases {
+    let cases = suite.cases.filter { caseFilter == nil || $0.name.localizedCaseInsensitiveContains(caseFilter!) }
+    if cases.isEmpty { continue }
+    print("▸ \(suite.name) (\(cases.count))")
+    for c in cases {
       do {
         try await c.body()
         passed += 1
@@ -55,5 +58,6 @@ if args.first == "--snapshots" {
   for u in urls { print(u.path) }
   exit(0)
 }
-let code = await runChecks(filters: args)
+let code: Int32
+if args.first == "--case", args.count >= 2 { code = await runChecks(filters: [], caseFilter: args[1]) } else { code = await runChecks(filters: args) }
 exit(code)

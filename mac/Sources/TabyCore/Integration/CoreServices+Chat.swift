@@ -56,15 +56,24 @@ extension CoreServices {
   /// `toolFilter` schränkt die Werkzeuge ein (Skills); nil = alle.
   func chatTurn(_ text: String, systemNote: String?, toolFilter: ((String) -> Bool)? = nil,
                 images: [EncodedImage] = [], fromTelegram: Bool = false, telegramUnlocked: Bool = false,
-                awaitCards: Bool = false,
+                awaitCards: Bool = false, thread threadOverride: String? = nil, queue: Bool = true,
                 onPartial: (@MainActor (String) -> Void)? = nil,
                 onStep: (@MainActor (String) -> Void)? = nil) async throws -> [ChatMessage] {
     try requireNotStopped()
-    guard !chatInFlight else {
-      throw LlmError(.unknown, "Es läuft noch eine Anfrage. Bitte kurz warten oder abbrechen.")
+    // Der Turn merkt sich beim Start seinen Chat: Wechseln danach ändert nichts, die Antwort landet nie im falschen Chat.
+    let thread = threadOverride ?? chatRuntime.activeThread
+    // Schnelle Erfassung wartet nicht: sie sichert den Gedanken sonst gleich als Aufgabe.
+    if !queue && chatInFlight { throw LlmError(.unknown, "Es läuft noch eine Anfrage. Bitte kurz warten oder abbrechen.") }
+    let createdRow = ensureThreadRow(thread, firstText: text)
+    do {
+      try await acquireChatSlot(thread: thread)
+    } catch {
+      dropEmptyNewThread(thread, created: createdRow)
+      throw error is ChatQueueCleared ? LlmError(.unknown, ToolRegistry.lockedMessage) : LlmError(.cancelled, "Abgebrochen.")
     }
-    chatInFlight = true
-    defer { chatInFlight = false; flushHeldMessages() }
+    defer { flushHeldMessages(); dropEmptyNewThread(thread, created: createdRow); releaseChatSlot() }
+    chatRuntime.stopped.remove(thread)
+    try requireNotStopped()
     let user = ChatMessage(role: .user, content: text)
     if limitReached { throw LlmError(.quota, Self.limitMessage) }
     guard let baseLlm = llmClient() else {
@@ -76,7 +85,7 @@ extension CoreServices {
         ? "Nur-lokal-Modus – kein Modell verfügbar. Mit Apple Intelligence geht es auch ohne Internet."
         : "Kein Modell konfiguriert. Du kannst Aufgaben, Notizen und Termine auch direkt in den Reitern bearbeiten, oder in den Einstellungen einen Modell-Zugang eintragen."
       let reply = ChatMessage(role: .assistant, content: await offlineAnswer(text) ?? hint + "\n\n" + OfflineAnswers.unknownHint)
-      appendMessages([user, reply])
+      appendMessages([user, reply], thread: thread)
       emit(.stateChanged)
       return [user, reply]
     }
@@ -91,7 +100,7 @@ extension CoreServices {
       ? RetryingLlmClient(primary: baseLlm, fallback: fallbackLlm, pauses: options.llmRetryPauses, sleep: options.llmSleep)
       : baseLlm
     // Verlauf mit Dateinamen (find_files) geht nur an Apple Intelligence, nie an ein Cloud-Modell.
-    let stored = (try? store.messages.list(limit: Self.contextLoadLimit)) ?? []
+    let stored = (try? store.messages.list(limit: Self.contextLoadLimit, thread: thread)) ?? []
     let cloudModel = !(baseLlm is AppleIntelligenceClient)
     let history = baseLlm is AppleIntelligenceClient ? stored : FileSearch.cloudHistory(stored)
     let s = settings
@@ -194,7 +203,7 @@ extension CoreServices {
       // Abbruch), bleiben bereits ausgeführte Werkzeuge im Verlauf sichtbar –
       // sonst würde der Nutzer es nochmal versuchen und Duplikate erzeugen.
       onMessage: { [store] m in
-        _ = try? store.messages.add(m)
+        _ = try? store.messages.add(m, thread: thread)
         if let onStep, let tool = m.toolCalls?.first?.function.name {
           let line = ChatStep.sentence(tool: tool)
           Task { @MainActor in onStep(line) }
@@ -223,12 +232,16 @@ extension CoreServices {
         { @Sendable (s: String) in Task { @MainActor in cb(s) } }
       }
       let loopDeps = deps
-      return try await stoppable { try await AgentLoop.run(loopDeps, history: history, userText: text, onPartial: partial) }
+      let result = try await ChatTurnContext.$threadId.withValue(thread) {
+        try await stoppable { try await AgentLoop.run(loopDeps, history: history, userText: text, onPartial: partial) }
+      }
+      scheduleModelTitle(thread: thread, text: text, reply: result.last(where: { $0.role == .assistant && ($0.content ?? "").isEmpty == false })?.content)
+      return result
     } catch let e as LlmError {
       // Modell scheitert: Standardfragen trotzdem aus Code beantworten (der Nutzer-Turn ist schon gespeichert).
       if e.code != .cancelled, let answer = await offlineAnswer(text) {
         let reply = ChatMessage(role: .assistant, content: answer)
-        appendMessages([reply])
+        appendMessages([reply], thread: thread)
         emit(.stateChanged)
         return [user, reply]
       }
@@ -238,13 +251,14 @@ extension CoreServices {
     }
   }
 
+  /// Leert den Hauptchat (wie bisher, mit Rückgängig); andere Chats löscht Paket 3 („für immer“).
   public func chatClear() async {
-    confirmations.remembered = []
+    confirmations.remembered[ChatThreadRepository.mainId] = nil
     await archiveConversation((try? store.messages.list(limit: Self.historyLimit)) ?? [])
-    let rows = ((try? store.db.query("SELECT id, json, created_at FROM messages ORDER BY created_at, rowid")) ?? [])
+    let rows = ((try? store.db.query("SELECT id, json, created_at FROM messages WHERE thread_id = 'main' ORDER BY created_at, rowid")) ?? [])
       .map { (id: $0.text("id"), json: $0.text("json"), createdAt: $0.text("created_at")) }
     do {
-      try store.messages.clear()
+      try store.messages.clear(thread: ChatThreadRepository.mainId)
       if !rows.isEmpty { pushUndo(.clearedChat(rows), "Verlauf geleert") }
     } catch {
       TabyLog.info(.core, "chat: Verlauf leeren fehlgeschlagen")

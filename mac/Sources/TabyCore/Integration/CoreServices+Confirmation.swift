@@ -17,7 +17,9 @@ struct MCPPin: Equatable {
 extension CoreServices {
   /// Merkt sich die Aktion und meldet dem Modell, dass der Nutzer bestätigen muss.
   /// `interactive`: Die Schleife wartet auf die Karte (Chat in der Insel); nur dann gilt „für dieses Gespräch erlauben“.
-  func requestConfirmation(name: String, argumentsJSON: String, interactive: Bool = false) async -> JSONValue {
+  func requestConfirmation(name: String, argumentsJSON: String, interactive: Bool = false, thread: String? = nil) async -> JSONValue {
+    // Die Karte gehört dem Chat des Zugs (sonst dem übergebenen, sonst `main`): dort landet später ihr Ergebnis.
+    let thread = thread ?? turnThread
     var args = JSONValue.parse(argumentsJSON.isEmpty ? "{}" : argumentsJSON) ?? .object([:])
     // Personennamen werden vor der Karte zu Adresse bzw. Unterhaltung, damit die Karte zeigt, was gesendet wird.
     if name == "send_mail" || name == "send_message" {
@@ -77,7 +79,8 @@ extension CoreServices {
                                 expiresAt: LocalTime.format(clock.now().addingTimeInterval(Self.confirmationTTL)),
                                 canRemember: Self.canRemember(name))
     pending.append((c, name, args, mcpPin))
-    if interactive, c.canRemember, confirmations.remembered.contains(name) {
+    confirmations.cardThread[c.id] = thread
+    if interactive, c.canRemember, confirmations.remembered[thread]?.contains(name) == true {
       // Für dieses Gespräch erlaubt: keine Karte, die Schleife führt es gleich aus.
       confirmations.auto.insert(c.id)
       return Self.needsConfirmation(summary, id: c.id)
@@ -174,10 +177,13 @@ extension CoreServices {
       return .failure(code: "EXPIRED", error: Self.expiredText)
     }
     let p = pending.remove(at: i)
+    // Das Ergebnis gehört in den Chat der Karte (Wechseln danach ändert das nicht).
+    var thread = confirmations.cardThread.removeValue(forKey: p.confirmation.id) ?? ChatThreadRepository.mainId
+    if !store.chatThreads.exists(thread) { thread = ChatThreadRepository.mainId }
     // Wartet die Schleife auf diese Karte, antwortet das Modell selbst; eine „Erledigt“-Zeile mitten im Zug wäre doppelt.
     let waited = confirmations.waiters[p.confirmation.id] != nil
     if waited { confirmations.holdMessages = true }
-    let (result, raw) = await runConfirmed(p, silent: waited)
+    let (result, raw) = await ChatTurnContext.$threadId.withValue(thread) { await runConfirmed(p, silent: waited) }
     changed()
     confirmations.waiters.removeValue(forKey: p.confirmation.id)?.resume(returning: result.isOk
       ? Self.decisionSuccess(summary: p.confirmation.summary, raw: raw)
@@ -193,7 +199,7 @@ extension CoreServices {
       // Gelesen wird erst jetzt, auf Bestätigung am Mac; das Ergebnis bleibt am Mac und geht nicht an Telegram.
       let run = telegramReadRuns.removeValue(forKey: p.confirmation.id)
       let out = (try? await run?(p.args["tool"]?.stringValue ?? "", p.args["arguments"]?.stringValue ?? "{}")) ?? nil
-      appendMessages([ChatMessage(role: .assistant, content: "\(p.confirmation.summary):\n" + String((out ?? "Nicht mehr möglich.").prefix(2000)))])
+      appendMessages([ChatMessage(role: .assistant, content: "\(p.confirmation.summary):\n" + String((out ?? "Nicht mehr möglich.").prefix(2000)))], thread: turnThread)
       changed()
       return (out == nil ? .failure(code: "ERROR", error: "Nicht mehr möglich.") : .ok(Empty()), nil)
     }
@@ -241,7 +247,7 @@ extension CoreServices {
     let hermesDone = p.name == "ask_hermes" && result.isOk
     if !hermesDone && !silent {
       let text = result.isOk ? "Erledigt: \(p.confirmation.summary)." : "Nicht möglich: \(result.errorMessage ?? p.confirmation.summary)"
-      appendMessages([ChatMessage(role: .assistant, content: text)])
+      appendMessages([ChatMessage(role: .assistant, content: text)], thread: turnThread)
     }
     return (result, raw)
   }
@@ -249,13 +255,15 @@ extension CoreServices {
   public func rejectAction(_ id: String) async {
     guard let i = pending.firstIndex(where: { $0.confirmation.id == id }) else { return }
     let p = pending.remove(at: i)
+    var thread = confirmations.cardThread.removeValue(forKey: p.confirmation.id) ?? ChatThreadRepository.mainId
+    if !store.chatThreads.exists(thread) { thread = ChatThreadRepository.mainId }
     telegramReadRuns[p.confirmation.id] = nil
     confirmations.auto.remove(p.confirmation.id)
     if let c = confirmations.waiters.removeValue(forKey: p.confirmation.id) {
       // Die Schleife läuft weiter; das Modell erfährt, dass abgelehnt wurde.
       c.resume(returning: Self.decisionFailure(code: "REJECTED", error: "Der Nutzer hat abgelehnt: \(p.confirmation.summary). Nichts wurde ausgeführt."))
     } else {
-      appendMessages([ChatMessage(role: .assistant, content: "Abgelehnt: \(p.confirmation.summary).")])
+      appendMessages([ChatMessage(role: .assistant, content: "Abgelehnt: \(p.confirmation.summary).")], thread: thread)
     }
     emit(.stateChanged)
   }

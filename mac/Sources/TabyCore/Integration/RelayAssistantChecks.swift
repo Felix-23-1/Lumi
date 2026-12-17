@@ -85,7 +85,7 @@ enum RelayAssistantChecks {
                   ChatMessage(role: .assistant, content: nil, toolCalls: [ToolCall(id: "2", name: "list_mail", arguments: "{}")]),
                   ChatMessage(role: .tool, content: "Bank: Mailinhalt-Geheim", name: "list_mail", toolCallId: "2"),
                   ChatMessage(role: .assistant, content: "Die Bank schreibt: Mailinhalt-Geheim")] {
-          try svc.store.messages.add(m)
+          try svc.store.messages.add(m, thread: "main")
         }
         await svc.telegramReminderTick([], svc.settings)
         try expectEqual(paths(r.relay), ["PUT /v1/schedule", "PUT /v1/snapshot", "GET /v1/journal"], "erst Kontakt, dann Kopie und Journal")
@@ -138,7 +138,7 @@ enum RelayAssistantChecks {
         let alt = await svc.tool("add_task", ["title": "Alt"])["task"]?["id"]?.stringValue ?? ""
         _ = await svc.tool("complete_task", ["id": .string(alt)])
         _ = await svc.tool("add_event", ["title": "Zahnarzt", "start": "2026-10-13T10:00", "end": "2026-10-13T11:00"])
-        try svc.store.messages.add(ChatMessage(role: .user, content: "Später am Mac"))  // 08:00
+        try svc.store.messages.add(ChatMessage(role: .user, content: "Später am Mac"), thread: "main")  // 08:00
         let first = op(1, "add_task", ["title": "Milch", "due": "2026-10-13", "duration": 15])
         let prefix = String((first["op_id"]?.stringValue ?? "").prefix(8))
         r.journal.add([

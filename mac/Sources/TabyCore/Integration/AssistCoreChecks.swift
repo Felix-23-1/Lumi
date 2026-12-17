@@ -20,8 +20,8 @@ enum AssistCoreChecks {
 
   static func chat(_ svc: CoreServices, _ texts: [String]) throws {
     for t in texts {
-      try svc.store.messages.add(ChatMessage(role: .user, content: t))
-      try svc.store.messages.add(ChatMessage(role: .assistant, content: "Antwort"))
+      try svc.store.messages.add(ChatMessage(role: .user, content: t), thread: "main")
+      try svc.store.messages.add(ChatMessage(role: .assistant, content: "Antwort"), thread: "main")
     }
   }
 

@@ -7,13 +7,15 @@ import Foundation
 @MainActor
 final class ConfirmationState {
   var waiters: [String: CheckedContinuation<String, Never>] = [:]
-  /// Werkzeuge, die der Nutzer für dieses Gespräch erlaubt hat.
-  var remembered: Set<String> = []
+  /// Werkzeuge, die der Nutzer für diesen Chat erlaubt hat (je Chat).
+  var remembered: [String: Set<String>] = [:]
+  /// Zu welchem Chat eine Karte gehört (Karten-Id → Chat); Ergebnisse landen dort.
+  var cardThread: [String: String] = [:]
   /// Karten, die wegen „für dieses Gespräch erlauben“ ohne Frage laufen.
   var auto: Set<String> = []
   /// Solange eine wartende Karte ausgeführt wird, werden Chat-Zeilen gesammelt statt gespeichert.
   var holdMessages = false
-  var held: [ChatMessage] = []
+  var held: [(messages: [ChatMessage], thread: String)] = []
   var watcher: Task<Void, Never>?
 }
 
@@ -61,8 +63,12 @@ extension CoreServices {
   func awaitConfirmation(_ id: String) async -> String {
     expireConfirmations()
     let auto = confirmations.auto.remove(id) != nil
-    guard pending.contains(where: { $0.confirmation.id == id }) else {
+    guard let card = pending.first(where: { $0.confirmation.id == id }) else {
       return Self.decisionFailure(code: "EXPIRED", error: Self.expiredText)
+    }
+    // Der Nutzer ist schon in einem anderen Chat: nicht warten, die Karte bleibt in ihrem Chat gültig.
+    if let thread = confirmations.cardThread[id], thread != chatRuntime.activeThread {
+      return Self.needsConfirmation(card.confirmation.summary, id: id).jsonString()
     }
     return await withTaskCancellationHandler {
       await withCheckedContinuation { (c: CheckedContinuation<String, Never>) in
@@ -80,6 +86,7 @@ extension CoreServices {
     guard let c = confirmations.waiters.removeValue(forKey: id) else { return }
     pending.removeAll { $0.confirmation.id == id }
     confirmations.auto.remove(id)
+    confirmations.cardThread[id] = nil
     c.resume(returning: Self.decisionFailure(code: "CANCELLED", error: "Abgebrochen, bevor der Nutzer entschieden hat. Nichts wurde ausgeführt."))
     emit(.stateChanged)
   }
@@ -98,6 +105,7 @@ extension CoreServices {
     for id in ids {
       telegramReadRuns[id] = nil
       confirmations.auto.remove(id)
+      confirmations.cardThread[id] = nil
       confirmations.waiters.removeValue(forKey: id)?
         .resume(returning: Self.decisionFailure(code: "EXPIRED", error: Self.expiredText))
     }
@@ -120,7 +128,7 @@ extension CoreServices {
   public func confirmAction(_ id: String, rememberForChat: Bool) async -> ToolResult<Empty> {
     if rememberForChat, let c = pending.first(where: { $0.confirmation.id == id })?.confirmation,
        c.canRemember, !isExpired(c) {
-      confirmations.remembered.insert(c.tool)
+      confirmations.remembered[confirmations.cardThread[c.id] ?? ChatThreadRepository.mainId, default: []].insert(c.tool)
     }
     return await confirmAction(id)
   }
@@ -130,6 +138,6 @@ extension CoreServices {
     confirmations.holdMessages = false
     let held = confirmations.held
     confirmations.held = []
-    if !held.isEmpty { appendMessages(held) }
+    for h in held { appendMessages(h.messages, thread: h.thread) }
   }
 }

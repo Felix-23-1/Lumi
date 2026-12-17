@@ -122,7 +122,8 @@ extension CoreServices {
         let trimmed = out.trimmingCharacters(in: .whitespacesAndNewlines)
         if !trimmed.isEmpty {
           appendMessages([ChatMessage(role: .assistant,
-                                      content: "Ausgabe von „\(shortcut)“:\n" + ForeignContent.wrap(ConnectorTools.cap(trimmed)))])
+                                      content: "Ausgabe von „\(shortcut)“:\n" + ForeignContent.wrap(ConnectorTools.cap(trimmed)))],
+                         thread: turnThread)
         }
         result = .ok(Empty())
       } catch {

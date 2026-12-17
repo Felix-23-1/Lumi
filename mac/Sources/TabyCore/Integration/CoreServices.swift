@@ -195,7 +195,10 @@ public final class CoreServices: TabyServices {
   /// add_event nacheinander: sonst könnten zwei gleichzeitige Aufrufe beide
   /// die Konfliktprüfung bestehen und beide speichern.
   var addEventTail: Task<Void, Never>?
-  var chatInFlight = false
+  /// Chats: aktiver Chat und Warteschlange der Turns (CoreServices+Threads.swift).
+  let chatRuntime = ChatRuntime()
+  /// Ein Turn läuft (alle Chats teilen sich einen Platz).
+  var chatInFlight: Bool { chatRuntime.busy }
   /// Laufende Modell-Schleifen (Chat, Aufträge), die der Notaus abbricht.
   let stopRegistry = StopRegistry()
   /// Wartende Bestätigungskarten der Schleife, „für dieses Gespräch erlaubt“ (CoreServices+ConfirmationStep.swift).
@@ -464,6 +467,7 @@ public final class CoreServices: TabyServices {
     startMediaLoop()
     applyMcp()
     applyConnections()
+    purgeChatsIfOff()
     pruneChatHistoryIfDue()
     // Tägliche Sicherung nicht vor dem Fenster, sondern 30 s nach dem Start im Hintergrund.
     if options.databasePath != nil {
@@ -533,6 +537,7 @@ public final class CoreServices: TabyServices {
   }
 
   public func shutdown() {
+    purgeChatsIfOff()  // „Aus“: nichts bleibt nach dem Beenden
     if let o = storeChangeObserver { NotificationCenter.default.removeObserver(o) }
     for o in shareObservers { NSWorkspace.shared.notificationCenter.removeObserver(o) }
     options.secretClipboard.clearOnShutdown()  // offener Geheimnis-Fund verschwindet mit Lumi

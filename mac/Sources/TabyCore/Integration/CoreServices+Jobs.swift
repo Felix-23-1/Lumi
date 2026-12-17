@@ -37,7 +37,7 @@ extension CoreServices {
       personality: s.personality,
       customInstructions: [s.customInstructions, skill.map(CoreServices.skillNote) ?? ""].filter { !$0.isEmpty }.joined(separator: "\n\n"),
       getOverview: { [weak self] in await self?.overview() ?? .empty }, clock: clock,
-      onMessage: { [store] m in _ = try? store.messages.add(m) },
+      onMessage: { [store] m in _ = try? store.messages.add(m, thread: ChatThreadRepository.mainId) },
       getMemories: { [store] in (try? store.memories.list()) ?? [] })
     defer { changed() }
     do {

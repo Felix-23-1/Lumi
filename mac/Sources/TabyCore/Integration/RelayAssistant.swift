@@ -290,7 +290,7 @@ extension CoreServices {
   /// Nachricht mit eigener Zeit in den Chat-Verlauf (Reihenfolge: Zeit, dann Einfügen).
   func addChatMessage(_ role: ChatRole, _ text: String, at: Date) {
     guard let data = try? JSONEncoder().encode(ChatMessage(role: role, content: text)) else { return }
-    _ = try? store.db.run("INSERT INTO messages (id, json, created_at) VALUES (?, ?, ?)",
+    _ = try? store.db.run("INSERT INTO messages (id, json, created_at, thread_id) VALUES (?, ?, ?, 'main')",
                           [.text(StoreIds.make()), .text(String(decoding: data, as: UTF8.self)), .text(LocalTime.format(at))])
   }
 }

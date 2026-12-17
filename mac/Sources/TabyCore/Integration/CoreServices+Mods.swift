@@ -151,7 +151,8 @@ extension CoreServices {
     let today = StoreDates.today(clock)
     guard chatPrunedDay != today else { return }
     chatPrunedDay = today
-    try? store.messages.prune(keepDays: settings.chatHistoryDays)
+    try? store.messages.prune(keepDays: settings.chatHistoryDays, threads: store.chatThreads)
+    reconcileActiveThread()
     try? store.jobs.pruneRuns(keepDays: Self.jobRunRetentionDays)
     try? store.usage.prune(keepDays: Self.usageRetentionDays)
     try? store.audit.pruneOlderThan(days: settings.auditRetentionDays, now: clock.now())

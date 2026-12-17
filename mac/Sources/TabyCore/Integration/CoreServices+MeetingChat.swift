@@ -26,9 +26,12 @@ public struct MeetingChatStart: Equatable, Sendable {
   public var summaryWritten: Bool
   /// Abschnittsnamen der Vorlage (leer = Standard, ohne eigene Vorlage).
   public var templateSections: [String]
+  /// Der Chat zu diesem Meeting (ein Chat je Meeting, `kind = meeting`); die Sitzung hält ihn.
+  public var threadId: String
   public init(title: String, lineCount: Int, minutes: Int, own: [ActionCandidate], others: [ActionCandidate],
               fromCode: Bool, hasModel: Bool, summary: MeetingSummaryDraft? = nil, summaryWritten: Bool = false,
-              templateSections: [String] = []) {
+              templateSections: [String] = [], threadId: String = "") {
+    self.threadId = threadId
     self.title = title; self.lineCount = lineCount; self.minutes = minutes; self.own = own; self.others = others
     self.fromCode = fromCode; self.hasModel = hasModel; self.summary = summary; self.summaryWritten = summaryWritten
     self.templateSections = templateSections
@@ -80,7 +83,8 @@ extension CoreServices: MeetingChatServices {
       title: title, lineCount: lines.count, minutes: Int((Double(spoken.map(\.seconds).max() ?? 0) / 60).rounded()),
       own: Array(own), others: found.items.filter { ActionItems.ownership($0) == .other }, fromCode: found.fromCode,
       hasModel: found.hasModel, templateSections: MeetingSummary.hasTemplate(s.meetingTemplate) || s.meetingTemplateAuto
-        ? MeetingSummary.sections(template: s.meetingTemplate).map(\.name) : [])
+        ? MeetingSummary.sections(template: s.meetingTemplate).map(\.name) : [],
+      threadId: meetingThread(key: id, title: title))
     // Vorlage + „ohne Rückfrage“: sofort in die Notiz; Aufgaben bleiben trotzdem bei deinem Klick.
     if !forceAsk, MeetingSummary.isAuto(template: s.meetingTemplate, auto: s.meetingTemplateAuto), found.hasModel,
        case .ok(let draft) = await meetingChatSummarize(id, template: nil),
@@ -110,6 +114,10 @@ extension CoreServices: MeetingChatServices {
     guard !parsed.summary.isEmpty else {
       return .failure(code: "FAILED", error: "Das Modell hat nicht geantwortet. Versuch es gleich noch einmal.")
     }
+    // Zusätzlich als Lumi-Nachricht im Meeting-Chat, damit Suche und Sichern sie finden.
+    appendMessages([ChatMessage(role: .assistant, content: "Zusammenfassung „\(title)“:\n" + parsed.summary)],
+                   thread: meetingThread(key: id, title: title))
+    emit(.stateChanged)
     return .ok(MeetingSummaryDraft(text: parsed.summary))
   }
 

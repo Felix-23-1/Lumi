@@ -218,14 +218,15 @@ extension CoreServices {
     messenger.noteIslandUse()
     let task = String(t.dropFirst(7)).trimmedText
     let user = ChatMessage(role: .user, content: t)
+    let thread = typedChatThread()  // der Befehl wurde im sichtbaren Chat getippt: die Antwort gehört dorthin
     func reply(_ s: String) -> [ChatMessage] {
       let m = ChatMessage(role: .assistant, content: s)
-      appendMessages([user, m]); emit(.stateChanged)
+      appendMessages([user, m], thread: thread); emit(.stateChanged)
       return [user, m]
     }
     func replyAnswer(_ body: String) -> [ChatMessage] {
       let msgs = hermesAnswerMessages(body)
-      appendMessages([user] + msgs); emit(.stateChanged)
+      appendMessages([user] + msgs, thread: thread); emit(.stateChanged)
       return [user] + msgs
     }
     guard hermesReady else { return reply("Hermes ist nicht eingerichtet. Adresse und Schlüssel trägst du unter Einstellungen > Verbindungen > Hermes ein.") }
@@ -233,7 +234,7 @@ extension CoreServices {
     guard task.count <= HermesAPI.maxTask else { return reply("Der Auftrag ist zu lang (höchstens 4000 Zeichen).") }
     let args = JSONValue.object(["task": .string(task), "direct": .bool(true)])
     if settings.connections.hermesConfirm == .manual {
-      let asked = await requestConfirmation(name: "ask_hermes", argumentsJSON: args.jsonString())
+      let asked = await requestConfirmation(name: "ask_hermes", argumentsJSON: args.jsonString(), thread: thread)
       return reply(asked["code"]?.stringValue == "NEEDS_CONFIRMATION"
                    ? "Hermes-Auftrag wartet auf deine Bestätigung in der Notch." : (asked["error"]?.stringValue ?? "Nicht möglich."))
     }
@@ -389,7 +390,7 @@ extension CoreServices {
       appendMessages([
         ChatMessage(role: .assistant, content: nil, toolCalls: [ToolCall(id: callId, name: "call_webhook", arguments: "{}")]),
         ChatMessage(role: .tool, content: ForeignContent.wrap(result), name: "call_webhook", toolCallId: callId),
-      ])
+      ], thread: turnThread)
     }
     return .ok(Empty())
   }
@@ -406,11 +407,11 @@ extension CoreServices {
     guard out.ok else { return .failure(code: "HERMES", error: out.error ?? "Hermes-Auftrag fehlgeschlagen.") }
     if args["direct"]?.boolValue == true {
       // Auftrag aus „/hermes“: die Antwort steht für den Nutzer im Chat.
-      appendMessages(hermesAnswerMessages(out.body)); emit(.stateChanged)
+      appendMessages(hermesAnswerMessages(out.body), thread: turnThread); emit(.stateChanged)
       return .ok(Empty())
     }
     // Antwort als Werkzeug-Ergebnis (fremder Inhalt) oder eigener Text, je nach Einstellung.
-    appendMessages(hermesAnswerMessages(out.body))
+    appendMessages(hermesAnswerMessages(out.body), thread: turnThread)
     return .ok(Empty())
   }
 

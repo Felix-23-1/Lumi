@@ -372,7 +372,7 @@ extension CoreServices {
     }
     // Kein Vision (Modell, Nur-lokal, Apple Intelligence) oder Bild nicht lesbar: wie bisher OCR.
     if llmClient() != nil {
-      appendMessages([ChatMessage(role: .assistant, content: VisionSupport.ocrHint)])
+      appendMessages([ChatMessage(role: .assistant, content: VisionSupport.ocrHint)], thread: typedChatThread())
       emit(.stateChanged)
     }
     var out: [ChatMessage] = []
@@ -392,7 +392,7 @@ extension CoreServices {
       }.value
     } catch {
       let reply = ChatMessage(role: .assistant, content: "„\(name)“ konnte ich nicht lesen: \(error.localizedDescription)")
-      appendMessages([reply])
+      appendMessages([reply], thread: typedChatThread())
       emit(.stateChanged)
       return [reply]
     }

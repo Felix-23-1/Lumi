@@ -160,6 +160,6 @@ enum ContextBudgetChecks {
       ChatMessage(role: .assistant, content: "Gefunden: Angebot-Zahnarzt.pdf"),
       ChatMessage(role: .user, content: "was war zum Zahnarzt?"),
     ]
-    for m in msgs { try svc.store.messages.add(m) }
+    for m in msgs { try svc.store.messages.add(m, thread: "main") }
   }
 }

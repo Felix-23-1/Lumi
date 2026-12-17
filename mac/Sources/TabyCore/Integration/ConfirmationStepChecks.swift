@@ -176,7 +176,7 @@ enum ConfirmationStepChecks {
         _ = await svc.requestConfirmation(name: "delete_task", argumentsJSON: JSONValue.object(["id": .string(task.id)]).jsonString(), interactive: true)
         let del = try expectNotNil(svc.pending.first?.confirmation, "Karte Löschen")
         _ = await svc.confirmAction(del.id, rememberForChat: true)
-        try expect(!svc.confirmations.remembered.contains("delete_task"), "Löschen wird nie gemerkt")
+        try expect(svc.confirmations.remembered["main"]?.contains("delete_task") != true, "Löschen wird nie gemerkt")
         // Gespräch leeren: wieder fragen.
         await svc.chatClear()
         try expect(svc.confirmations.remembered.isEmpty, "gilt nur bis zum Leeren des Verlaufs")

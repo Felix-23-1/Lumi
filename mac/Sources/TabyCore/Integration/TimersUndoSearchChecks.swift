@@ -467,8 +467,8 @@ enum TimersUndoSearchChecks {
       },
       CheckCase("Rückgängig: Verlauf leeren kommt mit allen Nachrichten zurück") {
         let (svc, _, _) = try rig()
-        try svc.store.messages.add(ChatMessage(role: .user, content: "erste"))
-        try svc.store.messages.add(ChatMessage(role: .assistant, content: "zweite"))
+        try svc.store.messages.add(ChatMessage(role: .user, content: "erste"), thread: "main")
+        try svc.store.messages.add(ChatMessage(role: .assistant, content: "zweite"), thread: "main")
         await svc.chatClear()
         try expectEqual(try svc.store.messages.list(limit: 10).count, 0, "geleert")
         let shown = await svc.state().undoLabel; try expectEqual(shown, "Verlauf geleert", "Bezeichnung")

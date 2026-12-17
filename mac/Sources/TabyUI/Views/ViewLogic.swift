@@ -733,6 +733,7 @@ enum SettingsLogic {
       dailyCostLimitUsd: new.dailyCostLimitUsd != old.dailyCostLimitUsd ? new.dailyCostLimitUsd : nil,
       monthlyCostLimitUsd: new.monthlyCostLimitUsd != old.monthlyCostLimitUsd ? new.monthlyCostLimitUsd : nil,
       quickCaptureShortcut: new.quickCaptureShortcut != old.quickCaptureShortcut ? new.quickCaptureShortcut : nil,
+      rambleHoldShortcut: new.rambleHoldShortcut != old.rambleHoldShortcut ? new.rambleHoldShortcut : nil,
       appleRemindersSync: new.appleRemindersSync != old.appleRemindersSync ? new.appleRemindersSync : nil,
       appleRemindersListId: new.appleRemindersListId != old.appleRemindersListId ? new.appleRemindersListId : nil,
       dayEndEnabled: new.dayEndEnabled != old.dayEndEnabled ? new.dayEndEnabled : nil,
@@ -925,6 +926,7 @@ enum SettingsLogic {
     r.briefingModel = source.briefingModel
     r.globalShortcut = source.globalShortcut
     r.quickCaptureShortcut = source.quickCaptureShortcut
+    r.rambleHoldShortcut = source.rambleHoldShortcut
     r.captureSelectionShortcut = source.captureSelectionShortcut
     r.captureContextShortcut = source.captureContextShortcut
     r.explainShortcut = source.explainShortcut

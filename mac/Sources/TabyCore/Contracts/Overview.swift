@@ -81,6 +81,8 @@ public struct TabySettings: Codable, Equatable, Sendable {
   public var monthlyCostLimitUsd: Double
   /// Kurzbefehl für die Schnellerfassung (Standard "Control+Option+N").
   public var quickCaptureShortcut: String
+  /// Drauflosreden: Taste halten, sprechen, loslassen (kein Konflikt mit dem Öffnen der Schnellerfassung).
+  public var rambleHoldShortcut: String
   /// Zwei-Wege-Abgleich mit Apple Erinnerungen.
   public var appleRemindersSync: Bool
   /// Liste in Apple Erinnerungen für neue Lumi-Aufgaben; leer = Standardliste.
@@ -286,7 +288,7 @@ public struct TabySettings: Codable, Equatable, Sendable {
               startOnLogin: Bool = false, globalShortcut: String = "Control+Option+Space",
               askAfterUnlock: Bool = false, briefingModel: String = "", bufferMinutes: Int = 0,
               dailyCostLimitUsd: Double = 0, monthlyCostLimitUsd: Double = 0,
-              quickCaptureShortcut: String = "Control+Option+N", appleRemindersSync: Bool = false,
+              quickCaptureShortcut: String = "Control+Option+N", rambleHoldShortcut: String = "Control+Option+D", appleRemindersSync: Bool = false,
               appleRemindersListId: String = "", dayEndEnabled: Bool = true, dayEndTime: String = "20:00",
               focusMinutes: Int = 25, breakMinutes: Int = 5, exportFolder: String = "", mcpEnabled: Bool = false,
               voiceEnabled: Bool = false, voiceBriefings: Bool = true, voiceAlerts: Bool = true, voiceName: String = "",
@@ -366,7 +368,7 @@ public struct TabySettings: Codable, Equatable, Sendable {
     self.globalShortcut = globalShortcut; self.askAfterUnlock = askAfterUnlock
     self.briefingModel = briefingModel; self.bufferMinutes = bufferMinutes
     self.dailyCostLimitUsd = dailyCostLimitUsd; self.monthlyCostLimitUsd = monthlyCostLimitUsd
-    self.quickCaptureShortcut = quickCaptureShortcut; self.appleRemindersSync = appleRemindersSync
+    self.quickCaptureShortcut = quickCaptureShortcut; self.rambleHoldShortcut = rambleHoldShortcut; self.appleRemindersSync = appleRemindersSync
     self.appleRemindersListId = appleRemindersListId
     self.dayEndEnabled = dayEndEnabled; self.dayEndTime = dayEndTime
     self.focusMinutes = focusMinutes; self.breakMinutes = breakMinutes
@@ -470,6 +472,7 @@ public struct SettingsPatch: Equatable, Sendable {
   public var dailyCostLimitUsd: Double?
   public var monthlyCostLimitUsd: Double?
   public var quickCaptureShortcut: String?
+  public var rambleHoldShortcut: String?
   public var appleRemindersSync: Bool?
   public var appleRemindersListId: String?
   public var dayEndEnabled: Bool?
@@ -574,7 +577,7 @@ public struct SettingsPatch: Equatable, Sendable {
               customInstructions: String? = nil, voicePrompt: String? = nil, reminderLeadMinutes: Int? = nil, startOnLogin: Bool? = nil,
               globalShortcut: String? = nil, askAfterUnlock: Bool? = nil, briefingModel: String? = nil,
               bufferMinutes: Int? = nil, dailyCostLimitUsd: Double? = nil, monthlyCostLimitUsd: Double? = nil,
-              quickCaptureShortcut: String? = nil, appleRemindersSync: Bool? = nil,
+              quickCaptureShortcut: String? = nil, rambleHoldShortcut: String? = nil, appleRemindersSync: Bool? = nil,
               appleRemindersListId: String? = nil, dayEndEnabled: Bool? = nil, dayEndTime: String? = nil,
               focusMinutes: Int? = nil, breakMinutes: Int? = nil, exportFolder: String? = nil,
               mcpEnabled: Bool? = nil, voiceEnabled: Bool? = nil, voiceBriefings: Bool? = nil,
@@ -649,7 +652,7 @@ public struct SettingsPatch: Equatable, Sendable {
     self.startOnLogin = startOnLogin; self.globalShortcut = globalShortcut; self.askAfterUnlock = askAfterUnlock
     self.briefingModel = briefingModel; self.bufferMinutes = bufferMinutes
     self.dailyCostLimitUsd = dailyCostLimitUsd; self.monthlyCostLimitUsd = monthlyCostLimitUsd
-    self.quickCaptureShortcut = quickCaptureShortcut; self.appleRemindersSync = appleRemindersSync
+    self.quickCaptureShortcut = quickCaptureShortcut; self.rambleHoldShortcut = rambleHoldShortcut; self.appleRemindersSync = appleRemindersSync
     self.appleRemindersListId = appleRemindersListId
     self.dayEndEnabled = dayEndEnabled; self.dayEndTime = dayEndTime
     self.focusMinutes = focusMinutes; self.breakMinutes = breakMinutes

@@ -33,13 +33,6 @@ final class ProductivityRuntime {
   /// Mails, die schon auf Terminvorschläge geprüft wurden (nur im Speicher; „schon gefragt“ merkt der Kanal).
   var scannedMails: Set<String> = []
   var inboxActionRunning = false
-  /// Ereignis-Auslöser (Paket E): letzter Termin-Takt, Ordner-Prüfung und -Wartezeit, Drossel-Hinweis, laufende Läufe.
-  var eventCheckedAt: Date?
-  var folderChecked: [String: Date] = [:]
-  var folderPending: [String: (fingerprint: String, since: Date)] = [:]
-  var cappedFlashHour: String?
-  var firesPrunedHour: String?
-  var eventRuns: [String: Task<Void, Never>] = [:]
   /// Offene Meeting-Notizen (Sitzung „Meeting zusammenfassen“ läuft oder wurde unterbrochen), je Termin; erledigt = weg.
   var meetingFollowUps: [String: MeetingNotesReminder] = [:]
   /// Ereignis-Auslöser (Paket E): letzter Termin-Takt, Ordner-Prüfung und -Wartezeit, Drossel-Hinweis, laufende Läufe.
@@ -67,7 +60,6 @@ extension CoreServices {
     p4.todayEvents = events
     await syncAutoStatus()
     await checkMeetings(events, s)
-    await eventTriggerTick(events: events)
     await eventTriggerTick(events: events)
     nextUpAfterMeetingTick(events, s)
     runScheduledMods()

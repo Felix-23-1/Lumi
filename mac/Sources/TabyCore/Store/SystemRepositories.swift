@@ -497,6 +497,7 @@ public final class SettingsRepository: @unchecked Sendable {
     if let v = s["dailyCostLimitUsd"]?.numberValue { out.dailyCostLimitUsd = max(0, v) }
     if let v = s["monthlyCostLimitUsd"]?.numberValue { out.monthlyCostLimitUsd = max(0, v) }
     if let v = s["quickCaptureShortcut"]?.stringValue { out.quickCaptureShortcut = v }
+    if let v = s["rambleHoldShortcut"]?.stringValue { out.rambleHoldShortcut = v }
     if let v = s["appleRemindersSync"]?.boolValue { out.appleRemindersSync = v }
     if let v = s["appleRemindersListId"]?.stringValue { out.appleRemindersListId = v }
     if let v = s["dayEndEnabled"]?.boolValue { out.dayEndEnabled = v }
@@ -653,6 +654,7 @@ public final class SettingsRepository: @unchecked Sendable {
     if let v = patch.dailyCostLimitUsd { pairs.append(("dailyCostLimitUsd", .number(max(0, v)))) }
     if let v = patch.monthlyCostLimitUsd { pairs.append(("monthlyCostLimitUsd", .number(max(0, v)))) }
     if let v = patch.quickCaptureShortcut { pairs.append(("quickCaptureShortcut", .string(v))) }
+    if let v = patch.rambleHoldShortcut { pairs.append(("rambleHoldShortcut", .string(v))) }
     if let v = patch.appleRemindersSync { pairs.append(("appleRemindersSync", .bool(v))) }
     if let v = patch.appleRemindersListId { pairs.append(("appleRemindersListId", .string(v))) }
     if let v = patch.dayEndEnabled { pairs.append(("dayEndEnabled", .bool(v))) }

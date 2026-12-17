@@ -2,6 +2,7 @@
 //   swift run TabyChecks                 alle Prüfungen
 //   swift run TabyChecks Store Planner   nur Suiten, deren Name passt
 //   swift run TabyChecks --case Chats:   nur Prüfungen, deren Name den Text enthält
+//   swift run TabyChecks --perf [ORDNER]   Zeitmessung (besser: swift run -c release PerfBench)
 //   swift run TabyChecks --snapshots DIR [FILTER]   UI als PNG rendern
 //   swift run TabyChecks --write-handbook DATEI     Handbuch als Text schreiben (docs/HANDBUCH.txt)
 import AppKit
@@ -44,6 +45,10 @@ if args.first == "--write-handbook" {
     exit(2)
   }
   try HandbookContent.text.write(toFile: args[1], atomically: true, encoding: .utf8)
+  exit(0)
+}
+if args.first == "--perf" {
+  try await PerfBench.run(dir: args.count >= 2 ? args[1] : NSTemporaryDirectory() + "perf-data")
   exit(0)
 }
 if args.first == "--snapshots" {

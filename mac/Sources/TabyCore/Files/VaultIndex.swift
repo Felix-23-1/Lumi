@@ -30,6 +30,9 @@ public final class VaultIndex: @unchecked Sendable {
     public var complete = false
     public var stopped = false
     public var busy = false
+    /// Messung: Zahl der Schreib-Transaktionen und die längste (ms), also wie lange der Index die Datenbank höchstens am Stück hielt.
+    public var transactions = 0
+    public var longestTransactionMs = 0.0
   }
 
   let db: Database
@@ -154,6 +157,8 @@ public final class VaultIndex: @unchecked Sendable {
 
   // MARK: Abgleich
 
+  static func nowMs() -> Double { Double(DispatchTime.now().uptimeNanoseconds) / 1_000_000 }
+
   private struct Candidate { let url: URL; let mtime: Int; let size: Int }
 
   /// Alle .md-Dateien der freigegebenen Ordner; `complete` nur, wenn nichts abgeschnitten wurde.
@@ -265,6 +270,8 @@ public final class VaultIndex: @unchecked Sendable {
       let batch = todo[batchStart..<min(todo.count, batchStart + Self.batchFiles)]
       batchStart += Self.batchFiles
       do {
+        let began = Self.nowMs()
+        defer { report.transactions += 1; report.longestTransactionMs = max(report.longestTransactionMs, Self.nowMs() - began) }
         try db.transaction {
           for path in batch {
             guard let c = found.files[path] else { continue }

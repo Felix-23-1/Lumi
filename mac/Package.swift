@@ -40,6 +40,8 @@ let package = Package(
   products: [
     .executable(name: "Taby", targets: ["TabyApp"]),
     .executable(name: "TabyChecks", targets: ["TabyChecks"]),
+    // Zeitmessung gegen echtes SQLite und Modell-Attrappe (siehe Perf/PerfBench.swift); nie im Schlüsselbund.
+    .executable(name: "PerfBench", targets: ["PerfBench"]),
     // Lässt die Testanfragen aus Evals/anfragen.json durch den Recherche-Agenten laufen (echtes Modell, kostet Geld).
     .executable(name: "TabyEval", targets: ["TabyEval"]),
     .executable(name: "taby-hook-relay", targets: ["TabyHookRelay"]),
@@ -67,6 +69,7 @@ let package = Package(
     .executableTarget(name: "TabyApp", dependencies: ["TabyCore", "TabyUI"]),
     // Prüfprogramm: führt alle CheckSuites aus TabyCore und TabyUI aus.
     .executableTarget(name: "TabyChecks", dependencies: ["TabyCore", "TabyUI"]),
+    .executableTarget(name: "PerfBench", dependencies: ["TabyCore"]),
     // Auswertung des Recherche-Agenten gegen das echte Modell (siehe Evals/).
     .executableTarget(name: "TabyEval", dependencies: ["TabyCore"]),
     // Wird von Claude Codes PermissionRequest-Hook gestartet und reicht die

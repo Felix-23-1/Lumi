@@ -10,6 +10,8 @@ enum MeetingChatLogic {
     var selected: Bool
     /// „Urlaub“, „Feiertag: …“, „Wochenende“ am Fälligkeitstag.
     var warning: String?
+    /// Per Freitext geändert oder hinzugefügt: Akzentstrich und „geändert“ in der Meta-Zeile.
+    var changed = false
     var id: String { candidate.id }
     var unclear: Bool { ActionItems.ownership(candidate) == .unclear }
   }
@@ -73,6 +75,7 @@ enum MeetingChatLogic {
     // Geschütztes Leerzeichen: das Datum bricht nicht mitten im Datum um.
     if let due = c.due { parts.append(GermanDate.short(due).replacingOccurrences(of: " ", with: "\u{00A0}")) }
     if c.confidence == .guess, row.unclear { parts.append("klingt nach offener Frage") }
+    if row.changed { parts.append("geändert") }
     return parts.filter { !$0.isEmpty }.joined(separator: " · ")
   }
 
@@ -153,7 +156,7 @@ enum MeetingChatLogic {
     rev.proposals.map { c in
       if let old = rows.first(where: { $0.id == c.id }), old.candidate == c { return old }
       return Row(candidate: c, selected: ActionItems.ownership(c) == .own,
-                 warning: MeetingSummary.dueWarning(settings: settings, due: c.due))
+                 warning: MeetingSummary.dueWarning(settings: settings, due: c.due), changed: true)
     }
   }
 

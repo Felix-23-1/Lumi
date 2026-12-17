@@ -39,6 +39,16 @@ struct MeetingChatCard: View {
       }
     }
     .frame(maxWidth: .infinity, alignment: .leading)
+    .overlay(alignment: .bottom) {
+      if let t = session.toast {
+        StopToast(text: t.text, linkTitle: t.undoStepId == nil ? nil : "Rückgängig") {
+          if let id = t.undoStepId { session.undo(id, model: model) }
+          session.clearToast()
+        }
+        .padding(.bottom, 6).transition(.opacity)
+      }
+    }
+    .animation(Theme.ease(0.2), value: session.toast)
     .disabled(session.phase == .working)
     .onAppear { session.now = now }
     .accessibilityElement(children: .contain)
@@ -101,6 +111,9 @@ struct MeetingChatCard: View {
       Text(started).font(.system(size: 13)).foregroundStyle(Theme.text).lineSpacing(2).fixedSize(horizontal: false, vertical: true)
         .padding(.trailing, 30)
       steps
+      if let note = session.reviseNote {
+        Text(note).font(.system(size: 13)).foregroundStyle(Theme.text).lineSpacing(2).fixedSize(horizontal: false, vertical: true)
+      }
       ForEach(session.rows) { row in
         MeetingChatRowView(row: row, fromCode: s?.fromCode ?? false, today: today, editing: session.editing == row.id,
                            onToggle: { session.toggle(row.id) }, onEdit: { session.editing = row.id },
@@ -267,6 +280,9 @@ struct MeetingChatRowView: View {
       if editing { editor } else { content }
     }
     .padding(.vertical, 4)
+    .overlay(alignment: .leading) {
+      if row.changed { Capsule().fill(Theme.accent).frame(width: 2).padding(.leading, -10) }
+    }
     .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(hover && !editing ? Theme.surface2 : .clear).padding(.horizontal, -8))
     .onHover { h in withAnimation(Theme.ease(0.18)) { hover = h } }
   }

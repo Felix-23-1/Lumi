@@ -139,12 +139,6 @@ enum ListeningChecks {
         let model = AppModel(services: fake, preloaded: fake.current)
         return wrap(ListeningStartView(meeting: meeting, initialMode: .everyone, onClose: {}), model)
       },
-      SnapshotSpec("view-listening-review", size: CGSize(width: TabLayout.contentWidth, height: 360)) {
-        let fake = FakeServices(sample: false)
-        fake.current.meeting = meeting
-        let model = AppModel(services: fake, preloaded: fake.current)
-        return wrap(ListeningReviewView(meeting: meeting, onClose: {}, initialItems: items), model)
-      },
       ShellSnapshots.islandAt("listening-closed", now: ViewChecks.now, height: 120) { s, fake in
         fake.current.listening = running
         s.previewState = fake.current

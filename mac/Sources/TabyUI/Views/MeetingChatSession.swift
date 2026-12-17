@@ -37,10 +37,16 @@ final class MeetingChatSession: ObservableObject {
   @Published private(set) var returnPhase: Phase = .asking
   /// Lumi ändert gerade die Liste nach deinem Freitext (statt „legt an und fasst zusammen“).
   @Published private(set) var revising = false
+  /// Satz zur letzten Freitext-Änderung, die nicht ging (kein Modell, Notaus, Fehler); bleibt sichtbar bis zur nächsten.
+  @Published private(set) var reviseNote: String?
   /// Die Vorschlagsliste ist abgeschlossen („Aufgaben anlegen“ oder „Nur Zusammenfassung“ gewählt).
   private(set) var listDone = false
   /// „Später zusammenfassen“: Sitzung bleibt erhalten (Liste, Zusammenfassung), die Meeting-Karte steht wieder da.
   @Published private(set) var parked = false
+  /// Leiser Toast nach „In die Notiz übernehmen“ (3,4 s), mit Rückgängig an genau diesem Schritt.
+  struct Toast: Equatable { var text: String; var undoStepId: String? }
+  @Published private(set) var toast: Toast?
+  private var toastTask: Task<Void, Never>?
   private var seq = 0
   private weak var lastModel: AppModel?
 
@@ -179,6 +185,7 @@ final class MeetingChatSession: ObservableObject {
         self.noteWritten = true
         self.noteWrittenAt = self.now
         self.add("note", .ok, "In die Termin-Notiz geschrieben", undoCount: 1, undoLabel: MeetingChatLogic.noteUndoLabel)
+        self.showToast("In die Notiz übernommen", undoStepId: self.steps.last?.id)
         model.react(.celebrate)
       case .failure(_, let msg): self.add("note", .err, msg)
       }
@@ -229,6 +236,18 @@ final class MeetingChatSession: ObservableObject {
     }
   }
 
+  func showToast(_ text: String, undoStepId: String?) {
+    toastTask?.cancel()
+    toast = Toast(text: text, undoStepId: undoStepId)
+    toastTask = Task {
+      try? await Task.sleep(for: .milliseconds(3400))
+      guard !Task.isCancelled else { return }
+      toast = nil
+    }
+  }
+
+  func clearToast() { toastTask?.cancel(); toast = nil }
+
   /// Nur die jüngste rücknehmbare Zeile bietet „Rückgängig“ an (der Stapel ist zuerst-raus-zuletzt-rein).
   func undoable(_ step: MeetingChatLogic.Step) -> Bool {
     guard step.undoCount != nil, !step.undone else { return false }
@@ -241,7 +260,7 @@ final class MeetingChatSession: ObservableObject {
   func finish(model: AppModel) {
     let id = meetingId
     let complete = listDone && phase == .summary
-    task?.cancel()
+    task?.cancel(); clearToast()
     phase = .idle; revising = false; parked = false
     Task {
       if complete { await model.services.dismissMeeting(id) }
@@ -252,7 +271,9 @@ final class MeetingChatSession: ObservableObject {
   /// Nur Snapshots und Prüfungen: Zustand setzen.
   func preview(title: String, phase: Phase, start: MeetingChatStart?, rows: [MeetingChatLogic.Row], steps: [MeetingChatLogic.Step],
                summary: MeetingSummaryDraft? = nil, noteWritten: Bool = false, noteWrittenAt: String? = nil,
-               summaryError: String? = nil) {
+               summaryError: String? = nil, parked: Bool = false, reviseNote: String? = nil) {
+    self.reviseNote = reviseNote
+    self.parked = parked
     self.title = title; self.phase = phase; self.start = start; self.rows = rows; self.steps = steps
     self.summary = summary; self.noteWritten = noteWritten; self.noteWrittenAt = noteWrittenAt; self.summaryError = summaryError
     meetingId = "preview"
@@ -260,6 +281,7 @@ final class MeetingChatSession: ObservableObject {
 
   /// Abbruch (Chat geleert): die Meeting-Karte kommt zurück, nichts gilt als erledigt.
   func reset(model: AppModel? = nil) {
+    clearToast()
     task?.cancel(); phase = .idle; revising = false; listDone = false; parked = false
     start = nil; rows = []; steps = []; summary = nil; summaryError = nil; noteWritten = false; editing = nil
     if let model { Task { await model.refresh() } }
@@ -294,11 +316,12 @@ final class MeetingChatSession: ObservableObject {
       var outcome = Outcome.handled
       switch result {
       case .failure(_, let msg):
-        self.add("rev-err", .warn, msg)
+        self.reviseNote = msg
         outcome = .restore
       case .ok(let rev) where !rev.isChange:
         outcome = .passThrough
       case .ok(let rev):
+        self.reviseNote = nil
         self.apply(rev, model: model)
       }
       self.phase = .asking

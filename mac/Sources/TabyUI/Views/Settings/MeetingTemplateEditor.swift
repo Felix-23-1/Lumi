@@ -66,6 +66,9 @@ struct MeetingTemplateEditor: View {
   @State private var draftName = ""
   @State private var newName = ""
   @State private var hover: Int?
+  /// Toast nach dem Umschalten (3,4 s) mit Rückgängig (Mockup 4b).
+  @State private var toast: String?
+  @State private var toastTask: Task<Void, Never>?
   @Environment(\.tabySnapshot) private var snapshot
 
   private var sections: [MeetingSummary.Section] { MeetingSummary.sections(template: template) }
@@ -91,6 +94,20 @@ struct MeetingTemplateEditor: View {
       Text(MeetingTemplateLogic.autoText(auto)).font(.system(size: 11)).foregroundStyle(Theme.tertiary)
         .fixedSize(horizontal: false, vertical: true)
     }
+    .overlay(alignment: .bottom) {
+      if let toast {
+        StopToast(text: toast, linkTitle: "Rückgängig") { auto.toggle(); self.toast = nil }.transition(.opacity)
+      }
+    }
+    .onChange(of: auto) { _, on in
+      toast = on ? "Ab jetzt ohne Rückfrage zusammengefasst" : "Lumi fragt wieder im Chat nach"
+      toastTask?.cancel()
+      toastTask = Task {
+        try? await Task.sleep(for: .milliseconds(3400))
+        if !Task.isCancelled { toast = nil }
+      }
+    }
+    .animation(Theme.ease(0.2), value: toast)
   }
 
   private func row(_ i: Int, _ sec: MeetingSummary.Section) -> some View {

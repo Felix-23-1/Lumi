@@ -9,7 +9,7 @@ import TabyCore
 
 struct MeetingCardView: View {
   let meeting: MeetingBrief
-  @ObservedObject private var session = MeetingChatSession.shared
+  @ObservedObject private var session: MeetingChatSession
   /// Rückmeldung nach dem Speichern (solange gesetzt, bleibt die Karte stehen).
   let saved: String?
   let onSaved: (String) -> Void
@@ -36,7 +36,9 @@ struct MeetingCardView: View {
 
   /// `prepOpen`/`prepMore`: Auswahl gleich offen (Snapshots/Prüfungen).
   init(meeting: MeetingBrief, saved: String?, onSaved: @escaping (String) -> Void, onDone: @escaping () -> Void,
-       prepOpen: Bool = false, prepMore: Bool = false, listenOpen: Bool = false, defaults: UserDefaults = .standard) {
+       prepOpen: Bool = false, prepMore: Bool = false, listenOpen: Bool = false, defaults: UserDefaults = .standard,
+       session: MeetingChatSession = .shared) {
+    self.session = session
     self.meeting = meeting; self.saved = saved; self.onSaved = onSaved; self.onDone = onDone; self.defaults = defaults
     _showPrep = State(initialValue: prepOpen)
     _listenOpen = State(initialValue: listenOpen)
@@ -263,7 +265,8 @@ struct MeetingCardView: View {
   private var endedContent: some View {
     VStack(alignment: .leading, spacing: 10) {
       header(symbol: "pencil.and.list.clipboard", title: "Wie war „\(meeting.title)“?",
-             subtitle: meeting.prepNoteId == nil ? "Ein paar Stichpunkte reichen."
+             subtitle: session.isParked(meeting.id) ? "Notizen offen"
+               : meeting.prepNoteId == nil ? "Ein paar Stichpunkte reichen."
                : "Mitschrift in der Termin-Notiz, dann zusammenfassen.")
       if saved == nil {
         HStack(spacing: 8) {
@@ -320,9 +323,12 @@ struct MeetingCardView: View {
   @ViewBuilder private var summaryHint: some View {
     let s = model.state?.settings
     if session.isParked(meeting.id) {
-      Text("Notizen offen" + (session.undecided > 0 ? " · \(session.undecided == 1 ? "1 Aufgabe" : "\(session.undecided) Aufgaben") nicht entschieden" : "")
-           + ", Zusammenfassung nicht übernommen. Die Karte bleibt, bis das Meeting fertig besprochen ist.")
-        .font(.system(size: 11)).foregroundStyle(Theme.tertiary)
+      VStack(alignment: .leading, spacing: 4) {
+        RuhigMeta(text: (session.undecided > 0 ? "\(session.undecided == 1 ? "1 Aufgabe" : "\(session.undecided) Aufgaben") nicht entschieden, " : "")
+                  + "Zusammenfassung nicht übernommen", dot: .warn, tone: Theme.secondary, lines: 2)
+        Text("Die Karte bleibt, bis das Meeting fertig besprochen ist. „Weiter zusammenfassen“ öffnet den Chat mit der Liste, wie du sie verlassen hast.")
+          .font(.system(size: 11)).foregroundStyle(Theme.tertiary)
+      }
     } else if let s, MeetingSummary.isAuto(template: s.meetingTemplate, auto: s.meetingTemplateAuto) {
       HStack(spacing: 4) {
         Text("Nach deiner Vorlage: " + MeetingSummary.sections(template: s.meetingTemplate).map(\.name).joined(separator: " · "))

@@ -170,6 +170,7 @@ enum MeetingChatUIChecks {
         s.writeNote(model: model)
         await s.settled()
         try expect(s.noteWritten && MeetingChatFakeData.written == [draft.text], "Notiz geschrieben")
+        try expect(s.toast?.text == "In die Notiz übernommen" && s.toast?.undoStepId == s.steps.last?.id, "Toast mit Rückgängig an diesem Schritt")
         let last = try expectNotNil(s.steps.last)
         try expect(s.undoable(last) && !s.undoable(s.steps.first { $0.id.hasPrefix("made") }!), "nur die jüngste Zeile bietet Rückgängig")
       },
@@ -360,7 +361,7 @@ enum MeetingChatUIChecks {
         MeetingChatFakeData.revise = .failure(code: "NO_MODEL", error: "Ohne Modell kann ich das nicht umschreiben – ändere die Zeile mit „Ändern“.")
         s.revise("Aufgabe 1 heißt B", model: model) { outcome = $0 }
         await s.settled()
-        try expect(outcome == .restore && s.steps.last?.text.hasPrefix("Ohne Modell") == true && s.phase == .asking, "ehrlicher Hinweis, Text bleibt")
+        try expect(outcome == .restore && s.reviseNote?.hasPrefix("Ohne Modell") == true && s.phase == .asking, "ehrlicher Hinweis, Text bleibt")
         s.createTasks(model: model)
         await s.settled()
         try expect(s.listOpen == false, "nach dem Anlegen kein Freitext-Eingang mehr")
@@ -374,6 +375,8 @@ enum MeetingChatUIChecks {
         let rev = MeetingChatRevision(proposals: [onVacation, unclear, unclearNow])
         let out = MeetingChatLogic.revised(rows, rev, settings: settings())
         try expectEqual(out[0].warning, "Urlaub")
+        try expect(out[0].changed && !out[1].changed, "nur geänderte Zeilen tragen den Strich")
+        try expect(MeetingChatLogic.meta(out[0], fromCode: false, today: "2026-10-11").hasSuffix("geändert"), "Meta-Zeile nennt „geändert“")
         try expect(out[0].selected, "geänderte Zeile ist deine Entscheidung (angehakt)")
         try expectEqual(out[1].selected, false, "unveränderte Zeile bleibt wie sie war")
         try expectEqual(out[2].selected, false, "Zuständigkeit abgewählt")
@@ -390,13 +393,14 @@ enum MeetingChatUIChecks {
   @MainActor private static func card(_ phase: MeetingChatSession.Phase, start s: MeetingChatStart? = start(),
                                       rows: [MeetingChatLogic.Row]? = nil, steps: [MeetingChatLogic.Step]? = nil,
                                       summary: MeetingSummaryDraft? = nil, written: Bool = false, error: String? = nil,
-                                      editing: String? = nil, height: CGFloat = 520) -> AnyView {
+                                      editing: String? = nil, height: CGFloat = 520, reviseNote: String? = nil) -> AnyView {
     let fake = FakeServices(sample: false)
     let model = AppModel(services: fake, preloaded: fake.current)
     let session = MeetingChatSession()
     let r = rows ?? s.map { MeetingChatLogic.rows($0, settings: settings()) } ?? []
     session.preview(title: title, phase: phase, start: s, rows: r, steps: steps ?? s.map { MeetingChatLogic.startSteps($0, rows: r) } ?? [],
-                    summary: summary, noteWritten: written, noteWrittenAt: "2026-10-11T14:41", summaryError: error)
+                    summary: summary, noteWritten: written, noteWrittenAt: "2026-10-11T14:41", summaryError: error,
+                    reviseNote: reviseNote)
     session.editing = editing
     return wrap(MeetingChatCard(session: session).padding(14).frame(width: TabLayout.contentWidth, alignment: .topLeading)
       .background(Theme.palette.island), model)
@@ -433,9 +437,8 @@ enum MeetingChatUIChecks {
       },
       SnapshotSpec("meeting-chat-ask-freitext-nomodel", size: size) {
         let r = MeetingChatLogic.rows(start(), settings: settings())
-        var steps = MeetingChatLogic.startSteps(start(), rows: r)
-        steps.append(.init(id: "rev-err", kind: .warn, text: "Ohne Modell kann ich das nicht umschreiben – ändere die Zeile mit „Ändern“."))
-        return card(.asking, rows: r, steps: steps)
+        return card(.asking, rows: r, steps: MeetingChatLogic.startSteps(start(), rows: r),
+                    reviseNote: "Ohne Modell kann ich das nicht umschreiben – ändere die Zeile mit „Ändern“. Angelegt ist nichts.")
       },
       SnapshotSpec("meeting-chat-ask-nomodel", size: size) {
         let s = start(own: [own1, unclear], others: [], fromCode: true, hasModel: false)
@@ -468,6 +471,30 @@ enum MeetingChatUIChecks {
         let s = start(own: [], others: [], hasModel: false)
         return card(.summary, start: s, rows: [], steps: [MeetingChatLogic.linesStep(s), .init(id: "nomodel", kind: .err, text: "Kein Modell erreichbar")],
                     error: "Ohne Modell kann ich nicht zusammenfassen.")
+      },
+      SnapshotSpec("meeting-card-open", size: CGSize(width: TabLayout.contentWidth, height: 210)) {
+        let meeting = MeetingBrief(id: "preview", phase: .ended, title: title, start: "2026-10-11T14:00", end: "2026-10-11T14:38", prepNoteId: "n-9")
+        let fake = FakeServices(sample: false)
+        fake.current.meeting = meeting
+        let model = AppModel(services: fake, preloaded: fake.current)
+        let session = MeetingChatSession()
+        let s = start()
+        session.preview(title: title, phase: .asking, start: s, rows: MeetingChatLogic.rows(s, settings: settings()), steps: [], parked: true)
+        session.preview(title: title, phase: .asking, start: s, rows: Array(MeetingChatLogic.rows(s, settings: settings()).prefix(2)), steps: [], parked: true)
+        return wrap(MeetingCardView(meeting: meeting, saved: nil, onSaved: { _ in }, onDone: {}, session: session).padding(14)
+          .background(Theme.palette.island), model)
+      },
+      SnapshotSpec("meeting-chat-summary-toast", size: CGSize(width: TabLayout.contentWidth, height: 560)) {
+        let fake = FakeServices(sample: false)
+        let model = AppModel(services: fake, preloaded: fake.current)
+        let session = MeetingChatSession()
+        var steps = [MeetingChatLogic.linesStep(start())]
+        steps.append(.init(id: "note", kind: .ok, text: "In die Termin-Notiz geschrieben", undoCount: 1))
+        session.preview(title: title, phase: .summary, start: start(), rows: [], steps: steps, summary: draft, noteWritten: true,
+                        noteWrittenAt: "2026-10-11T14:41")
+        session.showToast("In die Notiz übernommen", undoStepId: "note")
+        return wrap(MeetingChatCard(session: session).padding(14).frame(width: TabLayout.contentWidth, alignment: .topLeading)
+          .background(Theme.palette.island), model)
       },
       SnapshotSpec("meeting-card-ended", size: CGSize(width: TabLayout.contentWidth, height: 190)) { endedCard(template: false) },
       SnapshotSpec("meeting-card-ended-template", size: CGSize(width: TabLayout.contentWidth, height: 190)) { endedCard(template: true) },

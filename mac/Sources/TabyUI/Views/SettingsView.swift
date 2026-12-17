@@ -301,6 +301,7 @@ struct SettingsView: View {
         appearanceSection
         lightSection
         generalSection
+        chatsSection
         LicenseSection(trialStartedOn: $form.connections.trialStartedOn)
         BackupsCard(retentionDays: $form.backupRetentionDays)
         DiagnosticsCard()
@@ -340,6 +341,7 @@ struct SettingsView: View {
       case .updates: updateSection
       }
     }
+    .overlay(alignment: .top) { if page == .general { chatDeleteOverlay } }
     .confirmationDialog("Auftrag stoppen?", isPresented: Binding(get: { pendingJob != nil }, set: { if !$0 { pendingJob = nil } }),
                         titleVisibility: .visible, presenting: pendingJob) { job in
       Button(job.enabled ? "Stoppen" : "Entfernen", role: .destructive) { cancelJob(job) }

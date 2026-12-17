@@ -41,16 +41,15 @@ public struct DetachedChatView: View {
 
   private var sidebar: some View {
     VStack(alignment: .leading, spacing: 8) {
-      // Dasselbe Leeren wie „Verlauf leeren“ im Reiter (dort ohne Rückfrage).
+      // Wie „Neuer Chat“ im Reiter: der Chat entsteht mit der ersten Nachricht, der vorige bleibt im Verlauf.
       Button {
-        Task { await chat.clear(model) }
+        Task { await ChatThreadActions.newChat(model: model, chat: chat) }
       } label: {
         Label("Neuer Chat", systemImage: "plus")
           .frame(maxWidth: .infinity)
       }
       .buttonStyle(PillButtonStyle(kind: .secondary, compact: true))
-      .disabled(chat.thinking)
-      .help("Verlauf leeren und neu beginnen")
+      .help("Neuer Chat")
       Spacer(minLength: 0)
     }
     .padding(12)

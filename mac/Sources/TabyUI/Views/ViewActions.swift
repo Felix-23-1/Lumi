@@ -217,7 +217,8 @@ enum ViewActions {
 
 // MARK: - Chat
 
-/// Zustand des Chats (Eingabe, Warten, Fehler, Abbruch).
+/// Zustand des Chats (Eingabe, Warten, Fehler, Abbruch). Ein Zug rechnet für die ganze App (der Kern reiht weitere ein);
+/// die Anzeige gehört immer dem Chat, in dem der Zug gestartet wurde (`turnThread`).
 @MainActor
 final class ChatController: ObservableObject {
   /// Ein Chat für die ganze App: überlebt Reiterwechsel, damit eine laufende Antwort fertig wird.
@@ -232,16 +233,26 @@ final class ChatController: ObservableObject {
   @Published private(set) var partialText: String?
   /// Was Lumi gerade tut („Lumi schaut in deinen Kalender …“), bis die Antwort da ist.
   @Published private(set) var step: String?
-  /// Zweite Nachricht während des Zuges: wartet, geht danach automatisch ab (nur eine, weitere werden angehängt).
+  /// Zweite Nachricht während des Zuges im selben Chat: wartet, geht danach automatisch ab (nur eine, weitere werden angehängt).
   @Published private(set) var queued: String?
   /// Zeilen (tool_call_id), die in dieser Sitzung zurückgenommen wurden.
   @Published private(set) var undone: Set<String> = []
+  /// Chat des laufenden (oder zuletzt gelaufenen) Zugs; Fehler, Hinweise und Einwilligung gehören dorthin. nil = noch keiner.
+  @Published private(set) var turnThread: String?
+  /// Nachrichten, die in einem ANDEREN Chat abgeschickt wurden, während hier noch ein Zug rechnet: der Kern reiht sie ein.
+  struct Waiting: Identifiable, Equatable { let id: UUID; let thread: String; let text: String }
+  @Published private(set) var waiting: [Waiting] = []
   private var task: Task<Void, Never>?
+  private var tasks: [UUID: Task<Void, Never>] = [:]
+  private var runId: UUID?
+  /// Eingabe je Chat: beim Wechseln bleibt, was du gerade tippst, im jeweiligen Chat.
+  private var drafts: [String: String] = [:]
+  private var queuedThread: String?
 
   init(thinking: Bool = false, error: String? = nil, pendingUserText: String? = nil, consentRetry: String? = nil,
-       queued: String? = nil) {
+       queued: String? = nil, turnThread: String? = nil, waiting: [Waiting] = []) {
     self.thinking = thinking; self.error = error; self.pendingUserText = pendingUserText
-    self.consentRetry = consentRetry; self.queued = queued
+    self.consentRetry = consentRetry; self.queued = queued; self.turnThread = turnThread; self.waiting = waiting
   }
 
   /// Auch während eines Zuges: der Text wird eingereiht.
@@ -249,6 +260,12 @@ final class ChatController: ObservableObject {
 
   /// Eingabe kam per Mikrofon: die Antwort wird vorgelesen (gesprochen rein → gesprochen raus).
   var dictated = false
+
+  /// Der Chat, in dem gerade geschrieben wird.
+  static func activeThread(_ model: AppModel) -> String { model.state?.activeChatThreadId ?? "main" }
+
+  /// Gehört die Anzeige des letzten Zugs (Fehler, Hinweise, Tipp-Punkte) zu diesem Chat?
+  func owns(_ thread: String) -> Bool { turnThread == nil || turnThread == thread }
 
   /// „/recherche <Frage>“ öffnet die Recherche-Karte in der Notch statt eine Chat-Nachricht zu senden.
   /// Gibt den Rest nach dem Befehl zurück (leer = nur öffnen) oder nil, wenn es kein Recherche-Befehl ist.
@@ -262,14 +279,15 @@ final class ChatController: ObservableObject {
     let text = input.trimmingCharacters(in: .whitespacesAndNewlines)
     guard !text.isEmpty else { return }
     // Angehalten: nichts senden (Diktat, Sprachgespräch), dafür ein Satz statt eines hängenden Zuges; der Text bleibt stehen.
-    if StopLogic.inputLocked(stopped: model.stop.locked) { error = StopLogic.lockedMessage; return }
+    if StopLogic.inputLocked(stopped: model.stop.locked) { error = StopLogic.lockedMessage; turnThread = Self.activeThread(model); return }
     if let rest = Self.researchCommand(text) {
       input = ""
       model.onOpenResearch?(rest.isEmpty ? nil : rest)
       return
     }
-    // Vorschlagsliste „Meeting zusammenfassen“ offen: der Text ändert die Liste; ist es keine Änderung, wird normal geantwortet.
-    if !thinking, MeetingChatSession.shared.listOpen {
+    let thread = Self.activeThread(model)
+    // Vorschlagsliste „Meeting zusammenfassen“ offen (in diesem Chat): der Text ändert die Liste; ist es keine Änderung, wird normal geantwortet.
+    if !thinking, MeetingChatSession.shared.listOpen(in: thread) {
       input = ""
       let speak = dictated
       dictated = false
@@ -286,8 +304,14 @@ final class ChatController: ObservableObject {
     let speak = dictated
     dictated = false
     if thinking {
-      // Lumi arbeitet noch: einreihen statt ablehnen. Die Nachricht geht nach dem Zug automatisch ab.
-      queued = queued.map { $0 + "\n" + text } ?? text
+      if turnThread == nil || turnThread == thread {
+        // Lumi arbeitet noch in diesem Chat: einreihen statt ablehnen. Die Nachricht geht nach dem Zug automatisch ab.
+        queued = queued.map { $0 + "\n" + text } ?? text
+        queuedThread = thread
+      } else {
+        // Lumi rechnet in einem anderen Chat: der Kern reiht die Nachricht ein, hier steht sie schon da.
+        start(text, thread: thread, model, speak: speak, waiting: true)
+      }
       return
     }
     submit(text, model, speak: speak)
@@ -300,10 +324,38 @@ final class ChatController: ObservableObject {
     input = input.isEmpty ? q : q + "\n" + input
   }
 
+  /// Zieht eine wartende Nachricht eines Chats zurück (Kern: „Abgebrochen“); der Text steht wieder in der Eingabe.
+  func withdrawWaiting(thread: String) {
+    let mine = waiting.filter { $0.thread == thread }
+    guard !mine.isEmpty else { return }
+    waiting.removeAll { $0.thread == thread }
+    for w in mine { tasks.removeValue(forKey: w.id)?.cancel() }
+    let text = mine.map(\.text).joined(separator: "\n")
+    input = input.isEmpty ? text : text + "\n" + input
+  }
+
+  /// Vor dem Wechseln in einen anderen Chat: die eingereihte Nachricht geht jetzt in die Schlange des Kerns, solange ihr Chat noch der
+  /// sichtbare ist (der Kern merkt sich den Chat beim Start des Zugs).
+  func flushQueued(_ model: AppModel) async {
+    guard let text = queued else { return }
+    let thread = queuedThread ?? Self.activeThread(model)
+    queued = nil
+    start(text, thread: thread, model, speak: false, waiting: true)
+    // Der Zug liest den Chat gleich in seinen ersten Schritten; erst danach darf gewechselt werden.
+    for _ in 0..<4 { await Task.yield() }
+  }
+
+  /// Wechsel des sichtbaren Chats: die Eingabe bleibt je Chat erhalten.
+  func swapDraft(from: String, to: String) {
+    if input.isEmpty { drafts.removeValue(forKey: from) } else { drafts[from] = input }
+    input = drafts.removeValue(forKey: to) ?? ""
+    dictated = false
+  }
+
   /// Nach einem Zug ohne Fehler geht die eingereihte Nachricht ab; sonst steht sie wieder in der Eingabe.
   private func releaseQueued(_ model: AppModel, send: Bool) {
     guard let text = queued else { return }
-    if send { queued = nil; submit(text, model) } else { withdrawQueued() }
+    if send { queued = nil; start(text, thread: queuedThread ?? Self.activeThread(model), model, speak: false, waiting: thinking) } else { withdrawQueued() }
   }
 
   /// „Rückgängig“ an einer Werkzeugzeile: nimmt den obersten Schritt des Stapels zurück (Zeile steht nur dort).
@@ -338,21 +390,35 @@ final class ChatController: ObservableObject {
   }
 
   private func submit(_ text: String, _ model: AppModel, speak: Bool = false) {
+    start(text, thread: Self.activeThread(model), model, speak: speak, waiting: thinking)
+  }
+
+  /// Startet einen Zug. `waiting`: es rechnet noch ein anderer Zug; der Kern reiht diesen ein, hier wird er erst angezeigt, wenn er dran ist.
+  private func start(_ text: String, thread: String, _ model: AppModel, speak: Bool, waiting asWaiting: Bool) {
+    let id = UUID()
     lastText = text
-    error = nil
-    notices = []
-    consentRetry = nil
-    pendingUserText = text
-    step = nil
-    setThinking(true, model)
+    if asWaiting {
+      waiting.append(Waiting(id: id, thread: thread, text: text))
+    } else {
+      error = nil
+      notices = []
+      consentRetry = nil
+      pendingUserText = text
+      step = nil
+      turnThread = thread
+      runId = id
+      setThinking(true, model)
+    }
     let files = model.takeDroppedFiles()
-    task = Task { [weak self] in
+    let t = Task { [weak self] in
       do {
         if files.isEmpty {
           _ = try await model.services.chatSendStreaming(text, onPartial: { [weak self] partial in
-            self?.showPartial(partial)
+            self?.promote(id, model)
+            self?.showPartial(partial, id: id)
           }, onStep: { [weak self] line in
-            self?.step = line
+            self?.promote(id, model)
+            if self?.runId == id { self?.step = line }
           })
         } else {
           // Bilder gehen zusammen in einer Nachricht ab (Pfade durch Zeilenumbruch getrennt), der Rest einzeln.
@@ -361,30 +427,80 @@ final class ChatController: ObservableObject {
           for path in files where !ImageEncoder.isImage(path) { _ = try await model.services.askAboutFile(path: path, request: text) }
         }
         try Task.checkCancellation()
-        self?.partialText = nil
+        guard let self else { return }
+        self.promote(id, model)
+        if self.runId == id { self.partialText = nil }
         await model.refresh()
-        self?.done(model)
-        self?.releaseQueued(model, send: true)
+        let wasRunning = self.runId == id
+        self.finish(id, model)
+        if wasRunning { self.releaseQueued(model, send: true) }
         if speak, let reply = VoiceChat.reply(after: text, in: model.state?.messages ?? []) {
           await model.services.speakReply(reply)
         }
       } catch {
         guard let self else { return }
         if Task.isCancelled { return }
+        // Notaus räumt die Schlange: wartende Nachrichten starten nie und bleiben als Entwurf in der Eingabe.
+        let locked = (error as? LlmError)?.message == ToolRegistry.lockedMessage
+        if locked, self.waiting.contains(where: { $0.id == id }) {
+          self.waiting.removeAll { $0.id == id }
+          self.tasks[id] = nil
+          self.restoreDraft(text, thread: thread, model)
+          await model.refresh()
+          return
+        }
+        self.promote(id, model)
         if (error as? LlmError)?.message == PrivacyGate.consentCode {
           model.droppedFiles = files  // nach „Einverstanden“ gehen die Dateien mit
           self.consentRetry = text
-          self.done(model)
-          self.releaseQueued(model, send: false)
+          self.turnThread = thread
+          let wasRunning = self.runId == id
+          self.finish(id, model)
+          if wasRunning { self.releaseQueued(model, send: false) }
           await model.refresh()
           return
         }
         self.error = ChatLogic.errorToGerman(error)
+        self.turnThread = thread
         if let e = self.error { model.react(.failed(e)) }
-        self.done(model)
-        self.releaseQueued(model, send: false)
+        let wasRunning = self.runId == id
+        self.finish(id, model)
+        if wasRunning { self.releaseQueued(model, send: false) }
         await model.refresh()
       }
+    }
+    tasks[id] = t
+    if !asWaiting { task = t }
+  }
+
+  /// Der wartende Zug ist an der Reihe: ab jetzt zeigt die Oberfläche ihn als laufend (im Chat, in dem er gestartet wurde).
+  private func promote(_ id: UUID, _ model: AppModel) {
+    guard let w = waiting.first(where: { $0.id == id }) else { return }
+    waiting.removeAll { $0.id == id }
+    error = nil; notices = []; consentRetry = nil; step = nil; partialText = nil
+    pendingUserText = w.text
+    turnThread = w.thread
+    runId = id
+    task = tasks[id]
+    setThinking(true, model)
+  }
+
+  /// Ein Zug ist zu Ende: war es der laufende, wird aufgeräumt und der nächste wartende vorgezogen.
+  private func finish(_ id: UUID, _ model: AppModel) {
+    tasks[id] = nil
+    waiting.removeAll { $0.id == id }
+    guard runId == id else { return }
+    runId = nil
+    done(model)
+    if let next = waiting.first { promote(next.id, model) }
+  }
+
+  /// Text eines nie gestarteten Zugs zurück in die Eingabe seines Chats.
+  private func restoreDraft(_ text: String, thread: String, _ model: AppModel) {
+    if Self.activeThread(model) == thread {
+      input = input.isEmpty ? text : text + "\n" + input
+    } else {
+      drafts[thread] = drafts[thread].map { text + "\n" + $0 } ?? text
     }
   }
 
@@ -403,13 +519,19 @@ final class ChatController: ObservableObject {
   /// Wartet auf die laufende Anfrage (für Prüfungen).
   func wait() async { await task?.value }
 
+  /// Bricht den laufenden Zug ab (auch aus einem anderen Chat: „Dort abbrechen“).
   func cancel(_ model: AppModel) {
     guard thinking else { return }
+    let id = runId
     task?.cancel()
     task = nil
+    if let id { tasks[id] = nil }
+    runId = nil
     notices.append("Abgebrochen.")
     done(model)
     releaseQueued(model, send: false)
+    // Der Kern gibt den Platz frei und startet den nächsten wartenden Zug; hier wird er dann vorgezogen.
+    if let next = waiting.first { promote(next.id, model) }
   }
 
   func clear(_ model: AppModel) async {
@@ -420,10 +542,24 @@ final class ChatController: ObservableObject {
     await model.refresh()
   }
 
+  /// Ein Chat wurde gelöscht: alles, was zu ihm gehört, verschwindet aus der Anzeige.
+  func forget(thread: String, _ model: AppModel) {
+    drafts.removeValue(forKey: thread)
+    if queuedThread == thread { queued = nil }
+    for w in waiting where w.thread == thread { tasks.removeValue(forKey: w.id)?.cancel() }
+    waiting.removeAll { $0.thread == thread }
+    if turnThread == thread {
+      error = nil; notices = []; consentRetry = nil
+      if thinking { task?.cancel(); task = nil; if let id = runId { tasks[id] = nil }; runId = nil; done(model) }
+      turnThread = nil
+      if let next = waiting.first { promote(next.id, model) }
+    }
+  }
+
   func dismissError() { error = nil }
 
-  private func showPartial(_ text: String) {
-    if thinking { partialText = text }
+  private func showPartial(_ text: String, id: UUID) {
+    if thinking, runId == id { partialText = text }
   }
 
   private func done(_ model: AppModel) {

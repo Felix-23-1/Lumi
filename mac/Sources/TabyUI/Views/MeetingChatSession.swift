@@ -24,6 +24,11 @@ final class MeetingChatSession: ObservableObject {
 
   @Published private(set) var phase: Phase = .idle
   @Published private(set) var meetingId = ""
+  /// Der Chat zu diesem Meeting (`kind = meeting`). nil, solange er noch nicht bekannt ist (Mitschrift wird gelesen).
+  @Published private(set) var threadId: String?
+  /// Eine zweite Sitzung wurde gestartet, während Vorschläge zu einem anderen Meeting offen sind: die Oberfläche fragt.
+  struct ReplaceRequest: Equatable { var meetingId: String; var title: String; var now: String; var forceAsk: Bool; var openTitle: String }
+  @Published var replaceRequest: ReplaceRequest?
   @Published private(set) var title = ""
   @Published private(set) var start: MeetingChatStart?
   @Published var rows: [MeetingChatLogic.Row] = []
@@ -60,6 +65,11 @@ final class MeetingChatSession: ObservableObject {
     steps.append(.init(id: "\(base)-\(seq)", kind: kind, text: text, undoCount: undoCount, undoLabel: undoLabel))
   }
   var active: Bool { phase != .idle }
+  /// Die Sitzung gehört in diesen Chat. Wegwechseln lässt sie stehen (Phase bleibt), zurück ist alles wie vorher.
+  func shows(in thread: String) -> Bool { active && (threadId == nil || threadId == thread) }
+  func listOpen(in thread: String) -> Bool { listOpen && shows(in: thread) }
+  /// Vorschläge, über die noch nicht entschieden ist (nur dann fragt eine zweite Sitzung nach).
+  var hasOpenSuggestions: Bool { active && !listDone && !rows.isEmpty }
   /// Die Vorschlagsliste ist offen: dein Freitext im Chat ändert sie.
   var listOpen: Bool { phase == .asking }
   /// Läuft die Sitzung für dieses Meeting? Dann steht die Karte in der Insel zurück (sie ist nicht erledigt).
@@ -71,21 +81,48 @@ final class MeetingChatSession: ObservableObject {
   /// Wartet, bis die laufende Arbeit fertig ist (Prüfungen).
   func settled() async { await task?.value }
 
-  /// Knopf „Meeting zusammenfassen“: Chat öffnen, Mitschrift lesen. Nichts wird angelegt.
+  /// Knopf „Meeting zusammenfassen“: den Meeting-Chat öffnen (oder anlegen), Mitschrift lesen. Nichts wird angelegt.
+  /// Es gibt nur eine Sitzung zur Zeit: sind Vorschläge zu einem anderen Meeting noch offen, fragt die Oberfläche vorher.
   func begin(meetingId: String, title: String, now: String, forceAsk: Bool = false, model: AppModel) {
     lastModel = model
     // Dasselbe Meeting läuft schon (z. B. nach einem Reiterwechsel): dorthin zurück, nichts verwerfen.
-    if active, self.meetingId == meetingId, !forceAsk { parked = false; touch(model); model.onOpenTab?(.chat); return }
+    if active, self.meetingId == meetingId, !forceAsk { parked = false; touch(model); open(thread: threadId, model); return }
+    if hasOpenSuggestions, self.meetingId != meetingId {
+      replaceRequest = ReplaceRequest(meetingId: meetingId, title: title, now: now, forceAsk: forceAsk, openTitle: self.title)
+      open(thread: threadId, model)
+      return
+    }
+    startFresh(meetingId: meetingId, title: title, now: now, forceAsk: forceAsk, model: model)
+  }
+
+  /// „Verwerfen“ in der Rückfrage: die alten Vorschläge gehen weg (angelegt war nichts), die neue Sitzung beginnt.
+  func confirmReplace(model: AppModel) {
+    guard let r = replaceRequest else { return }
+    replaceRequest = nil
+    startFresh(meetingId: r.meetingId, title: r.title, now: r.now, forceAsk: r.forceAsk, model: model)
+  }
+
+  func keepCurrent() { replaceRequest = nil }
+
+  private func startFresh(meetingId: String, title: String, now: String, forceAsk: Bool, model: AppModel) {
     parked = false
     task?.cancel()
     self.now = now
     listDone = false; revising = false
     self.meetingId = meetingId; self.title = title
     start = nil; rows = []; steps = []; summary = nil; summaryError = nil; noteWritten = false; noteWrittenAt = nil; editing = nil
+    threadId = model.state?.chatThreads.first { $0.kind == .meeting && $0.meetingKey == meetingId }?.id
     phase = .loading
     touch(model)
-    model.onOpenTab?(.chat)
+    open(thread: threadId, model)
     task = Task { await self.load(model, forceAsk: forceAsk) }
+  }
+
+  /// Öffnet den Chat-Reiter und wechselt in den Chat dieses Meetings (falls schon bekannt).
+  private func open(thread: String?, _ model: AppModel) {
+    model.onOpenTab?(.chat)
+    guard let thread, model.state?.activeChatThreadId != thread else { return }
+    Task { await ChatThreadActions.switchTo(thread, model: model) }
   }
 
   private func chatServices(_ model: AppModel) -> MeetingChatServices? { model.services as? MeetingChatServices }
@@ -102,6 +139,11 @@ final class MeetingChatSession: ObservableObject {
     case .ok(var s):
       if !title.isEmpty { s.title = title }
       start = s
+      if !s.threadId.isEmpty {
+        threadId = s.threadId
+        await model.refresh()
+        if model.state?.activeChatThreadId != s.threadId { await ChatThreadActions.switchTo(s.threadId, model: model) }
+      }
       rows = MeetingChatLogic.rows(s, settings: model.state?.settings ?? .defaults)
       steps = MeetingChatLogic.startSteps(s, rows: rows)
       if s.summaryWritten, let d = s.summary {
@@ -261,7 +303,7 @@ final class MeetingChatSession: ObservableObject {
     let id = meetingId
     let complete = listDone && phase == .summary
     task?.cancel(); clearToast()
-    phase = .idle; revising = false; parked = false
+    phase = .idle; revising = false; parked = false; threadId = nil
     Task {
       if complete { await model.services.dismissMeeting(id) }
       await model.refresh()
@@ -271,7 +313,8 @@ final class MeetingChatSession: ObservableObject {
   /// Nur Snapshots und Prüfungen: Zustand setzen.
   func preview(title: String, phase: Phase, start: MeetingChatStart?, rows: [MeetingChatLogic.Row], steps: [MeetingChatLogic.Step],
                summary: MeetingSummaryDraft? = nil, noteWritten: Bool = false, noteWrittenAt: String? = nil,
-               summaryError: String? = nil, parked: Bool = false, reviseNote: String? = nil) {
+               summaryError: String? = nil, parked: Bool = false, reviseNote: String? = nil, threadId: String? = nil) {
+    self.threadId = threadId
     self.reviseNote = reviseNote
     self.parked = parked
     self.title = title; self.phase = phase; self.start = start; self.rows = rows; self.steps = steps
@@ -282,7 +325,7 @@ final class MeetingChatSession: ObservableObject {
   /// Abbruch (Chat geleert): die Meeting-Karte kommt zurück, nichts gilt als erledigt.
   func reset(model: AppModel? = nil) {
     clearToast()
-    task?.cancel(); phase = .idle; revising = false; listDone = false; parked = false
+    task?.cancel(); phase = .idle; revising = false; listDone = false; parked = false; threadId = nil; replaceRequest = nil
     start = nil; rows = []; steps = []; summary = nil; summaryError = nil; noteWritten = false; editing = nil
     if let model { Task { await model.refresh() } }
   }
@@ -295,6 +338,9 @@ final class MeetingChatSession: ObservableObject {
     touch(model)
     Task { await model.refresh() }
   }
+
+  /// Der Meeting-Chat wurde gelöscht: die Sitzung dazu geht mit (angelegt war nichts, die Karte kommt zurück).
+  func forget(thread: String) { if threadId == thread { reset() } }
 
   /// „Verwerfen“ auf der Karte: bewusst fertig, ohne weiter zusammenzufassen. Es wird nichts angelegt.
   func discard(meeting id: String, model: AppModel) {

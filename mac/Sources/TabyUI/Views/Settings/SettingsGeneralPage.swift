@@ -15,10 +15,6 @@ extension SettingsView {
       .withInfo("Führt noch einmal durch Zugang, Kalender, Mitteilungen und Kurzbefehle.")
       PillToggle(title: "Start bei Anmeldung", isOn: $form.startOnLogin)
       PillToggle(title: "Auch nach Entsperren fragen", isOn: $form.askAfterUnlock)
-      FieldRow(label: "Chatverlauf behalten", info: "Ältere Nachrichten löscht Lumi automatisch, einmal am Tag.") {
-        RuhigSeg(items: [(7, "7 Tage"), (30, "30 Tage"), (90, "90 Tage"), (0, "immer")].map { (id: $0.0, title: $0.1) },
-                 selected: form.chatHistoryDays) { form.chatHistoryDays = $0 }
-      }
       VStack(alignment: .leading, spacing: 4) {
         Button {
           Task {

@@ -12,6 +12,8 @@ struct ChatView: View {
   @ObservedObject private var voice = VoiceChat.shared
   /// „Meeting zusammenfassen“: Lumi fragt hier, was Aufgaben sind (Karte unter dem Verlauf).
   @ObservedObject private var meetingChat = MeetingChatSession.shared
+  /// Verlaufsleiste: Suche, Menü, Umbenennen, Löschen (Bauplan O, Paket 5).
+  @ObservedObject private var history: ChatHistoryUI
   @State private var focusTick = 0
   @State private var showMore = false
   @FocusState private var inputFocused: Bool
@@ -21,6 +23,7 @@ struct ChatView: View {
   @Environment(\.islandIdleStill) private var idleStill
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @Environment(\.lumiHandoff) private var lumiHandoff
+  @Environment(\.tabyDetached) private var detached
   /// Nur für Snapshots: Fokusring zeigen (FocusState lässt sich dort nicht setzen).
   var previewFocus = false
 
@@ -37,11 +40,47 @@ struct ChatView: View {
   @Environment(\.tabyFillHeight) private var fillHeight
   @Environment(\.tabyContentCap) private var contentCap
 
-  init(state: AppState, controller: ChatController? = nil, previewFocus: Bool = false) {
+  /// Nur für Snapshots: Zeile, die überfahren aussieht.
+  var previewHover: String?
+  /// Nur für Snapshots: das „…“ im Kopf zeigt sich gedrückt.
+  var previewMenuButton = false
+
+  init(state: AppState, controller: ChatController? = nil, previewFocus: Bool = false, history: ChatHistoryUI? = nil,
+       previewHover: String? = nil) {
     self.state = state
     self.previewFocus = previewFocus
+    self.previewHover = previewHover
     _chat = StateObject(wrappedValue: controller ?? ChatController.shared)
+    _history = ObservedObject(wrappedValue: history ?? ChatHistoryUI.shared)
   }
+
+  // MARK: Chats (Bauplan O, Paket 5)
+
+  private var nowText: String { NowResolver.now(nowEnv) }
+  private var threads: [ChatThread] { state.chatThreads }
+  private var activeId: String { state.activeChatThreadId }
+  private var activeThread: ChatThread? { threads.first { $0.id == activeId } }
+  /// Der aktive Chat hat noch keine Zeile: er entsteht mit der ersten Nachricht.
+  private var isNewChat: Bool { activeThread == nil }
+  private var noModel: Bool { ChatLogic.modelLabel(state.settings.llmModel) == "Kein Modell" }
+  private var inline: Bool { ChatHistoryLogic.isInline(pageWidth: pageWidth, detached: detached) }
+  private var sidebarOn: Bool { state.settings.chatHistorySidebar }
+  /// Breit: Leiste neben dem Chat. Schmal: die Liste steht statt des Chats (Zurück über den Chat-Knopf).
+  private var showSidebar: Bool { sidebarOn && inline }
+  private var showListOnly: Bool { sidebarOn && !inline && history.narrowListOpen }
+  /// Gehört die laufende Anzeige (Antwort, Tipp-Punkte, Fehler) zu diesem Chat?
+  private var ownsRun: Bool { chat.owns(activeId) }
+  private var thinkingHere: Bool { chat.thinking && ownsRun }
+  /// Die Meeting-Sitzung steht nur im Chat zu ihrem Meeting; Wegwechseln lässt sie stehen („wartet auf dich“).
+  private var meetingHere: Bool { meetingChat.shows(in: activeId) }
+  private var waitingHere: [ChatController.Waiting] { chat.waiting.filter { $0.thread == activeId } }
+  /// Der Chat, in dem Lumi rechnet, während dieser wartet.
+  private var waitOther: ChatThread? {
+    if let t = ChatHistoryLogic.busyElsewhere(threads, active: activeId) { return t }
+    guard chat.thinking, !ownsRun, !waitingHere.isEmpty else { return nil }
+    return threads.first { $0.id == chat.turnThread }
+  }
+  private var chatColumnWidth: CGFloat { showSidebar && !detached ? ChatHistoryLogic.chatWidth(pageWidth: pageWidth) : pageWidth }
 
   /// Beispiele im leeren Chat. Ein Tipp füllt nur das Eingabefeld und setzt den Cursor hinein; abgeschickt wird vom Nutzer.
   static let examplePrompts = [
@@ -60,35 +99,74 @@ struct ChatView: View {
   private static let meetingId = "chat-meeting"
 
   private var display: [DisplayMessage] {
-    var d = ChatLogic.display(state.messages, rows: true, running: chat.thinking, pending: state.pendingConfirmations,
+    var d = ChatLogic.display(state.messages, rows: true, running: thinkingHere, pending: state.pendingConfirmations,
                               undoLabel: state.undoLabel, undone: chat.undone)
-    if let p = chat.pendingUserText {
+    if ownsRun, let p = chat.pendingUserText {
       d.append(DisplayMessage(id: d.count, role: .user, text: p))
     }
-    if let partial = chat.partialText, !partial.isEmpty {
+    if ownsRun, let partial = chat.partialText, !partial.isEmpty {
       d.append(DisplayMessage(id: d.count, role: .assistant, text: partial))
     }
-    for n in chat.notices { d.append(DisplayMessage(id: d.count, role: .assistant, text: n, isAction: true)) }
-    if let q = chat.queued { d.append(DisplayMessage(id: d.count, role: .user, text: q, queued: true)) }
+    // Eine Nachricht, die auf Lumi in einem anderen Chat wartet, steht schon hier (der Kern schickt sie später ab).
+    for w in waitingHere { d.append(DisplayMessage(id: d.count, role: .user, text: w.text)) }
+    if ownsRun { for n in chat.notices { d.append(DisplayMessage(id: d.count, role: .assistant, text: n, isAction: true)) } }
+    if ownsRun, let q = chat.queued { d.append(DisplayMessage(id: d.count, role: .user, text: q, queued: true)) }
     return d
   }
 
   var body: some View {
+    ZStack(alignment: .topLeading) {
+      VStack(alignment: .leading, spacing: 10) {
+        header
+        if showListOnly {
+          ChatHistorySidebar(threads: threads, activeId: activeId, now: nowText, ui: history, previewHover: previewHover, full: true)
+            .frame(maxHeight: .infinity, alignment: .top)
+        } else {
+          HStack(alignment: .top, spacing: 0) {
+            if showSidebar {
+              ChatHistorySidebar(threads: threads, activeId: activeId, now: nowText, ui: history, previewHover: previewHover, height: columnHeight)
+                .frame(maxHeight: fillHeight ? .infinity : nil, alignment: .top)
+                .overlay(alignment: .trailing) { Rectangle().fill(Theme.hairline).frame(width: 1) }
+              Spacer().frame(width: ChatHistoryLogic.gap)
+            }
+            chatColumn
+              .environment(\.tabyPageWidth, chatColumnWidth)
+          }
+        }
+      }
+      overlays
+    }
+    .coordinateSpace(name: "chatRoot")
+    .animation(Theme.spring, value: showSidebar)
+    .onAppear { history.noteVisible(threads, active: activeId) }
+    .onChange(of: threads) { _, t in history.noteVisible(t, active: activeId) }
+    .onChange(of: activeId) { _, a in history.noteVisible(threads, active: a) }
+  }
+
+  /// Höhe des Chat-Bereichs unter dem Kopf (Insel: Deckel der Insel; eigenes Fenster: so viel wie da ist).
+  private var columnHeight: CGFloat? { fillHeight ? nil : max(200, contentCap - 2 * Theme.pad - 48) }
+
+  private var chatColumn: some View {
     VStack(alignment: .leading, spacing: 10) {
-      header
-      history
+      history_
       if let label = model.undoBannerLabel, ViewSupportLogic.undoVisible(label) {
         UndoBanner(label: label).transition(.opacity)
       }
       if let pending = model.state?.pendingConfirmations, !pending.isEmpty {
         ConfirmationCards(pending: pending)
       }
-      if chat.consentRetry != nil { consentCard }
+      if chat.consentRetry != nil, ownsRun { consentCard }
       if state.settings.localOnly && !state.appleIntelligenceAvailable { localOnlyCard }
       if model.droppedFiles.contains(where: ImageEncoder.isImage) { imageStrip }
       if !model.droppedFiles.isEmpty { fileCard }
       // Die Eingabepille sitzt unten auf der Seite; die Nachrichten scrollen darüber.
       if !fillHeight { Spacer(minLength: 0) }
+      if let other = waitOther {
+        ChatWaitLine(text: ChatHistoryLogic.waitLine(other),
+                     onCancelThere: chat.thinking ? { chat.cancel(model) } : nil,
+                     onGo: { Task { await ChatThreadActions.switchTo(other.id, model: model) } })
+          .transition(.opacity)
+      }
       // Befehlsliste schwebt über der Eingabe statt sie aus dem sichtbaren Bereich zu schieben.
       inputRow
         .overlay(alignment: .bottomLeading) {
@@ -96,14 +174,63 @@ struct ChatView: View {
         }
         .zIndex(1)
     }
-    .frame(minHeight: fillHeight ? nil : max(240, contentCap - 2 * Theme.pad), alignment: .top)
+    .frame(minHeight: columnHeight, alignment: .top)
     .frame(maxHeight: fillHeight ? .infinity : nil, alignment: .top)
+    .frame(maxWidth: .infinity, alignment: .leading)
     .animation(Theme.spring, value: display.count)
-    .animation(Theme.spring, value: chat.thinking)
+    .animation(Theme.spring, value: thinkingHere)
     .animation(Theme.spring, value: chat.error)
     .animation(Theme.spring, value: chat.step)
     .background(alignment: .bottom) {
       ListenGlowView(listening: listeningNow, level: model.listenLevel, reduceMotion: reduceMotion, snapshot: snapshot)
+    }
+  }
+
+  // MARK: Menü und Dialoge
+
+  @ViewBuilder private var overlays: some View {
+    if let m = history.menu, let t = threads.first(where: { $0.id == m.id }) {
+      ChatScrim { history.menu = nil }.opacity(0.01)
+      ChatMenuPalette(thread: t, onPick: { pickMenu($0, t) }, onClose: { history.menu = nil })
+        .offset(x: max(0, min(m.anchor.x + 24, pageWidth - 240)), y: m.anchor.y + 2)
+        .transition(.opacity)
+    }
+    if let req = history.delete {
+      ChatScrim { history.cancelDelete() }
+      ChatDeleteDialog(text: deleteText(req), ui: history) { Task { await history.confirmDelete(model: model, chat: chat) } }
+        .padding(.horizontal, 24).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top).padding(.top, 48)
+        .transition(.opacity)
+    }
+    if let r = history.result {
+      ChatScrim { history.result = nil }
+      ChatResultDialog(result: r) { history.result = nil }
+        .padding(.horizontal, 24).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top).padding(.top, 48)
+        .transition(.opacity)
+    }
+    if let r = meetingChat.replaceRequest {
+      ChatScrim { meetingChat.keepCurrent() }
+      MeetingReplaceDialog(request: r, onKeep: { meetingChat.keepCurrent() }, onReplace: { meetingChat.confirmReplace(model: model) })
+        .padding(.horizontal, 24).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top).padding(.top, 48)
+        .transition(.opacity)
+    }
+  }
+
+  private func deleteText(_ req: ChatDeleteRequest) -> ChatHistoryLogic.DeleteText {
+    let vaultOn = !state.settings.markdownVaultPath.isEmpty
+    switch req {
+    case .one(let t): return ChatHistoryLogic.deleteText(t, backupDays: state.settings.backupRetentionDays, vaultOn: vaultOn)
+    case .all(let chats, let messages):
+      return ChatHistoryLogic.deleteAllText(count: chats, messages: messages, backupDays: state.settings.backupRetentionDays, vaultOn: vaultOn)
+    }
+  }
+
+  private func pickMenu(_ kind: ChatMenuPalette.Item.Kind, _ t: ChatThread) {
+    switch kind {
+    case .rename: history.startRename(t)
+    case .delete: history.askDelete(.one(t))
+    case .clear:
+      history.menu = nil
+      Task { await chat.clear(model) }
     }
   }
 
@@ -237,45 +364,82 @@ struct ChatView: View {
     .tabyCard()
   }
 
+  /// Kopf des Chats: Name und Zeile darunter links; rechts Abbrechen, Anhalten und die drei stillen Knöpfe (Verlauf ⌘⇧H,
+  /// Neuer Chat ⌘N, „…“ zu diesem Chat).
   private var header: some View {
     let badge = ChatLogic.connectionBadge(model: state.settings.llmModel, baseUrl: state.settings.llmBaseUrl,
                                           localOnly: state.settings.localOnly)
-    return HStack(spacing: 8) {
-      // Ruhige Meta-Zeile: Modell · Verbindung in t3, nur bei Fehler mit Warnpunkt.
-      HStack(spacing: 6) {
-        if chat.error != nil || !state.settings.hasApiKey { StatusDot(color: Theme.warn) }
+    let title = ChatHistoryLogic.headerTitle(activeThread, isNew: isNewChat)
+    let problem = chat.error != nil || !state.settings.hasApiKey
+    return HStack(alignment: .center, spacing: 8) {
+      VStack(alignment: .leading, spacing: 1) {
+        Text(title).font(.system(size: 15, weight: .semibold)).foregroundStyle(Theme.text).lineLimit(1)
+        HStack(spacing: 6) {
+          if problem { StatusDot(color: Theme.warn) }
+          Text(ChatHistoryLogic.subtitle(activeThread, isNew: isNewChat, now: nowText, noModel: noModel))
+            .font(.system(size: 12)).foregroundStyle(Theme.tertiary).lineLimit(1)
+        }
+      }
+      .help("\(ChatLogic.modelLabel(state.settings.llmModel)) · \(badge.text)")
+      .accessibilityElement(children: .combine)
+      .accessibilityLabel("\(title), Modell: \(ChatLogic.modelLabel(state.settings.llmModel)), \(badge.text)")
+      Spacer(minLength: 8)
+      // Ruhige Meta-Zeile: Modell · Verbindung in t3; bei geöffnetem Verlauf nur noch als Hinweis am Titel (Platz).
+      if !showSidebar && !showListOnly {
         Text("\(ChatLogic.modelLabel(state.settings.llmModel)) · \(badge.text)")
           .font(.system(size: 12)).foregroundStyle(Theme.tertiary).lineLimit(1)
+          .layoutPriority(-1)
       }
-      .help(state.settings.llmModel)
-      .accessibilityLabel("Modell: \(ChatLogic.modelLabel(state.settings.llmModel)), \(badge.text)")
-      Spacer()
-      if chat.thinking {
+      if thinkingHere {
         Button("Abbrechen") { chat.cancel(model) }
           .buttonStyle(PillButtonStyle(kind: .secondary, compact: true))
           .keyboardShortcut(.escape, modifiers: [])
           .transition(.opacity)
       }
       StopButton(center: model.stop)
-      Button("Verlauf leeren") { meetingChat.reset(model: model); Task { await chat.clear(model) } }
-        .buttonStyle(PillButtonStyle(kind: .link, compact: true))
-        .disabled((display.isEmpty && !meetingChat.active) || chat.thinking)
+      Button { toggleSidebar() } label: { Image(systemName: "sidebar.left") }
+        .buttonStyle(RoundIconButtonStyle(size: 28, tint: sidebarOn ? Theme.text : Theme.secondary))
+        .background(Circle().fill(sidebarOn ? Theme.surface3 : .clear))
+        .keyboardShortcut("h", modifiers: [.command, .shift])
+        .help(sidebarOn ? "Verlauf ausblenden (⌘⇧H)" : "Verlauf einblenden (⌘⇧H)")
+        .accessibilityLabel(sidebarOn ? "Verlauf ausblenden" : "Verlauf einblenden")
+      Button { Task { await ChatThreadActions.newChat(model: model) } } label: { Image(systemName: "plus") }
+        .buttonStyle(RoundIconButtonStyle(size: 28))
+        .keyboardShortcut("n", modifiers: .command)
+        .help("Neuer Chat (⌘N)")
+        .accessibilityLabel("Neuer Chat")
+      Button { if let t = activeThread { history.menu = .init(id: t.id, anchor: CGPoint(x: max(0, pageWidth - 240), y: 40)) } } label: { Image(systemName: "ellipsis") }
+        .buttonStyle(RoundIconButtonStyle(size: 28))
+        .disabled(activeThread == nil)
+        .help("Mehr zu diesem Chat")
+        .accessibilityLabel("Mehr zu diesem Chat")
     }
   }
 
-  private var history: some View {
+  /// Breit: Leiste ein/aus (gemerkt in den Einstellungen). Schmal: die Liste öffnet an Stelle des Chats.
+  private func toggleSidebar() {
+    if inline { Task { await ChatThreadActions.setSidebar(!sidebarOn, model: model) } }
+    else { history.narrowListOpen.toggle() }
+  }
+
+  private var history_: some View {
     ScrollViewReader { proxy in
       CappedScroll(maxHeight: 252) {
         VStack(alignment: .leading, spacing: 8) {
-          if display.isEmpty && !chat.thinking && !meetingChat.active {
+          if display.isEmpty && !thinkingHere && !meetingHere {
             VStack(alignment: .leading, spacing: 6) {
               // Die Figur begrüßt groß; ab der ersten Nachricht sitzt sie klein in der Eingabe.
               HStack(spacing: 12) {
-                LumiFigure(mood: chat.error != nil ? .error : .idle, size: 56, waving: !snapshot, time: snapshot ? 0 : nil)
-                Text("Woran arbeiten wir?")
+                LumiFigure(mood: chat.error != nil && ownsRun ? .error : .idle, size: 56, waving: !snapshot, time: snapshot ? 0 : nil)
+                Text(activeThread?.kind == .main || (isNewChat && threads.count <= 1) ? "Woran arbeiten wir?" : "Neuer Chat. Frag Lumi, was du willst.")
                   .font(.system(size: 17, weight: .semibold)).foregroundStyle(Theme.text)
               }
               .padding(.bottom, 4)
+              if isNewChat && threads.count > 1 {
+                Text("Der Chat erscheint im Verlauf, sobald du etwas schreibst.")
+                  .font(.system(size: 12)).foregroundStyle(Theme.secondary)
+                  .fixedSize(horizontal: false, vertical: true)
+              }
               if ChatLogic.modelLabel(state.settings.llmModel) == "Kein Modell" {
                 Text("Lumi braucht einen KI-Zugang, z. B. OpenRouter oder Apple Intelligence.")
                   .font(.system(size: 12)).foregroundStyle(Theme.secondary)
@@ -306,10 +470,10 @@ struct ChatView: View {
             bubble(m).id(m.id)
               .transition(.asymmetric(insertion: .move(edge: .bottom).combined(with: .opacity), removal: .opacity))
           }
-          if meetingChat.active {
+          if meetingHere {
             MeetingChatCard(session: meetingChat).id(Self.meetingId).transition(.opacity)
           }
-          if chat.thinking && chat.partialText == nil && !(display.last { !$0.queued }?.row.map { $0.phase == .running || $0.phase == .waiting } ?? false) {
+          if thinkingHere && waitOther == nil && chat.partialText == nil && !(display.last { !$0.queued }?.row.map { $0.phase == .running || $0.phase == .waiting } ?? false) {
             HStack(spacing: 8) {
               TypingDots()
               Text(chat.step ?? ChatStep.thinking)
@@ -318,7 +482,7 @@ struct ChatView: View {
             }
             .id("thinking").transition(.opacity)
           }
-          if let err = chat.error {
+          if let err = chat.error, ownsRun {
             errorLine(err).id("error").transition(.opacity)
           }
           Color.clear.frame(height: 1).id(Self.bottomId)
@@ -327,7 +491,8 @@ struct ChatView: View {
       }
       .defaultScrollAnchor(.bottom)
       .onChange(of: display.count) { _, _ in scrollToEnd(proxy) }
-      .onChange(of: chat.thinking) { _, _ in scrollToEnd(proxy) }
+      .onChange(of: thinkingHere) { _, _ in scrollToEnd(proxy) }
+      .onChange(of: activeId) { _, _ in scrollToEnd(proxy, animated: false) }
       // Neue Vorschlagsliste: oben anfangen zu lesen, nicht bei den Knöpfen.
       .onChange(of: meetingChat.phase) { _, _ in withAnimation(Theme.spring) { proxy.scrollTo(Self.meetingId, anchor: .top) } }
       .onChange(of: chat.partialText) { _, _ in scrollToEnd(proxy, animated: false) }
@@ -444,14 +609,14 @@ struct ChatView: View {
         Color.clear.frame(width: 32, height: 32)
           .background(GeometryReader { g in Color.clear.preference(key: LumiPillFrameKey.self, value: g.frame(in: .named("lumiIsland"))) })
       } else {
-        if !(display.isEmpty && !chat.thinking) {
-          LumiFigure(mood: chat.error != nil ? .error : chat.thinking ? .thinking : .idle, size: 32,
+        if !(display.isEmpty && !thinkingHere) {
+          LumiFigure(mood: chat.error != nil && ownsRun ? .error : thinkingHere ? .thinking : .idle, size: 32,
                      time: snapshot ? 0 : nil)
         }
       }
       ZStack(alignment: .leading) {
         if chat.input.isEmpty && !(listeningNow && !model.transcript.isEmpty) {
-          Text(model.stop.locked ? StopLogic.chatPlaceholder : chat.thinking ? "Schreib weiter – wird eingereiht"
+          Text(model.stop.locked ? StopLogic.chatPlaceholder : (thinkingHere || waitOther != nil) ? "Schreib weiter – wird eingereiht"
                : display.isEmpty ? "Frag Lumi ..." : "Weiterschreiben ...")
             .foregroundStyle(Theme.tertiary).lineLimit(1).allowsHitTesting(false)
         }

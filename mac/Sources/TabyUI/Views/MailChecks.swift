@@ -7,7 +7,7 @@ enum MailChecks {
   static let now = "2026-10-11T09:00"
 
   @MainActor static var cases: [CheckCase] {
-    logicCases + actionCases + taskFromMessageCases + ListDetailChecks.cases + MailTaskCardChecks.cases + UndoBannerChecks.cases
+    logicCases + actionCases + taskFromMessageCases + ListDetailChecks.cases + ChatHistoryChecks.cases + MailTaskCardChecks.cases + UndoBannerChecks.cases
   }
 
   // MARK: - Daraus Aufgabe (Mail und Chat)
@@ -220,7 +220,7 @@ extension MailChecks {
         view.pageHeight = 1400
         return wrap(view.tabyPage(), model)
       },
-    ] + MailTaskCardChecks.snapshots + ListDetailChecks.snapshots
+    ] + MailTaskCardChecks.snapshots + ListDetailChecks.snapshots + ChatHistoryChecks.snapshots
   }
 
   @MainActor private static func wrap<V: View>(_ v: V, _ model: AppModel) -> AnyView {

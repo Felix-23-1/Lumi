@@ -10,6 +10,7 @@ struct GlobalSearchView: View {
   @State private var query = ""
   @State private var hits: [SearchHit] = []
   @State private var files: [FileHit] = []
+  @State private var chats: [ChatThreadHit] = []
   @State private var fileNotes: [String: String] = [:]
 
   private var appleOn: Bool {
@@ -18,7 +19,7 @@ struct GlobalSearchView: View {
   }
 
   var body: some View {
-    SearchPanel(query: $query, hits: hits, files: files, appleOn: appleOn, fileNotes: fileNotes,
+    SearchPanel(query: $query, hits: hits, files: files, chats: chats, appleOn: appleOn, fileNotes: fileNotes,
                 onSummarize: summarize, onOpen: openHit, onClose: onClose, onAction: perform)
       .task(id: query) { await runSearch() }
   }
@@ -37,17 +38,22 @@ struct GlobalSearchView: View {
     case .ask(let text):
       ChatController.shared.ask(text, model)
       model.onOpenTab?(.chat)
+    case .chat(let h):
+      model.onOpenTab?(.chat)
+      Task { await ChatThreadActions.switchTo(h.threadId, model: model) }
     case .hit, .file: break
     }
   }
 
   private func runSearch() async {
     let q = query.trimmingCharacters(in: .whitespaces)
-    guard !q.isEmpty else { hits = []; files = []; return }
+    guard !q.isEmpty else { hits = []; files = []; chats = []; return }
     // Verzögerung: tippt man weiter, wird diese Aufgabe abgebrochen und nicht gesucht.
     try? await Task.sleep(nanoseconds: ViewSupportLogic.debounceNanos)
     guard !Task.isCancelled else { return }
     hits = await model.services.search(q)
+    guard !Task.isCancelled else { return }
+    chats = await model.services.chatSearchThreads(q, limit: 5)
     guard !Task.isCancelled else { return }
     files = await model.services.findFiles(q)
   }
@@ -99,7 +105,7 @@ enum PaletteLogic {
   }
 
   enum Action {
-    case page(TabyTab), newTask, focus, ask(String), hit(SearchHit), file(FileHit)
+    case page(TabyTab), newTask, focus, ask(String), hit(SearchHit), file(FileHit), chat(ChatThreadHit)
   }
 
   struct Item: Identifiable {
@@ -113,7 +119,7 @@ enum PaletteLogic {
   }
 
   static let maxHits = 8
-  static let groupOrder = ["Vorschläge", "Seiten", "Befehle", "Aufgaben", "Notizen", "Termine", "Mails", "Nachrichten", "Gedächtnis", "Dateien"]
+  static let groupOrder = ["Vorschläge", "Seiten", "Befehle", "Aufgaben", "Notizen", "Termine", "Mails", "Nachrichten", "Chats", "Gedächtnis", "Dateien"]
 
   static func words(_ q: String) -> [String] {
     q.lowercased().split(whereSeparator: \.isWhitespace).map(String.init)
@@ -163,7 +169,7 @@ enum PaletteLogic {
   }
 
   /// Leere Eingabe: Vorschläge und Seiten. Mit Text: gewertete Treffer (höchstens 8) in Gruppen, zuletzt "Lumi fragen".
-  static func items(query: String, hits: [SearchHit], files: [FileHit]) -> [Item] {
+  static func items(query: String, hits: [SearchHit], files: [FileHit], chats: [ChatThreadHit] = []) -> [Item] {
     let q = query.trimmingCharacters(in: .whitespaces)
     if q.isEmpty {
       return commands.map { var i = $0; i = Item(id: i.id, group: "Vorschläge", symbol: i.symbol, title: i.title, meta: nil, action: i.action); return i }
@@ -178,6 +184,12 @@ enum PaletteLogic {
       var i = Item(id: "hit-\(h.id)", group: c.group, symbol: c.symbol, title: c.title,
                    meta: ViewSupportLogic.searchDate(h.date) ?? h.snippet, action: .hit(h))
       i.score = (score(title: c.title, query: q) ?? 1) + (h.kind == .task ? 1 : 0)
+      all.append(i)
+    }
+    for c in chats {
+      var i = Item(id: "chat-\(c.threadId)-\(c.snippet.hashValue)", group: "Chats", symbol: "bubble.left", title: c.title,
+                   meta: c.inTitle || c.snippet.isEmpty ? ViewSupportLogic.searchDate(c.date) ?? "Chat" : c.snippet, action: .chat(c))
+      i.score = (score(title: c.title, query: q) ?? 1)
       all.append(i)
     }
     for f in files {
@@ -204,6 +216,8 @@ struct SearchPanel: View {
   let hits: [SearchHit]
   /// Dateien (Spotlight, lokal). Zusammenfassen gibt es nur mit Apple Intelligence.
   let files: [FileHit]
+  /// Treffer im Verlauf der Chats (Titel und Nachrichten).
+  var chats: [ChatThreadHit] = []
   let appleOn: Bool
   /// Zusammenfassung oder Hinweis je Dateipfad, zeigt die Zeile darunter.
   let fileNotes: [String: String]
@@ -222,7 +236,7 @@ struct SearchPanel: View {
 
   private static let rowH: CGFloat = 36, headH: CGFloat = 28
 
-  private var items: [PaletteLogic.Item] { PaletteLogic.items(query: query, hits: hits, files: files) }
+  private var items: [PaletteLogic.Item] { PaletteLogic.items(query: query, hits: hits, files: files, chats: chats) }
   private var typed: Bool { !query.trimmingCharacters(in: .whitespaces).isEmpty }
   private var noHits: Bool { typed && items.count == 1 }
 

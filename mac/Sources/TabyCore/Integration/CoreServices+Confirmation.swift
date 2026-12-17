@@ -77,7 +77,8 @@ extension CoreServices {
     let c = PendingConfirmation(id: UUID().uuidString, tool: name, summary: summary,
                                 createdAt: LocalTime.format(clock.now()), detail: Self.confirmationDetail(name, args),
                                 expiresAt: LocalTime.format(clock.now().addingTimeInterval(Self.confirmationTTL)),
-                                canRemember: Self.canRemember(name))
+                                canRemember: Self.canRemember(name),
+                                threadId: thread == ChatThreadRepository.mainId ? nil : thread)
     pending.append((c, name, args, mcpPin))
     confirmations.cardThread[c.id] = thread
     if interactive, c.canRemember, confirmations.remembered[thread]?.contains(name) == true {

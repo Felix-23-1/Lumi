@@ -102,8 +102,11 @@ struct ChatView: View {
   private static let bottomId = "chat-bottom"
   private static let meetingId = "chat-meeting"
 
+  /// Karten, die in diesem Chat entstanden sind (ohne Chat = Hauptchat).
+  private var pendingHere: [PendingConfirmation] { ConfirmationCards.visible(state.pendingConfirmations, in: activeId) }
+
   private var display: [DisplayMessage] {
-    var d = ChatLogic.display(state.messages, rows: true, running: thinkingHere, pending: state.pendingConfirmations,
+    var d = ChatLogic.display(state.messages, rows: true, running: thinkingHere, pending: pendingHere,
                               undoLabel: state.undoLabel, undone: chat.undone)
     if ownsRun, let p = chat.pendingUserText {
       d.append(DisplayMessage(id: d.count, role: .user, text: p))
@@ -156,9 +159,7 @@ struct ChatView: View {
       if let label = model.undoBannerLabel, ViewSupportLogic.undoVisible(label) {
         UndoBanner(label: label).transition(.opacity)
       }
-      if let pending = model.state?.pendingConfirmations, !pending.isEmpty {
-        ConfirmationCards(pending: pending)
-      }
+      if !pendingHere.isEmpty { ConfirmationCards(pending: pendingHere) }
       if chat.consentRetry != nil, ownsRun { consentCard }
       if state.settings.localOnly && !state.appleIntelligenceAvailable { localOnlyCard }
       if model.droppedFiles.contains(where: ImageEncoder.isImage) { imageStrip }

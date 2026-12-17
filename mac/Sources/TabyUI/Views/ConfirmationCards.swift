@@ -12,6 +12,11 @@ struct ConfirmationCards: View {
   @Environment(\.tabySnapshot) private var snapshot
   var showAllDetail = false
 
+  /// Nur die Karten des Chats, in dem sie entstanden sind (`threadId == nil` gehört dem Hauptchat).
+  static func visible(_ all: [PendingConfirmation], in thread: String) -> [PendingConfirmation] {
+    all.filter { ($0.threadId ?? ChatThreadRepository.mainId) == thread }
+  }
+
   var body: some View {
     VStack(spacing: 8) {
       ForEach(pending) { p in

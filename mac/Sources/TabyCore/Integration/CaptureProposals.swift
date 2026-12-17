@@ -20,17 +20,23 @@ public struct CaptureProposal: Equatable, Identifiable, Sendable {
   public var hint: String?
   /// Termin: Kalenderquelle zum Schreiben (nil = Standard laut Einstellungen).
   public var calendar: String?
+  /// Aufgabe: Kategorie-Kennung aus den Einstellungen (nil = keine).
+  public var category: String?
   public init(id: String, kind: CaptureKind, title: String, when: String? = nil, notes: String? = nil,
-              conflicts: [String] = [], hint: String? = nil, calendar: String? = nil) {
+              conflicts: [String] = [], hint: String? = nil, calendar: String? = nil, category: String? = nil) {
     self.id = id; self.kind = kind; self.title = title; self.when = when; self.notes = notes
-    self.conflicts = conflicts; self.hint = hint; self.calendar = calendar
+    self.conflicts = conflicts; self.hint = hint; self.calendar = calendar; self.category = category
   }
 }
 
 public struct CaptureConfirmation: Equatable, Sendable {
   public var created: [CaptureProposal]
   public var failed: [(id: String, message: String)]
-  public init(created: [CaptureProposal], failed: [(id: String, message: String)]) { self.created = created; self.failed = failed }
+  /// Angelegter Vorschlag → Aktivitäts-Kennung (`undoActivity`), soweit der Eintrag rückgängig zu machen ist.
+  public var undoIds: [String: String] = [:]
+  public init(created: [CaptureProposal], failed: [(id: String, message: String)], undoIds: [String: String] = [:]) {
+    self.created = created; self.failed = failed; self.undoIds = undoIds
+  }
   public static func == (a: Self, b: Self) -> Bool {
     a.created == b.created && a.failed.map(\.id) == b.failed.map(\.id) && a.failed.map(\.message) == b.failed.map(\.message)
   }
@@ -44,6 +50,8 @@ final class CaptureProposalState {
   var touched: Set<String> = []
   /// Zählt jedes Verwerfen/Neu-Zerlegen: eine Live-Antwort, die danach eintrifft, wird verworfen.
   var epoch = 0
+  /// Angelegter Vorschlag → Aktivitäts-Kennung des Kerns (für Rückgängig je Eintrag und „Wiederherstellen“ nur nach Rückgängig).
+  var undoLinks: [String: String] = [:]
 }
 
 /// Reine Logik: Prompt, Schema, Antwort-Prüfung, Fallback.
@@ -272,6 +280,7 @@ extension CoreServices {
         name = "add_task"
         if let w = p.when { args["due"] = .string(w) }
         if let n = p.notes { args["notes"] = .string(n) }
+        if let c = p.category { args["category"] = .string(c) }
       case .note:
         name = "add_note"
         args["content"] = .string(p.notes ?? p.title)
@@ -282,9 +291,14 @@ extension CoreServices {
         if let c = p.calendar { args["calendar"] = .string(c) }
         if !p.conflicts.isEmpty { args["allow_conflict"] = true }  // der Nutzer hat den Konflikt gesehen und gewählt
       }
+      let linksBefore = Set(timersUndo.activityLinks.keys)
       let r = await runUndoable(name, .object(args), ctx: ctx, confirmed: true, undoCreated: true)
       if r["ok"]?.boolValue == true {
         result.created.append(p)
+        if let audit = timersUndo.activityLinks.keys.first(where: { !linksBefore.contains($0) }) {
+          captureState.undoLinks[p.id] = audit
+          result.undoIds[p.id] = audit
+        }
       } else {
         result.failed.append((p.id, r["error"]?.stringValue ?? "Konnte nicht angelegt werden."))
       }

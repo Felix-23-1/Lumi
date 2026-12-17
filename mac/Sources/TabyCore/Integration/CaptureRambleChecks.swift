@@ -280,6 +280,101 @@ enum CaptureRambleChecks {
         let events = await svc.listEvents(from: "2026-10-12", to: "2026-10-20")
         try expect(!events.contains { $0.title == event.title }, "kein Termin entstanden")
       },
+
+      CheckCase("Live-Liste: zwei ähnliche Sätze bleiben zwei Zeilen (Brief an Anna / Brief an Jonas), live und final; Milch → Milch kaufen bleibt eine") {
+        try expect(!CaptureMerge.same("Brief an Anna schreiben", "Brief an Jonas schreiben"), "Anna ≠ Jonas")
+        try expect(CaptureMerge.same("Milch", "Milch kaufen"), "wachsender Satz")
+        try expect(CaptureMerge.same("mit Jonas wegen Angebot", "Jonas wegen Angebot"), "knapper formuliert")
+        let rig = try await C.rig("""
+          {"items":[{"kind":"task","title":"Brief an Anna schreiben"},{"kind":"task","title":"Brief an Jonas schreiben"}]}
+          """)
+        let svc = rig.svc
+        let one = try await live(svc, "Brief an Anna schreiben.")
+        try expectEqual(one.count, 1)
+        let two = try await live(svc, "Brief an Anna schreiben. Brief an Jonas schreiben")
+        try expectEqual(two.count, 2, "live: zwei Zeilen")
+        try expectEqual(two[0].id, one[0].id)
+        let final = try await live(svc, "Brief an Anna schreiben. Brief an Jonas schreiben", final: true)
+        try expectEqual(final.map(\.title), ["Brief an Anna schreiben", "Brief an Jonas schreiben"])
+        try expectEqual(final.map(\.id), two.map(\.id), "final: Kennungen bleiben")
+        let m = try await live(svc, "Milch", final: false)
+        let m2 = try await live(svc, "Milch kaufen", final: false)
+        try expect(m2.contains { $0.title == "Milch kaufen" } && m2.count == m.count, "Milch → Milch kaufen: dieselbe Zeile")
+      },
+
+      CheckCase("Rückgängig je Eintrag: nur dieser Eintrag; Wiederherstellen nur nach Rückgängig, nie doppelt") {
+        let rig = try await C.rig(C.json)
+        let svc = rig.svc
+        let p = try await C.proposals(svc)
+        guard case .ok(let done) = await svc.confirmCapture(ids: [p[0].id, p[2].id]) else { throw CheckFailure(message: "Bestätigen", location: "") }
+        try expectEqual(done.undoIds.count, 2)
+        // Noch angelegt: Wiederherstellen wird abgelehnt, nichts doppelt.
+        guard case .failure(let code, _) = await svc.restoreCapture(p[0]) else { throw CheckFailure(message: "STILL_CREATED erwartet", location: "") }
+        try expectEqual(code, "STILL_CREATED")
+        let c1 = try await C.counts(svc)
+        try expectEqual(c1.tasks, 1); try expectEqual(c1.notes, 1)
+        // Nur die Aufgabe zurücknehmen: die Notiz bleibt (auch wenn sie nicht oben auf dem Stapel liegt).
+        guard case .ok = await svc.undoCaptured(p[0].id) else { throw CheckFailure(message: "Rückgängig", location: "") }
+        let c2 = try await C.counts(svc)
+        try expectEqual(c2.tasks, 0); try expectEqual(c2.notes, 1)
+        guard case .failure(let again, _) = await svc.undoCaptured(p[0].id) else { throw CheckFailure(message: "ALREADY erwartet", location: "") }
+        try expectEqual(again, "ALREADY")
+        guard case .ok(let back) = await svc.restoreCapture(p[0]) else { throw CheckFailure(message: "Wiederherstellen", location: "") }
+        try expectEqual(back.created.count, 1)
+        let c3 = try await C.counts(svc)
+        try expectEqual(c3.tasks, 1)
+        // Nach dem Wiederherstellen ist er wieder „angelegt“.
+        guard case .failure(let c4, _) = await svc.restoreCapture(p[0]) else { throw CheckFailure(message: "STILL_CREATED erwartet", location: "") }
+        try expectEqual(c4, "STILL_CREATED")
+        guard case .failure(let nf, _) = await svc.undoCaptured("gibt-es-nicht") else { throw CheckFailure(message: "NOT_FOUND", location: "") }
+        try expectEqual(nf, "NOT_FOUND")
+      },
+
+      CheckCase("Zwei schnelle Änderungen (Kalender und Zeit) überschreiben sich nicht") {
+        let (rig, _, _) = try await calendarRig(C.json)
+        let svc = rig.svc
+        let p = try await C.proposals(svc)
+        let event = p[1]
+        async let cal = svc.setCaptureCalendar(event.id, calendar: "work")
+        async let time = svc.setCaptureTime(event.id, start: "2026-10-14T17:30")
+        _ = await (cal, time)
+        let now = try await live(svc, "   ")  // leerer Zwischenstand liefert den aktuellen Stand
+        let e = try expectNotNil(now.first { $0.id == event.id })
+        try expectEqual(e.calendar, "work", "Kalenderwahl bleibt")
+        try expectEqual(e.when, "2026-10-14T17:30", "Zeit bleibt")
+        try expect(e.conflicts.isEmpty, "Überschneidung zur neuen Zeit neu geprüft")
+      },
+
+      CheckCase("Kategorie: Vorschlag und Schnellerfassung setzen sie beim Anlegen (nur bekannte, nur Aufgaben), Rückgängig geht") {
+        let rig = try IntegrationRig()
+        let svc = rig.svc
+        let p = try await C.proposals(svc, "Zahnarzt anrufen. Notiz: Idee fürs Logo")
+        try expectEqual(p.map(\.kind), [.task, .note])
+        guard case .failure(let unknown, _) = await svc.setCaptureCategory(p[0].id, category: "gibt-es-nicht") else { throw CheckFailure(message: "INVALID", location: "") }
+        try expectEqual(unknown, "INVALID")
+        guard case .failure(let noTask, _) = await svc.setCaptureCategory(p[1].id, category: "arbeit") else { throw CheckFailure(message: "Notiz", location: "") }
+        try expectEqual(noTask, "INVALID")
+        guard case .ok(let set) = await svc.setCaptureCategory(p[0].id, category: "arbeit") else { throw CheckFailure(message: "Kategorie", location: "") }
+        try expectEqual(set.category, "arbeit")
+        try expectEqual(try svc.store.tasks.list().count, 0)
+        guard case .ok = await svc.confirmCapture(ids: [p[0].id]) else { throw CheckFailure(message: "Bestätigen", location: "") }
+        try expectEqual(try svc.store.tasks.list().first?.category?.rawValue, "arbeit")
+        // Direkt aus der Schnellerfassung: Datum aus dem Text, Kategorie gesetzt, ein Rückgängig-Schritt.
+        guard case .ok(let task) = await svc.addCategorizedTask(text: "Folien fertig machen Freitag", category: "privat") else {
+          throw CheckFailure(message: "addCategorizedTask", location: "")
+        }
+        try expectEqual(task.category?.rawValue, "privat")
+        try expectEqual(task.due, "2026-10-16")
+        try expectEqual(task.title, "Folien fertig machen")
+        try expectEqual(svc.currentUndoLabels().first, "Aufgabe angelegt")
+        guard case .failure(let bad, _) = await svc.addCategorizedTask(text: "x y", category: "gibt-es-nicht") else { throw CheckFailure(message: "INVALID", location: "") }
+        try expectEqual(bad, "INVALID")
+        guard case .ok = await svc.addCategorizedTask(text: "Ohne Kategorie", category: nil) else { throw CheckFailure(message: "ohne", location: "") }
+        _ = await svc.emergencyStop()
+        guard case .failure(let locked, _) = await svc.addCategorizedTask(text: "Gesperrt", category: nil) else { throw CheckFailure(message: "LOCKED", location: "") }
+        try expectEqual(locked, "LOCKED")
+        svc.releaseEmergencyStop()
+      },
     ]
   }
 }

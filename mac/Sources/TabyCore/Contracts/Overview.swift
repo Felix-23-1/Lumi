@@ -192,6 +192,12 @@ public struct TabySettings: Codable, Equatable, Sendable {
   public var cloudConsentAt: String
   /// Chatverlauf wird nach so vielen Tagen gelöscht (0 = nie).
   public var chatHistoryDays: Int
+  /// Verlaufsleiste im Chat zeigen (Zustand wird gemerkt).
+  public var chatHistorySidebar: Bool
+  /// Zielordner für gesicherte Chats, relativ zum Lumi-Ordner.
+  public var chatSaveFolder: String
+  /// Zielordner für Dokumente aus dem Chat, relativ zum Lumi-Ordner.
+  public var documentFolder: String
   /// Sicherungen und Protokoll (Datenschutz → Protokoll) älter als so viele Tage werden gelöscht (1–365, Standard 7).
   public var backupRetentionDays: Int
   public var auditRetentionDays: Int
@@ -326,7 +332,7 @@ public struct TabySettings: Codable, Equatable, Sendable {
               privateListId: String = "",
               localOnly: Bool = false,
               cloudConsentAt: String = "",
-              chatHistoryDays: Int = 30,
+              chatHistoryDays: Int = 30, chatHistorySidebar: Bool = true, chatSaveFolder: String = "Chats", documentFolder: String = "Dokumente",
               backupRetentionDays: Int = 30,
               auditRetentionDays: Int = 7,
               mcpServers: [MCPServerConfig] = [],
@@ -412,7 +418,8 @@ public struct TabySettings: Codable, Equatable, Sendable {
     self.privateListId = privateListId
     self.localOnly = localOnly
     self.cloudConsentAt = cloudConsentAt
-    self.chatHistoryDays = chatHistoryDays
+    self.chatHistoryDays = chatHistoryDays; self.chatHistorySidebar = chatHistorySidebar
+    self.chatSaveFolder = chatSaveFolder; self.documentFolder = documentFolder
     self.backupRetentionDays = backupRetentionDays
     self.auditRetentionDays = auditRetentionDays
     self.mcpServers = mcpServers
@@ -525,6 +532,9 @@ public struct SettingsPatch: Equatable, Sendable {
   public var localOnly: Bool?
   public var cloudConsentAt: String?
   public var chatHistoryDays: Int?
+  public var chatHistorySidebar: Bool?
+  public var chatSaveFolder: String?
+  public var documentFolder: String?
   public var backupRetentionDays: Int?
   public var auditRetentionDays: Int?
   public var mcpServers: [MCPServerConfig]?
@@ -611,7 +621,7 @@ public struct SettingsPatch: Equatable, Sendable {
               privateListId: String? = nil,
               localOnly: Bool? = nil,
               cloudConsentAt: String? = nil,
-              chatHistoryDays: Int? = nil,
+              chatHistoryDays: Int? = nil, chatHistorySidebar: Bool? = nil, chatSaveFolder: String? = nil, documentFolder: String? = nil,
               backupRetentionDays: Int? = nil,
               auditRetentionDays: Int? = nil,
               mcpServers: [MCPServerConfig]? = nil,
@@ -695,7 +705,8 @@ public struct SettingsPatch: Equatable, Sendable {
     self.privateListId = privateListId
     self.localOnly = localOnly
     self.cloudConsentAt = cloudConsentAt
-    self.chatHistoryDays = chatHistoryDays
+    self.chatHistoryDays = chatHistoryDays; self.chatHistorySidebar = chatHistorySidebar
+    self.chatSaveFolder = chatSaveFolder; self.documentFolder = documentFolder
     self.backupRetentionDays = backupRetentionDays
     self.auditRetentionDays = auditRetentionDays
     self.mcpServers = mcpServers

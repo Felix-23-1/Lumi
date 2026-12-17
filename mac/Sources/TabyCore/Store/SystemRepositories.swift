@@ -552,6 +552,9 @@ public final class SettingsRepository: @unchecked Sendable {
     if let v = s["localOnly"]?.boolValue { out.localOnly = v }
     if let v = s["cloudConsentAt"]?.stringValue { out.cloudConsentAt = v }
     if let v = s["chatHistoryDays"]?.numberValue { out.chatHistoryDays = Int(v) }
+    if let v = s["chatHistorySidebar"]?.boolValue { out.chatHistorySidebar = v }
+    if let v = s["chatSaveFolder"]?.stringValue { out.chatSaveFolder = v }
+    if let v = s["documentFolder"]?.stringValue { out.documentFolder = v }
     if let v = s["backupRetentionDays"]?.numberValue { out.backupRetentionDays = Int(v) }
     if let v = s["auditRetentionDays"]?.numberValue { out.auditRetentionDays = Int(v) }
     if let v = s["mcpServers"], let data = v.jsonString().data(using: .utf8),
@@ -709,6 +712,9 @@ public final class SettingsRepository: @unchecked Sendable {
     if let v = patch.localOnly { pairs.append(("localOnly", .bool(v))) }
     if let v = patch.cloudConsentAt { pairs.append(("cloudConsentAt", .string(v))) }
     if let v = patch.chatHistoryDays { pairs.append(("chatHistoryDays", .number(Double(v)))) }
+    if let v = patch.chatHistorySidebar { pairs.append(("chatHistorySidebar", .bool(v))) }
+    if let v = patch.chatSaveFolder, MarkdownVault.isSafeFolder(v) { pairs.append(("chatSaveFolder", .string(v))) }
+    if let v = patch.documentFolder, MarkdownVault.isSafeFolder(v) { pairs.append(("documentFolder", .string(v))) }
     if let v = patch.backupRetentionDays { pairs.append(("backupRetentionDays", .number(Double(min(max(v, 1), 365))))) }
     if let v = patch.auditRetentionDays { pairs.append(("auditRetentionDays", .number(Double(min(max(v, 1), 365))))) }
     if let v = patch.mcpServers, let old = try? stored()["mcpServers"],

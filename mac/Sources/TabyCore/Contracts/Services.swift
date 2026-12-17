@@ -17,6 +17,12 @@ public struct AppState: Equatable, Sendable {
   public var dayStartPrompt: Bool
   /// Chatverlauf, auch Ergebnisse geplanter Aufträge (Szenario D).
   public var messages: [ChatMessage]
+  /// Alle Chats, neueste zuerst; `main` ist immer dabei (Bauplan O).
+  public var chatThreads: [ChatThread] = []
+  /// Der Chat, dessen Nachrichten in `messages` stehen.
+  public var activeChatThreadId: String = "main"
+  /// Dokumente des aktiven Chats.
+  public var chatDocuments: [ChatDocument] = []
   /// Modell-Verbrauch und Limits (Paket 1).
   public var usage: UsageSummary
   /// Vom Modell angefragte Lösch-Aktionen, die der Nutzer erst bestätigen muss.
@@ -427,6 +433,23 @@ public protocol TabyServices: AnyObject {
   /// startet dafür den Fokus. Liefert die gewählte Aufgabe und den Grund.
   func whatNow() async -> ToolResult<WhatNowPick>
   func chatClear() async
+  // Mehrere Chats, Löschen, Sichern, Dokumente (Bauplan O, docs/design-team/O-chat-verlauf-dokumente-bauplan.md).
+  /// Nur Zustand: die nächste Nachricht eröffnet einen neuen Chat.
+  func chatNewThread() async
+  func chatSwitch(_ id: String) async -> ToolResult<Empty>
+  func chatRename(_ id: String, title: String) async -> ToolResult<ChatThread>
+  /// Löscht für immer (Nachrichten, Dokumente, Gesprächs-Abschnitte im Vault). `main`: Fehler „MAIN“ → `chatClear`.
+  func chatDelete(_ id: String) async -> ToolResult<ChatDeleteReport>
+  func chatDeleteAll() async -> ToolResult<ChatDeleteReport>
+  func chatSearchThreads(_ query: String, limit: Int) async -> [ChatThreadHit]
+  func chatMarkdown(_ id: String, includeTools: Bool) async -> ToolResult<String>
+  /// Sichert den Chat als Markdown-Notiz in einen freigegebenen Vault-Ordner (relativer Pfad); nur auf Klick, nie durch ein Werkzeug.
+  func chatSaveToVault(_ id: String, folder: String, fileName: String, includeTools: Bool,
+                       deleteAfter: Bool, onConflict: WriteConflict) async -> ToolResult<FileHit>
+  func vaultFolderChoices() async -> [VaultFolderChoice]
+  func saveDocumentToNotes(_ id: String, onConflict: WriteConflict) async -> ToolResult<Note>
+  func saveDocumentToVault(_ id: String, folder: String?, onConflict: WriteConflict) async -> ToolResult<FileHit>
+  func documentMarkdown(_ id: String) async -> ToolResult<String>
   /// Schnellerfassung: freier Gedanke → das Modell legt Aufgabe, Notiz oder
   /// Termin an (über dieselben Werkzeuge). Wirft `LlmError` wie `chatSend`.
   func quickCapture(_ text: String) async throws -> [ChatMessage]
@@ -1087,6 +1110,21 @@ public struct ActivityEntry: Codable, Equatable, Identifiable, Sendable {
 }
 
 public extension TabyServices {
+  func chatNewThread() async {}
+  func chatSwitch(_ id: String) async -> ToolResult<Empty> { .failure(code: "NOT_SUPPORTED", error: "Hier nicht verfügbar.") }
+  func chatRename(_ id: String, title: String) async -> ToolResult<ChatThread> { .failure(code: "NOT_SUPPORTED", error: "Hier nicht verfügbar.") }
+  func chatDelete(_ id: String) async -> ToolResult<ChatDeleteReport> { .failure(code: "NOT_SUPPORTED", error: "Hier nicht verfügbar.") }
+  func chatDeleteAll() async -> ToolResult<ChatDeleteReport> { .failure(code: "NOT_SUPPORTED", error: "Hier nicht verfügbar.") }
+  func chatSearchThreads(_ query: String, limit: Int) async -> [ChatThreadHit] { [] }
+  func chatMarkdown(_ id: String, includeTools: Bool) async -> ToolResult<String> { .failure(code: "NOT_SUPPORTED", error: "Hier nicht verfügbar.") }
+  func chatSaveToVault(_ id: String, folder: String, fileName: String, includeTools: Bool,
+                       deleteAfter: Bool, onConflict: WriteConflict) async -> ToolResult<FileHit> {
+    .failure(code: "NOT_SUPPORTED", error: "Hier nicht verfügbar.")
+  }
+  func vaultFolderChoices() async -> [VaultFolderChoice] { [] }
+  func saveDocumentToNotes(_ id: String, onConflict: WriteConflict) async -> ToolResult<Note> { .failure(code: "NOT_SUPPORTED", error: "Hier nicht verfügbar.") }
+  func saveDocumentToVault(_ id: String, folder: String?, onConflict: WriteConflict) async -> ToolResult<FileHit> { .failure(code: "NOT_SUPPORTED", error: "Hier nicht verfügbar.") }
+  func documentMarkdown(_ id: String) async -> ToolResult<String> { .failure(code: "NOT_SUPPORTED", error: "Hier nicht verfügbar.") }
   func listJobFires(jobId: String, limit: Int) async -> [JobFire] { [] }
   func setJobEnabled(_ id: String, _ enabled: Bool) async -> ToolResult<Job> {
     .failure(code: "NOT_SUPPORTED", error: "Hier nicht verfügbar.")

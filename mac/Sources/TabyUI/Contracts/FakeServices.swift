@@ -194,6 +194,9 @@ public final class FakeServices: TabyServices {
     if let v = patch.localOnly { s.localOnly = v }
     if let v = patch.cloudConsentAt { s.cloudConsentAt = v }
     if let v = patch.chatHistoryDays { s.chatHistoryDays = v }
+    if let v = patch.chatHistorySidebar { s.chatHistorySidebar = v }
+    if let v = patch.chatSaveFolder { s.chatSaveFolder = v }
+    if let v = patch.documentFolder { s.documentFolder = v }
     if let v = patch.backupRetentionDays { s.backupRetentionDays = v }
     if let v = patch.auditRetentionDays { s.auditRetentionDays = v }
     if let v = patch.mcpServers { s.mcpServers = v }

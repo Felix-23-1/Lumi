@@ -366,6 +366,11 @@ public enum Migrations {
         thread_id TEXT PRIMARY KEY, meeting_key TEXT NOT NULL, phase TEXT NOT NULL, proposals TEXT NOT NULL, updated_at TEXT NOT NULL);
       CREATE INDEX meeting_chat_state_key ON meeting_chat_state (meeting_key);
       """),
+    // Erinnerungen: der Planer fragt je Takt nach (Quelle, Referenz) und nach offenen; ohne Index las jede Abfrage die ganze Tabelle.
+    Migration(version: 40, sql: """
+      CREATE INDEX IF NOT EXISTS reminders_source ON reminders (source, source_ref);
+      CREATE INDEX IF NOT EXISTS reminders_open ON reminders (fired_at, due_at);
+      """),
   ]
 
   /// Wendet alle noch fehlenden Migrationen an (je Migration eine Transaktion).

@@ -78,7 +78,7 @@ public enum ReminderSync {
     let wantedKeys = Set(wanted.map { reminderId($0.source, $0.sourceRef) })
     let lead = max(0, eventLeadMinutes)
     var ids: [String] = []
-    for r in try store.listAll() where r.firedAt == nil && r.acknowledgedAt == nil {
+    for r in try store.listPending() {
       guard r.source == .task || r.source == .event else { continue }
       if wantedKeys.contains(reminderId(r.source, r.sourceRef)) { continue }
       if r.source == .event {

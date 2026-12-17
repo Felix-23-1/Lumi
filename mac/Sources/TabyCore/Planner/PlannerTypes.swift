@@ -11,9 +11,15 @@ public protocol PlannerReminderStore: AnyObject {
   /// Legt an oder ersetzt (Schlüssel: `reminder.id`).
   func upsert(_ reminder: Reminder) throws
   func listAll() throws -> [Reminder]
+  /// Weder ausgelöst noch bestätigt, in der Reihenfolge von `listAll`. Der Speicher darf das ohne die Historie beantworten.
+  func listPending() throws -> [Reminder]
   func markFired(_ id: String, firedAt: String) throws
   /// Setzt `acknowledgedAt` nur, wo es noch nil ist.
   func acknowledge(_ ids: [String], acknowledgedAt: String) throws
+}
+
+extension PlannerReminderStore {
+  public func listPending() throws -> [Reminder] { try listAll().filter { $0.firedAt == nil && $0.acknowledgedAt == nil } }
 }
 
 /// Auftrags-Läufe (`job_runs`).

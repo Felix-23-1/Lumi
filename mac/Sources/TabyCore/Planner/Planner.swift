@@ -207,7 +207,8 @@ public actor Planner {
   private func checkReminders(_ now: Date) throws -> (fired: [Reminder], missed: [Reminder]) {
     // Aufgaben, die seit dem letzten Abgleich nicht mehr offen sind, weder auslösen noch als
     // "verpasst" zeigen (der nächste Abgleich zieht ihre Erinnerungen zurück).
-    let candidates = try reminders.listAll().filter { r in
+    // Nur Offenes kann auslösen oder verpasst sein: die wachsende Historie (ausgelöst/bestätigt) wird nicht mehr gelesen.
+    let candidates = try reminders.listPending().filter { r in
       guard r.source == .task, let open = openTaskRefs else { return true }
       return open.contains(r.sourceRef)
     }

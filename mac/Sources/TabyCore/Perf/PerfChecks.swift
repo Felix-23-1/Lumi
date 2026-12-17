@@ -105,6 +105,48 @@ enum PerfChecks {
   ] }
 }
 
+// MARK: - Datenbank-Hygiene (Paket P5)
+
+extension PerfChecks {
+  static func plan(_ db: Database, _ sql: String, _ params: [SQLValue] = []) throws -> String {
+    try db.query("EXPLAIN QUERY PLAN " + sql, params).map { $0.text("detail") }.joined(separator: " | ")
+  }
+
+  @MainActor static var reminderCases: [CheckCase] { [
+    CheckCase("Perf: heiße Erinnerungs-Abfragen nutzen einen Index (kein SCAN reminders)") {
+      let store = try Store.inMemory(clock: ControllableClock("2026-12-16T09:00"))
+      try expect(try store.db.appliedMigrations().contains(40), "Migration 40 angewendet")
+      let queries: [(String, String, [SQLValue])] = [
+        ("find", "SELECT * FROM reminders WHERE source = ? AND source_ref = ?", [.text("task"), .text("x")]),
+        ("listPending", "SELECT * FROM reminders WHERE fired_at IS NULL AND acknowledged_at IS NULL ORDER BY due_at, rowid", []),
+        ("listOpen", "SELECT * FROM reminders WHERE fired_at IS NULL ORDER BY due_at, rowid", []),
+        ("listMissed", "SELECT * FROM reminders WHERE fired_at IS NULL AND acknowledged_at IS NULL AND due_at < ? ORDER BY due_at, rowid", [.text("2026-12-16T09:00")]),
+      ]
+      for (name, sql, params) in queries {
+        let p = try plan(store.db, sql, params)
+        try expect(!p.contains("SCAN reminders"), "\(name): \(p)")
+        try expect(p.contains("USING INDEX"), "\(name) ohne Index: \(p)")
+      }
+    },
+    CheckCase("Perf: listPending liefert genau die offenen Erinnerungen (wie listAll gefiltert), auch bei langer Historie") {
+      let store = try Store.inMemory(clock: ControllableClock("2026-12-16T09:00"))
+      for i in 0..<300 {
+        let r = try store.reminders.add(source: .task, sourceRef: "t\(i)", dueAt: "2026-12-\(String(format: "%02d", 1 + i % 28))T10:00")
+        if i % 3 == 0 { try store.reminders.markFired(r.id, at: "2026-12-16T09:00") }
+        if i % 5 == 0 { try store.reminders.acknowledge([r.id], at: "2026-12-16T09:01") }
+      }
+      let all = try store.reminders.listAll().filter { $0.firedAt == nil && $0.acknowledgedAt == nil }
+      let pending = try store.reminders.listPending()
+      try expect(!pending.isEmpty && pending.count < 300, "gemischter Bestand")
+      try expectEqual(pending, all, "gleiche Zeilen in gleicher Reihenfolge")
+      // Der Standard für Speicher ohne eigene Abfrage (In-Memory) liefert dasselbe.
+      let memory = InMemoryPlannerReminderStore()
+      for r in try store.reminders.listAll() { try memory.upsert(r) }
+      try expectEqual(try memory.listPending(), all)
+    },
+  ] }
+}
+
 // MARK: - Vault-Index (Paket P2)
 
 extension PerfChecks {

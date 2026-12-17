@@ -82,7 +82,7 @@ enum AgentLoopChecks {
                        memories: memories)
   }
 
-  @MainActor static var suite: CheckSuite { CheckSuite("AgentLoop", baseCases + ToolCallHygieneChecks.cases + ConfirmationStepChecks.cases + ContextBudgetChecks.cases + PerfChecks.cases) }
+  @MainActor static var suite: CheckSuite { CheckSuite("AgentLoop", baseCases + ToolCallHygieneChecks.cases + ConfirmationStepChecks.cases + ContextBudgetChecks.cases + PerfChecks.cases + PerfChecks.reminderCases) }
 
   static let baseCases: [CheckCase] = [
     CheckCase("Statussatz: Werkzeugname wird zu einem deutschen Satz, Erweiterungen vor Stichworten") {

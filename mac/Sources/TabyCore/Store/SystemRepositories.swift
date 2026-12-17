@@ -53,6 +53,11 @@ public final class RemindersRepository: @unchecked Sendable {
     return r
   }
 
+  /// Weder ausgelöst noch bestätigt (alles, was der Planer noch auslösen, zurückziehen oder als verpasst zeigen kann).
+  public func listPending() throws -> [Reminder] {
+    try db.query("SELECT * FROM reminders WHERE fired_at IS NULL AND acknowledged_at IS NULL ORDER BY due_at, rowid").map(toReminder)
+  }
+
   /// Noch nicht ausgelöste Erinnerungen.
   public func listOpen() throws -> [Reminder] {
     try db.query("SELECT * FROM reminders WHERE fired_at IS NULL ORDER BY due_at, rowid").map(toReminder)

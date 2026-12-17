@@ -587,6 +587,7 @@ final class StoreReminderAdapter: PlannerReminderStore {
   }
   func upsert(_ reminder: Reminder) throws { try repo.upsert(reminder) }
   func listAll() throws -> [Reminder] { try repo.listAll() }
+  func listPending() throws -> [Reminder] { try repo.listPending() }
   func markFired(_ id: String, firedAt: String) throws { try repo.markFired(id, at: firedAt) }
   func acknowledge(_ ids: [String], acknowledgedAt: String) throws { try repo.acknowledge(ids, at: acknowledgedAt) }
 }

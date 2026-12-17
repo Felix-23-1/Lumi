@@ -37,28 +37,6 @@ Vorlesen
 Der Vorlesen-Knopf liest die Termine der nächsten Zeit und die offenen Aufgaben vor, auch wenn „Lumi spricht“ ausgeschaltet ist. Wie weit voraus, stellst du unter Stimme & Persönlichkeit ein.
 
 
-Chat und Sprache
-----------------
-
-Mit Lumi schreiben
-Schreib im Chat, was du brauchst: „Erinnere mich morgen um 8 an den Wochenplan.“ Lumi führt Aktionen mit Werkzeugen aus und bestätigt knapp. Das Eingabefeld wächst mit dem Text bis zu sechs Zeilen. Oben im Chat wählst du das Modell.
-
-Befehle und Gedächtnis
-Ein „/“ am Anfang zeigt die Befehle (Skills). „/recherche“ öffnet den Recherche-Agenten. „Merk dir …“ speichert etwas für später; Lumi fragt vorher kurz nach. Gemerkte Dinge siehst und löschst du unter Stimme & Persönlichkeit.
-
-Dateien ablegen
-Zieh eine Datei auf die Notch. Lumi öffnet den Chat und schaut sie sich an.
-
-Diktat
-Das Mikrofon neben dem Eingabefeld schreibt, was du sagst, ins Feld. Abgeschickt wird erst mit Senden.
-
-Sprachgespräch
-Der Knopf mit den Schallwellen neben dem Mikrofon startet ein Gespräch: Lumi hört zu, schickt nach etwa anderthalb Sekunden Pause ab, antwortet laut und hört dann wieder zu. „Stopp“, „Ende“, „Tschüss“, „Danke, das war’s“ oder „Gespräch beenden“ beendet es. Wie Lumi dabei redet, legst du unter Einstellungen → Stimme & Persönlichkeit im Feld „Gesprächsstil im Sprachgespräch“ fest. Der Standard: kurze gesprochene Sätze, bei Unklarheit eine Rückfrage.
-
-Wie Lumi redet
-Unter Stimme & Persönlichkeit wählst du die Persönlichkeit (Direkt, Ruhig, Coach, Locker) und schreibst eigene Anweisungen für den Chat, zum Beispiel „Antworte kurz. Ich arbeite von 9 bis 17 Uhr.“
-
-
 Aufgaben
 --------
 
@@ -102,6 +80,34 @@ Beim Anlegen und Verschieben prüft Lumi im Programm, ob sich Termine überschne
 
 Meeting-Begleiter
 Vor Terminen bereitet Lumi eine Agenda vor, danach kannst du Stichpunkte festhalten. Vorlauf und Schalter stehen unter Tagesablauf.
+
+Meeting zusammenfassen
+Nach dem Termin schaltet „Meeting zusammenfassen“ auf der Karte in den Chat. Lumi schlägt deine Aufgaben aus der Mitschrift vor, mit Zitat, Zeit und Datum; Aufgaben anderer stehen nur als Hinweis. Angelegt wird erst nach „Aufgaben anlegen“. Solange die Liste offen ist, kannst du frei tippen („Aufgabe 2 heißt eigentlich …“, „die dritte ist nicht meine“, „füge hinzu: Raum buchen“): Lumi ändert die Liste, Datum und Konflikte rechnet das Programm. Ohne Modell hilft „Ändern“ an der Zeile. „Später zusammenfassen“ lässt die Karte stehen; sie verschwindet erst, wenn Liste und Zusammenfassung erledigt sind. Unter Tagesablauf stellst du ein, nach wie vielen Minuten Lumi an offene Meeting-Notizen erinnert (höchstens zweimal, 0 = nie), und legst den Entwurf der Zusammenfassung fest.
+
+
+Chat und Sprache
+----------------
+
+Mit Lumi schreiben
+Schreib im Chat, was du brauchst: „Erinnere mich morgen um 8 an den Wochenplan.“ Lumi führt Aktionen mit Werkzeugen aus und bestätigt knapp. Das Eingabefeld wächst mit dem Text bis zu sechs Zeilen. Oben im Chat wählst du das Modell.
+
+Befehle und Gedächtnis
+Ein „/“ am Anfang zeigt die Befehle (Skills). „/recherche“ öffnet den Recherche-Agenten. „Merk dir …“ speichert etwas für später; Lumi fragt vorher kurz nach. Gemerkte Dinge siehst und löschst du unter Stimme & Persönlichkeit.
+
+Dateien ablegen
+Zieh eine Datei auf die Notch. Lumi öffnet den Chat und schaut sie sich an.
+
+Diktat
+Das Mikrofon neben dem Eingabefeld schreibt, was du sagst, ins Feld. Abgeschickt wird erst mit Senden.
+
+Sprachgespräch
+Der Knopf mit den Schallwellen neben dem Mikrofon startet ein Gespräch: Lumi hört zu, schickt nach etwa anderthalb Sekunden Pause ab, antwortet laut und hört dann wieder zu. „Stopp“, „Ende“, „Tschüss“, „Danke, das war’s“ oder „Gespräch beenden“ beendet es. Wie Lumi dabei redet, legst du unter Einstellungen → Stimme & Persönlichkeit im Feld „Gesprächsstil im Sprachgespräch“ fest. Der Standard: kurze gesprochene Sätze, bei Unklarheit eine Rückfrage.
+
+Echo-Schutz im Sprachgespräch
+Lumi hört sich nicht selbst zu: Während Lumi spricht und knapp eine Sekunde danach wird nichts aus dem Mikrofon als Eingabe gesendet, und Text, der Lumis eigenem Satz gleicht, wird verworfen. „Ja“ oder „Nein“ auf eine Rückfrage gilt nur, wenn Lumi gerade schweigt. Zwischenrufe gehen weiter: ein Satz von mindestens drei Wörtern oder ein Haltewort wie „Stopp“, „Halt“ oder „Warte“ unterbricht Lumi. Mit Kopfhörern funktioniert alles wie sonst. Zusätzlich schaltet Lumi die Echo-Unterdrückung des Mac ein; geht das nicht, hört Lumi wie gewohnt zu.
+
+Wie Lumi redet
+Unter Stimme & Persönlichkeit wählst du die Persönlichkeit (Direkt, Ruhig, Coach, Locker) und schreibst eigene Anweisungen für den Chat, zum Beispiel „Antworte kurz. Ich arbeite von 9 bis 17 Uhr.“
 
 
 Mail und Nachrichten

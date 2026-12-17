@@ -1,0 +1,20 @@
+// Handbuch, Gruppe „Mehr“: Inhalte; zusammengesetzt in `HandbookContent.chapters` (Handbook.swift).
+extension HandbookContent {
+  static let mehr: [HandbookChapter] = [
+    HandbookChapter(id: "netzwerk", title: "Netzwerk und Laufwerke", symbol: "network", sections: [
+      HandbookSection(heading: "Laufwerke", body: "Im Reiter Netzwerk zeigt der Bereich Laufwerke die verbundenen Netzlaufwerke. Verbinden kannst du sie unter Einstellungen → Verbindungen → „+ Netzlaufwerk“ (Adresse wie smb://nas.local/Dokumente, Benutzer, Passwort nur im Schlüsselbund, auf Wunsch beim Start automatisch) oder im Finder mit ⌘K. Du kannst Ordner öffnen, zurückgehen, Dateien öffnen und mit dem Stern Ordner als Schnellzugriff merken."),
+      HandbookSection(heading: "Suchen", body: "Das Suchfeld sucht nach Dateinamen im ganzen Laufwerk, höchstens 30 Treffer und 10 Sekunden. Den Inhalt durchsucht Lumi nicht, weil macOS Netzlaufwerke nicht indiziert."),
+      HandbookSection(heading: "Alles lokal", body: "Lumi liest Laufwerke nur auf deinem Mac und nur innerhalb verbundener Netzlaufwerke. Nichts geht an ein Modell. „Zusammenfassen“ gibt es für Textdateien, Markdown, RTF, PDF und Word nur mit Apple Intelligence als aktivem Modell."),
+      HandbookSection(heading: "Werkzeuge", body: "Der Bereich Werkzeuge hat Ping, Port-Prüfung, DNS, Geschwindigkeit und den Wächter für neue Geräte. Einschalten unter Einstellungen → Netzwerk."),
+    ]),
+    HandbookChapter(id: "mehr", title: "Weitere Funktionen", symbol: "puzzlepiece.extension", sections: [
+      HandbookSection(heading: "Musik", body: "Der Reiter Musik zeigt, was läuft, mit Liedtext und Effekt. Spotify verbindest du unter Einstellungen → Musik."),
+      HandbookSection(heading: "Mods", body: "Mods erweitern Lumi um eigene Kurzbefehle und Automationen. Jeder Mod, den das Modell aufruft, braucht deine Bestätigung."),
+      HandbookSection(heading: "Agenten", body: "Der Reiter Agenten zeigt Freigabe-Anfragen von Claude Code. Lumi nimmt sie über einen Hook entgegen; du erlaubst oder lehnst ab."),
+      HandbookSection(heading: "Agent starten (Harness)", body: "Agenten arbeiten nur im Ordner „Lumi Agenten“ in deinem Benutzerordner; Lumi legt ihn beim ersten Start an. Im Reiter Agenten wählst du ein Projekt darin (oder legst mit „Projektordner anlegen“ eins an), schreibst den Auftrag und startest einen Lauf von Claude Code (dafür muss der Befehl „claude“ auf deinem Mac installiert sein). Lumi zeigt den Lauf als Karte mit Figur, den letzten Schritten und am Ende dem Ergebnis; „Stopp“ beendet ihn. Freigaben für Aktionen fragt Claude Code wie gewohnt im Agenten-Reiter bei dir ab, sobald die Verbindung eingerichtet ist („Einrichten“); Lumi schaltet diese Rückfragen nie ab. Es laufen höchstens zwei Agenten gleichzeitig, ein Lauf endet nach 30 Minuten. Ordner außerhalb von „Lumi Agenten“ lehnt Lumi ab, auch über Verknüpfungen. Auftrag und Ordner gehen nur an dein Claude Code, nicht an ein Modell von Lumi."),
+      HandbookSection(heading: "Die Agenten im Überblick", body: "Jeder Agent hat eine eigene Form und Farbe: Recherche (lange Pille, violett), Code (Quadrat mit abgeschnittener Ecke, bernstein), Mail (Haus, türkis), Aufgaben (Kreis, grün) und ein allgemeiner Agent. Der Zustand steckt in den Augen: ruhig, arbeitet, wartet, fertig, Fehler. Wartet ein Agent auf dich, erscheint er unten im Dock; ein Klick öffnet seinen Reiter."),
+      HandbookSection(heading: "MCP für andere KI-Programme", body: "Das Programm lumi-mcp macht Lumis Werkzeuge für Claude Code und Hermes nutzbar. Der Pfad und fertige Zeilen zum Kopieren stehen unter Einstellungen → Export & Schnittstellen, zum Beispiel: claude mcp add lumi -- \"/Applications/Lumi.app/Contents/MacOS/lumi-mcp\". Lumi muss dafür laufen."),
+      HandbookSection(heading: "Recherche-Agent", body: "Control+Option+R oder „/recherche“ im Chat: Lumi zerlegt eine vage Frage, fragt kurz nach, recherchiert im Netz und legt eine Notiz an (machbar ja/nein/teilweise, Optionen mit Aufwand, Risiken, offene Fragen, Quellen). Mit Kostenbudget, Rundenlimit und Warnung vor Personendaten."),
+    ]),
+  ]
+}

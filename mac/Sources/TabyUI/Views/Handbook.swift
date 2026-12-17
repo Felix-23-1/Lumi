@@ -1,11 +1,27 @@
 // Handbuch: Kapitel zum Nachlesen, erreichbar über das Menü des Lumi-Symbols in der Menüleiste („Handbuch…“).
-// Der Inhalt steht hier einmal; docs/HANDBUCH.txt (liegt in der DMG als „Handbuch.txt“) wird daraus erzeugt
-// (`TabyChecks --write-handbook docs/HANDBUCH.txt`), ein Check hält beides gleich.
+// Hier stehen Modell, Suche und Text; die Inhalte liegen je Themengruppe in HandbookContent+<Gruppe>.swift.
+// docs/HANDBUCH.txt (liegt in der DMG als „Handbuch.txt“) wird daraus erzeugt
+// (`TabyChecks --write-handbook docs/HANDBUCH.txt`), ein Check hält beides gleich. HandbookCoverage prüft,
+// dass jeder Reiter, jede Einstellungsseite, jedes Einstellungsfeld und jedes Chat-Werkzeug beschrieben ist.
 import SwiftUI
 
 public struct HandbookSection: Equatable, Sendable {
+  /// Kennung für Anker und „Siehe auch“; ohne Angabe aus der Überschrift gebildet. Eindeutig im ganzen Handbuch.
+  public let id: String
   public let heading: String
   public let body: String
+  /// Suchbegriffe: Synonyme, englische Namen, exakte Einstellungs- und Werkzeugnamen (z. B. `voiceEnabled`, `add_task`).
+  public let keywords: [String]
+  /// Kennungen anderer Abschnitte („Siehe auch“).
+  public let related: [String]
+
+  public init(id: String? = nil, heading: String, body: String, keywords: [String] = [], related: [String] = []) {
+    self.id = id ?? HandbookContent.slug(heading)
+    self.heading = heading
+    self.body = body
+    self.keywords = keywords
+    self.related = related
+  }
 }
 
 public struct HandbookChapter: Equatable, Identifiable, Sendable {
@@ -15,108 +31,106 @@ public struct HandbookChapter: Equatable, Identifiable, Sendable {
   public let sections: [HandbookSection]
 }
 
-public enum HandbookContent {
-  public static let chapters: [HandbookChapter] = [
-    HandbookChapter(id: "start", title: "Erste Schritte", symbol: "sparkles", sections: [
-      HandbookSection(heading: "Was Lumi ist", body: "Lumi ist dein Assistent in der Notch deines Macs. Er verwaltet Aufgaben, Notizen, Termine, Mail und Nachrichten, hört dir zu und antwortet. Wichtiges wie die Konflikt-Prüfung bei Terminen, Erinnerungen, Tagesstart und Planung macht Lumi selbst im Programm; das Modell formuliert nur und bedient die Werkzeuge."),
-      HandbookSection(heading: "Öffnen und schließen", body: "Fahr mit der Maus an die Notch: Lumi zeigt kurz, was ansteht. Ein Klick öffnet ihn, Esc schließt ihn wieder. Mit Control+Option+Leertaste blendest du Lumi von überall ein und aus."),
-      HandbookSection(heading: "Reiter", body: "Oben stehen die Reiter, zum Beispiel Heute, Chat, Aufgaben, Notizen, Kalender, Mail und Netzwerk. Mit ⌘1 bis ⌘9 wählst du die sichtbaren Reiter. Was nicht mehr in die Leiste passt oder ausgeblendet ist, liegt im Menü „…“; dort ordnest du die Reiter auch neu an („Reiter anordnen …“). Mail, Nachrichten und Notion erscheinen erst, wenn du sie in den Einstellungen einschaltest."),
-      HandbookSection(heading: "Das Dock links", body: "Links steht das Dock mit Lumi, dem Titel des Reiters und den Knöpfen. Die Lupe sucht in Aufgaben, Notizen, Terminen, Mails, Chats und Dateien. Der Pin öffnet den Reiter in einem eigenen Fenster, das oben bleibt. „Fenster“ und „Vergrößern“ geben dem Reiter mehr Platz. Unten im Dock erscheinen kleine Agenten, wenn einer auf dich wartet oder arbeitet."),
-      HandbookSection(heading: "Zwei Reiter nebeneinander", body: "Der Griff mit dem Plus am rechten Rand der Fläche (und der Knopf mit den zwei Rechtecken im Dock) zeigt einen zweiten Reiter rechts neben dem ersten, zum Beispiel Chat und Aufgaben. Sind beide Flächen da, sitzt der Griff an der Naht dazwischen. Die Insel wird dafür breiter und die Reiterleiste bleibt mittig. Im Menü des Knopfs wählst du den zweiten Reiter oder hebst die Teilung auf. Wählst du in der Leiste den Reiter, der rechts steht, tauschen beide die Plätze. Von selbst teilen Notizen, Mail und Kalender und zeigen die Aufgaben daneben; unter Einstellungen → Notch → „Geteilte Ansicht“ schaltest du das aus oder wählst für jeden Reiter einen anderen zweiten."),
-      HandbookSection(heading: "Das Symbol in der Menüleiste", body: "Das Lumi-Symbol oben am Bildschirmrand hat ein Menü: Lumi öffnen, Einstellungen, Nach Updates suchen, Einrichtung, So geht’s, Handbuch und Beenden. Ist ein Update da, steht es ganz oben."),
-    ]),
-    HandbookChapter(id: "heute", title: "Heute", symbol: "house.fill", sections: [
-      HandbookSection(heading: "Überblick", body: "Der Reiter Heute zeigt Begrüßung, Briefing, Termine und Aufgaben des Tages, laufende Timer und die Musik, die gerade spielt. Das Briefing kommt aus deinem Kalender und deinen Aufgaben und funktioniert auch ohne Modell und ohne Netz."),
-      HandbookSection(heading: "Tagesplan", body: "Lumi legt deine Aufgaben in die freien Lücken zwischen den Terminen, in Blöcken der Länge, die du eingestellt hast (Einstellungen → Tagesablauf). Du wählst die Aufgaben und Uhrzeiten und kannst Blöcke festsetzen. Ändern sich Termine, plant Lumi um."),
-      HandbookSection(heading: "Vorlesen", body: "Der Vorlesen-Knopf liest die Termine der nächsten Zeit und die offenen Aufgaben vor, auch wenn „Lumi spricht“ ausgeschaltet ist. Wie weit voraus, stellst du unter Stimme & Persönlichkeit ein."),
-    ]),
-    HandbookChapter(id: "chat", title: "Chat und Sprache", symbol: "bubble.left.fill", sections: [
-      HandbookSection(heading: "Mit Lumi schreiben", body: "Schreib im Chat, was du brauchst: „Erinnere mich morgen um 8 an den Wochenplan.“ Lumi führt Aktionen mit Werkzeugen aus und bestätigt knapp. Das Eingabefeld wächst mit dem Text bis zu sechs Zeilen. Oben im Chat wählst du das Modell."),
-      HandbookSection(heading: "Befehle und Gedächtnis", body: "Ein „/“ am Anfang zeigt die Befehle (Skills). „/recherche“ öffnet den Recherche-Agenten. „Merk dir …“ speichert etwas für später; Lumi fragt vorher kurz nach. Gemerkte Dinge siehst und löschst du unter Stimme & Persönlichkeit."),
-      HandbookSection(heading: "Dateien ablegen", body: "Zieh eine Datei auf die Notch. Lumi öffnet den Chat und schaut sie sich an."),
-      HandbookSection(heading: "Diktat", body: "Das Mikrofon neben dem Eingabefeld schreibt, was du sagst, ins Feld. Abgeschickt wird erst mit Senden."),
-      HandbookSection(heading: "Sprachgespräch", body: "Der Knopf mit den Schallwellen neben dem Mikrofon startet ein Gespräch: Lumi hört zu, schickt nach etwa anderthalb Sekunden Pause ab, antwortet laut und hört dann wieder zu. „Stopp“, „Ende“, „Tschüss“, „Danke, das war’s“ oder „Gespräch beenden“ beendet es. Wie Lumi dabei redet, legst du unter Einstellungen → Stimme & Persönlichkeit im Feld „Gesprächsstil im Sprachgespräch“ fest. Der Standard: kurze gesprochene Sätze, bei Unklarheit eine Rückfrage."),
-      HandbookSection(heading: "Wie Lumi redet", body: "Unter Stimme & Persönlichkeit wählst du die Persönlichkeit (Direkt, Ruhig, Coach, Locker) und schreibst eigene Anweisungen für den Chat, zum Beispiel „Antworte kurz. Ich arbeite von 9 bis 17 Uhr.“"),
-    ]),
-    HandbookChapter(id: "aufgaben", title: "Aufgaben", symbol: "checkmark.circle", sections: [
-      HandbookSection(heading: "Aufgaben anlegen und ordnen", body: "Aufgaben haben Fälligkeit (Datum oder Uhrzeit), Priorität, Status, Kennzeichen (Tags), geschätzte Dauer, Kategorie und Ordner. Kategorien und Ordner richtest du unter Einstellungen → Aufgaben ein. Wiederkehrende Aufgaben legen beim Erledigen die nächste mit neuer Fälligkeit an."),
-      HandbookSection(heading: "Erinnerungen", body: "Zur Fälligkeit meldet sich Lumi mit einer Karte: „Ich arbeite daran“ startet den Fokus, „Erledigt“ hakt ab (auch mit ⌘↩), „In 10 Min“ erinnert später noch einmal. Der Vorlauf der Hinweise steht in den Einstellungen."),
-      HandbookSection(heading: "Lumi fragt von selbst nach", body: "Ist eine Aufgabe überfällig, fragt Lumi in deiner Arbeitszeit nach, die älteste zuerst und dieselbe nur einmal am Tag. Während Fokus oder Terminen bleibt er still. Schalter und Abstand (1 bis 12 Stunden) findest du unter Einstellungen → Tagesablauf → „Lumi fragt von selbst nach“; dort steht auch die Erinnerung an ungelesene Mails."),
-      HandbookSection(heading: "Fokus", body: "Mit „Ich arbeite daran“ oder im Chat („Starte Fokus“) beginnt eine Fokuszeit. Ist sie um, fragt Lumi, ob die Aufgabe fertig ist oder du noch Zeit brauchst."),
-    ]),
-    HandbookChapter(id: "notizen", title: "Notizen", symbol: "note.text", sections: [
-      HandbookSection(heading: "Schreiben", body: "Notizen sind Markdown-Text mit Format-Leiste. Mit ⌘⇧C fügst du eine Checkbox ein, mit ⌘S sicherst du. Checkboxen lassen sich auch in der Lese-Ansicht abhaken."),
-      HandbookSection(heading: "Aufgabe zuordnen und Tags", body: "Eine Notiz kann zu einer Aufgabe gehören; die Aufgabe zeigt dann ihre Notizen. Kennzeichen (#Tag) verbinden Notizen und Aufgaben."),
-      HandbookSection(heading: "Dokumente anhängen", body: "Im Bearbeiten-Modus hängt die Büroklammer eine oder mehrere Dateien an. Sie erscheinen als Zeile „📎 Name“, ein Klick öffnet die Datei. Lumi speichert nur einen Verweis, keine Kopie: Verschiebst oder löschst du die Datei, lässt sie sich nicht mehr öffnen."),
-      HandbookSection(heading: "Obsidian", body: "Ist ein Obsidian-Ordner verbunden, legt „In Obsidian ablegen“ die Notiz dort ab, und Lumi kann Notizen daraus lesen und durchsuchen."),
-    ]),
-    HandbookChapter(id: "kalender", title: "Kalender", symbol: "calendar", sections: [
-      HandbookSection(heading: "Quellen", body: "Lumi liest Termine aus Apple Kalender und weiteren Quellen, die du unter Einstellungen → Kalender & Konten verbindest. Neue Termine landen in der Quelle, die du als Ziel gewählt hast."),
-      HandbookSection(heading: "Konflikte", body: "Beim Anlegen und Verschieben prüft Lumi im Programm, ob sich Termine überschneiden, und nennt Konflikte ausdrücklich. Du entscheidest dann, ob der Termin trotzdem gespeichert wird. Doppelt belegte Zeiten kann Lumi auch ansagen."),
-      HandbookSection(heading: "Meeting-Begleiter", body: "Vor Terminen bereitet Lumi eine Agenda vor, danach kannst du Stichpunkte festhalten. Vorlauf und Schalter stehen unter Tagesablauf."),
-    ]),
-    HandbookChapter(id: "mail", title: "Mail und Nachrichten", symbol: "envelope", sections: [
-      HandbookSection(heading: "Mail", body: "Unter Einstellungen → Kalender & Konten verbindest du dein Postfach. Mit „Nur lokal verarbeiten“ (empfohlen) gehen Mail-Inhalte nie an einen Cloud-Anbieter; Antworten formuliert dann nur Apple Intelligence auf deinem Mac. Das Briefing nennt Anzahl und Absender."),
-      HandbookSection(heading: "Erinnerung an ungelesene Mails", body: "Lumi meldet sich in einem einstellbaren Abstand (Standard alle 2 Stunden), solange Mails ungelesen sind: Mails ansehen, Mit Lumi durchgehen oder Später. Ausschalten und Abstand: Einstellungen → Tagesablauf."),
-      HandbookSection(heading: "Nachrichten", body: "Unter Verbindungen koppelst du Chat-Dienste, zum Beispiel Element/Matrix (Server-Adresse, Benutzer und Sicherheitsschlüssel für verschlüsselte Chats) und Slack. Gesendet wird nur nach deiner Bestätigung."),
-    ]),
-    HandbookChapter(id: "notion", title: "Notion", symbol: "doc.richtext", sections: [
-      HandbookSection(heading: "Zugang und Quellen", body: "Einstellungen → Kalender & Konten → Notion: Zugang mit Zugangscode einrichten (der Code liegt nur im Schlüsselbund), dann Quellen hinzufügen: Link oder ID einer Notion-Seite oder Datenbank."),
-      HandbookSection(heading: "Namen der Quellen", body: "Jede Quelle ist im Notion-Reiter ein eigener Chip. Lässt du den Namen leer oder bei „Neue Quelle“, übernimmt Lumi nach dem Einfügen des Links den Titel aus Notion; ein eigener Name bleibt. Die Art (Tickets, To-dos, Weekly) bestimmt nur, wie die Quelle gelesen wird."),
-      HandbookSection(heading: "Abgleich", body: "„Aktualisieren“ holt die Aufgaben neu. Oben steht, wann zuletzt geholt wurde."),
-    ]),
-    HandbookChapter(id: "netzwerk", title: "Netzwerk und Laufwerke", symbol: "network", sections: [
-      HandbookSection(heading: "Laufwerke", body: "Im Reiter Netzwerk zeigt der Bereich Laufwerke die verbundenen Netzlaufwerke. Verbinden kannst du sie unter Einstellungen → Verbindungen → „+ Netzlaufwerk“ (Adresse wie smb://nas.local/Dokumente, Benutzer, Passwort nur im Schlüsselbund, auf Wunsch beim Start automatisch) oder im Finder mit ⌘K. Du kannst Ordner öffnen, zurückgehen, Dateien öffnen und mit dem Stern Ordner als Schnellzugriff merken."),
-      HandbookSection(heading: "Suchen", body: "Das Suchfeld sucht nach Dateinamen im ganzen Laufwerk, höchstens 30 Treffer und 10 Sekunden. Den Inhalt durchsucht Lumi nicht, weil macOS Netzlaufwerke nicht indiziert."),
-      HandbookSection(heading: "Alles lokal", body: "Lumi liest Laufwerke nur auf deinem Mac und nur innerhalb verbundener Netzlaufwerke. Nichts geht an ein Modell. „Zusammenfassen“ gibt es für Textdateien, Markdown, RTF, PDF und Word nur mit Apple Intelligence als aktivem Modell."),
-      HandbookSection(heading: "Werkzeuge", body: "Der Bereich Werkzeuge hat Ping, Port-Prüfung, DNS, Geschwindigkeit und den Wächter für neue Geräte. Einschalten unter Einstellungen → Netzwerk."),
-    ]),
-    HandbookChapter(id: "mehr", title: "Weitere Funktionen", symbol: "puzzlepiece.extension", sections: [
-      HandbookSection(heading: "Musik", body: "Der Reiter Musik zeigt, was läuft, mit Liedtext und Effekt. Spotify verbindest du unter Einstellungen → Musik."),
-      HandbookSection(heading: "Mods", body: "Mods erweitern Lumi um eigene Kurzbefehle und Automationen. Jeder Mod, den das Modell aufruft, braucht deine Bestätigung."),
-      HandbookSection(heading: "Agenten", body: "Der Reiter Agenten zeigt Freigabe-Anfragen von Claude Code. Lumi nimmt sie über einen Hook entgegen; du erlaubst oder lehnst ab."),
-      HandbookSection(heading: "Agent starten (Harness)", body: "Agenten arbeiten nur im Ordner „Lumi Agenten“ in deinem Benutzerordner; Lumi legt ihn beim ersten Start an. Im Reiter Agenten wählst du ein Projekt darin (oder legst mit „Projektordner anlegen“ eins an), schreibst den Auftrag und startest einen Lauf von Claude Code (dafür muss der Befehl „claude“ auf deinem Mac installiert sein). Lumi zeigt den Lauf als Karte mit Figur, den letzten Schritten und am Ende dem Ergebnis; „Stopp“ beendet ihn. Freigaben für Aktionen fragt Claude Code wie gewohnt im Agenten-Reiter bei dir ab, sobald die Verbindung eingerichtet ist („Einrichten“); Lumi schaltet diese Rückfragen nie ab. Es laufen höchstens zwei Agenten gleichzeitig, ein Lauf endet nach 30 Minuten. Ordner außerhalb von „Lumi Agenten“ lehnt Lumi ab, auch über Verknüpfungen. Auftrag und Ordner gehen nur an dein Claude Code, nicht an ein Modell von Lumi."),
-      HandbookSection(heading: "Die Agenten im Überblick", body: "Jeder Agent hat eine eigene Form und Farbe: Recherche (lange Pille, violett), Code (Quadrat mit abgeschnittener Ecke, bernstein), Mail (Haus, türkis), Aufgaben (Kreis, grün) und ein allgemeiner Agent. Der Zustand steckt in den Augen: ruhig, arbeitet, wartet, fertig, Fehler. Wartet ein Agent auf dich, erscheint er unten im Dock; ein Klick öffnet seinen Reiter."),
-      HandbookSection(heading: "MCP für andere KI-Programme", body: "Das Programm lumi-mcp macht Lumis Werkzeuge für Claude Code und Hermes nutzbar. Der Pfad und fertige Zeilen zum Kopieren stehen unter Einstellungen → Export & Schnittstellen, zum Beispiel: claude mcp add lumi -- \"/Applications/Lumi.app/Contents/MacOS/lumi-mcp\". Lumi muss dafür laufen."),
-      HandbookSection(heading: "Recherche-Agent", body: "Control+Option+R oder „/recherche“ im Chat: Lumi zerlegt eine vage Frage, fragt kurz nach, recherchiert im Netz und legt eine Notiz an (machbar ja/nein/teilweise, Optionen mit Aufwand, Risiken, offene Fragen, Quellen). Mit Kostenbudget, Rundenlimit und Warnung vor Personendaten."),
-    ]),
-    HandbookChapter(id: "datenschutz", title: "Datenschutz", symbol: "hand.raised", sections: [
-      HandbookSection(heading: "Wo Daten bleiben", body: "Aufgaben, Notizen und Verlauf liegen auf deinem Mac. Schlüssel und Zugangscodes liegen nur im Schlüsselbund, nie in Dateien oder Protokollen."),
-      HandbookSection(heading: "Apple Intelligence", body: "Mit Apple Intelligence als Modell läuft alles auf deinem Mac. Dateisuche, Zusammenfassungen von Dateien und Laufwerken und Mail-Antworten (bei „Nur lokal verarbeiten“) gibt es nur so."),
-      HandbookSection(heading: "Cloud-Modelle", body: "Wählst du einen Anbieter über OpenRouter, fragt Lumi beim ersten Chat einmal um Erlaubnis. Mails, Dateinamen und Pfade gehen dann nicht an die Cloud, wenn du das nicht ausdrücklich zulässt. Kontakte sehen Cloud-Modelle nur als Namen und Firmen."),
-      HandbookSection(heading: "Protokoll", body: "Unter Einstellungen → Datenschutz siehst du, was Lumi speichert und was im Protokoll steht."),
-    ]),
-    HandbookChapter(id: "einstellungen", title: "Einstellungen", symbol: "gearshape", sections: [
-      HandbookSection(heading: "Öffnen", body: "Menü des Lumi-Symbols → „Einstellungen…“ (⌘,) oder der Reiter Einstellungen in der Notch."),
-      HandbookSection(heading: "Die Seiten", body: "Allgemein: Darstellung (Thema, Innenfläche als Karte), Start, Chatverlauf, Reiter, Sicherungen. Notch: was die geschlossene Notch zeigt. KI-Modell: Modell, Schlüssel, Kosten. Kalender & Konten: Kalender, Erinnerungen, Notion, Mail. Aufgaben: Kategorien und Ordner. Tagesablauf: Planung, Abend, Fokus, „Nicht stören“, Rückfragen von Lumi. Stimme & Persönlichkeit: Stimme, Persönlichkeit, Gesprächsstil, Gedächtnis. Datenschutz. Verbindungen: alle Dienste auf einen Blick. Musik. Netzwerk. Export & Schnittstellen: Markdown-Export, MCP. Aufträge: geplante Aufgaben von Lumi. Tastenkürzel. Updates."),
-      HandbookSection(heading: "Tastenkürzel", body: "Control+Option+Leertaste: Lumi ein- und ausblenden. Control+Option+N: Schnellerfassung (Gedanke wird Aufgabe, Notiz oder Termin). Control+Option+R: Recherche. Esc: Notch schließen. ⌘1 bis ⌘9: Reiter wählen. ⌘↩: Aufgabe der Erinnerungskarte abhaken. Unter Tastenkürzel änderst du die globalen Kombinationen."),
-    ]),
-    HandbookChapter(id: "updates", title: "Updates und Einrichtung", symbol: "arrow.down.circle", sections: [
-      HandbookSection(heading: "Nach Updates suchen", body: "Menü des Lumi-Symbols → „Nach Updates suchen…“ oder Einstellungen → Updates. Lumi lädt die neue Version, prüft Prüfsumme und Signatur und tauscht die App aus. Was neu ist, steht dabei."),
-      HandbookSection(heading: "Einrichtung", body: "Der Einrichtungs-Assistent führt durch Modell, Freigaben (Kalender, Erinnerungen, Mitteilungen, Mikrofon, Bedienungshilfen), Tastenkürzel und Start bei der Anmeldung. Du öffnest ihn später über „Einrichtung…“ im Menü des Lumi-Symbols. „So geht’s…“ zeigt die wichtigsten Gesten noch einmal."),
-      HandbookSection(heading: "Erster Start", body: "Lumi kommt nicht aus dem App Store. Beim ersten Öffnen: im Ordner Programme mit Rechtsklick auf Lumi „Öffnen“ wählen und einmal bestätigen. Im Assistenten legt „Einrichtung abschließen“ ein eigenes Zertifikat nur für Lumi an, damit Freigaben nach Updates erhalten bleiben. Fragt macOS nach dem Anmeldepasswort, gib es ein und wähle „Immer erlauben“."),
-      HandbookSection(heading: "Beispiel-Tag", body: "Der Beispiel-Tag legt drei Aufgaben, eine Notiz und einen Termin zum Ausprobieren an. „Beispiel-Tag entfernen“ im Menü des Lumi-Symbols räumt sie wieder weg."),
-    ]),
-    HandbookChapter(id: "hilfe", title: "Wenn etwas hakt", symbol: "lifepreserver", sections: [
-      HandbookSection(heading: "Lumi sagt „aktuell“, obwohl es ein Update gibt", body: "Die Update-Adresse steht unter Einstellungen → Updates. GitHub gibt die neue Version bis zu fünf Minuten verzögert aus; dann noch einmal suchen."),
-      HandbookSection(heading: "Freigaben fehlen nach einem Update", body: "Schließe die Einrichtung ab („Einrichtung…“ im Menü), damit Lumi sich mit dem lokalen Zertifikat signiert. Dann bleiben Freigaben erhalten."),
-      HandbookSection(heading: "Element zeigt „Gesperrt“", body: "Für verschlüsselte Chats fehlt der Sicherheitsschlüssel. Gib ihn unter Verbindungen ein."),
-      HandbookSection(heading: "Lumi spricht nicht", body: "Prüfe „Lumi spricht“ und die Stimme unter Stimme & Persönlichkeit. Im Fokus und in Terminen schweigt Lumi absichtlich, nur ausdrücklich gewünschtes Vorlesen und das Sprachgespräch sprechen immer."),
-      HandbookSection(heading: "Ein Dienst macht Probleme", body: "Einstellungen → Verbindungen zeigt alle Dienste mit Status. Unter Einstellungen → Allgemein gibt die Karte „Diagnose“ Protokoll, Version und Einstellungen ohne Geheimnisse aus (nie Schlüssel oder Nachrichtentexte), zum Beispiel für eine Fehlermeldung."),
-    ]),
-  ]
+/// Ein Suchtreffer: Abschnitt mit Kapitel, Punktzahl und kurzem Ausschnitt.
+public struct HandbookHit: Equatable, Sendable {
+  public let chapterId: String
+  public let chapterTitle: String
+  public let section: HandbookSection
+  public let score: Int
+  public let snippet: String
+}
 
-  /// Kapitel, in denen die Suche vorkommt (Titel, Überschriften und Text, Groß-/Kleinschreibung egal); leer = alle.
-  public static func search(_ query: String, in all: [HandbookChapter] = chapters) -> [HandbookChapter] {
-    let q = query.trimmingCharacters(in: .whitespacesAndNewlines)
-    guard !q.isEmpty else { return all }
-    return all.compactMap { chapter in
-      if chapter.title.localizedCaseInsensitiveContains(q) { return chapter }
-      let hits = chapter.sections.filter {
-        $0.heading.localizedCaseInsensitiveContains(q) || $0.body.localizedCaseInsensitiveContains(q)
+public enum HandbookContent {
+  public static let chapters: [HandbookChapter] =
+    start + alltag + chat + mail + mehr + sicherheit + einstellungen + drauflosreden + hilfe
+
+  /// Kleinschreibung ohne Akzente („Büro“ → „buro“), für Suche und Kennungen.
+  public static func fold(_ s: String) -> String {
+    s.folding(options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive], locale: Locale(identifier: "de_DE"))
+  }
+
+  static func slug(_ s: String) -> String {
+    let parts = fold(s).split { !($0.isLetter || $0.isNumber) }
+    return parts.joined(separator: "-")
+  }
+
+  static func words(_ query: String) -> [String] {
+    fold(query).split(whereSeparator: \.isWhitespace).map(String.init)
+  }
+
+  /// Treffer, bei denen ALLE Wörter der Anfrage vorkommen (Groß-/Kleinschreibung und Akzente egal).
+  /// Überschrift und Stichwörter zählen 3, der Kapiteltitel 2, der Text 1; bester Treffer zuerst.
+  public static func search(_ query: String, in all: [HandbookChapter] = chapters) -> [HandbookHit] {
+    let terms = words(query)
+    guard !terms.isEmpty else { return [] }
+    var hits: [HandbookHit] = []
+    for chapter in all {
+      let title = fold(chapter.title)
+      for s in chapter.sections {
+        let strong = fold(s.heading + " " + s.keywords.joined(separator: " "))
+        let body = fold(s.body)
+        var score = 0
+        for t in terms {
+          let w = (strong.contains(t) ? 3 : 0) + (title.contains(t) ? 2 : 0) + (body.contains(t) ? 1 : 0)
+          if w == 0 { score = 0; break }
+          score += w
+        }
+        if score > 0 {
+          hits.append(HandbookHit(chapterId: chapter.id, chapterTitle: chapter.title, section: s, score: score,
+                                  snippet: snippet(s.body, terms: terms)))
+        }
       }
-      return hits.isEmpty ? nil : HandbookChapter(id: chapter.id, title: chapter.title, symbol: chapter.symbol, sections: hits)
     }
+    // Stabil: bei gleicher Punktzahl bleibt die Reihenfolge des Handbuchs.
+    return hits.enumerated().sorted { ($0.element.score, -$0.offset) > ($1.element.score, -$1.offset) }.map(\.element)
+  }
+
+  /// Kapitel mit mindestens einem Treffer, nur mit den passenden Abschnitten; leere Anfrage = alle.
+  public static func chapters(matching query: String, in all: [HandbookChapter] = chapters) -> [HandbookChapter] {
+    guard !words(query).isEmpty else { return all }
+    let ids = Set(search(query, in: all).map(\.section.id))
+    return all.compactMap { c in
+      let s = c.sections.filter { ids.contains($0.id) }
+      return s.isEmpty ? nil : HandbookChapter(id: c.id, title: c.title, symbol: c.symbol, sections: s)
+    }
+  }
+
+  /// Kurzer Ausschnitt um das erste gefundene Wort im Text (sonst der Anfang), mit „…“ an den Schnitten.
+  static func snippet(_ body: String, terms: [String], before: Int = 40, length: Int = 140) -> String {
+    let chars = Array(body)
+    let folded = Array(fold(body))
+    var at = 0
+    // Faltung ändert die Länge nur in Ausnahmen; dann gilt der Anfang.
+    if folded.count == chars.count {
+      let text = String(folded)
+      if let r = terms.compactMap({ text.range(of: $0) }).min(by: { $0.lowerBound < $1.lowerBound }) {
+        at = text.distance(from: text.startIndex, to: r.lowerBound)
+      }
+    }
+    var start = max(0, at - before)
+    if start > 0, let space = chars[start..<at].firstIndex(of: " ") { start = space + 1 }
+    let end = min(chars.count, start + length)
+    var out = String(chars[start..<end]).trimmingCharacters(in: .whitespaces)
+    if start > 0 { out = "…" + out }
+    if end < chars.count { out += "…" }
+    return out
+  }
+
+  /// Vorschläge, wenn nichts gefunden wurde: Überschriften, die mit einem Wortanfang der Anfrage beginnen; sonst Einstiege.
+  public static func suggestions(for query: String, in all: [HandbookChapter] = chapters, limit: Int = 4) -> [String] {
+    let stems = words(query).map { String($0.prefix(4)) }.filter { $0.count >= 3 }
+    let headings = all.flatMap(\.sections).map(\.heading)
+    let near = headings.filter { h in
+      let f = fold(h)
+      return stems.contains { f.contains($0) }
+    }
+    return Array((near.isEmpty ? all.compactMap(\.sections.first?.heading) : near).prefix(limit))
+  }
+
+  /// Kapitel und Abschnitt zu einer Abschnitts-Kennung.
+  public static func locate(_ sectionId: String, in all: [HandbookChapter] = chapters) -> (chapter: HandbookChapter, section: HandbookSection)? {
+    for c in all { if let s = c.sections.first(where: { $0.id == sectionId }) { return (c, s) } }
+    return nil
   }
 
   /// Das ganze Handbuch als Text (für docs/HANDBUCH.txt und die DMG).
@@ -124,21 +138,37 @@ public enum HandbookContent {
     var out = "Lumi – Handbuch\n===============\n"
     for chapter in chapters {
       out += "\n\n\(chapter.title)\n" + String(repeating: "-", count: chapter.title.count) + "\n"
-      for s in chapter.sections { out += "\n\(s.heading)\n\(s.body)\n" }
+      for s in chapter.sections {
+        out += "\n\(s.heading)\n\(s.body)\n"
+        let see = s.related.compactMap { locate($0)?.section.heading }
+        if !see.isEmpty { out += "Siehe auch: " + see.joined(separator: ", ") + "\n" }
+      }
     }
     return out
   }
 }
 
 public struct HandbookView: View {
-  @State private var query = ""
+  @State private var query: String
   @State private var selected = HandbookContent.chapters[0].id
+  @State private var target: String?
   @Environment(\.tabySnapshot) private var snapshot
 
-  public init() {}
+  public init(initialQuery: String = "") { _query = State(initialValue: initialQuery) }
 
-  private var shown: [HandbookChapter] { HandbookContent.search(query) }
-  private var current: HandbookChapter? { shown.first { $0.id == selected } ?? shown.first }
+  private var searching: Bool { !HandbookContent.words(query).isEmpty }
+  private var hits: [HandbookHit] { HandbookContent.search(query) }
+  private var toc: [HandbookChapter] { HandbookContent.chapters(matching: query) }
+  private var current: HandbookChapter? {
+    HandbookContent.chapters.first { $0.id == selected } ?? HandbookContent.chapters.first
+  }
+
+  private func open(_ sectionId: String) {
+    guard let found = HandbookContent.locate(sectionId) else { return }
+    query = ""
+    selected = found.chapter.id
+    target = sectionId
+  }
 
   /// Snapshots: ImageRenderer zeichnet ScrollView nicht, also dort der Inhalt direkt.
   @ViewBuilder private func scrolling<C: View>(@ViewBuilder _ content: () -> C) -> some View {
@@ -149,36 +179,123 @@ public struct HandbookView: View {
     HStack(alignment: .top, spacing: 0) {
       VStack(alignment: .leading, spacing: 8) {
         RuhigField(placeholder: "Im Handbuch suchen…", text: $query, icon: "magnifyingglass", showsReturn: false) { EmptyView() }
-        scrolling {
-          VStack(alignment: .leading, spacing: 2) {
-            ForEach(shown) { c in
-              SidebarRow(title: c.title, symbol: c.symbol, selected: current?.id == c.id) { selected = c.id }
-            }
-            if shown.isEmpty {
-              Text("Nichts gefunden.").font(.system(size: 12)).foregroundStyle(Theme.tertiary).padding(8)
-            }
-          }
-        }
+        scrolling { contents }
       }
       .frame(width: 210)
       .padding(14)
       Rectangle().fill(Theme.hairline).frame(width: 1)
-      scrolling {
-        VStack(alignment: .leading, spacing: 14) {
-          if let c = current {
-            Text(c.title).font(.system(size: 20, weight: .semibold)).foregroundStyle(Theme.text)
-            ForEach(c.sections, id: \.heading) { s in
-              VStack(alignment: .leading, spacing: 4) {
-                Text(s.heading).font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.text)
-                Text(s.body).font(.system(size: 13)).foregroundStyle(Theme.secondary).lineSpacing(3)
-                  .fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
+      ScrollViewReader { proxy in
+        scrolling {
+          VStack(alignment: .leading, spacing: 14) {
+            if searching { results } else if let c = current { chapter(c) }
+          }
+          .frame(maxWidth: .infinity, alignment: .topLeading)
+          .padding(22)
+        }
+        .onChange(of: target) { _, id in
+          guard let id else { return }
+          withAnimation(.easeOut(duration: 0.2)) { proxy.scrollTo(id, anchor: .top) }
+          target = nil
+        }
+      }
+    }
+  }
+
+  /// Inhaltsverzeichnis: Kapitel; beim gewählten (oder bei Suche: bei allen mit Treffern) die Abschnitte als Anker.
+  private var contents: some View {
+    VStack(alignment: .leading, spacing: 2) {
+      ForEach(toc) { c in
+        SidebarRow(title: c.title, symbol: c.symbol, selected: !searching && current?.id == c.id) {
+          query = ""; selected = c.id
+        }
+        if searching || current?.id == c.id {
+          ForEach(c.sections, id: \.id) { s in
+            Button { open(s.id) } label: {
+              Text(s.heading).font(.system(size: 12)).foregroundStyle(Theme.secondary).lineLimit(1)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.leading, 30).padding(.vertical, 2)
+            }
+            .buttonStyle(.plain)
+          }
+        }
+      }
+      if toc.isEmpty {
+        Text("Nichts gefunden.").font(.system(size: 12)).foregroundStyle(Theme.tertiary).padding(8)
+      }
+    }
+  }
+
+  private func chapter(_ c: HandbookChapter) -> some View {
+    VStack(alignment: .leading, spacing: 14) {
+      Text(c.title).font(.system(size: 20, weight: .semibold)).foregroundStyle(Theme.text)
+      ForEach(c.sections, id: \.id) { s in
+        VStack(alignment: .leading, spacing: 4) {
+          Text(s.heading).font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.text)
+          Text(s.body).font(.system(size: 13)).foregroundStyle(Theme.secondary).lineSpacing(3)
+            .fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
+          let see = s.related.compactMap { HandbookContent.locate($0)?.section }
+          if !see.isEmpty {
+            HStack(spacing: 2) {
+              Text("Siehe auch").font(.system(size: 12)).foregroundStyle(Theme.tertiary)
+              ForEach(see, id: \.id) { r in
+                Button(r.heading) { open(r.id) }.buttonStyle(RuhigLinkStyle())
               }
             }
           }
         }
-        .frame(maxWidth: .infinity, alignment: .topLeading)
-        .padding(22)
+        .id(s.id)
       }
     }
+  }
+
+  private var results: some View {
+    VStack(alignment: .leading, spacing: 14) {
+      RuhigCap(text: "Treffer", count: hits.count)
+      if hits.isEmpty {
+        Text("Zu „\(query.trimmingCharacters(in: .whitespaces))“ steht nichts im Handbuch. Versuch ein anderes Wort oder schau hier:")
+          .font(.system(size: 13)).foregroundStyle(Theme.secondary).fixedSize(horizontal: false, vertical: true)
+        HStack(spacing: 2) {
+          ForEach(HandbookContent.suggestions(for: query), id: \.self) { h in
+            Button(h) { query = h }.buttonStyle(RuhigLinkStyle())
+          }
+        }
+      }
+      ForEach(hits, id: \.section.id) { hit in
+        Button { open(hit.section.id) } label: {
+          VStack(alignment: .leading, spacing: 3) {
+            Text(highlighted(hit.section.heading, size: 13, weight: .semibold, base: Theme.text))
+            Text(hit.chapterTitle).font(.system(size: 11)).foregroundStyle(Theme.tertiary)
+            Text(highlighted(hit.snippet, size: 12, weight: .regular, base: Theme.secondary))
+              .lineSpacing(2).fixedSize(horizontal: false, vertical: true)
+          }
+          .frame(maxWidth: .infinity, alignment: .leading)
+          .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+      }
+    }
+  }
+
+  /// Hebt die Suchwörter hervor (Textfarbe, fett) – nur Theme-Farben.
+  private func highlighted(_ text: String, size: CGFloat, weight: Font.Weight, base: Color) -> AttributedString {
+    var out = AttributedString(text)
+    out.foregroundColor = base
+    out.font = .system(size: size, weight: weight)
+    let chars = Array(text)
+    let folded = HandbookContent.fold(text)
+    guard Array(folded).count == chars.count else { return out }
+    for term in HandbookContent.words(query) {
+      var from = folded.startIndex
+      while let r = folded.range(of: term, range: from..<folded.endIndex) {
+        let lo = folded.distance(from: folded.startIndex, to: r.lowerBound)
+        let hi = folded.distance(from: folded.startIndex, to: r.upperBound)
+        let a = out.index(out.startIndex, offsetByCharacters: lo)
+        let b = out.index(out.startIndex, offsetByCharacters: hi)
+        out[a..<b].foregroundColor = Theme.text
+        out[a..<b].font = .system(size: size, weight: .bold)
+        from = r.upperBound
+      }
+    }
+    return out
   }
 }

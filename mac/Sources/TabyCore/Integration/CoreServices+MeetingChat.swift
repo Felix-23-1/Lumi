@@ -64,6 +64,10 @@ extension MeetingChatServices {
   public func meetingChatRestore() async -> MeetingChatSnapshot? { nil }
   public func meetingChatClear(_ id: String) {}
   public func meetingChatTouch(_ id: String) {}
+  public func meetingChatStart(_ id: String, forceAsk: Bool) async -> ToolResult<MeetingChatStart> { .failure(code: "NOT_SUPPORTED", error: "Hier nicht verfügbar.") }
+  public func meetingChatSummarize(_ id: String, template: String?) async -> ToolResult<MeetingSummaryDraft> { .failure(code: "NOT_SUPPORTED", error: "Hier nicht verfügbar.") }
+  public func meetingChatWriteSummary(_ id: String, text: String) async -> ToolResult<Note> { .failure(code: "NOT_SUPPORTED", error: "Hier nicht verfügbar.") }
+  public func meetingChatRevise(_ id: String, proposals: [ActionCandidate], instruction: String) async -> ToolResult<MeetingChatRevision> { .failure(code: "NOT_SUPPORTED", error: "Hier nicht verfügbar.") }
   public func meetingChatStart(_ id: String) async -> ToolResult<MeetingChatStart> { await meetingChatStart(id, forceAsk: false) }
 }
 

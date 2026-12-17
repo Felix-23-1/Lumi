@@ -86,3 +86,26 @@ public struct VaultFolderChoice: Equatable, Sendable {
     self.path = path; self.group = group; self.isDefault = isDefault; self.isRecent = isRecent
   }
 }
+
+/// Wofür eine Ordnerwahl gebraucht wird (andere Standardordner: `chatSaveFolder` / `documentFolder`).
+public enum VaultFolderPurpose: String, Sendable { case chat, document }
+
+/// Vorhandene Datei im Vault, für den Konflikt-Dialog („Unterschiede“).
+public struct ExistingFileInfo: Equatable, Sendable {
+  public var path: String
+  public var bytes: Int
+  /// Lokale zonenlose ISO-Zeit.
+  public var modifiedAt: String
+  /// Erste Zeilen (höchstens ~400 Zeichen), Fremdtext.
+  public var preview: String
+  public init(path: String, bytes: Int, modifiedAt: String, preview: String = "") {
+    self.path = path; self.bytes = bytes; self.modifiedAt = modifiedAt; self.preview = preview
+  }
+}
+
+/// Ergebnis von `chatSaveToVaultResult`: die Datei und, falls „Danach löschen“ gewählt war, der Bericht des Löschens.
+public struct ChatSaveResult: Equatable, Sendable {
+  public var file: FileHit
+  public var deleted: ChatDeleteReport?
+  public init(file: FileHit, deleted: ChatDeleteReport? = nil) { self.file = file; self.deleted = deleted }
+}

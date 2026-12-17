@@ -344,9 +344,12 @@ public struct TabyNotification: Codable, Equatable, Sendable {
   public var overrun: Bool
   /// Mail-Erinnerung: die Notch bietet „Mails ansehen“ / „Mit Lumi durchgehen“ / „Später“ an.
   public var mailReminder: Bool
-  public init(title: String, body: String, taskId: String? = nil, overrun: Bool = false, mailReminder: Bool = false) {
+  /// Meeting-Notizen sind noch offen (Id des Termins): die Notch bietet „Weiter“ / „Später“ an (Mockup 7b).
+  public var meetingNotesId: String?
+  public init(title: String, body: String, taskId: String? = nil, overrun: Bool = false, mailReminder: Bool = false,
+              meetingNotesId: String? = nil) {
     self.title = title; self.body = body; self.taskId = taskId; self.overrun = overrun
-    self.mailReminder = mailReminder
+    self.mailReminder = mailReminder; self.meetingNotesId = meetingNotesId
   }
 }
 
@@ -415,7 +418,8 @@ public enum AppEvent: Equatable, Sendable {
 /// Alles, was die Oberfläche aufrufen darf. Fehler kommen als `ToolResult`
 /// zurück; nur `chatSend` wirft (`LlmError`, Abbruch über Task-Cancellation).
 @MainActor
-public protocol TabyServices: AnyObject {
+/// Seit Paket Q1 gehört `MeetingChatServices` (Meeting zusammenfassen im Chat) zu `TabyServices`; der Cast entfällt.
+public protocol TabyServices: AnyObject, MeetingChatServices {
   func state() async -> AppState
 
   /// Anfrage-Recherche-Agent (Research/). Liefert am Ende immer ein Ergebnis, auch bei Abbruch und Fehlern.
@@ -450,6 +454,15 @@ public protocol TabyServices: AnyObject {
   func chatSaveToVault(_ id: String, folder: String, fileName: String, includeTools: Bool,
                        deleteAfter: Bool, onConflict: WriteConflict) async -> ToolResult<FileHit>
   func vaultFolderChoices() async -> [VaultFolderChoice]
+  /// Wie `vaultFolderChoices`, aber nach Zweck (Chat sichern / Dokument ablegen) gefiltert und mit dem jeweiligen Standardordner.
+  func vaultFolderChoices(purpose: VaultFolderPurpose) async -> [VaultFolderChoice]
+  /// Größe/Datum einer vorhandenen Datei (für „Unterschiede“ im Konflikt-Dialog); nil, wenn es sie nicht gibt oder der Ordner nicht freigegeben ist.
+  func vaultFileInfo(folder: String, fileName: String) async -> ExistingFileInfo?
+  /// Wie `chatSaveToVault`, liefert aber bei `deleteAfter` zusätzlich den Bericht des Löschens.
+  func chatSaveToVaultResult(_ id: String, folder: String, fileName: String, includeTools: Bool,
+                             deleteAfter: Bool, onConflict: WriteConflict) async -> ToolResult<ChatSaveResult>
+  /// Legt einen neuen Unterordner (bereinigter Name) unter einem freigegebenen Ordner an; nur auf Klick.
+  func vaultCreateFolder(parent: String, name: String) async -> ToolResult<VaultFolderChoice>
   func saveDocumentToNotes(_ id: String, onConflict: WriteConflict) async -> ToolResult<Note>
   func saveDocumentToVault(_ id: String, folder: String?, onConflict: WriteConflict) async -> ToolResult<FileHit>
   func documentMarkdown(_ id: String) async -> ToolResult<String>
@@ -1125,6 +1138,17 @@ public extension TabyServices {
     .failure(code: "NOT_SUPPORTED", error: "Hier nicht verfügbar.")
   }
   func vaultFolderChoices() async -> [VaultFolderChoice] { [] }
+  func vaultFolderChoices(purpose: VaultFolderPurpose) async -> [VaultFolderChoice] { await vaultFolderChoices() }
+  func vaultFileInfo(folder: String, fileName: String) async -> ExistingFileInfo? { nil }
+  func chatSaveToVaultResult(_ id: String, folder: String, fileName: String, includeTools: Bool,
+                             deleteAfter: Bool, onConflict: WriteConflict) async -> ToolResult<ChatSaveResult> {
+    let r = await chatSaveToVault(id, folder: folder, fileName: fileName, includeTools: includeTools, deleteAfter: deleteAfter, onConflict: onConflict)
+    switch r {
+    case .ok(let hit): return .ok(ChatSaveResult(file: hit))
+    case .failure(let code, let error): return .failure(code: code, error: error)
+    }
+  }
+  func vaultCreateFolder(parent: String, name: String) async -> ToolResult<VaultFolderChoice> { .failure(code: "NOT_SUPPORTED", error: "Hier nicht verfügbar.") }
   func saveDocumentToNotes(_ id: String, onConflict: WriteConflict) async -> ToolResult<Note> { .failure(code: "NOT_SUPPORTED", error: "Hier nicht verfügbar.") }
   func saveDocumentToVault(_ id: String, folder: String?, onConflict: WriteConflict) async -> ToolResult<FileHit> { .failure(code: "NOT_SUPPORTED", error: "Hier nicht verfügbar.") }
   func documentMarkdown(_ id: String) async -> ToolResult<String> { .failure(code: "NOT_SUPPORTED", error: "Hier nicht verfügbar.") }

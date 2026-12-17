@@ -99,8 +99,79 @@ public enum ContextBudget {
     return out.joined(separator: "\n")
   }
 
+  /// Wert des obersten Schlüssels `ok` eines Werkzeug-Ergebnisses (fremd verpackt oder nicht). Wie `JSONValue.parse(...)["ok"] == true`,
+  /// aber ohne den Baum zu bauen: ein einziger Durchlauf über die Bytes (Strings mit Escapes, Klammern, nur Leerraum nach dem Ende).
+  /// Abgeschnittenes oder unausgewogenes JSON ergibt false, genau wie ein gescheiterter Parse. Nicht geprüft werden Zahlen und
+  /// Literale außerhalb von `ok` (Lumis eigene Ergebnisse sind gültiges JSON).
   static func isOk(_ result: String?) -> Bool {
-    guard let result, let json = JSONValue.parse(ForeignContent.unwrap(result)) else { return false }
-    return json["ok"] == .bool(true)
+    guard let result else { return false }
+    var text = ForeignContent.unwrap(result)
+    return text.withUTF8 { topLevelOk($0) }
+  }
+
+  static func topLevelOk(_ b: UnsafeBufferPointer<UInt8>) -> Bool {
+    let n = b.count
+    var i = 0
+    func skipSpace() { while i < n, b[i] == 0x20 || b[i] == 0x0A || b[i] == 0x0D || b[i] == 0x09 { i += 1 } }
+    skipSpace()
+    guard i < n, b[i] == UInt8(ascii: "{") else { return false }
+    var stack: [UInt8] = []
+    var previous: UInt8 = 0  // letztes Zeichen außerhalb von Strings und Leerraum
+    var ok = false, seen = false  // bei doppeltem Schlüssel gilt der erste, wie im Baum
+    while i < n {
+      let c = b[i]
+      switch c {
+      case UInt8(ascii: "\""):
+        let start = i + 1
+        i += 1
+        var escaped = false
+        while i < n, b[i] != UInt8(ascii: "\"") {
+          if b[i] == UInt8(ascii: "\\") { escaped = true; i += 1 }
+          i += 1
+        }
+        guard i < n else { return false }  // String nicht beendet
+        let isKey = stack.count == 1 && (previous == UInt8(ascii: "{") || previous == UInt8(ascii: ","))
+        let key = b[start..<i]
+        i += 1
+        previous = UInt8(ascii: "\"")
+        if isKey, !escaped, key.elementsEqual("ok".utf8) {
+          skipSpace()
+          guard i < n, b[i] == UInt8(ascii: ":") else { return false }
+          i += 1
+          skipSpace()
+          if !seen { ok = literal("true", at: i, in: b); seen = true }
+          previous = UInt8(ascii: ":")
+        }
+        continue
+      case UInt8(ascii: "{"), UInt8(ascii: "["): stack.append(c)
+      case UInt8(ascii: "}"):
+        guard stack.last == UInt8(ascii: "{") else { return false }
+        stack.removeLast()
+      case UInt8(ascii: "]"):
+        guard stack.last == UInt8(ascii: "[") else { return false }
+        stack.removeLast()
+      case 0x20, 0x0A, 0x0D, 0x09:
+        i += 1
+        continue
+      default: break
+      }
+      previous = c
+      i += 1
+      if stack.isEmpty {  // oberstes Objekt zu Ende: danach nur noch Leerraum
+        skipSpace()
+        return i == n && ok
+      }
+    }
+    return false
+  }
+
+  /// `word` steht ab `at` und ist nicht Teil eines längeren Wortes.
+  private static func literal(_ word: StaticString, at: Int, in b: UnsafeBufferPointer<UInt8>) -> Bool {
+    let w = word.utf8CodeUnitCount
+    guard at + w <= b.count else { return false }
+    for k in 0..<w where b[at + k] != word.utf8Start[k] { return false }
+    guard at + w < b.count else { return true }
+    let next = b[at + w]
+    return !(next >= 0x30 && next <= 0x39 || next >= 0x41 && next <= 0x5A || next >= 0x61 && next <= 0x7A)
   }
 }

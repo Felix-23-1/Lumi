@@ -141,6 +141,8 @@ public struct ToolArgs: Equatable, Sendable {
     return t
   }
 
+  func optionalCount(_ key: String, _ range: ClosedRange<Int>, default def: Int) throws -> Int { try optionalInt(key, range, default: def) }
+
   private func optionalInt(_ key: String, _ range: ClosedRange<Int>, default def: Int) throws -> Int {
     guard let v = present(key) else { return def }
     guard case .number(let n) = v, n.rounded() == n, range.contains(Int(n)) else {

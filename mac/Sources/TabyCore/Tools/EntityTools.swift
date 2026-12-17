@@ -65,6 +65,10 @@ private func parseRecurrence(_ raw: String) throws -> TaskRecurrence? {
   throw ToolValidationError("\"recurrence\" muss täglich, werktags, wöchentlich, monatlich oder leer sein")
 }
 
+/// Eine Seite von `list_tasks`: Die Liste wird an der Quelle begrenzt (früher entstanden bis 126 KB, die danach gekappt wurden).
+let listTasksDefaultLimit = 60
+let listTasksMaxLimit = 200
+
 private let minutesSchema: JSONValue = .object([
   "type": "integer", "description": .string("Geschätzte Dauer in Minuten (1-600), bei update null = entfernen")])
 
@@ -125,8 +129,13 @@ enum TaskTools {
               "text": ToolSchema.string("Woran erinnert werden soll"),
               "at": ToolSchema.string("Zeitpunkt \"JJJJ-MM-TTTHH:mm\" (lokal, mit Uhrzeit, in der Zukunft)"),
             ], required: ["text", "at"])),
-    ToolDef(name: "list_tasks", description: "Listet alle Aufgaben (mit Ordnername, falls zugeordnet).",
-            parameters: ToolSchema.object(["category": ToolSchema.string("Nur Aufgaben dieser Kategorie (Kennung, optional)")])),
+    ToolDef(name: "list_tasks",
+            description: "Listet Aufgaben (mit Ordnername, falls zugeordnet), höchstens \(listTasksDefaultLimit) je Aufruf. Das Ergebnis nennt `total` und `more`; mit `offset` holst du die nächsten.",
+            parameters: ToolSchema.object([
+              "category": ToolSchema.string("Nur Aufgaben dieser Kategorie (Kennung, optional)"),
+              "limit": .object(["type": "integer", "description": .string("Wie viele Aufgaben (1-\(listTasksMaxLimit), Standard \(listTasksDefaultLimit))")]),
+              "offset": .object(["type": "integer", "description": "Ab dem wievielten Treffer (Standard 0)"]),
+            ])),
     ToolDef(name: "update_task", description: "Ändert Titel, Notiz, Fälligkeit, Kategorie oder Ordner einer Aufgabe.",
             parameters: ToolSchema.object([
               "id": ToolSchema.string("Aufgaben-ID"),
@@ -189,10 +198,13 @@ enum TaskTools {
       let effective: (TabyTask) -> String? = { task in
         TaskCategoryRules.effective(task, folders: folders, defs: defs, notionCategories: notionCategories)
       }
-      let shown = try ctx.store.tasks.list().filter { task in
+      let matching = try ctx.store.tasks.list().filter { task in
         guard let filter else { return true }
         return effective(task) == filter
       }
+      let limit = try args.optionalCount("limit", 1...listTasksMaxLimit, default: listTasksDefaultLimit)
+      let offset = try args.optionalCount("offset", 0...1_000_000, default: 0)
+      let shown = Array(matching.dropFirst(offset).prefix(limit))
       let tasks: [JSONValue] = shown.map { task in
         guard case .object(var o) = ToolJSON.encode(task) else { return ToolJSON.encode(task) }
         o.removeValue(forKey: "folderId")  // Ordner-ID ist intern; das Modell nutzt den Namen
@@ -203,7 +215,9 @@ enum TaskTools {
         }
         return .object(o)
       }
-      return ToolJSON.ok(["tasks": .array(tasks)])
+      let more = max(0, matching.count - offset - shown.count)
+      return ToolJSON.ok(["tasks": .array(tasks), "total": .number(Double(matching.count)), "offset": .number(Double(offset)),
+                          "more": .number(Double(more))])
     },
     "update_task": { ctx, args in
       let id = try args.requireId()

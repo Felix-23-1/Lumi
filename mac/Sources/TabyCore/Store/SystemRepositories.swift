@@ -337,7 +337,8 @@ public final class MessagesRepository: @unchecked Sendable {
   public func list(limit: Int, thread: String = ChatThreadRepository.mainId) throws -> [ChatMessage] {
     let rows = try db.query("SELECT * FROM messages WHERE thread_id = ? ORDER BY created_at DESC, rowid DESC LIMIT ?",
                             [.text(thread), .of(limit)])
-    return rows.compactMap { try? JSONDecoder().decode(ChatMessage.self, from: Data($0.text("json").utf8)) }.reversed()
+    let decoder = JSONDecoder()  // einer je Abfrage statt einer je Zeile
+    return rows.compactMap { try? decoder.decode(ChatMessage.self, from: Data($0.text("json").utf8)) }.reversed()
   }
 
   public func count(thread: String) -> Int {
@@ -484,11 +485,23 @@ public final class SettingsRepository: @unchecked Sendable {
     self.db = db
   }
 
+  private let cacheLock = NSLock()
+  private var cache: (version: Int, values: [String: JSONValue])?
+  /// Messung und Prüfung: so oft wurde `app_settings` wirklich gelesen.
+  public private(set) var loads = 0
+
+  /// Alle Werte aus der Datenbank; bis zur nächsten Änderung von `app_settings` auf dieser Verbindung aus dem Speicher
+  /// (`Database.settingsVersion` steigt bei jedem Schreibzugriff, auch von Hand geschriebenem SQL).
   private func stored() throws -> [String: JSONValue] {
+    let version = db.settingsVersion
+    cacheLock.lock()
+    if let cache, cache.version == version { cacheLock.unlock(); return cache.values }
+    cacheLock.unlock()
     var out: [String: JSONValue] = [:]
     for r in try db.query("SELECT key, value FROM app_settings") {
       if let v = JSONValue.parse(r.text("value")) { out[r.text("key")] = v }
     }
+    cacheLock.lock(); cache = (version, out); loads += 1; cacheLock.unlock()
     return out
   }
 

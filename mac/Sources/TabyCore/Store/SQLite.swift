@@ -54,12 +54,23 @@ public struct StoreError: Error, CustomStringConvertible, LocalizedError {
 
 private let SQLITE_TRANSIENT_DESTRUCTOR = unsafeBitCast(-1, to: sqlite3_destructor_type.self)
 
+/// Zählt Schreibzugriffe auf eine Tabelle dieser Verbindung (über `sqlite3_update_hook`), damit Zwischenspeicher wissen, wann sie veralten.
+private final class ChangeCounter: @unchecked Sendable {
+  private let lock = NSLock()
+  private var n = 0
+  func bump() { lock.lock(); n &+= 1; lock.unlock() }
+  var value: Int { lock.lock(); defer { lock.unlock() }; return n }
+}
+
 /// SQLite-Verbindung. Alle Zugriffe sind über eine Sperre serialisiert, die
 /// Verbindung darf also von mehreren Tasks aus benutzt werden.
 public final class Database: @unchecked Sendable {
   private var handle: OpaquePointer?
   private let lock = NSRecursiveLock()
   public let path: String
+  private let settingsChanges = ChangeCounter()
+  /// Steigt bei jeder Änderung der Tabelle `app_settings` über diese Verbindung (auch bei Rollback, dann nur zur Vorsicht).
+  public var settingsVersion: Int { settingsChanges.value }
 
   private init(handle: OpaquePointer?, path: String) {
     self.handle = handle
@@ -90,6 +101,10 @@ public final class Database: @unchecked Sendable {
     }
     let db = Database(handle: h, path: path)
     sqlite3_busy_timeout(h, 5000)
+    sqlite3_update_hook(h, { ctx, _, _, table, _ in
+      guard let ctx, let table, strcmp(table, "app_settings") == 0 else { return }
+      Unmanaged<ChangeCounter>.fromOpaque(ctx).takeUnretainedValue().bump()
+    }, Unmanaged.passUnretained(db.settingsChanges).toOpaque())
     if path != ":memory:" { DatabaseBackup.beforeMigrate(db, clock: clock) }
     try db.execute("PRAGMA foreign_keys = ON;")
     try db.execute("PRAGMA secure_delete = ON;")  // gelöschte Chats bleiben nicht in freien Seiten stehen
@@ -108,9 +123,15 @@ public final class Database: @unchecked Sendable {
     return StoreError(message: "\(msg) [\(context)]", code: rc)
   }
 
+  /// `DELETE` ohne WHERE leert eine Tabelle über eine Abkürzung, die den Update-Haken nicht auslöst: dann von Hand zählen.
+  private func noteDelete(_ sql: String) {
+    if sql.hasPrefix("DELETE"), sql.contains("app_settings") { settingsChanges.bump() }
+  }
+
   /// Führt ein oder mehrere Anweisungen ohne Parameter aus (Migrationen, PRAGMA).
   public func execute(_ sql: String) throws {
     lock.lock(); defer { lock.unlock() }
+    noteDelete(sql)
     var errmsg: UnsafeMutablePointer<CChar>?
     let rc = sqlite3_exec(handle, sql, nil, nil, &errmsg)
     if rc != SQLITE_OK {
@@ -145,6 +166,7 @@ public final class Database: @unchecked Sendable {
   @discardableResult
   public func run(_ sql: String, _ params: [SQLValue] = []) throws -> Int {
     lock.lock(); defer { lock.unlock() }
+    noteDelete(sql)
     let stmt = try prepare(sql, params)
     defer { sqlite3_finalize(stmt) }
     var rc = sqlite3_step(stmt)
@@ -193,6 +215,7 @@ public final class Database: @unchecked Sendable {
       return result
     } catch {
       try? execute("ROLLBACK;")
+      settingsChanges.bump()
       throw error
     }
   }

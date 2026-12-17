@@ -24,3 +24,13 @@ docs/HANDTEST.md
 docs/HANDTEST-RUNDE4.md
 docs/BLOCKERS.md
 docs/LICENSE-KEYS.md
+
+# Nur lokal (nicht auf GitHub): Anleitungen zu Signatur/Netz und Werkzeuge zum Erzeugen von Lizenzschlüsseln
+docs/NOTARIZE.md
+docs/TAILSCALE.md
+mac/scripts/license-issue.swift
+mac/scripts/license-keygen.swift
+mac/scripts/license-app.sh
+mac/scripts/license-backup.sh
+mac/scripts/license-backup-anleitung.txt
+mac/scripts/make-update-key.sh

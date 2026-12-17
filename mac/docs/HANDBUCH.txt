@@ -109,6 +109,12 @@ Lumi hört sich nicht selbst zu: Während Lumi spricht und knapp eine Sekunde da
 Wie Lumi redet
 Unter Stimme & Persönlichkeit wählst du die Persönlichkeit (Direkt, Ruhig, Coach, Locker) und schreibst eigene Anweisungen für den Chat, zum Beispiel „Antworte kurz. Ich arbeite von 9 bis 17 Uhr.“
 
+Mehrere Chats
+Jedes Thema bekommt seinen eigenen Chat; der Hauptchat bleibt der feste Ort für Telegram, Aufträge und Hinweise. Ein neuer Chat entsteht mit der ersten Nachricht und heißt zuerst wie deine ersten Worte, danach macht das günstige Modell einmal einen kurzen Titel (nur mit deiner Einwilligung; ein Titel, den du selbst vergibst, bleibt immer). Lumi antwortet immer nur im Chat, in dem du gefragt hast, auch wenn du währenddessen wechselst. Es rechnet immer nur eine Antwort zur Zeit; weitere Nachrichten warten der Reihe nach. Wartet Lumi auf eine Bestätigung und du wechselst den Chat, endet diese Antwort mit „wartet auf Bestätigung“; die Karte bleibt gültig, und dein Klick hängt das Ergebnis im richtigen Chat an. „Verlauf leeren“ leert den Hauptchat (mit Rückgängig). Der Notaus leert die Warteschlange; Nachrichten, die noch warteten, starten nie.
+
+Wie lange Chats bleiben
+Unter Einstellungen > Allgemein wählst du, wie lange Chats aufbewahrt werden: 7, 30 oder 90 Tage oder immer. Ein Chat verschwindet ganz, wenn seine letzte Nachricht so alt ist, nie mittendrin. Der Hauptchat wird Nachricht für Nachricht gekürzt. Mit „Aus“ (Wert -1; der Schalter kommt mit der neuen Chat-Oberfläche) löscht Lumi beim Beenden, und nach einem Absturz beim nächsten Start, alle Chats außer dem Hauptchat und leert den Hauptchat.
+
 
 Mail und Nachrichten
 --------------------
@@ -204,6 +210,32 @@ Allgemein: Darstellung (Thema, Innenfläche als Karte), Start, Chatverlauf, Reit
 
 Tastenkürzel
 Control+Option+Leertaste: Lumi ein- und ausblenden. Control+Option+N: Schnellerfassung (Gedanke wird Aufgabe, Notiz oder Termin). Control+Option+R: Recherche. Esc: Notch schließen. ⌘1 bis ⌘9: Reiter wählen. ⌘↩: Aufgabe der Erinnerungskarte abhaken. Unter Tastenkürzel änderst du die globalen Kombinationen.
+
+
+Drauflosreden
+-------------
+
+Drauflosreden starten
+Sprich einfach los: Lumi hört zu und sortiert dein Gerede in Aufgaben, Notizen und Termine. Du startest es im Menü des Lumi-Symbols („Drauflosreden“), über das Mikrofon der Schnellerfassung oder mit dem Halten-Kürzel (Standard Control+Option+D): Taste halten, sprechen, loslassen. Das Kürzel änderst du unter Einstellungen → Tastenkürzel („Drauflosreden (gedrückt halten)“); belegt es schon etwas anderes, sagt Lumi das.
+
+Die Liste entsteht live
+Während du sprichst, wächst die Liste mit. Lumi arbeitet dabei ohne Modell und ohne Terminprüfung; Zeilen bleiben stehen und springen nicht. Wenn du aufhörst, sortiert Lumi noch einmal mit Modell und prüft die Termine im Programm auf Überschneidungen. Zeilen, die du angefasst oder abgehakt hast, bleiben dabei unverändert. Esc oder „Abbrechen“ bricht ab; der Notaus sperrt alles.
+
+Anlegen, auslassen, ändern
+Jede Zeile hat einen Haken. Mit den Pfeiltasten gehst du durch die Liste, die Leertaste setzt oder löst den Haken. Über die Art-Markierung machst du aus einer Aufgabe eine Notiz oder einen Termin und umgekehrt. Angelegt wird erst mit „Alle anlegen“ oder „Nur Markierte anlegen“. Zeilen mit Überschneidung bleiben zunächst draußen („ohne 1 mit Überschneidung“); „Doch anlegen“ legt sie trotzdem an.
+
+Anderer Kalender und Verschiebe-Vorschlag
+Hast du mehrere beschreibbare Kalender, wählst du pro Termin „Anderen Kalender“. Überschneidet sich ein Termin, schlägt Lumi die nächste freie Zeit vor („16:00 nehmen“); ein Klick übernimmt sie. Gibt es keine freie Zeit, sagt Lumi das.
+
+Rückgängig und Wiederherstellen
+Nach dem Anlegen steht kurz „N Einträge angelegt · Rückgängig“ (6 Sekunden). Jeder angelegte Eintrag hat zudem sein eigenes „Rückgängig“; die anderen bleiben. Zurückgenommene Einträge lassen sich einzeln oder alle mit „Wiederherstellen“ neu anlegen, nie doppelt.
+
+
+Schnellerfassung: Kategorie
+---------------------------
+
+Kategorie für Aufgaben
+Wählst du in der Schnellerfassung „Aufgabe“, erscheinen die Kategorien aus Einstellungen → Aufgaben als Auswahl. Ein Klick wählt eine Kategorie, ein zweiter hebt sie auf. „Neue Kategorie“ legt eine an und wählt sie gleich. Beim Anlegen trägt die Aufgabe diese Kategorie; Datum und Uhrzeit liest Lumi weiter aus deinem Text. Bei Drauflosreden setzt du die Kategorie einer Aufgabe über die Art-Markierung der Zeile („Kategorie: …“).
 
 
 Updates und Einrichtung

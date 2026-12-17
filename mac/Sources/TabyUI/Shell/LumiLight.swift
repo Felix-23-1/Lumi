@@ -31,6 +31,72 @@ enum LumiLightState: Equatable {
   }
 }
 
+/// Größe und Helligkeit des Lichts (je Stufe 1–5, 3 = bisheriges Aussehen) und „In Ruhe leuchten“.
+/// Reine Abbildung aus den Einstellungen; Fehler, Zuhören und „hat etwas“ folgen eigenem Regler.
+struct LumiLightTuning: Equatable {
+  static let sizeFactors: [Double] = [0.5, 0.75, 1, 1.4, 1.8]
+  static let brightnessFactors: [Double] = [0.4, 0.7, 1, 1.35, 1.7]
+  static let sizeWords = ["schmal", "etwas schmal", "normal", "etwas breit", "breit"]
+  static let brightnessWords = ["leise", "etwas leiser", "normal", "etwas kräftiger", "kräftig"]
+  /// Ruhe leuchtet mit diesem Anteil des aktiven Werts, wenn der Schalter an ist.
+  static let restShare = 0.35
+  static let standard = LumiLightTuning()
+
+  var rest = false
+  var size = 3
+  var brightness = 3
+  var alert = 3
+
+  init(rest: Bool = false, size: Int = 3, brightness: Int = 3, alert: Int = 3) {
+    self.rest = rest
+    self.size = Self.clamp(size)
+    self.brightness = Self.clamp(brightness)
+    self.alert = Self.clamp(alert)
+  }
+
+  init(settings: TabySettings?) {
+    self.init(rest: settings?.lightRest ?? false, size: settings?.lightSize ?? 3,
+              brightness: settings?.lightBrightness ?? 3, alert: settings?.lightAlertBrightness ?? 3)
+  }
+
+  static func clamp(_ step: Int) -> Int { min(5, max(1, step)) }
+  static func sizeFactor(_ step: Int) -> Double { sizeFactors[clamp(step) - 1] }
+  static func brightnessFactor(_ step: Int) -> Double { brightnessFactors[clamp(step) - 1] }
+  static func sizeWord(_ step: Int) -> String { sizeWords[clamp(step) - 1] }
+  static func brightnessWord(_ step: Int) -> String { brightnessWords[clamp(step) - 1] }
+  /// „normal · 3 von 5“
+  static func valueText(_ word: String, _ step: Int) -> String { "\(word) · \(clamp(step)) von 5" }
+
+  var isStandard: Bool { self == .standard }
+  var sizeFactor: Double { Self.sizeFactor(size) }
+
+  /// Fehler, Zuhören und „hat etwas“ folgen „Hinweise und Fehler“, alle anderen „Helligkeit“.
+  func brightnessFactor(for state: LumiLightState) -> Double {
+    switch state {
+    case .error, .listening, .has: Self.brightnessFactor(alert)
+    default: Self.brightnessFactor(brightness)
+    }
+  }
+
+  /// Grundhelligkeit des Zustands mal Helligkeitsfaktor (kann über 1 liegen; Deckkraft über `opacity`).
+  func level(_ state: LumiLightState) -> Double {
+    (state == .rest ? (rest ? Self.restShare : 0) : state.level) * brightnessFactor(for: state)
+  }
+
+  /// Deckkraft eines Schattens mit Grundwert `base`, nie über 1.
+  func opacity(_ base: Double, _ state: LumiLightState) -> Double { min(1, base * level(state)) }
+
+  /// Schein im offenen Fenster: wie bisher (Ruhe 0,55, Schlaf 0,3), mal Helligkeitsfaktor, nie über 1.
+  func lampOpacity(_ state: LumiLightState, dark: Bool) -> Double {
+    min(1, (dark ? 0.30 : 0.26) * (state == .rest ? 0.55 : state == .sleep ? 0.3 : 1) * brightnessFactor(for: state))
+  }
+
+  /// Schalter und Regler auf Standard; die Farben bleiben.
+  static func reset(_ s: inout TabySettings) {
+    s.lightRest = false; s.lightSize = 3; s.lightBrightness = 3; s.lightAlertBrightness = 3
+  }
+}
+
 /// Lichtfarben: Voreinstellungen, gespeicherte Wahl ("RRGGBB" oder leer) und Sichtbarkeit.
 enum LumiLightColor {
   struct Preset: Equatable { let id, name, hex: String }
@@ -107,12 +173,13 @@ struct LumiSaum<S: Shape>: View {
 
   var body: some View {
     let c = lumiLight(settings, state)
-    let a = state.level
+    let t = LumiLightTuning(settings: settings)
+    let z = t.sizeFactor
     // Zuhören atmet, Denken schimmert leiser; ohne Bewegung fest.
     let pulsing = !reduceMotion && (state == .listening || state == .thinking)
     shape.fill(Color.black)
-      .shadow(color: c.opacity(0.42 * a), radius: 7, y: 4)
-      .shadow(color: c.opacity(0.55 * a), radius: 2, y: 1)
+      .shadow(color: c.opacity(t.opacity(0.42, state)), radius: 7 * z, y: 4)
+      .shadow(color: c.opacity(t.opacity(0.55, state)), radius: 2 * z, y: 1)
       .opacity(pulsing && phase ? 0.55 : 1)
       .animation(pulsing ? .easeInOut(duration: state == .listening ? 1.1 : 1.6).repeatForever(autoreverses: true) : .easeInOut(duration: 0.45),
                  value: phase)
@@ -133,10 +200,11 @@ struct LumiLamp: View {
 
   var body: some View {
     let c = lumiLight(settings, state)
-    let a = (Theme.palette.dark ? 0.30 : 0.26) * (state == .rest ? 0.55 : state == .sleep ? 0.3 : 1)
+    let t = LumiLightTuning(settings: settings)
+    let a = t.lampOpacity(state, dark: Theme.palette.dark)
     Rectangle()
       .fill(EllipticalGradient(colors: [c.opacity(a), c.opacity(0)], center: .top, startRadiusFraction: 0, endRadiusFraction: 0.5))
-      .frame(width: width, height: height)
+      .frame(width: width * t.sizeFactor, height: height * t.sizeFactor)
       .scaleEffect(x: state == .focus ? 0.42 : 1, y: 1, anchor: .top)
       .animation(.easeInOut(duration: 0.45), value: state)
       .allowsHitTesting(false)

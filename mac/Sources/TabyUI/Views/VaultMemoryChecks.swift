@@ -151,6 +151,11 @@ enum VaultMemoryChecks {
         let preview = VaultViewPreview(entries: noteEntries, selectedPath: noteEntries[0].path, text: sampleText, appendOpen: true)
         return wide(NotesView(notes: fake.current.notes, mode: .obsidian, vaultPreview: preview), model)
       },
+      SnapshotSpec("view-notes-obsidian-delete", size: size) {
+        let (fake, model) = connected()
+        let preview = VaultViewPreview(entries: noteEntries, selectedPath: noteEntries[0].path, text: sampleText, deleteOpen: true)
+        return wide(NotesView(notes: fake.current.notes, mode: .obsidian, vaultPreview: preview), model)
+      },
       SnapshotSpec("view-notes-memory-wide", size: CGSize(width: 680, height: 560)) {
         let (fake, model) = connected()
         return wide(NotesView(notes: fake.current.notes, mode: .memory, vaultPreview: VaultViewPreview(entries: memoryEntries)),

@@ -100,7 +100,8 @@ enum VaultMemoryChecks {
       },
       CheckCase("Vault löschen: nur im Lumi-Ordner, in den Papierkorb; Ausbruch, Symlink und Nicht-.md bleiben unberührt") {
         let outside = try AuditVaultChecks.tempVault(["geheim.md": "Geheim"])
-        let (svc, root) = try await rig(["Lumi/Erinnerungen/Alt.md": "# Alt", "Notes/a.md": "# A", "Lumi/Notiz.txt": "x"])
+        let (svc, root) = try await rig(["Lumi/Erinnerungen/Alt.md": "# Alt", "Notes/a.md": "# A", "Lumi/Notiz.txt": "x"],
+                                        patch: SettingsPatch(vaultNotesFolder: "Fremd"))
         try FileManager.default.createSymbolicLink(atPath: root + "/Lumi/Link.md", withDestinationPath: outside + "/geheim.md")
         for bad in ["Notes/a.md", "../Notes/a.md", "Lumi/../Notes/a.md", "Lumi/Link.md", "Lumi/Notiz.txt", "Lumi", "/etc/hosts", "",
                     root + "/Lumi/Erinnerungen/Alt.md"] {
@@ -112,7 +113,63 @@ enum VaultMemoryChecks {
         try expect(done.isOk, done.errorMessage ?? "")
         try expect(!exists(root, "Lumi/Erinnerungen/Alt.md"), "Datei ist weg (Papierkorb)")
         let audit = await svc.listAudit(limit: 5)
-        try expect(audit.contains { $0.tool == "memory_forget" }, "im Protokoll")
+        try expect(audit.contains { $0.tool == "delete_vault_note" }, "im Protokoll")
+      },
+      CheckCase("Vault-Notiz löschen auf Klick: Notizen-Ordner oder ganzer Vault, Papierkorb, Rückgängig, Protokoll; Verbotenes bleibt unberührt") {
+        let outside = try AuditVaultChecks.tempVault(["geheim.md": "Geheim", "d/x.md": "X"])
+        let tag = UUID().uuidString.prefix(8)
+        let files = ["Notes/Sub/a\(tag).md": "# Alpha\nText", "Notes/b.md": "# B", "Andere/c.md": "# C", "Notes/.versteckt/h.md": "h",
+                     ".obsidian/z.md": "z", "Notes/t.txt": "t", "Wurzel.md": "# W"]
+        let (svc, root) = try await rig(files, patch: SettingsPatch(vaultNotesFolder: "Notes"))
+        try FileManager.default.createSymbolicLink(atPath: root + "/Notes/Link.md", withDestinationPath: outside + "/geheim.md")
+        try FileManager.default.createSymbolicLink(atPath: root + "/Notes/Weg", withDestinationPath: outside + "/d")
+        try FileManager.default.createSymbolicLink(atPath: root + "/Notes/Intern.md", withDestinationPath: root + "/Notes/b.md")
+        try FileManager.default.createSymbolicLink(atPath: root + "/Notes/WegIn", withDestinationPath: root + "/Andere")
+        let bad = ["Andere/c.md", "Wurzel.md", "Notes/.versteckt/h.md", ".obsidian/z.md", "Notes/t.txt", "Notes/Link.md", "Notes/Intern.md",
+                   "Notes/Weg/x.md", "Notes/WegIn/c.md", "Notes/Sub", "Notes", "Notes/../Andere/c.md", "../x.md", "/etc/hosts",
+                   root + "/Notes/b.md", "Notes/fehlt.md", "", "Notes\\b.md"]
+        let before = try FileManager.default.subpathsOfDirectory(atPath: root).sorted()
+        for p in bad { let r = await svc.deleteMemoryEntry(path: p); try expect(!r.isOk, "abgewiesen: \(p)") }
+        try expectEqual(try FileManager.default.subpathsOfDirectory(atPath: root).sorted(), before, "nichts verändert")
+        try expect(exists(outside, "geheim.md") && exists(outside, "d/x.md"), "Ziel der Verknüpfung bleibt")
+        // Erlaubt: im Notizen-Ordner, im Papierkorb, mit Rückgängig und Protokoll.
+        let good = "Notes/Sub/a\(tag).md"
+        let done = await svc.deleteMemoryEntry(path: good)
+        try expect(done.isOk, done.errorMessage ?? "")
+        try expect(!exists(root, good), "weg")
+        let trash = FileManager.default.urls(for: .trashDirectory, in: .userDomainMask).first
+        let trashed = ((try? FileManager.default.contentsOfDirectory(atPath: trash?.path ?? "")) ?? []).filter { $0.contains(String(tag)) }
+        if trash != nil, !trashed.isEmpty { for t in trashed { try? FileManager.default.removeItem(at: trash!.appendingPathComponent(t)) } }
+        let audit = await svc.listAudit(limit: 5)
+        try expect(audit.contains { $0.tool == "delete_vault_note" && $0.actor == AuditActor.user }, "im Protokoll als Nutzer")
+        let back = await svc.undoLast()
+        try expect(back.isOk, back.errorMessage ?? "")
+        try expectEqual(try text(root, good), "# Alpha\nText", "Rückgängig stellt her")
+        // Ohne Rückgängig-Spielraum außerhalb: ein gefälschter Pfad wird auch beim Zurückholen abgelehnt.
+        do { try VaultMemory.restore(root: root, bases: svc.userNoteBases, abs: root + "/Andere/neu.md", previous: Data("x".utf8), overwrite: false)
+             try expect(false, "außerhalb zurückholen") } catch is UndoFailure {}
+        do { try VaultMemory.restore(root: root, bases: svc.userNoteBases, abs: root + "/Notes/Weg/neu.md", previous: Data("x".utf8), overwrite: false)
+             try expect(false, "über Verknüpfung zurückholen") } catch is UndoFailure {}
+        try expect(!exists(outside, "d/neu.md") && !exists(root, "Andere/neu.md"), "nichts geschrieben")
+        // Ganzer Vault (Notizen-Ordner leer): jede sichtbare .md, weiterhin nichts Verstecktes.
+        _ = await svc.updateSettings(SettingsPatch(vaultNotesFolder: ""), apiKey: nil)
+        let whole = await svc.deleteMemoryEntry(path: "Andere/c.md")
+        try expect(whole.isOk, whole.errorMessage ?? "")
+        try expect(!exists(root, "Andere/c.md"), "ganzer Vault: weg")
+        let hidden = await svc.deleteMemoryEntry(path: ".obsidian/z.md")
+        try expect(!hidden.isOk && exists(root, ".obsidian/z.md"), "Verstecktes bleibt")
+        // Notaus: nichts wird gelöscht.
+        _ = await svc.emergencyStop()
+        let locked = await svc.deleteMemoryEntry(path: "Wurzel.md")
+        svc.releaseEmergencyStop()
+        try expect(!locked.isOk && exists(root, "Wurzel.md"), "Notaus: nichts gelöscht")
+        // Kein Vault.
+        let (plain, _, _) = try TimersUndoSearchChecks.rig()
+        let none = await plain.deleteMemoryEntry(path: "a.md")
+        try expect(!none.isOk, "ohne Vault")
+        // Das Modell-Werkzeug bleibt auf den Lumi-Ordner beschränkt.
+        let tool = await svc.vaultMemoryTool("memory_forget", #"{"path":"Wurzel.md"}"#, foreign: false)
+        try expect(tool?["ok"]?.boolValue != true && exists(root, "Wurzel.md"), "memory_forget erreicht den Vault nicht")
       },
       CheckCase("Gedächtnis-Werkzeuge: nur mit Vault und eingeschaltetem Gedächtnis sichtbar") {
         let (svc, _) = try await rig()

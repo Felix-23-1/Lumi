@@ -1,6 +1,7 @@
 // Obsidian-Aktionen: Notizen in den Vault schreiben (Notizen, Datei-Karte im Chat, Besprechung).
 // Schreiben geht nur über `services.saveVaultNote` in den Lumi-Unterordner. Ergebnis als Einblendung.
 import Foundation
+import SwiftUI
 import TabyCore
 
 @MainActor
@@ -15,6 +16,18 @@ enum ObsidianActions {
     }
     model.showFlash(TabyNotification(title: "In Obsidian abgelegt: \(r.value?.name ?? title)", body: "Im Ordner „\(folder(model))“ des Vaults"))
     return await ViewActions.finish(model, nil, success: .itemAdded)
+  }
+
+  /// Notiz auf Klick in den Papierkorb legen (nach der Bestätigung). `true`, wenn sie weg ist; „Rückgängig“ zeigt die Leiste.
+  static func deleteNote(_ model: AppModel, path: String, title: String) async -> Bool {
+    let r = await model.services.deleteMemoryEntry(path: path)
+    if let err = r.errorMessage {
+      model.showFlash(TabyNotification(title: "Nicht gelöscht", body: err))
+      return false
+    }
+    model.showFlash(TabyNotification(title: "Im Papierkorb: \(title)", body: "Mit „Rückgängig“ holst du sie zurück."))
+    await model.refresh()
+    return true
   }
 
   /// Abgelegte Dateien: Text lesen (außerhalb des Hauptthreads), dann als Notiz mit Dateinamen ohne Endung schreiben.
@@ -56,5 +69,26 @@ enum ObsidianActions {
   static func folder(_ model: AppModel) -> String {
     let f = (model.state?.settings.vaultWriteFolder ?? "").trimmingCharacters(in: .whitespaces)
     return f.isEmpty ? "Lumi" : f
+  }
+}
+
+/// Rückfrage vor dem Löschen einer Notiz (Reiter Gedächtnis und Obsidian): Name und Pfad, dann nur Papierkorb.
+struct NoteDeleteConfirm: View {
+  let entry: VaultEntry
+  var onCancel: () -> Void
+  var onConfirm: () -> Void
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 8) {
+      Text(VaultMemoryLogic.deleteQuestion).font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.text)
+      Text(VaultMemoryLogic.deleteTarget(entry)).font(.system(size: 12)).foregroundStyle(Theme.secondary)
+        .fixedSize(horizontal: false, vertical: true)
+      Text(VaultMemoryLogic.deleteHint).font(.system(size: 12)).foregroundStyle(Theme.tertiary)
+      HStack(spacing: 8) {
+        Button("Abbrechen", action: onCancel).buttonStyle(DetailButtonStyle(kind: .link)).fixedSize()
+        Button("In den Papierkorb", action: onConfirm).buttonStyle(DetailButtonStyle(kind: .danger))
+      }
+    }
+    .frame(maxWidth: 440, alignment: .leading)
   }
 }

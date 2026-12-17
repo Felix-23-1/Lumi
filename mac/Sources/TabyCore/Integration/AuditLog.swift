@@ -41,7 +41,7 @@ enum AuditSummary {
     "move_event": "Termin verschoben", "delete_event": "Termin gelöscht",
     "save_chat_to_vault": "Chat im Vault gesichert", "save_document_to_vault": "Dokument im Vault abgelegt",
     "save_document_to_notes": "Dokument in Notizen abgelegt",
-    "memory_save": "Gemerkt", "memory_forget": "Vergessen",
+    "memory_save": "Gemerkt", "memory_forget": "Vergessen", "delete_vault_note": "Notiz in den Papierkorb gelegt",
     "save_skill": "Skill gemerkt", "update_skill": "Skill aktualisiert",
   ]
 

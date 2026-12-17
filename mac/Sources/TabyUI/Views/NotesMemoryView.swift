@@ -13,6 +13,7 @@ struct NotesMemoryView: View {
   @State private var text: String?
   @State private var readError: String?
   @State private var expanded: Set<MemorySection> = []
+  @State private var deleting = false
 
   /// Zeilen je Abschnitt, bevor „Alle zeigen“ erscheint.
   private static let shownPerSection = 3
@@ -23,6 +24,7 @@ struct NotesMemoryView: View {
     _loaded = State(initialValue: preview != nil)
     _selected = State(initialValue: preview?.selectedPath)
     _text = State(initialValue: preview?.text)
+    _deleting = State(initialValue: preview?.deleteOpen ?? false)
   }
 
   private var today: String { NowResolver.today(nowEnv) }
@@ -99,7 +101,7 @@ struct NotesMemoryView: View {
       .buttonStyle(.plain)
       .accessibilityLabel("\(VaultMemoryLogic.title(e)) lesen")
       if let at = e.modifiedAt { RuhigMeta(text: MessagesLogic.timeLabel(at, today: today)) }
-      Button("Löschen") { Task { await delete(e) } }
+      Button("Löschen") { open(e); deleting = true }
         .buttonStyle(RuhigLinkStyle(muted: true))
         .accessibilityLabel("\(VaultMemoryLogic.title(e)) löschen")
     }
@@ -109,7 +111,7 @@ struct NotesMemoryView: View {
 
   private func reader(_ e: VaultEntry) -> some View {
     VStack(alignment: .leading, spacing: 10) {
-      Button { withAnimation(Theme.spring) { selected = nil; text = nil } } label: {
+      Button { withAnimation(Theme.spring) { selected = nil; text = nil; deleting = false } } label: {
         HStack(spacing: 4) {
           Image(systemName: "chevron.left").font(.system(size: 11, weight: .semibold))
           Text("Gedächtnis").font(.system(size: 12, weight: .semibold))
@@ -126,7 +128,12 @@ struct NotesMemoryView: View {
           } else if let text {
             DetailParagraphs(text: VaultMemoryLogic.readingText(text))
           }
-          Button("Löschen") { Task { await delete(e) } }.buttonStyle(DetailButtonStyle(kind: .danger))
+          if deleting {
+            NoteDeleteConfirm(entry: e, onCancel: { withAnimation(Theme.spring) { deleting = false } },
+                              onConfirm: { Task { await delete(e) } })
+          } else {
+            Button("Löschen") { withAnimation(Theme.spring) { deleting = true } }.buttonStyle(DetailButtonStyle(kind: .danger))
+          }
         }
       }
     }
@@ -153,13 +160,8 @@ struct NotesMemoryView: View {
   }
 
   private func delete(_ e: VaultEntry) async {
-    guard preview == nil else { return }
-    let r = await model.services.deleteMemoryEntry(path: e.path)
-    if let err = r.errorMessage {
-      model.showFlash(TabyNotification(title: "Nicht gelöscht", body: err))
-      return
-    }
-    model.showFlash(TabyNotification(title: "Gelöscht: \(VaultMemoryLogic.title(e))", body: "Liegt im Papierkorb"))
+    deleting = false
+    guard preview == nil, await ObsidianActions.deleteNote(model, path: e.path, title: VaultMemoryLogic.title(e)) else { return }
     withAnimation(Theme.spring) { selected = nil; text = nil }
     await load()
   }

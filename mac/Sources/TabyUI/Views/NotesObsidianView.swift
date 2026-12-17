@@ -9,6 +9,7 @@ struct VaultViewPreview {
   var selectedPath: String?
   var text: String?
   var appendOpen = false
+  var deleteOpen = false
 }
 
 /// Ein Ablege-Wunsch, der auf die Bestätigung wartet.
@@ -36,6 +37,7 @@ struct NotesObsidianView: View {
   @State private var appendOpen = false
   @State private var appendText = ""
   @State private var pending: PendingSave?
+  @State private var deleting = false
   /// Von Lumi gezeigte Notiz, die nicht im Notizen-Ordner liegt (z. B. im Lumi-Ordner).
   @State private var pinned: VaultEntry?
 
@@ -46,6 +48,7 @@ struct NotesObsidianView: View {
     _selected = State(initialValue: preview?.selectedPath)
     _text = State(initialValue: preview?.text)
     _appendOpen = State(initialValue: preview?.appendOpen ?? false)
+    _deleting = State(initialValue: preview?.deleteOpen ?? false)
   }
 
   private var narrow: Bool { !detached && ListDetailLayout.isNarrow(pageWidth) }
@@ -65,7 +68,7 @@ struct NotesObsidianView: View {
       .task { await load() }
       .onAppear { applyFocus() }
       .onChange(of: model.focusedVaultPath) { _, _ in applyFocus() }
-      .task(id: sel) { await read(sel) }
+      .task(id: sel) { await read(sel); if preview == nil { deleting = false } }
       .confirmationDialog("In Obsidian ablegen?", isPresented: Binding(get: { pending != nil }, set: { if !$0 { pending = nil } }),
                           titleVisibility: .visible, presenting: pending) { p in
         Button(p.append ? "Anhängen" : "Ablegen") { Task { await run(p) } }
@@ -193,8 +196,16 @@ struct NotesObsidianView: View {
       }
       .frame(maxWidth: 440, alignment: .leading)
     } else {
-      Button("Anhängen") { withAnimation(Theme.spring) { appendOpen = true } }
-        .buttonStyle(DetailButtonStyle(kind: .secondary))
+      if deleting {
+        NoteDeleteConfirm(entry: e, onCancel: { withAnimation(Theme.spring) { deleting = false } },
+                          onConfirm: { Task { await deleteNote(e) } })
+      } else {
+        HStack(spacing: 8) {
+          Button("Anhängen") { withAnimation(Theme.spring) { appendOpen = true } }
+            .buttonStyle(DetailButtonStyle(kind: .secondary))
+          Button("Löschen") { withAnimation(Theme.spring) { deleting = true } }.buttonStyle(DetailButtonStyle(kind: .danger))
+        }
+      }
     }
   }
 
@@ -209,6 +220,15 @@ struct NotesObsidianView: View {
     let error = await ObsidianActions.saveNote(model, title: p.title, content: p.content, append: p.append)
     guard error == nil else { return }
     if p.append { appendText = ""; appendOpen = false } else { newTitle = ""; newContent = ""; composing = false }
+    await load()
+  }
+
+  // MARK: Löschen
+
+  private func deleteNote(_ e: VaultEntry) async {
+    deleting = false
+    guard preview == nil, await ObsidianActions.deleteNote(model, path: e.path, title: VaultMemoryLogic.title(e)) else { return }
+    withAnimation(Theme.spring) { selected = nil; text = nil }
     await load()
   }
 }

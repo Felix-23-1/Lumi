@@ -8,7 +8,8 @@ enum VoiceChatLogic {
   static let idleSeconds = 20.0
   static let idleEndLine = "Ich bin da, wenn du mich brauchst."
   /// So viele Nutzerwörter braucht es, um Lumi beim Sprechen zu unterbrechen.
-  static let bargeInWords = 2
+  // Drei, nicht zwei: Fehlhörer des Echos (andere Endung, verschluckte Wörter) sollen nie als Zwischenruf zählen.
+  static let bargeInWords = 3
 
   enum Answer: Equatable { case yes, no, unclear }
 
@@ -19,8 +20,8 @@ enum VoiceChatLogic {
   static let voiceConfirmable: Set<String> = ["remember_fact", "move_event"]
   /// Älter als das: nicht mehr per Stimme annehmen.
   static let maxConfirmationAge: TimeInterval = 120
-  /// Eingaben während des Vorlesens und so lange danach zählen nicht als Antwort.
-  static let afterSpeechIgnoreMs = 800
+  /// Eingaben während des Vorlesens und so lange danach zählen nicht als Antwort (Nachlaufzeit des Echo-Schutzes).
+  static let afterSpeechIgnoreMs = Int(EchoGuard.tailSeconds * 1000)
   static let clickOnlyLine = "Das bestätige bitte am Mac."
 
   static func canConfirmByVoice(_ p: PendingConfirmation, now: Date) -> Bool {
@@ -35,9 +36,7 @@ enum VoiceChatLogic {
 
   /// Kleingeschriebene Wörter ohne Satzzeichen, in Sprechreihenfolge.
   static func words(_ text: String) -> [String] {
-    text.lowercased()
-      .components(separatedBy: CharacterSet.letters.union(.decimalDigits).inverted)
-      .filter { !$0.isEmpty }
+    EchoMatch.words(text)
   }
 
   /// Die Wörter, die nicht zum vorgelesenen Satz gehören: jede Folge von mindestens zwei
@@ -50,7 +49,7 @@ enum VoiceChatLogic {
       var best = 0
       for j in s.indices {
         var k = 0
-        while i + k < h.count, j + k < s.count, h[i + k] == s[j + k] { k += 1 }
+        while i + k < h.count, j + k < s.count, EchoMatch.same(h[i + k], s[j + k]) { k += 1 }
         best = max(best, k)
       }
       if best >= 2 { for m in i..<(i + best) { echo[m] = true } }
@@ -58,10 +57,16 @@ enum VoiceChatLogic {
     return h.indices.filter { !echo[$0] }.map { h[$0] }
   }
 
-  /// Unterbrechen: mindestens zwei Nutzerwörter, die nicht das Echo sind.
+  /// Unterbrechen: mindestens drei Nutzerwörter, die nicht das Echo sind.
   static func isBargeIn(heard: String, spoken: String) -> Bool {
-    userWords(heard: heard, spoken: spoken).count >= bargeInWords
+    let user = userWords(heard: heard, spoken: spoken)
+    if user.count >= bargeInWords { return true }
+    // Kurze Haltewörter unterbrechen immer, solange Lumi sie nicht selbst gerade gesagt hat.
+    let said = Set(words(spoken))
+    return user.contains { interruptWords.contains($0) && !said.contains($0) }
   }
+
+  static let interruptWords: Set<String> = ["stopp", "stop", "halt", "warte", "moment", "pause", "ruhe"]
 
   /// Eingabe für den Chat: das Gehörte ohne Echo, mit großem Anfangsbuchstaben.
   static func inputText(heard: String, spoken: String?) -> String {

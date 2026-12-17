@@ -75,20 +75,32 @@ public final class SpeechRecognizer {
     req.requiresOnDeviceRecognition = false
 
     let input = engine.inputNode
-    let format = input.outputFormat(forBus: 0)
-    guard format.sampleRate > 0, format.channelCount > 0 else {
-      return .failure(code: "AUDIO", error: "Das Mikrofon liefert kein Signal.")
-    }
     let handler = levelHandler
     let level = AudioLevel(onLevel: handler.map { h in { v in Task { @MainActor in h(v) } } })
-    input.installTap(onBus: 0, bufferSize: 1024, format: format, block: Self.tapBlock(req, level: level))
-    engine.prepare()
-    do {
-      try engine.start()
-    } catch {
-      input.removeTap(onBus: 0)
-      return .failure(code: "AUDIO", error: "Das Mikrofon konnte nicht gestartet werden: \(error.localizedDescription)")
+    // Erst mit Apples Echo-Unterdrückung (Voice Processing), bei jedem Problem ohne: Diktat geht vor.
+    var failure: String?
+    var started = false
+    for voiceProcessing in [true, false] {
+      let active = voiceProcessing && Self.enableVoiceProcessing(input)
+      if voiceProcessing && !active { continue }
+      if !voiceProcessing { Self.disableVoiceProcessing(input) }
+      let format = input.outputFormat(forBus: 0)
+      guard format.sampleRate > 0, format.channelCount > 0 else {
+        failure = "Das Mikrofon liefert kein Signal."
+        continue
+      }
+      input.installTap(onBus: 0, bufferSize: 1024, format: format, block: Self.tapBlock(req, level: level))
+      engine.prepare()
+      do {
+        try engine.start()
+        started = true
+        break
+      } catch {
+        input.removeTap(onBus: 0)
+        failure = "Das Mikrofon konnte nicht gestartet werden: \(error.localizedDescription)"
+      }
     }
+    guard started else { return .failure(code: "AUDIO", error: failure ?? "Das Mikrofon konnte nicht gestartet werden.") }
 
     generation += 1
     let gen = generation
@@ -131,8 +143,8 @@ public final class SpeechRecognizer {
       waited += 1
     }
     deliverFinal()
-    let text = Self.cleanTranscript(latest)
-    if text.isEmpty, let problem = Self.emptyResultReason(peak: level.peak, seconds: level.seconds, error: recognitionError) {
+    let text = Self.withoutEcho(latest)
+    if text.isEmpty, latest.isEmpty, let problem = Self.emptyResultReason(peak: level.peak, seconds: level.seconds, error: recognitionError) {
       TabyLog.error(.core, "Diktat: \(problem)")
       onError?(problem)
     }
@@ -145,6 +157,24 @@ public final class SpeechRecognizer {
     generation += 1
     stopping = false
     return text
+  }
+
+  /// Echo-Unterdrückung des Systems für das Mikrofon (Lumis eigene Stimme aus dem Lautsprecher).
+  /// Anderes Abspielen (Musik) bleibt möglichst laut. Am echten Mac ungeprüft (HANDTEST).
+  private static func enableVoiceProcessing(_ input: AVAudioInputNode) -> Bool {
+    do { try input.setVoiceProcessingEnabled(true) } catch { return false }
+    input.voiceProcessingOtherAudioDuckingConfiguration = .init(enableAdvancedDucking: false, duckingLevel: .min)
+    return true
+  }
+
+  private static func disableVoiceProcessing(_ input: AVAudioInputNode) {
+    if input.isVoiceProcessingEnabled { try? input.setVoiceProcessingEnabled(false) }
+  }
+
+  /// Text der Erkennung ohne Echo: was Lumi gerade selbst gesagt hat, ist keine Eingabe.
+  private static func withoutEcho(_ raw: String) -> String {
+    let text = cleanTranscript(raw)
+    return EchoGuard.shared.isEcho(text) ? "" : text
   }
 
   // Rückrufe laufen auf Audio-/Hintergrund-Threads: außerhalb des MainActors
@@ -178,7 +208,7 @@ public final class SpeechRecognizer {
       deliverFinal()
       if running { Task { _ = await self.stop() } }
     } else {
-      onText(Self.cleanTranscript(latest), false)
+      onText(Self.withoutEcho(latest), false)
     }
   }
 
@@ -186,7 +216,7 @@ public final class SpeechRecognizer {
     guard !finalDelivered, let onText else { return }
     finalDelivered = true
     finalSeen = true
-    onText(Self.cleanTranscript(latest), true)
+    onText(Self.withoutEcho(latest), true)
   }
 
   /// Warum nach einer Aufnahme kein Text da ist (nil = einfach nichts gesagt).

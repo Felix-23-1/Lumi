@@ -28,25 +28,35 @@ public final class SinkSpeaker: Speaking {
   public var isSpeaking: Bool { false }
 }
 
-public final class SystemSpeaker: NSObject, Speaking {
+public final class SystemSpeaker: NSObject, Speaking, AVSpeechSynthesizerDelegate {
   private let synth = AVSpeechSynthesizer()
   /// Kennung für „Systemstimme“: spricht über /usr/bin/say mit der in den Bedienungshilfen
   /// eingestellten Stimme. Nur so erreicht Lumi Siri-Stimmen (z. B. „Stimme 2“), die macOS
   /// Apps nicht direkt anbietet.
   public static let systemVoiceId = "system"
-  private var sayQueue: [String] = []
+  private var sayQueue: [(text: String, token: Int)] = []
+  private var sayToken: Int?
+  /// Welche Ausgabe gehört zu welcher Äußerung (der Echo-Schutz muss wissen, wann Lumi verstummt).
+  private var tokens: [ObjectIdentifier: Int] = [:]
   private var sayProcess: Process?
   private let sayLock = NSLock()
 
-  public override init() { super.init() }
+  public override init() {
+    super.init()
+    synth.delegate = self
+  }
 
   public func speak(_ text: String, voice: String?) {
     if voice == Self.systemVoiceId {
-      sayLock.lock(); sayQueue.append(SpeechText.clean(text)); let idle = sayProcess == nil; sayLock.unlock()
+      let clean = SpeechText.clean(text)
+      let token = EchoGuard.shared.began(clean)
+      sayLock.lock(); sayQueue.append((clean, token)); let idle = sayProcess == nil; sayLock.unlock()
       if idle { sayNext() }
       return
     }
-    let u = AVSpeechUtterance(string: SpeechText.clean(text))
+    let clean = SpeechText.clean(text)
+    let u = AVSpeechUtterance(string: clean)
+    sayLock.lock(); tokens[ObjectIdentifier(u)] = EchoGuard.shared.began(clean); sayLock.unlock()
     u.voice = voice.flatMap { $0.isEmpty ? nil : AVSpeechSynthesisVoice(identifier: $0) }
       ?? Self.bestGermanVoice()
     u.rate = AVSpeechUtteranceDefaultSpeechRate * 1.02
@@ -59,9 +69,18 @@ public final class SystemSpeaker: NSObject, Speaking {
     return synth.isSpeaking || sayProcess != nil || !sayQueue.isEmpty
   }
 
+  private func utteranceEnded(_ u: AVSpeechUtterance) {
+    sayLock.lock(); let token = tokens.removeValue(forKey: ObjectIdentifier(u)); sayLock.unlock()
+    if let token { EchoGuard.shared.finished(token) }
+  }
+
+  public func speechSynthesizer(_ s: AVSpeechSynthesizer, didFinish u: AVSpeechUtterance) { utteranceEnded(u) }
+  public func speechSynthesizer(_ s: AVSpeechSynthesizer, didCancel u: AVSpeechUtterance) { utteranceEnded(u) }
+
   public func stop() {
-    synth.stopSpeaking(at: .word)
-    sayLock.lock(); sayQueue.removeAll(); let p = sayProcess; sayLock.unlock()
+    synth.stopSpeaking(at: .immediate)
+    sayLock.lock(); sayQueue.removeAll(); tokens.removeAll(); let p = sayProcess; sayLock.unlock()
+    EchoGuard.shared.reset()
     // terminate() auf einen noch nicht gestarteten Prozess wirft eine ObjC-Ausnahme.
     if let p, p.isRunning { p.terminate() }
   }
@@ -70,7 +89,8 @@ public final class SystemSpeaker: NSObject, Speaking {
   private func sayNext() {
     sayLock.lock()
     guard sayProcess == nil, !sayQueue.isEmpty else { sayLock.unlock(); return }
-    let text = sayQueue.removeFirst()
+    let (text, token) = sayQueue.removeFirst()
+    sayToken = token
     let file = FileManager.default.temporaryDirectory.appendingPathComponent("taby-say-\(UUID().uuidString).txt")
     let p = Process()
     p.executableURL = URL(fileURLWithPath: "/usr/bin/say")
@@ -82,13 +102,15 @@ public final class SystemSpeaker: NSObject, Speaking {
       p.terminationHandler = { [weak self] _ in
         try? FileManager.default.removeItem(at: file)
         guard let self else { return }
-        self.sayLock.lock(); self.sayProcess = nil; self.sayLock.unlock()
+        self.sayLock.lock(); self.sayProcess = nil; let token = self.sayToken; self.sayToken = nil; self.sayLock.unlock()
+        if let token { EchoGuard.shared.finished(token) }
         self.sayNext()
       }
       try p.run()
     } catch {
       try? FileManager.default.removeItem(at: file)
-      sayLock.lock(); sayProcess = nil; sayLock.unlock()
+      sayLock.lock(); sayProcess = nil; let token = sayToken; sayToken = nil; sayLock.unlock()
+      if let token { EchoGuard.shared.finished(token) }
     }
   }
 

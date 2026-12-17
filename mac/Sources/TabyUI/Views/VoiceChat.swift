@@ -91,10 +91,12 @@ final class VoiceChat: ObservableObject {
       if text.isEmpty { continue }
 
       if let q = question {
+        // Ja/Nein zählt nur im Ruhezustand: spricht Lumi gerade (oder ist die Nachlaufzeit nicht vorbei), war es Echo.
+        guard EchoGuard.shared.canAcceptVoiceConfirmation else { continue }
         question = nil
         switch VoiceChatLogic.answer(text) {
         case .yes:
-          if VoiceChatLogic.canConfirmByVoice(q, now: Date()) { await resolve(q, confirm: true, model) }
+          if VoiceChatLogic.canConfirmByVoice(q, now: Date()), EchoGuard.shared.canAcceptVoiceConfirmation { await resolve(q, confirm: true, model) }
           else { echo = await speakAndWatch(VoiceChatLogic.clickOnlyLine, model, bargeIn: false) }
         case .no: await resolve(q, confirm: false, model)
         case .unclear:
@@ -132,9 +134,22 @@ final class VoiceChat: ObservableObject {
     var last = ""
     var still = 0.0
     var silent = 0.0
+    var heardWhileMuted = false   // Lumi hat (z. B. eine Ansage) gesprochen, während das Mikrofon lief
     while active, !Task.isCancelled {
       try? await Task.sleep(for: .milliseconds(300))
       let raw = model.transcript.trimmingCharacters(in: .whitespacesAndNewlines)
+      if EchoGuard.shared.isMuted {
+        // Halbduplex: Was während Lumis Stimme ankommt, ist Echo und wird verworfen.
+        if !raw.isEmpty { heardWhileMuted = true }
+        last = ""; still = 0; silent = 0
+        continue
+      }
+      if heardWhileMuted {
+        heardWhileMuted = false
+        await restartListening(model)
+        last = ""; still = 0
+        continue
+      }
       if raw != last { last = raw; still = 0 } else if !raw.isEmpty { still += 0.3 }
       silent = raw.isEmpty ? silent + 0.3 : 0
       if VoiceChatLogic.shouldEndForIdle(silentSeconds: silent) { return .idle }
@@ -145,6 +160,7 @@ final class VoiceChat: ObservableObject {
     await model.stopListening(submit: false)
     let heard = model.captureDraft ?? ""
     model.captureDraft = nil
+    if EchoGuard.shared.isMuted || (echo == nil && EchoGuard.shared.isEcho(heard)) { return .text("") }
     return .text(VoiceChatLogic.inputText(heard: heard, spoken: echo))
   }
 
@@ -166,7 +182,8 @@ final class VoiceChat: ObservableObject {
       }
     }
     await task.value
-    try? await Task.sleep(for: .milliseconds(VoiceChatLogic.afterSpeechIgnoreMs))
+    // Nachlaufzeit abwarten (Echo-Schutz), höchstens 3 s.
+    for _ in 0..<30 where EchoGuard.shared.isMuted && !Task.isCancelled { try? await Task.sleep(for: .milliseconds(100)) }
     if active, !Task.isCancelled { await restartListening(model) }
     return nil
   }

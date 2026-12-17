@@ -13,7 +13,13 @@ enum VoiceChatChecks {
         try expectEqual(VoiceChatLogic.userWords(heard: "Ich bin da wenn du mich brauchst ja", spoken: spoken), ["ja"], "ein eigenes Wort")
         try expect(!VoiceChatLogic.isBargeIn(heard: "da wenn du", spoken: spoken), "Echo-Teilstück unterbricht nicht")
         try expect(!VoiceChatLogic.isBargeIn(heard: "Ich bin da wenn du mich brauchst ja", spoken: spoken), "ein Wort reicht nicht")
-        try expect(VoiceChatLogic.isBargeIn(heard: "Ich bin da wenn du mich brauchst warte kurz", spoken: spoken), "zwei eigene Wörter unterbrechen")
+        try expect(!VoiceChatLogic.isBargeIn(heard: "Ich bin da wenn du mich brauchst wie spät", spoken: spoken), "zwei eigene Wörter reichen nicht")
+        try expect(VoiceChatLogic.isBargeIn(heard: "Ich bin da wenn du mich brauchst warte kurz bitte", spoken: spoken), "drei eigene Wörter unterbrechen")
+        for w in ["Stopp", "Halt", "Warte", "Ich bin da wenn du mich brauchst stopp"] {
+          try expect(VoiceChatLogic.isBargeIn(heard: w, spoken: spoken), "Haltewort unterbricht immer: \(w)")
+        }
+        try expect(!VoiceChatLogic.isBargeIn(heard: "Moment", spoken: "Einen Moment bitte, ich schaue nach."), "Haltewort aus Lumis eigenem Satz ist Echo")
+        try expect(!VoiceChatLogic.isBargeIn(heard: "Ich bin da wenn du mich brauchten", spoken: spoken), "Fehlhörer der Endung ist kein Zwischenruf")
         try expect(VoiceChatLogic.isBargeIn(heard: "Nein warte bitte", spoken: spoken), "Zwischenruf ohne Echo")
         try expectEqual(VoiceChatLogic.userWords(heard: "Nein warte bitte", spoken: ""), ["nein", "warte", "bitte"], "ohne Vorlesen alles Nutzer")
       },

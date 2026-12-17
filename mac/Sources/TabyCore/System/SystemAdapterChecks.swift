@@ -40,7 +40,7 @@ private final class FakeAppHider: AppHider {
 
 public enum SystemAdapterChecks {
   @MainActor public static var suite: CheckSuite {
-    CheckSuite("SystemAdapters", [
+    CheckSuite("SystemAdapters", EchoGuardChecks.cases + [
       CheckCase("SpeechRecognizer.cleanTranscript: Leerraum, Großschreibung") {
         try expectEqual(SpeechRecognizer.cleanTranscript("  hallo   welt\n\nbitte "), "Hallo welt bitte")
         try expectEqual(SpeechRecognizer.cleanTranscript("Schon groß"), "Schon groß")

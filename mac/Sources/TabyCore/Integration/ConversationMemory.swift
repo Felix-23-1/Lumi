@@ -76,11 +76,18 @@ extension CoreServices {
 
   /// Legt die Zusammenfassung von `messages` im Vault ab (anhängen, wenn der Tag schon eine Datei hat).
   /// Ohne Modell, Netz oder bei Fehler: Liste der Nutzerfragen. Leere Gespräche erzeugen nichts.
-  func archiveConversation(_ messages: [ChatMessage]) async {
-    await archiveConversation(messages, llm: limitReached ? nil : cheapLlmClient())
+  func archiveConversation(_ messages: [ChatMessage], thread: String = ChatThreadRepository.mainId) async {
+    await archiveConversation(messages, llm: limitReached ? nil : cheapLlmClient(), thread: thread)
   }
 
-  func archiveConversation(_ messages: [ChatMessage], llm: LlmClient?) async {
+  /// Feierabend: ein Abschnitt je Chat mit Nachrichten von heute.
+  func archiveTodaysChats() async {
+    let since = StoreDates.today(clock)
+    let ids = ((try? store.db.query("SELECT DISTINCT thread_id FROM messages WHERE created_at >= ? ORDER BY thread_id", [.text(since)])) ?? []).map { $0.text("thread_id") }
+    for id in ids { await archiveConversation((try? store.messages.list(limit: Self.historyLimit, thread: id)) ?? [], thread: id) }
+  }
+
+  func archiveConversation(_ messages: [ChatMessage], llm: LlmClient?, thread: String = ChatThreadRepository.mainId) async {
     guard vaultMemoryActive, !ConversationMemory.userTexts(messages).isEmpty else { return }
     var summary: String?
     if let llm {
@@ -99,6 +106,8 @@ extension CoreServices {
     }
     guard let text = (summary?.isEmpty == false ? summary : nil) ?? ConversationMemory.fallbackSummary(messages) else { return }
     let folder = Self.vaultLumiFolder(settings.vaultWriteFolder) + "/" + ConversationMemory.subfolder
-    _ = await writeVaultNote(title: LocalTime.formatDate(clock.now()), content: text, append: true, folder: folder)
+    let title = store.chatThreads.get(thread)?.title ?? ChatThreadRepository.mainTitle
+    _ = await writeVaultNote(title: LocalTime.formatDate(clock.now()), content: ConversationSections.body(text), append: true, folder: folder,
+                             heading: ConversationSections.heading(title: title, id: thread))
   }
 }

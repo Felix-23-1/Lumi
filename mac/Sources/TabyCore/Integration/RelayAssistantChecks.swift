@@ -131,6 +131,22 @@ enum RelayAssistantChecks {
         try expectEqual(paths(r.relay).suffix(1), ["POST /v1/heartbeat"], "danach nichts mehr")
       },
 
+      CheckCase("Lumi unterwegs: Chat löschen schiebt sofort eine neue Kopie ohne die gelöschten Zeilen") {
+        let r = try await rig()
+        let svc = r.svc
+        for m in [ChatMessage(role: .user, content: "Geheimzeile-Quokka"), ChatMessage(role: .assistant, content: "Antwort-Quokka")] {
+          try svc.store.messages.add(m, thread: "main")
+        }
+        await svc.telegramReminderTick([], svc.settings)
+        let first = try expectNotNil(r.relay.requests.last(where: { $0.method == "PUT" && $0.url.path == "/v1/snapshot" }), "erste Kopie")
+        try expect(first.body?.jsonString().contains("Geheimzeile-Quokka") == true, "vorher in der Kopie")
+        let puts = r.relay.requests.filter { $0.method == "PUT" && $0.url.path == "/v1/snapshot" }.count
+        _ = await svc.chatDeleteAll()
+        let all = r.relay.requests.filter { $0.method == "PUT" && $0.url.path == "/v1/snapshot" }
+        try expectEqual(all.count, puts + 1, "sofort eine neue Kopie, ohne auf den Takt zu warten")
+        try expect(all.last?.body?.jsonString().contains("Quokka") == false, "gelöschte Zeilen fallen aus der Kopie")
+      },
+
       CheckCase("Lumi unterwegs: Journal per Code eintragen (Aufgabe, Abhaken, Termin mit Konflikt), Chat in Reihenfolge, Quittung, Insel") {
         let r = try await rig()
         let svc = r.svc

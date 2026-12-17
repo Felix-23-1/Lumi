@@ -106,7 +106,8 @@ extension CoreServices {
   /// Schreibt eine Notiz in den Lumi-Ordner oder einen Unterordner davon und aktualisiert den Index.
   /// Protokolliert als Nutzeraktion; aufgerufen nur nach Bestätigung (oder aus der Oberfläche).
   func writeVaultNote(title: String, content: String, append: Bool, folder: String?,
-                      actor: String = AuditActor.user, confirmed: Bool = true) async -> ToolResult<FileHit> {
+                      actor: String = AuditActor.user, confirmed: Bool = true,
+                      heading: String? = nil) async -> ToolResult<FileHit> {
     let root = settings.markdownVaultPath
     guard !root.isEmpty else { return .failure(code: "NO_VAULT", error: Self.noVaultMessage) }
     let lumi = Self.vaultLumiFolder(settings.vaultWriteFolder)
@@ -119,7 +120,7 @@ extension CoreServices {
     do {
       let hit = try await Blocking.run { () throws -> FileHit in
         let hit = try MarkdownVault.write(root: root, title: title, content: content, append: append,
-                                          folder: target, now: now)
+                                          folder: target, now: now, heading: heading)
         vault.rescan(root: root, now: now)
         return hit
       }

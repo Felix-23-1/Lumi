@@ -25,6 +25,8 @@ final class ChatRuntime {
   /// Chats, deren Titel das Modell schon einmal versucht hat.
   var titleTried: Set<String> = []
   var titleTask: Task<Void, Never>?
+  /// Bricht die Schleife des laufenden Turns je Chat ab (für „Chat löschen“).
+  var turnCancel: [String: () -> Void] = [:]
   /// Id eines neuen Chats, dessen Zeile erst mit der ersten Nachricht entsteht.
   var pendingNew: String?
   var busy: Bool { runningThread != nil }

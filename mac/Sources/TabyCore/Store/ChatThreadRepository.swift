@@ -108,6 +108,26 @@ public final class ChatThreadRepository: @unchecked Sendable {
     return ids
   }
 
+  /// Zeit der ersten Nachricht (sonst Anlage des Chats): ab dann können Sicherungen den Chat enthalten.
+  func firstSeen(_ id: String) -> String? {
+    let first = ((try? db.query("SELECT MIN(created_at) AS t FROM messages WHERE thread_id = ?", [.text(id)])) ?? []).first?.string("t")
+    return first ?? get(id)?.createdAt
+  }
+
+  /// „Für immer“: Nachrichten, Dokumente und (außer bei `main`) die Zeile des Chats in EINER Transaktion löschen.
+  /// Gibt die Ids der gelöschten Nachrichten zurück; nil, wenn die Transaktion scheiterte (dann ist nichts gelöscht).
+  func purge(_ id: String) -> [String]? {
+    let ids = ((try? db.query("SELECT id FROM messages WHERE thread_id = ?", [.text(id)])) ?? []).map { $0.text("id") }
+    do {
+      try db.transaction {
+        try db.run("DELETE FROM messages WHERE thread_id = ?", [.text(id)])
+        try db.run("DELETE FROM chat_documents WHERE thread_id = ?", [.text(id)])
+        if id != Self.mainId { try db.run("DELETE FROM chat_threads WHERE id = ?", [.text(id)]) }
+      }
+    } catch { return nil }
+    return ids
+  }
+
   func deleteRows(_ id: String) {
     guard id != Self.mainId else { return }
     _ = try? db.transaction {

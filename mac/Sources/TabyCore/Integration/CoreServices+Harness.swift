@@ -406,10 +406,11 @@ extension CoreServices {
   }
 
   /// Führt eine Modell-Schleife so aus, dass der Notaus sie abbrechen kann (und bricht ab, wenn der Aufrufer abbricht).
-  func stoppable<T: Sendable>(_ body: @escaping @MainActor () async throws -> T) async throws -> T {
+  func stoppable<T: Sendable>(thread: String? = nil, _ body: @escaping @MainActor () async throws -> T) async throws -> T {
     let work = Task { @MainActor in try await body() }
     let id = stopRegistry.add { work.cancel() }
-    defer { stopRegistry.remove(id) }
+    if let thread { chatRuntime.turnCancel[thread] = { work.cancel() } }  // Löschen eines Chats bricht seinen Turn ab
+    defer { stopRegistry.remove(id); if let thread { chatRuntime.turnCancel[thread] = nil } }
     return try await withTaskCancellationHandler { try await work.value } onCancel: { work.cancel() }
   }
 

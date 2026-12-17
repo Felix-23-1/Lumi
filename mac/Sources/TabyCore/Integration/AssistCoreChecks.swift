@@ -81,7 +81,7 @@ enum AssistCoreChecks {
         try chat(svc, ["Noch eine Frage"])
         await svc.chatClear()
         let again = try String(contentsOfFile: root + day, encoding: .utf8)
-        try expect(again.hasPrefix(text) && again.contains("## 2026-10-12T08:00") && again.contains("Noch eine Frage"), "angehängt")
+        try expect(again.hasPrefix(text) && again.contains("## Hauptchat <!-- lumi-thread:main -->") && again.contains("Noch eine Frage"), "angehängt")
         try expectEqual(try FileManager.default.contentsOfDirectory(atPath: root + "/Lumi/Gespräche").count, 1, "eine Datei")
         try expectEqual(try String(contentsOfFile: root + "/Notiz.md", encoding: .utf8), "bleibt", "außerhalb unberührt")
         try expectEqual(Set(try FileManager.default.contentsOfDirectory(atPath: root)), ["Notiz.md", "Lumi"], "nur der Lumi-Ordner neu")

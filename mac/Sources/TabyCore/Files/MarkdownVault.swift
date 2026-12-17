@@ -117,7 +117,7 @@ public final class MarkdownVault: @unchecked Sendable {
   /// Schreibt in `<root>/<folder>/`. `append` hängt an `<title>.md` an, wenn die Datei existiert;
   /// sonst entsteht eine neue Datei (bei Namensgleichheit `-2`, `-3` …). Nie außerhalb der Wurzel.
   public static func write(root: String, title: String, content: String, append: Bool,
-                           folder: String, now: Date) throws -> FileHit {
+                           folder: String, now: Date, heading: String? = nil) throws -> FileHit {
     let rootURL = URL(fileURLWithPath: normalizedRoot(root), isDirectory: true).resolvingSymlinksInPath()
     // Kein Ordner (z. B. Laufwerk nicht verbunden): nicht still einen Pfad anlegen.
     var isDir: ObjCBool = false
@@ -134,7 +134,7 @@ public final class MarkdownVault: @unchecked Sendable {
       let size = (try? FileManager.default.attributesOfItem(atPath: plain.path))?[.size] as? Int ?? 0
       guard size <= maxAppendBytes else { throw WriteError.tooLarge }
       var data = try Data(contentsOf: plain)
-      data.append(Data("\n\n## \(stamp)\n\(body)".utf8))
+      data.append(Data("\n\n\(heading ?? "## \(stamp)")\n\(body)".utf8))
       try data.write(to: plain, options: .atomic)
       return try checked(plain, rootURL, stamp)
     }
@@ -144,7 +144,7 @@ public final class MarkdownVault: @unchecked Sendable {
       file = dir.appendingPathComponent("\(base)-\(n).md")
       n += 1
     }
-    try Data("---\ncreated: \(stamp)\nsource: Lumi\n---\n\(body)".utf8).write(to: file, options: .atomic)
+    try Data("---\ncreated: \(stamp)\nsource: Lumi\n---\n\(heading.map { $0 + "\n" } ?? "")\(body)".utf8).write(to: file, options: .atomic)
     return try checked(file, rootURL, stamp)
   }
 
@@ -186,7 +186,7 @@ public final class MarkdownVault: @unchecked Sendable {
   }
 
   /// Ordner unterhalb der Wurzel; ohne Ausbruch über `..`, absolute Pfade oder Symlinks.
-  private static func folderURL(_ rootURL: URL, _ folder: String) throws -> URL {
+  static func folderURL(_ rootURL: URL, _ folder: String) throws -> URL {
     let f = folder.trimmingCharacters(in: .whitespacesAndNewlines)
     guard isSafeFolder(f), !f.contains("\0"), !f.contains("\\"),
           !f.split(separator: "/", omittingEmptySubsequences: false).contains("..") else {

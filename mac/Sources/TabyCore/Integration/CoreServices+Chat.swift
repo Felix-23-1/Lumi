@@ -233,7 +233,7 @@ extension CoreServices {
       }
       let loopDeps = deps
       let result = try await ChatTurnContext.$threadId.withValue(thread) {
-        try await stoppable { try await AgentLoop.run(loopDeps, history: history, userText: text, onPartial: partial) }
+        try await stoppable(thread: thread) { try await AgentLoop.run(loopDeps, history: history, userText: text, onPartial: partial) }
       }
       scheduleModelTitle(thread: thread, text: text, reply: result.last(where: { $0.role == .assistant && ($0.content ?? "").isEmpty == false })?.content)
       return result

@@ -11,6 +11,9 @@ import TabyCore
   static var written: [String] = []
   static var forceAsk: [Bool] = []
   static var saved: MeetingChatSnapshot?
+  static var undoneEntries: [MeetingChatCreated] = []
+  static var undoResult: ToolResult<Empty> = .ok(Empty())
+  static var touched: [String] = []
 }
 
 extension FakeServices: MeetingChatServices {
@@ -21,6 +24,12 @@ extension FakeServices: MeetingChatServices {
   public func meetingChatSummarize(_ id: String, template: String?) async -> ToolResult<MeetingSummaryDraft> { MeetingChatFakeData.summary }
   public func meetingChatRevise(_ id: String, proposals: [ActionCandidate], instruction: String) async -> ToolResult<MeetingChatRevision> {
     MeetingChatFakeData.revise
+  }
+  public func meetingChatTouch(_ id: String) { MeetingChatFakeData.touched.append(id) }
+  public func meetingChatUndoCreated(_ entry: MeetingChatCreated) async -> ToolResult<Empty> {
+    MeetingChatFakeData.undoneEntries.append(entry)
+    if MeetingChatFakeData.undoResult.isOk { current.tasks.removeAll { $0.id == entry.id } }
+    return MeetingChatFakeData.undoResult
   }
   public func meetingChatSave(_ snapshot: MeetingChatSnapshot) { MeetingChatFakeData.saved = snapshot }
   public func meetingChatRestore() async -> MeetingChatSnapshot? { MeetingChatFakeData.saved }
@@ -177,6 +186,76 @@ enum MeetingChatUIChecks {
         try expect(s.toast?.text == "In die Notiz übernommen" && s.toast?.undoStepId == s.steps.last?.id, "Toast mit Rückgängig an diesem Schritt")
         let last = try expectNotNil(s.steps.last)
         try expect(s.undoable(last) && !s.undoable(s.steps.first { $0.id.hasPrefix("made") }!), "nur die jüngste Zeile bietet Rückgängig")
+      },
+
+      CheckCase("Rückgängig je Eintrag: nimmt genau diesen zurück, die Sammelzeile zählt mit, der Stand überlebt den Neustart, Fehler bleibt ehrlich") {
+        let fake = FakeServices(sample: false)
+        let model = AppModel(services: fake, preloaded: fake.current)
+        MeetingChatFakeData.saved = nil; MeetingChatFakeData.undoneEntries = []; MeetingChatFakeData.undoResult = .ok(Empty())
+        var st = start()
+        st.threadId = "t1"
+        MeetingChatFakeData.start = .ok(st)
+        MeetingChatFakeData.summary = .ok(draft)
+        let s = MeetingChatSession()
+        s.begin(meetingId: "m1", title: title, now: "2026-10-11T09:00", model: model)
+        await s.settled()
+        s.createTasks(model: model)
+        await s.settled()
+        try expectEqual(s.created.map(\.title), ["Angebot an Müller schicken", "Abnahme-Termin vorschlagen"], "je Vorschlag die erzeugte Id gemerkt")
+        try expectEqual(s.created.map(\.id), fake.current.tasks.map(\.id))
+        try expect(s.showsCreatedList, "ab zwei Einträgen die Liste mit Rückgängig je Eintrag")
+        let second = s.created[1]
+        s.undoCreated(second.id, model: model)
+        try await Task.sleep(for: .milliseconds(100))
+        try expectEqual(MeetingChatFakeData.undoneEntries.map(\.id), [second.id], "genau dieser Eintrag, sonst keiner")
+        try expectEqual(fake.current.tasks.map(\.title), ["Angebot an Müller schicken"], "nur er ist weg")
+        try expect(s.undoneCreated == [second.id], "als zurückgenommen markiert")
+        let made = try expectNotNil(s.steps.first { $0.id.hasPrefix("made") })
+        try expectEqual(made.undoCount, 1, "Sammelzeile zählt mit")
+        try expectEqual(MeetingChatFakeData.saved?.created?.map(\.id), [s.created[0].id], "Stand ohne den zurückgenommenen")
+        // Neustart: die Einträge sind wieder da, einzeln rücknehmbar (die Sammelzeile gibt es nicht mehr).
+        let fresh = MeetingChatSession()
+        fresh.restore(model: model)
+        try await Task.sleep(for: .milliseconds(100))
+        try expectEqual(fresh.created.map(\.title), ["Angebot an Müller schicken"])
+        try expect(fresh.showsCreatedList && fresh.steps.contains { $0.text == "1 Aufgabe angelegt" && $0.undoCount == nil }, "nach dem Neustart: Liste, keine Sammelzeile")
+        // Fehler: nichts als zurückgenommen markiert, ehrlicher Hinweis.
+        MeetingChatFakeData.undoResult = .failure(code: "EXPIRED", error: "Das lässt sich nicht mehr zurücknehmen.")
+        fresh.undoCreated(fresh.created[0].id, model: model)
+        try await Task.sleep(for: .milliseconds(100))
+        try expect(fresh.undoneCreated.isEmpty && fresh.steps.contains { $0.kind == .warn && $0.text.contains("nicht mehr zurücknehmen") }, "Fehler bleibt sichtbar")
+        MeetingChatFakeData.undoResult = .ok(Empty())
+      },
+
+      CheckCase("Erinnerungs-Karte: „Weitermachen“ springt in den Meeting-Chat, „Später“ zählt die Minuten neu, beide schließen die Karte") {
+        try await MainActor.run {
+          let (store, model, _, _) = ShellChecks.makeStore(sample: false)
+          MeetingChatFakeData.touched = []
+          MeetingChatFakeData.start = .failure(code: "EMPTY", error: "x")
+          var opened: TabyTab?
+          model.onOpenTab = { opened = $0 }
+          let note = TabyNotification(title: "Meeting-Notizen sind noch offen", body: "b", meetingNotesId: "m9")
+          model.showFlash(note); store.tick()
+          try expectEqual(store.machine.mode, .flash)
+          try expectEqual(store.machine.flashDuration, store.machine.timing.flashWithActions, "Karte mit Knöpfen bleibt länger")
+          store.snoozeMeetingNotes("m9")
+          try expectEqual(MeetingChatFakeData.touched, ["m9"], "Später: Wartezeit zählt neu")
+          try expect(store.machine.mode != .flash, "Karte zu")
+          model.showFlash(note); store.tick()
+          try expectEqual(store.machine.mode, .flash)
+          store.continueMeetingNotes("m9")
+          try expectEqual(opened, .chat, "Weitermachen: Chat offen")
+          try expectEqual(MeetingChatSession.shared.meetingId, "m9")
+          try expect(store.machine.mode != .flash, "Karte zu")
+          MeetingChatSession.shared.reset()
+          // Bei offener Insel wartet die Karte, bis sie schließt.
+          var m = IslandStateMachine()
+          m.open(tab: nil, now: 0)
+          m.showFlash(note, now: 0)
+          try expect(m.flash == nil, "offen: nicht sofort")
+          m.close(); m.tick(now: 1)
+          try expectEqual(m.flash?.meetingNotesId, "m9", "nach dem Schließen erscheint sie")
+        }
       },
 
       CheckCase("Sitzung: Rückgängig nimmt nur zurück, was oben liegt; sonst ehrlicher Hinweis, nichts Fremdes") {

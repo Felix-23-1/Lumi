@@ -38,6 +38,10 @@ final class MeetingChatSession: ObservableObject {
   @Published private(set) var noteWritten = false
   @Published private(set) var noteWrittenAt: String?
   @Published var editing: String?
+  /// Was diese Sitzung aus den Vorschlägen angelegt hat (je Eintrag die erzeugte Id); jeder Eintrag lässt sich einzeln zurücknehmen.
+  @Published private(set) var created: [MeetingChatCreated] = []
+  /// Davon schon zurückgenommen (bleiben als „zurückgenommen“ in der Liste stehen).
+  @Published private(set) var undoneCreated: Set<String> = []
   /// Zustand vor „arbeitet“: dorthin kehrt die Anzeige zurück, solange Lumi rechnet.
   @Published private(set) var returnPhase: Phase = .asking
   /// Lumi ändert gerade die Liste nach deinem Freitext (statt „legt an und fasst zusammen“).
@@ -112,6 +116,7 @@ final class MeetingChatSession: ObservableObject {
     listDone = false; revising = false
     self.meetingId = meetingId; self.title = title
     start = nil; rows = []; steps = []; summary = nil; summaryError = nil; noteWritten = false; noteWrittenAt = nil; editing = nil
+    created = []; undoneCreated = []
     threadId = model.state?.chatThreads.first { $0.kind == .meeting && $0.meetingKey == meetingId }?.id
     phase = .loading
     touch(model)
@@ -136,7 +141,8 @@ final class MeetingChatSession: ObservableObject {
       listDone: listDone, noteWritten: noteWritten,
       rows: rows.map { .init(candidate: $0.candidate, selected: $0.selected, changed: $0.changed, warning: $0.warning) },
       others: start.others, summary: summary?.text, lineCount: start.lineCount, minutes: start.minutes,
-      fromCode: start.fromCode, hasModel: start.hasModel, templateSections: start.templateSections))
+      fromCode: start.fromCode, hasModel: start.hasModel, templateSections: start.templateSections,
+      created: created.filter { !undoneCreated.contains($0.id) }))
   }
 
   private func forgetSaved() { if let model = lastModel { chatServices(model)?.meetingChatClear(meetingId) } }
@@ -156,7 +162,11 @@ final class MeetingChatSession: ObservableObject {
       self.summary = s.summary.map { MeetingSummaryDraft(text: $0) }
       self.noteWritten = s.noteWritten; self.listDone = s.listDone
       self.steps = []
-      self.add("restored", .ok, "Stand von vorhin wiederhergestellt – es wurde nichts angelegt")
+      self.created = (s.created ?? []).map { var c = $0; c.stepId = "made-restored"; return c }; self.undoneCreated = []
+      self.add("restored", .ok, s.created?.isEmpty == false ? "Stand von vorhin wiederhergestellt" : "Stand von vorhin wiederhergestellt – es wurde nichts angelegt")
+      if let n = s.created?.count, n > 0 {
+        steps.append(.init(id: "made-restored", kind: .ok, text: MeetingChatLogic.createdText(n), undoCount: nil, undoLabel: nil))
+      }
       self.parked = true
       self.phase = s.phase == "summary" ? .summary : .asking
       self.returnPhase = self.phase
@@ -164,7 +174,7 @@ final class MeetingChatSession: ObservableObject {
     }
   }
 
-  private func chatServices(_ model: AppModel) -> MeetingChatServices? { model.services as? MeetingChatServices }
+  private func chatServices(_ model: AppModel) -> MeetingChatServices? { model.services }
   /// Aktivität melden: die Erinnerung an offene Meeting-Notizen zählt ab hier neu.
   private func touch(_ model: AppModel) { chatServices(model)?.meetingChatTouch(meetingId) }
 
@@ -230,6 +240,7 @@ final class MeetingChatSession: ObservableObject {
         let skipped = chosen.count - tasks.count
         self.add("made", .ok, MeetingChatLogic.createdText(tasks.count) + (skipped > 0 ? " · \(skipped) gab es schon" : ""),
                  undoCount: tasks.isEmpty ? nil : tasks.count, undoLabel: MeetingChatLogic.tasksUndoLabel)
+        self.created += MeetingChatLogic.createdEntries(tasks, stepId: self.steps.last?.id)
         self.rows.removeAll { r in chosen.contains { $0.id == r.id } }
         model.react(.itemAdded)
       }
@@ -307,6 +318,10 @@ final class MeetingChatSession: ObservableObject {
         done += 1
       }
       if let j = steps.firstIndex(where: { $0.id == stepId }) {
+        if label == MeetingChatLogic.tasksUndoLabel {
+          // Der Stapel nimmt die zuletzt angelegten zuerst zurück.
+          for c in created.filter({ $0.stepId == stepId && !undoneCreated.contains($0.id) }).suffix(done) { undoneCreated.insert(c.id) }
+        }
         if done == n {
           steps[j].undone = true
           if label == MeetingChatLogic.noteUndoLabel { noteWritten = false; noteWrittenAt = nil }
@@ -319,6 +334,33 @@ final class MeetingChatSession: ObservableObject {
       }
       await model.refresh()
     }
+  }
+
+  /// „Rückgängig“ an einem angelegten Eintrag: nimmt genau diesen zurück, die anderen bleiben. Die Sammelzeile zählt mit.
+  func undoCreated(_ id: String, model: AppModel) {
+    guard let entry = created.first(where: { $0.id == id }), !undoneCreated.contains(id), let svc = chatServices(model) else { return }
+    touch(model)
+    Task {
+      let r = await svc.meetingChatUndoCreated(entry)
+      if r.isOk {
+        undoneCreated.insert(id)
+        if let stepId = entry.stepId, let j = steps.firstIndex(where: { $0.id == stepId }) {
+          if let n = steps[j].undoCount { steps[j].undoCount = max(0, n - 1); if n - 1 <= 0 { steps[j].undone = true } }
+          else if !created.contains(where: { $0.stepId == stepId && !undoneCreated.contains($0.id) }) { steps[j].undone = true }
+        }
+        add("undo-one", .ok, "„\(MeetingPrep.clip(entry.title, maxChars: 40))“ zurückgenommen")
+        persist()
+      } else {
+        add("undo-one", .warn, r.errorMessage ?? "Das lässt sich nicht mehr zurücknehmen")
+      }
+      await model.refresh()
+    }
+  }
+
+  /// Zeigt die Liste der angelegten Einträge mit „Rückgängig“ je Eintrag: ab zwei Einträgen, und nach einem Neustart
+  /// (dort gibt es die Sammelzeile nicht mehr).
+  var showsCreatedList: Bool {
+    created.count > 1 || (created.count == 1 && !steps.contains { $0.undoCount != nil && !$0.undone && ($0.id == created[0].stepId) })
   }
 
   func showToast(_ text: String, undoStepId: String?) {
@@ -374,6 +416,7 @@ final class MeetingChatSession: ObservableObject {
     clearToast()
     task?.cancel(); phase = .idle; revising = false; listDone = false; parked = false; threadId = nil; replaceRequest = nil
     start = nil; rows = []; steps = []; summary = nil; summaryError = nil; noteWritten = false; editing = nil
+    created = []; undoneCreated = []
     if let model { Task { await model.refresh() } }
   }
 

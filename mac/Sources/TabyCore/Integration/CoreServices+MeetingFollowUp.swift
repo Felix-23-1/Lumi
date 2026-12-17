@@ -44,7 +44,8 @@ extension CoreServices {
       p4.meetingFollowUps[id] = f
       let title = f.title ?? store.chatThreads.meetingThread(key: id).flatMap { store.chatThreads.get($0)?.title.replacingOccurrences(of: "Meeting: ", with: "") }
       emit(.flash(TabyNotification(title: "Meeting-Notizen sind noch offen",
-                                   body: "„\(title ?? "Termin")“: Aufgaben oder Zusammenfassung warten noch auf dich – du findest sie im Chat.")))
+                                   body: "„\(title ?? "Termin")“: Aufgaben oder Zusammenfassung warten noch auf dich – du findest sie im Chat.",
+                                   meetingNotesId: id)))
     }
   }
 }

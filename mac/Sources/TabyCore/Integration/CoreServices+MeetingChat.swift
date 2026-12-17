@@ -1,6 +1,5 @@
 // „Meeting zusammenfassen“ im Chat: Lumi liest die Mitschrift, schlägt DEINE Aufgaben vor (mit Zitat, Zeit,
 // Datum, vom Code geprüft) und fasst nach deiner Vorlage zusammen. Angelegt wird nie ohne deinen Klick.
-// Vertragswunsch: `MeetingChatServices` gehört in `TabyServices`; bis dahin erreicht die Oberfläche es über einen Cast.
 import Foundation
 
 public struct MeetingSummaryDraft: Equatable, Sendable {
@@ -57,6 +56,8 @@ public protocol MeetingChatServices: AnyObject {
   func meetingChatSave(_ snapshot: MeetingChatSnapshot)
   func meetingChatRestore() async -> MeetingChatSnapshot?
   func meetingChatClear(_ id: String)
+  /// Nimmt genau einen von der Sitzung angelegten Eintrag zurück (nur Einträge, die Lumi aus dem Meeting angelegt hat).
+  func meetingChatUndoCreated(_ entry: MeetingChatCreated) async -> ToolResult<Empty>
 }
 
 extension MeetingChatServices {
@@ -64,6 +65,7 @@ extension MeetingChatServices {
   public func meetingChatRestore() async -> MeetingChatSnapshot? { nil }
   public func meetingChatClear(_ id: String) {}
   public func meetingChatTouch(_ id: String) {}
+  public func meetingChatUndoCreated(_ entry: MeetingChatCreated) async -> ToolResult<Empty> { .failure(code: "NOT_SUPPORTED", error: "Hier nicht verfügbar.") }
   public func meetingChatStart(_ id: String, forceAsk: Bool) async -> ToolResult<MeetingChatStart> { .failure(code: "NOT_SUPPORTED", error: "Hier nicht verfügbar.") }
   public func meetingChatSummarize(_ id: String, template: String?) async -> ToolResult<MeetingSummaryDraft> { .failure(code: "NOT_SUPPORTED", error: "Hier nicht verfügbar.") }
   public func meetingChatWriteSummary(_ id: String, text: String) async -> ToolResult<Note> { .failure(code: "NOT_SUPPORTED", error: "Hier nicht verfügbar.") }

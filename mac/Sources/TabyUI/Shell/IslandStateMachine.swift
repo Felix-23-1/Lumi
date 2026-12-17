@@ -154,7 +154,7 @@ struct IslandStateMachine: Equatable {
   /// (die Hülle lässt dann nur das Maskottchen reagieren).
   mutating func showFlash(_ n: TabyNotification, now: Double) {
     guard mode != .open, mode != .capture else {
-      if n.mailReminder || InboxActionRules.isProposal(n.taskId) { pendingMailFlash = n }  // Mail-Erinnerung und Eingangs-Karte warten, bis die Insel zu ist
+      if n.mailReminder || n.meetingNotesId != nil || InboxActionRules.isProposal(n.taskId) { pendingMailFlash = n }  // Mail-, Meeting-Notizen-Erinnerung und Eingangs-Karte warten, bis die Insel zu ist
       return
     }
     flash = n
@@ -164,7 +164,7 @@ struct IslandStateMachine: Equatable {
 
   /// Sichtdauer der aktuellen Karte: Aufgaben- und Mail-Karten mit Knöpfen länger.
   var flashDuration: Double {
-    flash?.taskId == nil && flash?.mailReminder != true ? timing.flash : timing.flashWithActions
+    flash?.taskId == nil && flash?.mailReminder != true && flash?.meetingNotesId == nil ? timing.flash : timing.flashWithActions
   }
 
   /// Karte nach einem Knopfdruck schließen.

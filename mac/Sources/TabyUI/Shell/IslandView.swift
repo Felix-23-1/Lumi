@@ -463,6 +463,15 @@ private struct FlashCard: View {
                 .buttonStyle(PillButtonStyle(kind: .secondary, compact: true))
             }
           }
+        } else if let meetingId = note?.meetingNotesId {
+          HStack(spacing: 6) {
+            Button("Weitermachen") { store.continueMeetingNotes(meetingId) }
+              .buttonStyle(PillButtonStyle(kind: .primary, compact: true))
+              .help("Öffnet den Meeting-Chat mit der Liste, wie du sie verlassen hast")
+            Button("Später") { store.snoozeMeetingNotes(meetingId) }
+              .buttonStyle(PillButtonStyle(kind: .secondary, compact: true))
+              .help("Lumi erinnert nach der eingestellten Zeit noch einmal")
+          }
         } else if note?.mailReminder == true {
           VStack(alignment: .trailing, spacing: 6) {
             if store.mailReviewAllowed {

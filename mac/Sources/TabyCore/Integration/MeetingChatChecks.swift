@@ -289,6 +289,72 @@ enum MeetingChatChecks {
         _ = id
       },
 
+      CheckCase("Erinnerung trägt die Meeting-Id bis zur Benachrichtigung; „Später“ (Touch) schiebt sie, Karte und Id bleiben") {
+        let rig = try IntegrationRig()
+        _ = await rig.svc.updateSettings(SettingsPatch(meetingFollowUpMinutes: 10), apiKey: nil)
+        let id = try await ActionItemChecks.meeting(rig)
+        try rig.goTo("2026-10-12T09:30")
+        rig.svc.meetingChatTouch(id)
+        let flashes = { rig.log.flashes.filter { $0.title.contains("Meeting-Notizen") } }
+        rig.clock.advance(seconds: 10 * 60); rig.svc.meetingFollowUpTick(); await rig.settle()
+        try expectEqual(flashes().first?.meetingNotesId, id, "Id des Termins in der Benachrichtigung")
+        try expect(flashes().first?.taskId == nil && flashes().first?.mailReminder == false && flashes().first?.overrun == false, "kein anderer Karten-Typ")
+        // Die Benachrichtigung überlebt die Grenze (Notifier) unverändert, auch als JSON.
+        let sink = SinkNotifier()
+        let sent = try expectNotNil(flashes().first)
+        sink.send(sent)
+        try expectEqual(sink.sent.first?.meetingNotesId, id)
+        let back = try JSONDecoder().decode(TabyNotification.self, from: JSONEncoder().encode(sent))
+        try expectEqual(back, sent)
+        // „Später“: Touch zählt die Minuten neu; bis dahin keine zweite Karte.
+        rig.clock.advance(seconds: 6 * 60); rig.svc.meetingChatTouch(id)
+        rig.clock.advance(seconds: 6 * 60); rig.svc.meetingFollowUpTick(); await rig.settle()
+        try expectEqual(flashes().count, 1, "nach „Später“ noch nichts")
+        rig.clock.advance(seconds: 5 * 60); rig.svc.meetingFollowUpTick(); await rig.settle()
+        try expectEqual(flashes().count, 2, "danach die zweite")
+        try expectEqual(flashes()[1].meetingNotesId, id)
+      },
+
+      CheckCase("Rückgängig je Eintrag (Kern): nur der gewählte Eintrag geht, mit Protokoll; Stapel-Rückgängig bleibt; Fremdes und Abgelaufenes wird nicht gelöscht") {
+        let rig = try IntegrationRig()
+        let id = try await ActionItemChecks.meeting(rig)
+        guard case .ok(let start) = await rig.svc.meetingChatStart(id) else { throw CheckFailure(message: "Start", location: "") }
+        let chosen = Array(start.own.prefix(2))
+        try expectEqual(chosen.count, 2)
+        guard case .ok(let made) = await rig.svc.acceptMeetingActions(id, chosen) else { throw CheckFailure(message: "Anlegen", location: "") }
+        try expectEqual(made.count, 2)
+        let one = MeetingChatCreated(id: made[0].id, kind: .task, title: made[0].title)
+        let r = await rig.svc.meetingChatUndoCreated(one)
+        try expect(r.isOk, r.errorMessage ?? "")
+        try expectEqual(try rig.svc.store.tasks.list().map(\.id), [made[1].id], "nur der gewählte ist weg")
+        // Doppeltes Zurücknehmen und ein unbekannter Eintrag: ehrlicher Fehler, nichts weiter gelöscht.
+        let again = await rig.svc.meetingChatUndoCreated(one)
+        try expect(!again.isOk, "schon zurückgenommen")
+        let ghost = await rig.svc.meetingChatUndoCreated(MeetingChatCreated(id: "gibt-es-nicht", kind: .task, title: "x"))
+        try expect(!ghost.isOk, "unbekannt")
+        try expectEqual(try rig.svc.store.tasks.list().count, 1)
+        // Der Stapel steht weiter: „Rückgängig“ oben nimmt die verbliebene Meeting-Aufgabe zurück.
+        try expectEqual(rig.svc.currentUndoLabels().first, "Aufgabe angelegt")
+        _ = await rig.svc.undoLast()
+        try expectEqual(try rig.svc.store.tasks.list().count, 0)
+        // Eine eigene Aufgabe des Nutzers (nicht aus dem Meeting) wird nie gelöscht, auch wenn ihre Id angegeben wird.
+        guard case .ok(let mine) = await rig.svc.addTask(title: "Privat", notes: nil, due: nil) else { throw CheckFailure(message: "addTask", location: "") }
+        let foreign = await rig.svc.meetingChatUndoCreated(MeetingChatCreated(id: mine.id, kind: .task, title: mine.title))
+        try expect(!foreign.isOk && (try rig.svc.store.tasks.get(mine.id)) != nil, "fremde Aufgabe bleibt")
+        // Abgelaufen vom Stapel (Neustart): eine Meeting-Aufgabe wird trotzdem gezielt gelöscht, mit Protokoll.
+        guard case .ok(let m2) = await rig.svc.acceptMeetingActions(id, [start.own[0]]) else { throw CheckFailure(message: "Anlegen 2", location: "") }
+        rig.svc.timersUndo.undo.removeAll()
+        let direct = await rig.svc.meetingChatUndoCreated(MeetingChatCreated(id: m2[0].id, kind: .task, title: m2[0].title))
+        try expect(direct.isOk && (try rig.svc.store.tasks.get(m2[0].id)) == nil, direct.errorMessage ?? "")
+        let log = await rig.svc.listAudit(limit: 20)
+        try expect(log.contains { $0.tool == "delete_task" }, "im Protokoll")
+        // Notaus sperrt.
+        _ = await rig.svc.emergencyStop()
+        let locked = await rig.svc.meetingChatUndoCreated(one)
+        guard case .failure(let code, _) = locked else { throw CheckFailure(message: "LOCKED erwartet", location: "") }
+        try expectEqual(code, "LOCKED")
+      },
+
       CheckCase("Erinnerung: ein zweites Meeting löscht die Erinnerung des ersten nicht, jedes Meeting erinnert für sich") {
         let rig = try IntegrationRig()
         _ = await rig.svc.updateSettings(SettingsPatch(meetingFollowUpMinutes: 10), apiKey: nil)

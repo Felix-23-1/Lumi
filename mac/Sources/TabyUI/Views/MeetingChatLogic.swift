@@ -165,6 +165,11 @@ enum MeetingChatLogic {
     MeetingOutline.parse("## Zusammenfassung\n" + draft.text).first?.subs.map { ($0.heading, $0.items) } ?? []
   }
 
+  /// Die angelegten Aufgaben als einzeln rücknehmbare Einträge (Id der erzeugten Aufgabe).
+  static func createdEntries(_ tasks: [TabyTask], stepId: String?) -> [MeetingChatCreated] {
+    tasks.map { MeetingChatCreated(id: $0.id, kind: .task, title: $0.title, stepId: stepId) }
+  }
+
   /// Satz nach dem Anlegen: „2 Aufgaben angelegt“, bei anderen Namen zusätzlich ein ehrlicher Hinweis.
   static func createdText(_ n: Int) -> String {
     n == 0 ? "Keine Aufgabe angelegt" : (n == 1 ? "1 Aufgabe angelegt" : "\(n) Aufgaben angelegt")

@@ -442,6 +442,22 @@ final class IslandStore: ObservableObject {
     Task { await services.muteSuggestion("postponed:\(id)") }
   }
 
+  /// Erinnerung „Meeting-Notizen noch offen“: „Weitermachen“ springt in den Meeting-Chat (Liste wie verlassen).
+  func continueMeetingNotes(_ id: String) {
+    apply { $0.dismissFlash() }
+    let session = MeetingChatSession.shared
+    let thread = model.state?.chatThreads.first { $0.kind == .meeting && $0.meetingKey == id }?.title
+    let title = session.meetingId == id && !session.title.isEmpty ? session.title
+      : (thread?.replacingOccurrences(of: "Meeting: ", with: "") ?? "Termin")
+    session.begin(meetingId: id, title: title, now: LocalTime.format(wallClock()), model: model)
+  }
+
+  /// Erinnerung „Meeting-Notizen noch offen“: „Später“ schließt die Karte, die Wartezeit zählt neu.
+  func snoozeMeetingNotes(_ id: String) {
+    apply { $0.dismissFlash() }
+    model.services.meetingChatTouch(id)
+  }
+
   /// Mail-Erinnerung: „Später“ schließt die Karte; die nächste kommt nach 2 Stunden.
   func dismissMailFlash() { apply { $0.dismissFlash() } }
 

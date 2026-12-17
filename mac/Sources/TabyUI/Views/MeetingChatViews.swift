@@ -99,7 +99,28 @@ struct MeetingChatCard: View {
         ToolRowView(row: step.toolRow(undoable: session.undoable(step)), onUndo: { session.undo(step.id, model: model) })
           .padding(.vertical, -3)
       }
+      if session.showsCreatedList { createdList }
     }
+  }
+
+  /// Angelegte Einträge, je einer mit „Rückgängig“ (nimmt genau diesen zurück; die Sammelzeile oben bleibt).
+  private var createdList: some View {
+    VStack(alignment: .leading, spacing: 4) {
+      ForEach(session.created) { c in
+        let gone = session.undoneCreated.contains(c.id)
+        HStack(spacing: 8) {
+          Text(gone ? "\(c.title) · zurückgenommen" : c.title)
+            .font(.system(size: 12)).foregroundStyle(gone ? Theme.tertiary : Theme.secondary)
+            .strikethrough(gone).lineLimit(1)
+          Spacer(minLength: 0)
+          if !gone {
+            Button("Rückgängig") { session.undoCreated(c.id, model: model) }
+              .buttonStyle(RuhigLinkStyle()).help("Nimmt nur diesen Eintrag zurück")
+          }
+        }
+      }
+    }
+    .padding(.leading, 26).padding(.top, 2)
   }
 
   // MARK: Frage

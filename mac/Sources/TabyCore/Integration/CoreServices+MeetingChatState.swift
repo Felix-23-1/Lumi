@@ -4,6 +4,22 @@
 // Mitschrift (Fremdtext); angelegt wird nach dem Neustart nie ohne neuen Klick.
 import Foundation
 
+/// Ein Eintrag, den die Sitzung aus einem Vorschlag angelegt hat (Id der erzeugten Aufgabe, Notiz oder des Termins).
+/// So kann „Rückgängig“ genau diesen einen Eintrag zurücknehmen, auch nach einem Neustart.
+public struct MeetingChatCreated: Codable, Equatable, Sendable, Identifiable {
+  public enum Kind: String, Codable, Sendable { case task, note, event }
+  public var id: String
+  public var kind: Kind
+  public var title: String
+  /// Nur Termine: der Kalender, in dem er liegt.
+  public var sourceId: String?
+  /// Die Zeile „N Aufgaben angelegt“, zu der er gehört (nur in der laufenden Sitzung).
+  public var stepId: String?
+  public init(id: String, kind: Kind = .task, title: String, sourceId: String? = nil, stepId: String? = nil) {
+    self.id = id; self.kind = kind; self.title = title; self.sourceId = sourceId; self.stepId = stepId
+  }
+}
+
 public struct MeetingChatSnapshot: Codable, Equatable, Sendable {
   public struct SavedRow: Codable, Equatable, Sendable {
     public var candidate: ActionCandidate
@@ -30,17 +46,50 @@ public struct MeetingChatSnapshot: Codable, Equatable, Sendable {
   public var fromCode: Bool
   public var hasModel: Bool
   public var templateSections: [String]
+  /// Angelegte, noch nicht zurückgenommene Einträge (optional: Stände von vorher haben das Feld nicht).
+  public var created: [MeetingChatCreated]?
   public init(threadId: String, meetingId: String, title: String, phase: String, parked: Bool, listDone: Bool, noteWritten: Bool,
               rows: [SavedRow], others: [ActionCandidate], summary: String?, lineCount: Int, minutes: Int,
-              fromCode: Bool, hasModel: Bool, templateSections: [String]) {
+              fromCode: Bool, hasModel: Bool, templateSections: [String], created: [MeetingChatCreated]? = nil) {
     self.threadId = threadId; self.meetingId = meetingId; self.title = title; self.phase = phase; self.parked = parked
     self.listDone = listDone; self.noteWritten = noteWritten; self.rows = rows; self.others = others; self.summary = summary
     self.lineCount = lineCount; self.minutes = minutes; self.fromCode = fromCode; self.hasModel = hasModel
-    self.templateSections = templateSections
+    self.templateSections = templateSections; self.created = created
   }
 }
 
 extension CoreServices {
+  /// Nimmt genau diesen angelegten Eintrag zurück, die anderen bleiben. Zuerst über seinen Eintrag auf dem
+  /// Rückgängig-Stapel (er verschwindet dort, die Aktivität gilt als zurückgenommen); ist er dort nicht mehr,
+  /// wird gelöscht – aber nur, was Lumi aus einem Meeting angelegt hat, mit Protokoll.
+  public func meetingChatUndoCreated(_ entry: MeetingChatCreated) async -> ToolResult<Empty> {
+    do { try requireNotStopped() } catch { return .failure(code: "LOCKED", error: ToolRegistry.lockedMessage) }
+    let onStack = timersUndo.undo.first { e in
+      switch (e.snapshot, entry.kind) {
+      case (.createdTask(let id), .task), (.createdNote(let id), .note): return id == entry.id
+      case (.createdEvent(let id, _), .event): return id == entry.id
+      default: return false
+      }
+    }
+    if let onStack, liveUndoEntry(onStack.id) != nil {
+      let r = await revert(onStack)
+      return r.isOk ? .ok(Empty()) : .failure(code: "UNDO", error: r.errorMessage ?? "Das lässt sich nicht mehr zurücknehmen.")
+    }
+    switch entry.kind {
+    case .task:
+      guard let task = (try? store.tasks.get(entry.id)) ?? nil else { return .failure(code: "NOT_FOUND", error: "Die Aufgabe gibt es nicht mehr.") }
+      guard task.tags.contains("meeting"), task.notes?.contains("Aus: ") == true else {
+        return .failure(code: "NOT_OURS", error: "Diese Aufgabe hat Lumi nicht aus dem Meeting angelegt.")
+      }
+      let r = await runUndoable("delete_task", .object(["id": .string(entry.id)]), ctx: toolContext(actor: .user), confirmed: true)
+      guard r["ok"]?.boolValue == true else { return .failure(code: "ERROR", error: r["error"]?.stringValue ?? "Die Aufgabe ließ sich nicht löschen.") }
+      changed()
+      return .ok(Empty())
+    default:
+      return .failure(code: "EXPIRED", error: "Das lässt sich nicht mehr zurücknehmen.")
+    }
+  }
+
   /// Hält den Stand fest (jede Änderung der Sitzung). Ohne bekannten Chat passiert nichts.
   public func meetingChatSave(_ s: MeetingChatSnapshot) {
     guard !s.threadId.isEmpty, store.chatThreads.exists(s.threadId),

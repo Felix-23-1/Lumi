@@ -51,6 +51,8 @@ struct ChatView: View {
   var previewHermesReady: Bool?
   var previewSlashSelected = 0
   @State private var hermesKey = false
+  /// Ergebnis von „Verbindung prüfen“ unter der Fehlerzeile (nur Anzeige).
+  @State private var hermesCheck: HermesCheckShown?
   @State private var slashSelected = 0
   /// Eingabe, bei der die Befehlsliste mit Esc geschlossen wurde (Text bleibt); weiteres Tippen öffnet sie wieder.
   @State private var slashDismissed: String?
@@ -613,8 +615,9 @@ struct ChatView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
           }
           if ChatHermesLogic.showBanner(hermesChat: isHermesChat, display: display) { hermesBanner }
-          ForEach(display) { m in
-            bubble(m).id(m.id)
+          let all = display
+          ForEach(Array(all.enumerated()), id: \.element.id) { i, m in
+            bubble(m, index: i, all: all).id(m.id)
               .transition(.asymmetric(insertion: .move(edge: .bottom).combined(with: .opacity), removal: .opacity))
           }
           // Nach „Rückgängig“ (Datei im Papierkorb) gibt es nichts mehr zu öffnen: die Zeile bleibt dann weg.
@@ -668,8 +671,10 @@ struct ChatView: View {
     }
   }
 
-  @ViewBuilder private func bubble(_ m: DisplayMessage) -> some View {
-    if m.queued {
+  @ViewBuilder private func bubble(_ m: DisplayMessage, index: Int = -1, all: [DisplayMessage] = []) -> some View {
+    if let line = ChatHermesLogic.failureLine(in: all, at: index, hermesChat: isHermesChat) {
+      hermesFailure(line, actions: ChatHermesLogic.showActions(in: all, at: index, busy: thinkingHere, cardsWaiting: !pendingHere.isEmpty))
+    } else if m.queued {
       QueuedMessageView(text: m.text, pageWidth: pageWidth) { chat.withdrawQueued() }
     } else if let row = m.row {
       ToolRowView(row: row, onUndo: { Task { await chat.undoRow(row.id, model) } },
@@ -772,6 +777,47 @@ struct ChatView: View {
         Text("Dokument angelegt").font(.system(size: 12))
       }
       .foregroundStyle(Theme.secondary).padding(.leading, 2)
+    }
+  }
+
+  /// Hermes-Fehler (Mockup 6c): der Satz als Werkzeugzeile in Warnfarbe, darunter „Nachricht bleibt erhalten.“ mit zwei stillen Links.
+  private func hermesFailure(_ line: String, actions: Bool) -> some View {
+    VStack(alignment: .leading, spacing: 2) {
+      HStack(spacing: 6) {
+        Image(systemName: "xmark.circle").font(.system(size: 10, weight: .semibold)).frame(width: 18)
+        Text(line).font(.system(size: 12)).lineLimit(2).fixedSize(horizontal: false, vertical: true)
+      }
+      .foregroundStyle(Theme.warn)
+      if actions {
+        WrapLayout(spacing: 2) {
+          if let c = hermesCheck, c != .checking {
+            Text(c.text).font(.system(size: 12)).foregroundStyle(c.failed ? Theme.warn : Theme.tertiary).padding(.leading, 6)
+          } else {
+            Text(ChatHermesLogic.keptText).font(.system(size: 12)).foregroundStyle(Theme.tertiary).padding(.leading, 6)
+          }
+          Button(ChatHermesLogic.resendText) { hermesCheck = nil; chat.resendHermes(model) }
+            .buttonStyle(RuhigLinkStyle())
+          if hermesCheck == .checking {
+            Text(ChatHermesLogic.checkingText).font(.system(size: 12, weight: .semibold)).foregroundStyle(Theme.tertiary).padding(.horizontal, 6)
+          } else {
+            Button(ChatHermesLogic.checkText) { Task { await checkHermesConnection() } }
+              .buttonStyle(RuhigLinkStyle(muted: true))
+          }
+        }
+        .padding(.leading, 12)
+      }
+    }
+    .padding(.leading, 2)
+  }
+
+  private func checkHermesConnection() async {
+    hermesCheck = .checking
+    switch await model.services.checkHermes() {
+    case .notSetUp:
+      hermesCheck = nil
+      SettingsPage.requested = .connections; model.onOpenTab?(.settings)
+    case let r:
+      hermesCheck = ChatHermesLogic.checkLine(r).map { .result($0.text, failed: $0.failed) }
     }
   }
 

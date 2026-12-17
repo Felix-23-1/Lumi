@@ -22,6 +22,10 @@ struct DisplayMessage: Equatable, Identifiable {
   var row: ToolRow?
   /// Nachricht wartet, bis Lumi mit dem laufenden Zug fertig ist.
   var queued = false
+  /// Antwort von Hermes in einem Hermes-Chat: schlichte Nachricht mit Scheibe und kleinem Namen „Hermes“ (ohne Vorsatz „Hermes:“).
+  var hermes = false
+  /// Nachricht mit „/lumi“ im Hermes-Chat: einmal an Lumi; der Befehl steht nicht im Text, darüber steht „an Lumi“.
+  var toLumi = false
 }
 
 struct SkillCard: Equatable {
@@ -94,6 +98,9 @@ enum ChatLogic {
     }
   }
 
+  /// Vorsatz der Hermes-Antworten, wenn sie als eigener Text gespeichert sind (Einstellung „als eigener Text“) und im Strom.
+  static let hermesPrefix = "Hermes:\n"
+
   /// Antworttext aus einem gespeicherten Hermes-Werkzeug-Ergebnis.
   static func hermesAnswerText(_ msg: ChatMessage) -> String? {
     guard let result = JSONValue.parse(ForeignContent.unwrap(msg.content ?? "{}")) else { return nil }
@@ -104,7 +111,7 @@ enum ChatLogic {
   /// `pending` = offene Karten, `undoLabel` = oberster Rückgängig-Schritt, `undone` = in dieser Sitzung zurückgenommen.
   static func display(_ messages: [ChatMessage], rows: Bool = false, running: Bool = false,
                       pending: [PendingConfirmation] = [], undoLabel: String? = nil,
-                      undone: Set<String> = []) -> [DisplayMessage] {
+                      undone: Set<String> = [], hermesChat: Bool = false) -> [DisplayMessage] {
     var out: [DisplayMessage] = []
     var calls: [String: ToolCall] = [:]
     var answered = Set<String>()
@@ -142,7 +149,7 @@ enum ChatLogic {
       }
       // Hermes-Antwort (fremde Information): im Chat als Text zeigen, nicht als Werkzeug-Zeile.
       if m.role == .tool, m.name == "ask_hermes", let body = hermesAnswerText(m) {
-        out.append(DisplayMessage(id: out.count, role: .assistant, text: "Hermes:\n" + body))
+        out.append(DisplayMessage(id: out.count, role: .assistant, text: hermesChat ? body : "Hermes:\n" + body, hermes: hermesChat))
         continue
       }
       if rows, m.role == .tool {
@@ -159,7 +166,14 @@ enum ChatLogic {
       }
       if m.role == .tool { continue }
       if let c = m.content, !c.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-        out.append(DisplayMessage(id: out.count, role: m.role, text: c))
+        if hermesChat, m.role == .user {
+          let shown = SlashMenuLogic.shownUserText(c, hermesChat: true, isNewChat: false, hermesReady: true)
+          out.append(DisplayMessage(id: out.count, role: .user, text: shown.text, toLumi: shown.toLumi))
+        } else if hermesChat, m.role == .assistant, c.hasPrefix(hermesPrefix) {
+          out.append(DisplayMessage(id: out.count, role: .assistant, text: String(c.dropFirst(hermesPrefix.count)), hermes: true))
+        } else {
+          out.append(DisplayMessage(id: out.count, role: m.role, text: c))
+        }
       }
       if rows, m.role == .assistant {
         // Aufrufe ohne Ergebnis: läuft noch, wartet auf eine Karte oder wurde abgebrochen.

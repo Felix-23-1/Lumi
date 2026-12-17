@@ -76,9 +76,14 @@ final class ChatHistoryUI: ObservableObject {
   @Published private(set) var seenMain: Int?
   /// Schmale Ansicht: die Liste steht statt des Chats.
   @Published var narrowListOpen = false
+  /// Chat, der eben von „Hermes-Chat“ zu einem normalen Chat wurde (Toast mit „Rückgängig“, 3,4 s).
+  @Published var backToast: String?
+  private var backToastTask: Task<Void, Never>?
 
   init(query: String = "", hits: [ChatThreadHit] = [], menu: MenuTarget? = nil, renaming: String? = nil, renameText: String = "",
-       delete: ChatDeleteRequest? = nil, typedWord: String = "", result: ChatDeleteResult? = nil, seenMain: Int? = nil) {
+       delete: ChatDeleteRequest? = nil, typedWord: String = "", result: ChatDeleteResult? = nil, seenMain: Int? = nil,
+       backToast: String? = nil) {
+    self.backToast = backToast
     self.query = query; self.hits = hits; self.searched = query; self.menu = menu; self.renaming = renaming
     self.renameText = renameText; self.delete = delete; self.typedWord = typedWord; self.result = result; self.seenMain = seenMain
   }
@@ -88,6 +93,31 @@ final class ChatHistoryUI: ObservableObject {
     guard let main = threads.first(where: { $0.id == "main" }) else { return }
     if active == "main" || seenMain == nil { if seenMain != main.messageCount { seenMain = main.messageCount } }
   }
+
+  /// „Als normalen Chat weiterführen“: nichts geht verloren, ein Toast fängt Fehlklicks ab.
+  func continueNormal(_ t: ChatThread, model: AppModel) async {
+    menu = nil
+    let r = await model.services.chatSetHermes(t.id, on: false)
+    guard r.isOk else { model.showFlash(TabyNotification(title: "Chat nicht geändert", body: r.errorMessage ?? "")); return }
+    await model.refresh()
+    backToast = t.id
+    backToastTask?.cancel()
+    backToastTask = Task { [weak self] in
+      try? await Task.sleep(nanoseconds: 3_400_000_000)
+      guard !Task.isCancelled else { return }
+      self?.backToast = nil
+    }
+  }
+
+  func undoContinueNormal(model: AppModel) async {
+    guard let id = backToast else { return }
+    dismissBackToast()
+    let r = await model.services.chatSetHermes(id, on: true)
+    if !r.isOk { model.showFlash(TabyNotification(title: "Chat nicht geändert", body: r.errorMessage ?? "")) }
+    await model.refresh()
+  }
+
+  func dismissBackToast() { backToastTask?.cancel(); backToast = nil }
 
   func startRename(_ t: ChatThread) { menu = nil; renameText = t.title; renaming = t.id }
   func cancelRename() { renaming = nil; renameText = "" }

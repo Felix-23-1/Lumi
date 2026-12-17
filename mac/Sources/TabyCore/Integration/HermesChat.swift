@@ -34,7 +34,7 @@ public enum HermesChatRules {
     """
 
   /// Satz, wenn der Hermes-Auftrag nicht eingerichtet ist (Telegram nutzt ihn nicht).
-  static let notSetUp = "Hermes ist nicht eingerichtet. Adresse und Schlüssel trägst du unter Einstellungen > Verbindungen > Hermes ein."
+  public static let notSetUp = "Hermes ist nicht eingerichtet. Adresse und Schlüssel trägst du unter Einstellungen > Verbindungen > Hermes ein."
   static let askWhat = "Was soll Hermes tun? Schreib den Auftrag hinter /hermes, z. B. „/hermes prüfe den Server“."
   static let tooLong = "Der Auftrag ist zu lang (höchstens 4000 Zeichen)."
   static let askLumiWhat = "Was soll Lumi dazu sagen? Schreib deine Frage hinter /lumi, z. B. „/lumi fass das kurz zusammen“."

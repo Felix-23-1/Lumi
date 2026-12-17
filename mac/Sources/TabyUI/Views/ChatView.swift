@@ -47,10 +47,19 @@ struct ChatView: View {
   var previewHover: String?
   /// Nur für Snapshots: das „…“ im Kopf zeigt sich gedrückt.
   var previewMenuButton = false
+  /// Nur für Snapshots: Hermes eingerichtet (sonst aus Adresse und Schlüsselbund) und gewählter Eintrag der Befehlsliste.
+  var previewHermesReady: Bool?
+  var previewSlashSelected = 0
+  @State private var hermesKey = false
+  @State private var slashSelected = 0
+  /// Eingabe, bei der die Befehlsliste mit Esc geschlossen wurde (Text bleibt); weiteres Tippen öffnet sie wieder.
+  @State private var slashDismissed: String?
 
   init(state: AppState, controller: ChatController? = nil, previewFocus: Bool = false, history: ChatHistoryUI? = nil,
-       previewHover: String? = nil, save: ChatSaveUI? = nil) {
+       previewHover: String? = nil, save: ChatSaveUI? = nil, hermesReady: Bool? = nil, slashSelected: Int = 0) {
     self.state = state
+    self.previewHermesReady = hermesReady
+    self.previewSlashSelected = slashSelected
     self.previewFocus = previewFocus
     self.previewHover = previewHover
     _chat = StateObject(wrappedValue: controller ?? ChatController.shared)
@@ -84,6 +93,17 @@ struct ChatView: View {
     guard chat.thinking, !ownsRun, !waitingHere.isEmpty else { return nil }
     return threads.first { $0.id == chat.turnThread }
   }
+  private var isHermesChat: Bool { activeThread?.kind == .hermes }
+  private var hermesReadyNow: Bool { previewHermesReady ?? (hermesKey && !state.settings.connections.hermesApiURL.trimmingCharacters(in: .whitespaces).isEmpty) }
+  private var slashContext: SlashMenuLogic.Context {
+    SlashMenuLogic.Context(hermesReady: hermesReadyNow, inHermesChat: isHermesChat, isNewChat: isNewChat,
+                           skills: SlashMenuLogic.skills(from: state.mods))
+  }
+  /// Die Befehlsliste: offen, solange das Feld mit „/“ beginnt und kein Leerzeichen folgt (Esc schließt sie).
+  private var slashMenu: SlashMenuLogic.Menu? {
+    guard slashDismissed != chat.input else { return nil }
+    return SlashMenuLogic.menu(input: chat.input, slashContext, selected: snapshot ? previewSlashSelected : slashSelected)
+  }
   private var chatColumnWidth: CGFloat { showSidebar && !detached ? ChatHistoryLogic.chatWidth(pageWidth: pageWidth) : pageWidth }
 
   /// Beispiele im leeren Chat. Ein Tipp füllt nur das Eingabefeld und setzt den Cursor hinein; abgeschickt wird vom Nutzer.
@@ -107,12 +127,18 @@ struct ChatView: View {
 
   private var display: [DisplayMessage] {
     var d = ChatLogic.display(state.messages, rows: true, running: thinkingHere, pending: pendingHere,
-                              undoLabel: state.undoLabel, undone: chat.undone)
+                              undoLabel: state.undoLabel, undone: chat.undone, hermesChat: isHermesChat)
     if ownsRun, let p = chat.pendingUserText {
-      d.append(DisplayMessage(id: d.count, role: .user, text: p))
+      // Im neuen Chat steht „/hermes“ nie in der Nachricht; im Hermes-Chat steht „/lumi“ nicht im Text.
+      let shown = SlashMenuLogic.shownUserText(p, hermesChat: isHermesChat, isNewChat: isNewChat, hermesReady: hermesReadyNow)
+      d.append(DisplayMessage(id: d.count, role: .user, text: shown.text, toLumi: shown.toLumi))
     }
     if ownsRun, let partial = chat.partialText, !partial.isEmpty {
-      d.append(DisplayMessage(id: d.count, role: .assistant, text: partial))
+      if isHermesChat, partial.hasPrefix(ChatLogic.hermesPrefix) {
+        d.append(DisplayMessage(id: d.count, role: .assistant, text: String(partial.dropFirst(ChatLogic.hermesPrefix.count)), hermes: true))
+      } else {
+        d.append(DisplayMessage(id: d.count, role: .assistant, text: partial))
+      }
     }
     // Eine Nachricht, die auf Lumi in einem anderen Chat wartet, steht schon hier (der Kern schickt sie später ab).
     for w in waitingHere { d.append(DisplayMessage(id: d.count, role: .user, text: w.text)) }
@@ -172,10 +198,20 @@ struct ChatView: View {
                      onGo: { Task { await ChatThreadActions.switchTo(other.id, model: model) } })
           .transition(.opacity)
       }
+      // Hinweis beim Tippen von „/hermes “ im neuen Chat: was gleich passiert.
+      if SlashMenuLogic.announcesHermesChat(input: chat.input, isNewChat: isNewChat, hermesReady: hermesReadyNow) {
+        HStack(spacing: 8) {
+          RuhigDot(kind: .accent)
+          Text(SlashMenuLogic.hermesAnnounce).font(.system(size: 12)).foregroundStyle(Theme.secondary)
+        }
+        .padding(.leading, 6).transition(.opacity)
+      }
       // Befehlsliste schwebt über der Eingabe statt sie aus dem sichtbaren Bereich zu schieben.
       inputRow
         .overlay(alignment: .bottomLeading) {
-          if !skillSuggestions.isEmpty { skillList.padding(.bottom, 62) }
+          if let menu = slashMenu {
+            SlashMenuView(menu: menu, onPick: { pickSlash($0) }, onHover: { slashSelected = $0 }).padding(.bottom, 62)
+          }
         }
         .zIndex(1)
     }
@@ -186,6 +222,10 @@ struct ChatView: View {
     .animation(Theme.spring, value: thinkingHere)
     .animation(Theme.spring, value: chat.error)
     .animation(Theme.spring, value: chat.step)
+    .animation(Theme.spring, value: SlashMenuLogic.announcesHermesChat(input: chat.input, isNewChat: isNewChat, hermesReady: hermesReadyNow))
+    .task(id: state.settings.connections.hermesApiURL) { await refreshHermesKey() }
+    .onChange(of: chat.input.hasPrefix("/")) { _, on in if on { Task { await refreshHermesKey() } } }
+    .onChange(of: chat.input) { _, _ in slashSelected = 0 }
     .background(alignment: .bottom) {
       ListenGlowView(listening: listeningNow, level: model.listenLevel, reduceMotion: reduceMotion, snapshot: snapshot)
     }
@@ -200,7 +240,7 @@ struct ChatView: View {
         ChatMenuPalette(thread: t, saveState: ChatSaveLogic.state(vaultPath: state.settings.markdownVaultPath, locked: locked),
                         onPick: { pickMenu($0, t) }, onClose: { history.menu = nil })
       }
-      .offset(x: max(0, min(m.anchor.x + 24, pageWidth - 240)), y: m.anchor.y + 2)
+      .offset(x: max(0, min(m.anchor.x + 24, pageWidth - 290)), y: m.anchor.y + 2)
       .transition(.opacity)
     }
     if saveUI.request != nil, saveUI.choosing == nil, saveUI.conflict == nil {
@@ -231,6 +271,11 @@ struct ChatView: View {
       ChatConflictDialog(ui: saveUI) { Task { await saveUI.resolveConflict(model: model, chat: chat) } }
         .padding(.horizontal, 24).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top).padding(.top, 48)
         .transition(.opacity)
+    }
+    if history.backToast != nil {
+      HermesBackToast(onUndo: { Task { await history.undoContinueNormal(model: model) } }, onClose: { history.dismissBackToast() })
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom).padding(.bottom, 18)
+        .transition(.opacity.combined(with: .offset(y: 6)))
     }
     if let t = saveUI.toast {
       ChatSaveToast(toast: t, onOpen: { openToast(t) }, onReveal: { if let p = t.path { ChatSaveUI.reveal(p) } },
@@ -276,6 +321,7 @@ struct ChatView: View {
   private func pickMenu(_ kind: ChatMenuPalette.Item.Kind, _ t: ChatThread) {
     switch kind {
     case .rename: history.startRename(t)
+    case .continueNormal: Task { await history.continueNormal(t, model: model) }
     case .delete: history.askDelete(.one(t))
     case .clear:
       history.menu = nil
@@ -509,7 +555,7 @@ struct ChatView: View {
         .keyboardShortcut("n", modifiers: .command)
         .help("Neuer Chat (⌘N)")
         .accessibilityLabel("Neuer Chat")
-      Button { if let t = activeThread { history.menu = .init(id: t.id, anchor: CGPoint(x: max(0, pageWidth - 240), y: 40)) } } label: { Image(systemName: "ellipsis") }
+      Button { if let t = activeThread { history.menu = .init(id: t.id, anchor: CGPoint(x: max(0, pageWidth - 290), y: 40)) } } label: { Image(systemName: "ellipsis") }
         .buttonStyle(RoundIconButtonStyle(size: 28))
         .disabled(activeThread == nil)
         .help("Mehr zu diesem Chat")
@@ -566,6 +612,7 @@ struct ChatView: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
           }
+          if ChatHermesLogic.showBanner(hermesChat: isHermesChat, display: display) { hermesBanner }
           ForEach(display) { m in
             bubble(m).id(m.id)
               .transition(.asymmetric(insertion: .move(edge: .bottom).combined(with: .opacity), removal: .opacity))
@@ -579,8 +626,8 @@ struct ChatView: View {
           }
           if thinkingHere && waitOther == nil && chat.partialText == nil && !(display.last { !$0.queued }?.row.map { $0.phase == .running || $0.phase == .waiting } ?? false) {
             HStack(spacing: 8) {
-              TypingDots()
-              Text(chat.step ?? ChatStep.thinking)
+              if isHermesChat { RuhigDot(kind: .accent) } else { TypingDots() }
+              Text(isHermesChat ? ChatHermesLogic.workingText : (chat.step ?? ChatStep.thinking))
                 .font(.system(size: 12)).foregroundStyle(Theme.secondary)
                 .contentTransition(.opacity)
             }
@@ -654,6 +701,8 @@ struct ChatView: View {
       .padding(.leading, 2)
     } else if m.role == .user {
       // Nutzer: s2, Radius 14, rechts, höchstens 70 % der Breite.
+      VStack(alignment: .trailing, spacing: 3) {
+        if m.toLumi { Text(ChatHermesLogic.toLumiHint).font(.system(size: 12)).foregroundStyle(Theme.tertiary).padding(.trailing, 4) }
       HStack {
         Spacer(minLength: 0)
         Text(m.text)
@@ -665,15 +714,36 @@ struct ChatView: View {
           .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Theme.surface2))
           .frame(maxWidth: pageWidth * 0.7, alignment: .trailing)
       }
+      }
+    } else if m.hermes {
+      // Hermes-Antwort im Hermes-Chat: schlichte Nachricht, Scheibe und kleiner Name als Absender, kein Kasten.
+      VStack(alignment: .leading, spacing: 4) {
+        HStack(spacing: 6) {
+          HermesDisc(size: 22)
+          Text("Hermes").font(.system(size: 12, weight: .semibold)).foregroundStyle(Theme.tertiary)
+        }
+        Text(m.text)
+          .font(.system(size: 13)).foregroundStyle(Theme.text).lineSpacing(2)
+          .textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+          .padding(.leading, 28)
+      }
+      .padding(.trailing, 30)
     } else {
       // Lumi: Text ohne Sprechblase und ohne Figur – die Figur sitzt nur in der Eingabe.
-      Text(m.text)
-        .font(.system(size: 13))
-        .foregroundStyle(Theme.text)
-        .lineSpacing(2)
-        .textSelection(.enabled)
-        .fixedSize(horizontal: false, vertical: true)
-        .padding(.trailing, 30)
+      VStack(alignment: .leading, spacing: 8) {
+        Text(m.text)
+          .font(.system(size: 13))
+          .foregroundStyle(Theme.text)
+          .lineSpacing(2)
+          .textSelection(.enabled)
+          .fixedSize(horizontal: false, vertical: true)
+        // „/hermes“ ohne Einrichtung: der Weg dorthin ist ein Knopf (der Chat bleibt ein normaler Chat).
+        if m.text == HermesChatRules.notSetUp {
+          Button("Hermes einrichten") { SettingsPage.requested = .connections; model.onOpenTab?(.settings) }
+            .buttonStyle(PillButtonStyle(kind: .primary, compact: true))
+        }
+      }
+      .padding(.trailing, 30)
     }
   }
 
@@ -705,40 +775,45 @@ struct ChatView: View {
     }
   }
 
-  /// Freigegebene Skills, deren Befehl zur „/“-Eingabe passt (ohne Leerzeichen dahinter).
-  private var skillSuggestions: [ModInfo] {
-    let typed = chat.input.trimmingCharacters(in: .whitespaces)
-    guard typed.hasPrefix("/"), !typed.contains(" ") else { return [] }
-    let word = typed.dropFirst().lowercased()
-    return state.mods.filter { m in
-      m.manifest.kind == .skill && m.enabled && m.approved && (m.manifest.command ?? m.id).hasPrefix(word)
+  /// Hinweisblock oben im frischen Hermes-Chat (Leiste wie bei Notaus); scrollt mit weg und wird nicht gespeichert.
+  private var hermesBanner: some View {
+    HStack(alignment: .top, spacing: 10) {
+      HermesDisc(size: 22)
+      VStack(alignment: .leading, spacing: 4) {
+        Text(ChatHermesLogic.bannerTitle).font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.text)
+        (Text(ChatHermesLogic.bannerBody + " ") + Text(ChatHermesLogic.bannerCommand).font(.system(size: 12, weight: .semibold)).foregroundStyle(Theme.text)
+          + Text(" " + ChatHermesLogic.bannerBodyTail))
+          .font(.system(size: 12)).foregroundStyle(Theme.secondary).fixedSize(horizontal: false, vertical: true)
+        if let t = activeThread {
+          Button(ChatHermesLogic.continueNormal) { Task { await history.continueNormal(t, model: model) } }.buttonStyle(RuhigLinkStyle())
+        }
+      }
+    }
+    .padding(.vertical, 8)
+    .accessibilityElement(children: .contain)
+  }
+
+  /// Auswahl in der Befehlsliste: einfügen (nie senden) oder, ohne Hermes-Einrichtung, die Einstellungen öffnen.
+  private func pickSlash(_ e: SlashMenuLogic.Entry) {
+    switch SlashMenuLogic.pick(e) {
+    case .insert(let text): chat.input = text; focusTick += 1
+    case .openSettings: SettingsPage.requested = .connections; model.onOpenTab?(.settings)
     }
   }
 
-  private var skillList: some View {
-    VStack(alignment: .leading, spacing: 6) {
-      ForEach(skillSuggestions, id: \.id) { m in
-        Button {
-          chat.input = "/\(m.manifest.command ?? m.id) "
-          focusTick += 1
-        } label: {
-          HStack(spacing: 6) {
-            Text("/\(m.manifest.command ?? m.id)").font(.system(size: 12, weight: .semibold)).foregroundStyle(Theme.text)
-            Text(m.manifest.name).font(.system(size: 12)).foregroundStyle(Theme.tertiary)
-          }
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel("Skill \(m.manifest.name), Befehl /\(m.manifest.command ?? m.id)")
-      }
-    }
-    .tabyCard(padding: 8)
+  private func refreshHermesKey() async {
+    let has = await model.services.hasHermesKey()
+    if has != hermesKey { hermesKey = has }
   }
 
   /// Eingabe als Pille (Spec 7): 54 hoch, Kugel 32, Platzhalter, ⏎-Kapsel, Diktat, Gespräch und runder Senden-Knopf (28).
   private var inputRow: some View {
     HStack(spacing: 10) {
       // Live figure (gaze, breathing, "denkt" while answering) instead of the static orb, per spec section 7.
-      if lumiHandoff {
+      if isHermesChat {
+        // Hermes-Chat: eine ruhige Scheibe mit Flügel statt der Kugel; die Kugel bleibt Lumi.
+        HermesDisc(size: 32)
+      } else if lumiHandoff {
         // In der Insel wohnt Lumi in einer eigenen Ebene und fliegt hierher; die Pille hält nur den Platz frei.
         Color.clear.frame(width: 32, height: 32)
           .background(GeometryReader { g in Color.clear.preference(key: LumiPillFrameKey.self, value: g.frame(in: .named("lumiIsland"))) })
@@ -750,9 +825,10 @@ struct ChatView: View {
       }
       ZStack(alignment: .leading) {
         if chat.input.isEmpty && !(listeningNow && !model.transcript.isEmpty) {
-          Text(model.stop.locked ? StopLogic.chatPlaceholder : (thinkingHere || waitOther != nil) ? "Schreib weiter – wird eingereiht"
-               : meetingChat.listOpen(in: activeId) ? "Antworte Lumi … z. B. „Aufgabe 2 lieber Dienstag“"
-               : display.isEmpty ? "Frag Lumi ..." : "Weiterschreiben ...")
+          Text(SlashMenuLogic.placeholder(
+                 hermesChat: isHermesChat, locked: model.stop.locked, queued: thinkingHere || waitOther != nil, lockedText: StopLogic.chatPlaceholder,
+                 other: meetingChat.listOpen(in: activeId) ? "Antworte Lumi … z. B. „Aufgabe 2 lieber Dienstag“"
+                   : display.isEmpty ? "Frag Lumi ..." : "Weiterschreiben ..."))
             .foregroundStyle(Theme.tertiary).lineLimit(1).allowsHitTesting(false)
         }
         if listeningNow && !model.transcript.isEmpty {
@@ -765,6 +841,7 @@ struct ChatView: View {
         } else {
           TextField("", text: $chat.input, axis: .vertical).lineLimit(1...6).textFieldStyle(.plain).focused($inputFocused)
             .disabled(model.stop.locked)
+            .onKeyPress(phases: .down) { slashKey($0) }
         }
       }
       .font(.system(size: 14))
@@ -835,6 +912,25 @@ struct ChatView: View {
           if model.droppedFiles.filter(ImageEncoder.isImage).count < ImageEncoder.maxImages { model.droppedFiles.append(path) } else { Self.discardPasted([path]) }
         }
       }
+    }
+  }
+
+  /// Tasten der Befehlsliste, solange sie offen ist: ↑ ↓ wählen, ⏎ und Tab einfügen, Esc schließt (der Text bleibt).
+  /// Ohne Liste (oder ohne Treffer) bleibt ⏎ das Senden.
+  private func slashKey(_ press: KeyPress) -> KeyPress.Result {
+    guard let menu = slashMenu, !menu.noHit else {
+      if press.key == .escape, slashMenu != nil { slashDismissed = chat.input; return .handled }
+      return .ignored
+    }
+    switch press.key {
+    case .downArrow: slashSelected = SlashMenuLogic.move(menu.selected, by: 1, count: menu.entries.count); return .handled
+    case .upArrow: slashSelected = SlashMenuLogic.move(menu.selected, by: -1, count: menu.entries.count); return .handled
+    case .return, .tab:
+      if press.modifiers.contains(.shift) { return .ignored }
+      if let e = menu.current { pickSlash(e) }
+      return .handled
+    case .escape: slashDismissed = chat.input; return .handled
+    default: return .ignored
     }
   }
 

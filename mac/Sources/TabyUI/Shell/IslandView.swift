@@ -781,9 +781,11 @@ private struct OpenBoard: View {
   private func figure(still: Bool, low: Bool) -> some View {
     // Die Figur in der Chat-Pille; im leeren Chat begrüßt sie groß im Verlauf, hier bleibt dann nichts.
     let chatEmpty = (store.appState?.messages.isEmpty ?? true) && !model.isThinking
+    // Im Hermes-Chat sitzt in der Pille die Scheibe von Hermes; die Kugel gehört Lumi und bleibt weg.
+    let hermesChat = store.appState.map { st in st.chatThreads.first { $0.id == st.activeChatThreadId }?.kind == .hermes } ?? false
     return LumiFigure(mood: model.isThinking ? .thinking : store.mood == .error ? .error : .idle, size: 32,
                       time: snapshot ? 0 : nil)
-      .opacity(chatEmpty ? 0 : 1)
+      .opacity(chatEmpty || hermesChat ? 0 : 1)
       .frame(width: 38, height: 38)
       .padding(.leading, 13).padding(.top, 17)
   }

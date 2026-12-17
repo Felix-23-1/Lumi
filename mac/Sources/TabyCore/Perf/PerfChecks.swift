@@ -104,3 +104,96 @@ enum PerfChecks {
     },
   ] }
 }
+
+// MARK: - Vault-Index (Paket P2)
+
+extension PerfChecks {
+  /// Zeit ohne Uhr: jeder Aufruf geht `step` Millisekunden weiter.
+  final class StepClock: @unchecked Sendable {
+    private let lock = NSLock()
+    private var t = 0.0
+    let step: Double
+    init(step: Double) { self.step = step }
+    func now() -> Double { lock.lock(); defer { lock.unlock() }; t += step; return t }
+  }
+
+  @MainActor static var vaultCases: [CheckCase] { [
+    CheckCase("Perf: Falten über ASCII-Schnellweg gleich dem allgemeinen Weg (Umlaute, ß, Akzente, Emoji, Mehrfachzeichen)") {
+      let pool = Array("ABCxyz 0189 \t\n\r\n.,-#äÄöÖüÜßẞéÉèñÑçÇøØåÅğİıΣσςЖж日本語😀👨‍👩‍👧🇩🇪e\u{301}a\u{308}ǅ")
+      var s = String(pool)
+      var seed: UInt64 = 42
+      for _ in 0..<4_000 { seed = seed &* 6364136223846793005 &+ 1442695040888963407; s.append(pool[Int(seed >> 33) % pool.count]) }
+      for c in s { try expectEqual(VaultIndex.foldChar(c), VaultIndex.foldCharSlow(c), "foldChar(\(c.unicodeScalars.map { String($0.value, radix: 16) }))") }
+      var slow = "", slowOrigin: [Int] = []
+      var prevS = false
+      var chars: [Character] = []
+      for (i, c) in s.enumerated() {
+        let f = VaultIndex.foldCharSlow(c)
+        if f == "s", prevS, chars.last == "s" { prevS = false; continue }
+        prevS = f == "s"; chars.append(f); slowOrigin.append(i)
+      }
+      slow = String(chars)
+      let fast = VaultIndex.foldMapped(s)
+      try expectEqual(String(fast.chars), slow, "gefalteter Text")
+      try expectEqual(fast.origin, slowOrigin, "Ausgangsstellen für Ausschnitte")
+    },
+    CheckCase("Perf: zweite Verbindung teilt die Datei, hält aber nie die Sperre der Hauptverbindung") {
+      let path = CheckTemp.root.appendingPathComponent("perf-side-\(UUID().uuidString).sqlite").path
+      defer { for suffix in ["", "-wal", "-shm"] { try? FileManager.default.removeItem(atPath: path + suffix) } }
+      let main = try Database.open(path: path)
+      let side = main.sideConnection()
+      try expect(side !== main, "eigene Verbindung für Dateien")
+      let memory = try Database.openInMemory()
+      try expect(memory.sideConnection() === memory, "flüchtige Datenbank: dieselbe Verbindung")
+      var finished = false
+      try side.transaction {
+        _ = try side.run("INSERT INTO vault_meta (key, value) VALUES ('k', 'v')")
+        // Während die Nebenverbindung mitten in einer Schreib-Transaktion steckt, liest ein anderer Thread die Hauptverbindung.
+        let done = DispatchSemaphore(value: 0)
+        DispatchQueue.global().async { _ = try? main.query("SELECT COUNT(*) AS n FROM app_settings"); finished = true; done.signal() }
+        try expect(done.wait(timeout: .now() + 3) == .success, "Hauptverbindung musste auf die Nebenverbindung warten")
+      }
+      try expect(finished)
+      try expectEqual(try main.query("SELECT value FROM vault_meta WHERE key = 'k'").first?.string("value"), "v", "Schreibzugriff der Nebenverbindung ist in der Datei")
+    },
+    CheckCase("Perf: Index schreibt in kurzen Transaktionen (Zeitbudget je Transaktion), Ergebnis wie am Stück") {
+      var files: [String: String] = [:]
+      for n in 0..<40 { files["n\(n).md"] = "# Notiz \(n)\nDer Zahnarzttermin \(n) ist am Montag um zehn Uhr und das Budget steht." }
+      let root = try AuditVaultChecks.tempVault(files)
+      let i = try VaultSearchChecks.index()
+      let clock = StepClock(step: 20)  // jeder Zeitabruf = 20 ms
+      let r = i.sync(root: root, folders: [""], now: VaultSearchChecks.t0, nowMs: clock.now)
+      try expect(r.complete && r.indexed == 40, "alle 40 Dateien: \(r)")
+      try expect(r.transactions >= 40 / 3, "höchstens drei Dateien je Transaktion, war \(r.transactions) Transaktionen")
+      try expectEqual(try VaultSearchChecks.count(i, "vault_files"), 40)
+      try expectEqual(VaultSearchChecks.paths(i, "Zahnarzttermin", root).count, 10, "Suche liefert (Limit 10)")
+      let again = i.sync(root: root, folders: [""], now: VaultSearchChecks.t0)
+      try expect(again.indexed == 0 && again.unchanged == 40, "zweiter Lauf ohne Änderung: \(again)")
+    },
+    CheckCase("Perf: Vault-Index in Datei-Datenbank: Hauptverbindung bleibt frei und der Index bleibt abfragbar") {
+      let path = CheckTemp.root.appendingPathComponent("perf-vault-\(UUID().uuidString).sqlite").path
+      defer { for suffix in ["", "-wal", "-shm"] { try? FileManager.default.removeItem(atPath: path + suffix) } }
+      let main = try Database.open(path: path)
+      var files: [String: String] = [:]
+      for n in 0..<60 { files["d\(n).md"] = "# Dokument \(n)\nBesprechung zur Quartalsplanung Nummer \(n)." }
+      let root = try AuditVaultChecks.tempVault(files)
+      let index = VaultIndex(db: main.sideConnection())
+      let r = index.sync(root: root, folders: [""], now: VaultSearchChecks.t0)
+      try expectEqual(r.indexed, 60)
+      try expectEqual(try main.query("SELECT COUNT(*) AS n FROM vault_files").first?.int("n"), 60, "Hauptverbindung sieht die Zeilen")
+      try expect(!index.search(query: "Quartalsplanung", limit: 5, root: root, folders: [""]).isEmpty, "Suche über die Nebenverbindung")
+    },
+    CheckCase("Perf: Zeitbudget für das Auto-Nachschlagen: wer zuerst fertig ist, gewinnt; der zweite wird ignoriert") {
+      let a = VaultAutoRace()
+      let first: (String, Bool) = await withCheckedContinuation { c in a.start(c); a.finish(("suche", true)); a.finish(("", false)) }
+      try expectEqual(first.0, "suche")
+      let b = VaultAutoRace()
+      let second: (String, Bool) = await withCheckedContinuation { c in
+        b.start(c)
+        DispatchQueue.global().async { b.finish(("", false)); b.finish(("zu spät", true)) }
+      }
+      try expectEqual(second.0, "", "Zeitbudget zuerst: ohne Treffer, ohne Färbung")
+      try expect(!second.1)
+    },
+  ] }
+}

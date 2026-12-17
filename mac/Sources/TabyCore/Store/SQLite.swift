@@ -113,6 +113,26 @@ public final class Database: @unchecked Sendable {
     return db
   }
 
+  /// Zweite Verbindung auf dieselbe Datei für Hintergrundarbeit (Vault-Index), damit sie die Sperre der Hauptverbindung nie hält.
+  /// WAL: Leser blockieren den Schreiber nicht und umgekehrt; zwei Schreiber warten höchstens `busy_timeout` aufeinander.
+  /// Keine Migration, keine Sicherung (die Datei ist schon migriert). Flüchtige Datenbanken lassen sich nicht teilen und
+  /// geben `self` zurück; ebenso, wenn die zweite Verbindung nicht aufgeht.
+  public func sideConnection() -> Database {
+    guard path != ":memory:" else { return self }
+    var h: OpaquePointer?
+    guard sqlite3_open_v2(path, &h, SQLITE_OPEN_READWRITE | SQLITE_OPEN_FULLMUTEX, nil) == SQLITE_OK else {
+      if let h { sqlite3_close_v2(h) }
+      return self
+    }
+    let side = Database(handle: h, path: path)
+    sqlite3_busy_timeout(h, 5000)
+    do {
+      try side.execute("PRAGMA foreign_keys = ON;")
+      try side.execute("PRAGMA secure_delete = ON;")
+    } catch { return self }
+    return side
+  }
+
   /// Flüchtige, migrierte Datenbank (Prüfungen, Testmodus).
   public static func openInMemory(clock: Clock = SystemClock()) throws -> Database {
     try open(path: ":memory:", clock: clock)

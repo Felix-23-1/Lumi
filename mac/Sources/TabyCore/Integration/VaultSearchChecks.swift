@@ -276,6 +276,6 @@ enum VaultSearchChecks {
         try expect(body.count <= ContextBudget.vaultContextChars, "im Budget: \(body.count)")
         try expect(!ctx.contains("Privat/") && !ctx.contains("geheim"), "außerhalb der Ordner nie")
       },
-    ]
+    ] + PerfChecks.vaultCases
   }
 }

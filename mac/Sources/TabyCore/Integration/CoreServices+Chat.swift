@@ -99,6 +99,10 @@ extension CoreServices {
     let llm: LlmClient = baseLlm is HttpLlmClient
       ? RetryingLlmClient(primary: baseLlm, fallback: fallbackLlm, pauses: options.llmRetryPauses, sleep: options.llmSleep)
       : baseLlm
+    // Das automatische Vault-Nachschlagen startet sofort und läuft neben Verlauf, Werkzeugliste und Überblick her.
+    // Fremder Text in einem Werkzeug-Ergebnis dieses Turns sperrt Skills, Erinnerungen und Ablage ohne Nachfrage.
+    let taint = TurnTaint()
+    let vaultLookup = Task { @MainActor [weak self] in await self?.vaultAutoContextWithin(for: text, taint: taint) ?? "" }
     // Verlauf mit Dateinamen (find_files) geht nur an Apple Intelligence, nie an ein Cloud-Modell.
     let stored = (try? store.messages.list(limit: Self.contextLoadLimit, thread: thread)) ?? []
     let cloudModel = !(baseLlm is AppleIntelligenceClient)
@@ -107,8 +111,6 @@ extension CoreServices {
     let ctx = toolContext(actor: .assistant)
     let mcpRoutes = await mcpRoutesForTurn(s.mcpServers)
     let offered = chatToolDefs(fromTelegram: fromTelegram, mcpRoutes: mcpRoutes)
-    // Fremder Text in einem Werkzeug-Ergebnis dieses Turns sperrt Skills, Erinnerungen und Ablage ohne Nachfrage.
-    let taint = TurnTaint()
     // Die Schleife wartet nur im Chat der Insel auf Karten; Telegram bekommt wie bisher sofort „wartet auf Bestätigung“.
     let interactive = awaitCards && !fromTelegram
     let defsByName = Dictionary(offered.map { ($0.name, $0) }, uniquingKeysWith: { a, _ in a })
@@ -214,7 +216,7 @@ extension CoreServices {
     if interactive { deps.awaitConfirmation = { [weak self] id in await self?.awaitConfirmation(id) ?? "" } }
     deps.conversationNotes = conversationNotesForPrompt()
     deps.skillIndex = skillIndexForPrompt()
-    deps.vaultContext = await vaultAutoContext(for: text, taint: taint)
+    deps.vaultContext = await vaultLookup.value
     let inner = deps.executeTool
     deps.executeTool = { [weak self] name, argsJson in
       // Notaus mitten im Zug: kein Werkzeug (auch kein MCP, Mod, Mail, Ablage) läuft mehr; das Modell erfährt es.

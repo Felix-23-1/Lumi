@@ -278,6 +278,10 @@ public enum PerfBench {
       final class Flag: @unchecked Sendable { var done = false; var longest = 0.0; var batches = 0 }
       let flag = Flag()
       let index = chatSvc.vaultIndex, folders = chatSvc.vaultIndexFolders, now = clock.now()
+      // `updateSettings` stößt im Hintergrund schon einen Abgleich an: erst abwarten, dann den Index verwerfen und sauber kalt messen.
+      try await Task.sleep(for: .milliseconds(200))
+      while await Blocking.run({ index.sync(root: root, folders: folders, now: now, wait: false).busy }) { try await Task.sleep(for: .milliseconds(100)) }
+      index.clear()
       let t0v = c.now
       let bg = Task { @MainActor in
         let rep = await Blocking.run { index.sync(root: root, folders: folders, now: now) }
@@ -287,6 +291,10 @@ public enum PerfBench {
       while !flag.done { probe.append(time { _ = chatSvc.settings }); try await Task.sleep(for: .milliseconds(5)) }
       await bg.value
       p("Vault: syncVaultIndex kalt (\(vaultN) Notizen)", ms(c.now - t0v))
+      do {  // Aufteilung der Arbeit je Notiz ohne Datenbank (Zerlegen und Falten)
+        let sample = (0..<200).map { i in "# Notiz \(i)\n\n## Abschnitt\n" + String(repeating: "Projekt Alpha Besprechung Budget Zeitplan \(i). ", count: 60) }
+        p("  Zerlegen + Falten je Notiz (ohne Datenbank, Median 200)", median(sample.enumerated().map { (i, t) in time { _ = VaultIndex.split("n\(i).md", t) } }) )
+      }
       p("  längste Transaktion des Index", flag.longest); p("  Transaktionen", Double(flag.batches), "")
       p("  settings-Zugriff während des Index: Median", median(probe)); p("  settings-Zugriff während des Index: Maximum", probe.max() ?? -1)
       p("Vault: syncVaultIndex unverändert", await timeA { await chatSvc.syncVaultIndex(force: true) })

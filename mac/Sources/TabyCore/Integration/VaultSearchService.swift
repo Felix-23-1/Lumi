@@ -54,12 +54,37 @@ extension CoreServices {
   /// (`ContextBudget.vaultContextChars`). Leer, wenn der Schalter aus ist, nichts Passendes da ist oder Notaus gilt.
   /// Treffer außerhalb von Lumi/Skills und Lumi/Erinnerungen färben den Turn (wie fremde Notizen).
   func vaultAutoContext(for text: String, taint: TurnTaint) async -> String {
+    let (context, foreign) = await vaultAutoContextParts(for: text)
+    if foreign { taint.mark() }
+    return context
+  }
+
+  /// Wie `vaultAutoContext`, aber der Turn wartet höchstens `vaultAutoBudget`: dauert die Suche länger, geht er ohne
+  /// Treffer los (die Suche läuft zu Ende, ihr Ergebnis wird verworfen und färbt den Turn nicht).
+  func vaultAutoContextWithin(for text: String, taint: TurnTaint) async -> String {
     guard vaultAutoLookupActive else { return "" }
+    let budget = options.vaultAutoBudget, sleep = options.vaultAutoSleep
+    let race = VaultAutoRace()
+    let answer: (String, Bool) = await withCheckedContinuation { cont in
+      race.start(cont)
+      Task { @MainActor [weak self] in
+        guard let self else { race.finish(("", false)); return }
+        race.finish(await self.vaultAutoContextParts(for: text))
+      }
+      Task { try? await sleep(budget); race.finish(("", false)) }
+    }
+    if answer.1 { taint.mark() }
+    return answer.0
+  }
+
+  /// Der Kontext und ob ein Treffer fremder Text ist (dann färbt er den Turn).
+  func vaultAutoContextParts(for text: String) async -> (context: String, foreign: Bool) {
+    guard vaultAutoLookupActive else { return ("", false) }
     let hits = await vaultIndexSearch(text, limit: ContextBudget.vaultContextHits, automatic: true).filter { modelMayReadVaultPath($0.path) }
-    guard !hits.isEmpty else { return "" }
+    guard !hits.isEmpty else { return ("", false) }
     let lumi = lumiFolderName
     let own = [lumi + "/" + VaultMemory.skillsFolder + "/", lumi + "/" + VaultMemory.memoriesFolder + "/"]
-    if hits.contains(where: { h in !own.contains { h.path.hasPrefix($0) } }) { taint.mark() }
+    let foreign = hits.contains(where: { h in !own.contains { h.path.hasPrefix($0) } })
     var lines: [String] = []
     var size = 0
     for h in hits {
@@ -67,6 +92,23 @@ extension CoreServices {
       if size + line.count > ContextBudget.vaultContextChars, !lines.isEmpty { break }
       lines.append(String(line.prefix(ContextBudget.vaultContextChars))); size += line.count + 1
     }
-    return SystemPrompt.vaultContextHeading + "\n" + ForeignContent.wrap(lines.joined(separator: "\n"))
+    return (SystemPrompt.vaultContextHeading + "\n" + ForeignContent.wrap(lines.joined(separator: "\n")), foreign)
+  }
+}
+
+/// Wer zuerst fertig ist (Suche oder Zeitbudget), setzt die Antwort; der zweite Aufruf von `finish` wird ignoriert.
+final class VaultAutoRace: @unchecked Sendable {
+  private let lock = NSLock()
+  private var cont: CheckedContinuation<(String, Bool), Never>?
+  private var early: (String, Bool)?
+  private var done = false
+  func start(_ c: CheckedContinuation<(String, Bool), Never>) {
+    lock.lock(); defer { lock.unlock() }
+    if let early { done = true; c.resume(returning: early) } else { cont = c }
+  }
+  func finish(_ value: (String, Bool)) {
+    lock.lock(); defer { lock.unlock() }
+    guard !done else { return }
+    if let cont { done = true; self.cont = nil; cont.resume(returning: value) } else { early = value }
   }
 }

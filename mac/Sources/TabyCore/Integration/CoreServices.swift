@@ -130,6 +130,11 @@ public final class CoreServices: TabyServices {
     public var llmSleep: @Sendable (TimeInterval) async throws -> Void = {
       try await Task.sleep(nanoseconds: UInt64($0 * 1_000_000_000))
     }
+    /// So lange (Sekunden) wartet ein Turn höchstens auf das automatische Vault-Nachschlagen; danach geht er ohne Treffer los.
+    public var vaultAutoBudget: TimeInterval = 0.1
+    public var vaultAutoSleep: @Sendable (TimeInterval) async throws -> Void = {
+      try await Task.sleep(nanoseconds: UInt64($0 * 1_000_000_000))
+    }
 
     public init(databasePath: String? = nil, socketPath: String? = nil, relayPath: String? = nil,
                 claudeSettingsURL: URL = ClaudeHookInstaller.defaultSettingsURL, clock: Clock = SystemClock(),
@@ -220,8 +225,8 @@ public final class CoreServices: TabyServices {
   let captureState = CaptureProposalState()
   /// Index des Markdown-Ordners („Wissen“); baut sich bei der ersten Suche auf.
   let vault = MarkdownVault()
-  /// Lokaler Suchindex des Vaults in der App-Datenbank (VaultSearchService.swift).
-  lazy var vaultIndex = VaultIndex(db: store.db)
+  /// Lokaler Suchindex des Vaults, in derselben Datei, aber auf eigener Verbindung (hält nie die Sperre der Hauptverbindung; VaultSearchService.swift).
+  lazy var vaultIndex = VaultIndex(db: store.db.sideConnection())
   /// Dateipfade, die eine Suche in dieser Sitzung geliefert hat (show_item öffnet nur diese, Vault und Netzlaufwerke).
   var foundFilePaths = Set<String>()
   /// Musikanzeige (MediaAndBackups.swift).

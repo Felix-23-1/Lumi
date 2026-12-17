@@ -19,6 +19,10 @@ public final class VaultIndex: @unchecked Sendable {
   public static let maxChunksPerFile = 80
   static let chunkChars = 900
   static let batchFiles = 50
+  /// So lange (ms) werden Dateien für einen Stapel gelesen und zerlegt (ohne Datenbank), und so lange (ms) darf eine
+  /// Schreib-Transaktion höchstens offen bleiben. Beides schützt andere Schreiber der Datei vor langem Warten.
+  static let prepareBudgetMs = 40.0
+  static let writeBudgetMs = 25.0
   static let snippetChars = 240
   static let candidateRows = 60
   /// So lange gilt ein Abgleich als frisch (Sekunden, nach der injizierten Uhr).
@@ -82,6 +86,13 @@ public final class VaultIndex: @unchecked Sendable {
 
   /// Kleinschreibung, Akzente und Umlaut-Striche weg, ß = s. Zeichen für Zeichen, damit Ausschnitte ausgerichtet bleiben.
   static func foldChar(_ c: Character) -> Character {
+    // Schneller Weg für ASCII (fast aller Text): nur Großbuchstaben ändern sich. Ein einzelnes Zeichen wie „\r\n“ bleibt, wie es ist.
+    if let a = c.asciiValue { return a >= 0x41 && a <= 0x5A ? Character(UnicodeScalar(a + 32)) : c }
+    return foldCharSlow(c)
+  }
+
+  /// Der allgemeine Weg (Umlaute, Akzente, ß); Bezugspunkt für die Gegenprobe in den Prüfungen.
+  static func foldCharSlow(_ c: Character) -> Character {
     if c == "ß" { return "s" }
     let s = String(c).lowercased().decomposedStringWithCanonicalMapping
     let base = String(String.UnicodeScalarView(s.unicodeScalars.filter { $0.properties.generalCategory != .nonspacingMark }))
@@ -157,9 +168,9 @@ public final class VaultIndex: @unchecked Sendable {
 
   // MARK: Abgleich
 
-  static func nowMs() -> Double { Double(DispatchTime.now().uptimeNanoseconds) / 1_000_000 }
+  @Sendable public static func nowMs() -> Double { Double(DispatchTime.now().uptimeNanoseconds) / 1_000_000 }
 
-  private struct Candidate { let url: URL; let mtime: Int; let size: Int }
+  struct Candidate { let url: URL; let mtime: Int; let size: Int }
 
   /// Alle .md-Dateien der freigegebenen Ordner; `complete` nur, wenn nichts abgeschnitten wurde.
   private static func candidates(root: String, folders: [String]) -> (files: [String: Candidate], complete: Bool)? {
@@ -215,16 +226,35 @@ public final class VaultIndex: @unchecked Sendable {
     try db.run("DELETE FROM vault_files WHERE path = ?", [.text(path)])
   }
 
-  private func store(_ path: String, _ c: Candidate, text: String, hash: String) throws {
-    try removeFile(path)
+  /// Eine Datei, fertig zum Schreiben: Abschnitte samt gefaltetem Text, damit die Transaktion nur noch einfügt.
+  private struct Prepared {
+    enum Kind { case remove, touch, store(hash: String, parts: Parts) }
+    let path: String
+    let candidate: Candidate
+    let kind: Kind
+  }
+
+  struct Parts {
+    let title: String
+    let chunks: [(heading: String, text: String, folded: String)]
+  }
+
+  /// Zerlegt eine Notiz und faltet jeden Abschnitt (die teure Arbeit, bewusst außerhalb der Transaktion).
+  static func split(_ path: String, _ text: String) -> Parts {
     let fallback = ((path as NSString).lastPathComponent as NSString).deletingPathExtension
-    let parts = Self.chunks(text, fallbackTitle: fallback)
+    let parts = chunks(text, fallbackTitle: fallback)
+    return Parts(title: parts.title, chunks: parts.chunks.map {
+      ($0.heading, $0.text, fold([fallback, parts.title, $0.heading, $0.text].joined(separator: " ")))
+    })
+  }
+
+  private func store(_ path: String, _ c: Candidate, hash: String, parts: Parts) throws {
+    try removeFile(path)
     for chunk in parts.chunks {
       let rows = try db.query("INSERT INTO vault_chunks (path, title, heading, text) VALUES (?, ?, ?, ?) RETURNING id",
                               [.text(path), .text(parts.title), .text(chunk.heading), .text(chunk.text)])
       guard let id = rows.first?.int("id") else { continue }
-      try db.run("INSERT INTO vault_fts (rowid, folded) VALUES (?, ?)",
-                 [.int(id), .text(Self.fold([fallback, parts.title, chunk.heading, chunk.text].joined(separator: " ")))])
+      try db.run("INSERT INTO vault_fts (rowid, folded) VALUES (?, ?)", [.int(id), .text(chunk.folded)])
     }
     try db.run("INSERT INTO vault_files (path, mtime, size, hash) VALUES (?, ?, ?, ?)",
                [.text(path), .of(c.mtime), .of(c.size), .text(hash)])
@@ -240,14 +270,15 @@ public final class VaultIndex: @unchecked Sendable {
   /// verschwundene entfernen. Gelöscht wird nur nach einem vollständigen Durchlauf. `isStopped` (Notaus) wird je Datei
   /// geprüft. Blockierend: nicht auf dem Hauptakteur aufrufen. Läuft schon ein Abgleich, wartet der Aufruf (`wait: false`: kehrt sofort mit `busy` zurück).
   @discardableResult
-  public func sync(root: String, folders: [String], now: Date, wait: Bool = true, isStopped: () -> Bool = { false }) -> Report {
+  public func sync(root: String, folders: [String], now: Date, wait: Bool = true, isStopped: () -> Bool = { false },
+                   nowMs: () -> Double = VaultIndex.nowMs) -> Report {
     // Ein Abgleich zur Zeit: wer nicht warten will, bekommt `busy`; wer wartet, macht danach einen frischen Durchlauf.
     if wait { runLock.lock() } else if !runLock.try() { var busy = Report(); busy.busy = true; return busy }
     defer { runLock.unlock() }
-    return syncOnce(root: root, folders: folders, now: now, isStopped: isStopped)
+    return syncOnce(root: root, folders: folders, now: now, isStopped: isStopped, nowMs: nowMs)
   }
 
-  private func syncOnce(root: String, folders: [String], now: Date, isStopped: () -> Bool) -> Report {
+  private func syncOnce(root: String, folders: [String], now: Date, isStopped: () -> Bool, nowMs: () -> Double) -> Report {
     var report = Report()
     if root.isEmpty || folders.isEmpty { clear(); report.complete = true; return report }
     let key = Self.key(root, folders)
@@ -264,33 +295,51 @@ public final class VaultIndex: @unchecked Sendable {
       return k.mtime != c.mtime || k.size != c.size
     }
     report.unchanged = found.files.count - todo.count
-    var batchStart = 0
-    while batchStart < todo.count {
+    var next = 0
+    while next < todo.count {
       if isStopped() { report.stopped = true; return report }
-      let batch = todo[batchStart..<min(todo.count, batchStart + Self.batchFiles)]
-      batchStart += Self.batchFiles
-      do {
-        let began = Self.nowMs()
-        defer { report.transactions += 1; report.longestTransactionMs = max(report.longestTransactionMs, Self.nowMs() - began) }
-        try db.transaction {
-          for path in batch {
-            guard let c = found.files[path] else { continue }
-            // Zweite Sperre gegen Ausbruch: aufgelöster Pfad muss in der Wurzel liegen und eine echte Datei sein.
-            guard MarkdownVault.resolve(root: root, path: path) != nil, let data = Self.read(c.url) else {
-              try removeFile(path); continue
-            }
-            let hash = SHA256.hash(data: data).prefix(16).map { String(format: "%02x", $0) }.joined()
-            if known[path]?.hash == hash {
-              try db.run("UPDATE vault_files SET mtime = ?, size = ? WHERE path = ?", [.of(c.mtime), .of(c.size), .text(path)])
-            } else {
-              try store(path, c, text: String(decoding: data, as: UTF8.self), hash: hash)
-              report.indexed += 1
-            }
-          }
+      // 1. Vorbereiten ohne Datenbank: lesen, hashen, zerlegen, falten, bis das Zeitbudget oder die Stapelgröße erreicht ist.
+      var batch: [Prepared] = []
+      let prepStart = nowMs()
+      while next < todo.count, batch.count < Self.batchFiles, batch.isEmpty || nowMs() - prepStart < Self.prepareBudgetMs {
+        let path = todo[next]
+        next += 1
+        guard let c = found.files[path] else { continue }
+        // Zweite Sperre gegen Ausbruch: aufgelöster Pfad muss in der Wurzel liegen und eine echte Datei sein.
+        guard MarkdownVault.resolve(root: root, path: path) != nil, let data = Self.read(c.url) else {
+          batch.append(Prepared(path: path, candidate: c, kind: .remove)); continue
         }
-      } catch {
-        TabyLog.error(.core, "vault-index: Stapel fehlgeschlagen (\(TabyLog.code(error)))")
-        return report
+        let hash = SHA256.hash(data: data).prefix(16).map { String(format: "%02x", $0) }.joined()
+        if known[path]?.hash == hash {
+          batch.append(Prepared(path: path, candidate: c, kind: .touch))
+        } else {
+          batch.append(Prepared(path: path, candidate: c, kind: .store(hash: hash, parts: Self.split(path, String(decoding: data, as: UTF8.self)))))
+        }
+      }
+      // 2. Schreiben in kurzen Transaktionen: nach `writeBudgetMs` wird abgeschlossen und neu angefangen.
+      var written = 0
+      while written < batch.count {
+        do {
+          let began = nowMs()
+          defer { report.transactions += 1; report.longestTransactionMs = max(report.longestTransactionMs, nowMs() - began) }
+          try db.transaction {
+            repeat {
+              let p = batch[written]
+              written += 1
+              switch p.kind {
+              case .remove: try removeFile(p.path)
+              case .touch:
+                try db.run("UPDATE vault_files SET mtime = ?, size = ? WHERE path = ?", [.of(p.candidate.mtime), .of(p.candidate.size), .text(p.path)])
+              case .store(let hash, let parts):
+                try store(p.path, p.candidate, hash: hash, parts: parts)
+                report.indexed += 1
+              }
+            } while written < batch.count && nowMs() - began < Self.writeBudgetMs
+          }
+        } catch {
+          TabyLog.error(.core, "vault-index: Stapel fehlgeschlagen (\(TabyLog.code(error)))")
+          return report
+        }
       }
     }
     report.complete = found.complete
@@ -313,27 +362,29 @@ public final class VaultIndex: @unchecked Sendable {
     guard !terms.isEmpty, limit > 0, !root.isEmpty, meta("key") == Self.key(root, folders) else { return [] }
     let match = terms.map { "\"" + $0.replacingOccurrences(of: "\"", with: "") + "\"" }.joined(separator: " OR ")
     guard let rows = try? db.query("""
-      SELECT c.path, c.title, c.heading, c.text FROM vault_fts JOIN vault_chunks c ON c.id = vault_fts.rowid
+      SELECT c.path, c.title, c.heading, c.text, vault_fts.folded AS folded FROM vault_fts JOIN vault_chunks c ON c.id = vault_fts.rowid
       WHERE vault_fts MATCH ? ORDER BY vault_fts.rank LIMIT ?
       """, [.text(match), .of(Self.candidateRows)]) else { return [] }
     let need = terms.count == 1 || !automatic ? 1 : min(3, max(2, (terms.count + 1) / 2))
     let rootURL = URL(fileURLWithPath: MarkdownVault.normalizedRoot(root), isDirectory: true)
-    var scored: [(score: Int, order: Int, hit: VaultHit)] = []
+    var scored: [(score: Int, order: Int, row: SQLRow)] = []
     for (order, r) in rows.enumerated() {
       let path = r.text("path")
       guard Self.allowed(path, folders) else { continue }
-      let body = Self.fold(r.text("text")), head = Self.fold(r.text("title") + " " + r.text("heading") + " " + path)
+      // `folded` ist im Index schon gefaltet (Dateiname, Titel, Überschrift und Text); Verzeichnisnamen stehen nur im Pfad.
+      let body = r.text("folded"), head = Self.fold(r.text("title") + " " + r.text("heading") + " " + path)
       let inBody = terms.filter { body.contains($0) || head.contains($0) }.count
       guard inBody >= need else { continue }
-      scored.append((inBody * 10 + terms.filter { head.contains($0) }.count * 3, order,
-                     VaultHit(path: path, title: r.text("title"), heading: r.text("heading"),
-                              snippet: Self.snippet(r.text("text"), terms: terms))))
+      scored.append((inBody * 10 + terms.filter { head.contains($0) }.count * 3, order, r))
     }
     scored.sort { $0.score != $1.score ? $0.score > $1.score : $0.order < $1.order }
     var seen = Set<String>(), out: [VaultHit] = []
-    for s in scored where seen.insert(s.hit.path).inserted {
-      guard FileManager.default.fileExists(atPath: rootURL.appendingPathComponent(s.hit.path).path) else { continue }
-      out.append(s.hit)
+    for s in scored where seen.insert(s.row.text("path")).inserted {
+      let path = s.row.text("path")
+      guard FileManager.default.fileExists(atPath: rootURL.appendingPathComponent(path).path) else { continue }
+      // Der Ausschnitt entsteht nur für die gelieferten Treffer, nicht für alle Kandidaten.
+      out.append(VaultHit(path: path, title: s.row.text("title"), heading: s.row.text("heading"),
+                          snippet: Self.snippet(s.row.text("text"), terms: terms)))
       if out.count >= limit { break }
     }
     return out

@@ -119,7 +119,7 @@ enum HandbookChecks {
           try expect(!(c?.subtitle ?? "").isEmpty, "Untertitel \(p.rawValue)")
         }
         let chat = HandbookContent.chapters.filter { $0.id.hasPrefix("chat-") && $0.id != "chat-werkzeuge" }
-        try expectEqual(chat.map(\.sections.count), [5, 3, 9, 7], "Chat-Themen")
+        try expectEqual(chat.map(\.sections.count), [5, 3, 10, 7], "Chat-Themen")
         try expect(chat.allSatisfy { !($0.subtitle ?? "").isEmpty }, "Untertitel Chat")
         try expectEqual(HandbookContent.chapters.first { $0.id == "einstellungen" }?.label, "Überblick")
       },

@@ -86,7 +86,7 @@ final class MeetingChatSession: ObservableObject {
   func begin(meetingId: String, title: String, now: String, forceAsk: Bool = false, model: AppModel) {
     lastModel = model
     // Dasselbe Meeting läuft schon (z. B. nach einem Reiterwechsel): dorthin zurück, nichts verwerfen.
-    if active, self.meetingId == meetingId, !forceAsk { parked = false; touch(model); open(thread: threadId, model); return }
+    if active, self.meetingId == meetingId, !forceAsk { parked = false; touch(model); persist(); open(thread: threadId, model); return }
     if hasOpenSuggestions, self.meetingId != meetingId {
       replaceRequest = ReplaceRequest(meetingId: meetingId, title: title, now: now, forceAsk: forceAsk, openTitle: self.title)
       open(thread: threadId, model)
@@ -107,6 +107,7 @@ final class MeetingChatSession: ObservableObject {
   private func startFresh(meetingId: String, title: String, now: String, forceAsk: Bool, model: AppModel) {
     parked = false
     task?.cancel()
+    if active, self.meetingId != meetingId { forgetSaved() }   // ersetzt: die alten Vorschläge sind verworfen
     self.now = now
     listDone = false; revising = false
     self.meetingId = meetingId; self.title = title
@@ -123,6 +124,44 @@ final class MeetingChatSession: ObservableObject {
     model.onOpenTab?(.chat)
     guard let thread, model.state?.activeChatThreadId != thread else { return }
     Task { await ChatThreadActions.switchTo(thread, model: model) }
+  }
+
+  /// Stand festhalten, damit die Vorschläge einen Neustart überleben (Migration 39). Nur mit Liste oder Zusammenfassung.
+  private func persist() {
+    guard let svc = lastModel.flatMap({ chatServices($0) }), let threadId, !threadId.isEmpty, let start else { return }
+    let p = phase == .working || phase == .loading ? returnPhase : phase
+    guard p == .asking || p == .summary else { return }
+    svc.meetingChatSave(MeetingChatSnapshot(
+      threadId: threadId, meetingId: meetingId, title: title, phase: p == .asking ? "asking" : "summary", parked: parked,
+      listDone: listDone, noteWritten: noteWritten,
+      rows: rows.map { .init(candidate: $0.candidate, selected: $0.selected, changed: $0.changed, warning: $0.warning) },
+      others: start.others, summary: summary?.text, lineCount: start.lineCount, minutes: start.minutes,
+      fromCode: start.fromCode, hasModel: start.hasModel, templateSections: start.templateSections))
+  }
+
+  private func forgetSaved() { if let model = lastModel { chatServices(model)?.meetingChatClear(meetingId) } }
+
+  /// Beim Start: offene Vorschläge von vorhin zurückholen. Die Sitzung steht „später zusammenfassen“ (Karte mit
+  /// „Weiter zusammenfassen“), nichts wird angelegt oder geschrieben.
+  func restore(model: AppModel) {
+    guard !active, let svc = chatServices(model) else { return }
+    Task {
+      guard let s = await svc.meetingChatRestore(), !self.active else { return }
+      self.lastModel = model
+      self.meetingId = s.meetingId; self.title = s.title; self.threadId = s.threadId
+      self.rows = s.rows.map { MeetingChatLogic.Row(candidate: $0.candidate, selected: $0.selected, warning: $0.warning, changed: $0.changed) }
+      self.start = MeetingChatStart(title: s.title, lineCount: s.lineCount, minutes: s.minutes, own: s.rows.map(\.candidate),
+                                    others: s.others, fromCode: s.fromCode, hasModel: s.hasModel,
+                                    templateSections: s.templateSections, threadId: s.threadId)
+      self.summary = s.summary.map { MeetingSummaryDraft(text: $0) }
+      self.noteWritten = s.noteWritten; self.listDone = s.listDone
+      self.steps = []
+      self.add("restored", .ok, "Stand von vorhin wiederhergestellt – es wurde nichts angelegt")
+      self.parked = true
+      self.phase = s.phase == "summary" ? .summary : .asking
+      self.returnPhase = self.phase
+      await model.refresh()
+    }
   }
 
   private func chatServices(_ model: AppModel) -> MeetingChatServices? { model.services as? MeetingChatServices }
@@ -154,6 +193,7 @@ final class MeetingChatSession: ObservableObject {
       } else {
         phase = .asking
       }
+      persist()
       await model.refresh()
     }
   }
@@ -162,6 +202,7 @@ final class MeetingChatSession: ObservableObject {
     guard let i = rows.firstIndex(where: { $0.id == id }) else { return }
     rows[i].selected.toggle()
     if let model = lastModel { touch(model) }
+    persist()
   }
 
   func edit(_ id: String, title: String, dueText: String, model: AppModel) {
@@ -170,10 +211,11 @@ final class MeetingChatSession: ObservableObject {
                                        settings: model.state?.settings ?? .defaults)
     rows[i].selected = true
     editing = nil
+    persist()
   }
 
   /// „Nicht meine“: die Zeile verschwindet aus der Liste, angelegt wird nichts.
-  func drop(_ id: String) { rows.removeAll { $0.id == id }; editing = nil }
+  func drop(_ id: String) { rows.removeAll { $0.id == id }; editing = nil; persist() }
 
   /// „N Aufgaben anlegen“: legt nur die abgehakten an, danach (mit Modell) die Zusammenfassung, falls noch keine da ist.
   func createTasks(model: AppModel) {
@@ -268,6 +310,7 @@ final class MeetingChatSession: ObservableObject {
         if done == n {
           steps[j].undone = true
           if label == MeetingChatLogic.noteUndoLabel { noteWritten = false; noteWrittenAt = nil }
+          persist()
         } else {
           steps[j].undoCount = n - done
           add("undo", .warn, done == 0 ? "Das lässt sich nicht mehr zurücknehmen (zwischendurch ist etwas anderes passiert)"
@@ -303,6 +346,9 @@ final class MeetingChatSession: ObservableObject {
     let id = meetingId
     let complete = listDone && phase == .summary
     task?.cancel(); clearToast()
+    if !complete, let svc = lastModel.flatMap({ chatServices($0) }) {
+      svc.meetingChatClear(id); svc.meetingChatTouch(id)   // Sitzung zu: kein Stand mehr, die Erinnerung bleibt (Karte kommt zurück)
+    }
     phase = .idle; revising = false; parked = false; threadId = nil
     Task {
       if complete { await model.services.dismissMeeting(id) }
@@ -324,6 +370,7 @@ final class MeetingChatSession: ObservableObject {
 
   /// Abbruch (Chat geleert): die Meeting-Karte kommt zurück, nichts gilt als erledigt.
   func reset(model: AppModel? = nil) {
+    if active { forgetSaved() }
     clearToast()
     task?.cancel(); phase = .idle; revising = false; listDone = false; parked = false; threadId = nil; replaceRequest = nil
     start = nil; rows = []; steps = []; summary = nil; summaryError = nil; noteWritten = false; editing = nil
@@ -336,6 +383,7 @@ final class MeetingChatSession: ObservableObject {
     guard active else { return }
     parked = true
     touch(model)
+    persist()
     Task { await model.refresh() }
   }
 
@@ -389,7 +437,7 @@ final class MeetingChatSession: ObservableObject {
     touch(model)
     returnPhase = phase == .working ? returnPhase : phase
     phase = .working
-    task = Task { await body(svc); await model.refresh() }
+    task = Task { await body(svc); self.persist(); await model.refresh() }
   }
 
 }

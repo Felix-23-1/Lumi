@@ -97,6 +97,7 @@ extension CoreServices {
     for id in ids { if await stopThreadWork(id) { report.cancelledTurn = true } }
     var gone = Set<String>()
     for id in ids {
+      if let key = store.chatThreads.get(id)?.meetingKey { p4.meetingFollowUps[key] = nil }
       guard let rows = store.chatThreads.purge(id) else {
         return .failure(code: "ERROR", error: "Das Löschen ist fehlgeschlagen. Nichts wurde gelöscht.")
       }

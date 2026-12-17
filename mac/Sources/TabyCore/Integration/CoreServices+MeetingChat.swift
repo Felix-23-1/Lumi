@@ -53,9 +53,16 @@ public protocol MeetingChatServices: AnyObject {
   func meetingChatRevise(_ id: String, proposals: [ActionCandidate], instruction: String) async -> ToolResult<MeetingChatRevision>
   /// Meldet Aktivität in der Sitzung: ab jetzt zählt die Erinnerung an offene Meeting-Notizen (bis „erledigt“).
   func meetingChatTouch(_ id: String)
+  /// Hält den Stand der Sitzung fest (überlebt einen Neustart), holt ihn zurück und räumt ihn weg (erledigt, verworfen).
+  func meetingChatSave(_ snapshot: MeetingChatSnapshot)
+  func meetingChatRestore() async -> MeetingChatSnapshot?
+  func meetingChatClear(_ id: String)
 }
 
 extension MeetingChatServices {
+  public func meetingChatSave(_ snapshot: MeetingChatSnapshot) {}
+  public func meetingChatRestore() async -> MeetingChatSnapshot? { nil }
+  public func meetingChatClear(_ id: String) {}
   public func meetingChatTouch(_ id: String) {}
   public func meetingChatStart(_ id: String) async -> ToolResult<MeetingChatStart> { await meetingChatStart(id, forceAsk: false) }
 }

@@ -10,6 +10,7 @@ import TabyCore
   static var revise: ToolResult<MeetingChatRevision> = .failure(code: "NO_MODEL", error: "Ohne Modell kann ich das nicht umschreiben – ändere die Zeile mit „Ändern“.")
   static var written: [String] = []
   static var forceAsk: [Bool] = []
+  static var saved: MeetingChatSnapshot?
 }
 
 extension FakeServices: MeetingChatServices {
@@ -21,6 +22,9 @@ extension FakeServices: MeetingChatServices {
   public func meetingChatRevise(_ id: String, proposals: [ActionCandidate], instruction: String) async -> ToolResult<MeetingChatRevision> {
     MeetingChatFakeData.revise
   }
+  public func meetingChatSave(_ snapshot: MeetingChatSnapshot) { MeetingChatFakeData.saved = snapshot }
+  public func meetingChatRestore() async -> MeetingChatSnapshot? { MeetingChatFakeData.saved }
+  public func meetingChatClear(_ id: String) { if MeetingChatFakeData.saved?.meetingId == id { MeetingChatFakeData.saved = nil } }
   public func meetingChatWriteSummary(_ id: String, text: String) async -> ToolResult<Note> {
     MeetingChatFakeData.written.append(text)
     return .ok(Note(id: "n", title: "T", content: text, createdAt: "", updatedAt: ""))
@@ -313,6 +317,47 @@ enum MeetingChatUIChecks {
         s.discard(meeting: "m1", model: model)
         try await Task.sleep(for: .milliseconds(100))
         try expect(fake.current.meeting == nil && fake.current.tasks.isEmpty && !s.active, "Verwerfen: erledigt, nichts angelegt")
+      },
+
+      CheckCase("Neustart: Vorschläge werden bei jeder Änderung gesichert und kommen geparkt zurück (nichts angelegt); Verwerfen und Chat-Reset räumen den Stand weg") {
+        let fake = FakeServices(sample: false)
+        let model = AppModel(services: fake, preloaded: fake.current)
+        MeetingChatFakeData.saved = nil
+        var st = start()
+        st.threadId = "t1"
+        MeetingChatFakeData.start = .ok(st)
+        let s = MeetingChatSession()
+        s.begin(meetingId: "m1", title: title, now: "2026-10-11T09:00", model: model)
+        await s.settled()
+        try expectEqual(MeetingChatFakeData.saved?.rows.count, 3, "nach dem Lesen gesichert")
+        s.toggle("c")
+        try expectEqual(MeetingChatFakeData.saved?.rows.first { $0.candidate.id == "c" }?.selected, true, "Haken gesichert")
+        s.drop("b")
+        try expectEqual(MeetingChatFakeData.saved?.rows.map(\.candidate.id), ["a", "c"], "entfernte Zeile gesichert")
+        let before = s.rows.map(\.candidate)
+        let writtenBefore = MeetingChatFakeData.written.count
+        // Neustart: neue Sitzung, derselbe gesicherte Stand.
+        let fresh = MeetingChatSession()
+        fresh.restore(model: model)
+        try await Task.sleep(for: .milliseconds(100))
+        try expect(fresh.isParked("m1") && fresh.phase == .asking && fresh.threadId == "t1", "geparkt, Chat bekannt")
+        try expectEqual(fresh.rows.map(\.candidate), before, "gleiche Vorschläge samt Zitat")
+        try expect(fresh.rows.first { $0.id == "c" }?.selected == true && fresh.undecided == 2, "Haken bleibt, zwei offen")
+        try expect(fake.current.tasks.isEmpty && MeetingChatFakeData.written.count == writtenBefore, "nichts angelegt oder geschrieben")
+        fresh.discard(meeting: "m1", model: model)
+        try expectEqual(MeetingChatFakeData.saved == nil, true, "Verwerfen räumt den Stand weg")
+        let again = MeetingChatSession()
+        again.restore(model: model)
+        try await Task.sleep(for: .milliseconds(50))
+        try expect(!again.active, "ohne Stand keine Sitzung")
+      },
+
+      CheckCase("Bestätigungskarte erscheint nur im Chat ihres Ursprungs (nil = Hauptchat)") {
+        let main = PendingConfirmation(id: "1", tool: "delete_task", summary: "a", createdAt: "2026-10-11T08:00")
+        let x = PendingConfirmation(id: "2", tool: "delete_task", summary: "b", createdAt: "2026-10-11T08:00", threadId: "x")
+        try expectEqual(ConfirmationCards.visible([main, x], in: "main").map(\.id), ["1"])
+        try expectEqual(ConfirmationCards.visible([main, x], in: "x").map(\.id), ["2"])
+        try expectEqual(ConfirmationCards.visible([main, x], in: "y").count, 0)
       },
 
       CheckCase("Karte bleibt: dasselbe Meeting erneut öffnen kehrt zur laufenden Sitzung zurück, ohne sie zu verwerfen") {

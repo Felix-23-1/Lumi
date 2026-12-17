@@ -360,6 +360,12 @@ public enum Migrations {
         created_at TEXT NOT NULL, note_id TEXT, vault_path TEXT);
       CREATE INDEX chat_documents_thread ON chat_documents (thread_id);
       """),
+    // Meeting-Vorschläge überleben einen Neustart (Bauplan O, Paket 8): eine Zeile je Meeting-Chat, geht mit dem Chat.
+    Migration(version: 39, sql: """
+      CREATE TABLE meeting_chat_state (
+        thread_id TEXT PRIMARY KEY, meeting_key TEXT NOT NULL, phase TEXT NOT NULL, proposals TEXT NOT NULL, updated_at TEXT NOT NULL);
+      CREATE INDEX meeting_chat_state_key ON meeting_chat_state (meeting_key);
+      """),
   ]
 
   /// Wendet alle noch fehlenden Migrationen an (je Migration eine Transaktion).

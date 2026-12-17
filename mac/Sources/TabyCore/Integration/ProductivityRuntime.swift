@@ -300,7 +300,7 @@ extension CoreServices {
   }
 
   public func dismissMeeting(_ id: String) async {
-    p4.meetingFollowUps[id] = nil
+    meetingChatClear(id)
     guard p4.meeting?.id == id else { return }
     p4.meeting = nil
     emit(.stateChanged)
@@ -321,6 +321,7 @@ extension CoreServices {
       }
     }
     if p4.meeting?.id == id { p4.meeting = nil }
+    meetingChatClear(id)
     emit(.stateChanged)
     return .ok(MeetingNotesResult(note: note, tasks: tasks))
   }

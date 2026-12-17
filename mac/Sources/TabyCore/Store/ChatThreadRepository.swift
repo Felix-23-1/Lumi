@@ -135,6 +135,7 @@ public final class ChatThreadRepository: @unchecked Sendable {
       try db.transaction {
         try db.run("DELETE FROM messages WHERE thread_id = ?", [.text(id)])
         try db.run("DELETE FROM chat_documents WHERE thread_id = ?", [.text(id)])
+        try db.run("DELETE FROM meeting_chat_state WHERE thread_id = ?", [.text(id)])
         if id != Self.mainId { try db.run("DELETE FROM chat_threads WHERE id = ?", [.text(id)]) }
       }
     } catch { return nil }
@@ -146,6 +147,7 @@ public final class ChatThreadRepository: @unchecked Sendable {
     _ = try? db.transaction {
       try db.run("DELETE FROM messages WHERE thread_id = ?", [.text(id)])
       try db.run("DELETE FROM chat_documents WHERE thread_id = ?", [.text(id)])
+      try db.run("DELETE FROM meeting_chat_state WHERE thread_id = ?", [.text(id)])
       try db.run("DELETE FROM chat_threads WHERE id = ?", [.text(id)])
     }
   }

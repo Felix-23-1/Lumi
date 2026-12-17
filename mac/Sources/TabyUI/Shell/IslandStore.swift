@@ -144,6 +144,7 @@ final class IslandStore: ObservableObject {
   private var bag: Set<AnyCancellable> = []
   private var seenFlashSerial: Int
   private var hadDayStartPrompt = false
+  private var meetingChatRestoreTried = false
   private var thinking = false
   private var announcedJoin: URL?
 
@@ -854,6 +855,8 @@ final class IslandStore: ObservableObject {
       .sink { [weak self] newState in
         guard let self else { return }
         if let s = newState { self.observeMascotEvents(s) }
+        // Einmal nach dem Start: offene Meeting-Vorschläge von vorhin zurückholen (Migration 39).
+        if newState != nil, !self.meetingChatRestoreTried { self.meetingChatRestoreTried = true; MeetingChatSession.shared.restore(model: model) }
         // Läuft „Meeting zusammenfassen“ im Chat, steht die Karte zurück (sie ist nicht erledigt und kommt wieder).
         if let m = newState?.meeting, m != self.meetingCard, !MeetingChatSession.shared.holds(m.id) {
           self.meetingSaved = nil

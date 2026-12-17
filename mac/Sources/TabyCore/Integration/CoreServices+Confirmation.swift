@@ -246,6 +246,8 @@ extension CoreServices {
     }
     // Hermes: die Antwort steht schon im Chat, eine „Erledigt“-Zeile davor wäre verwirrend. Fehler bleiben sichtbar.
     let hermesDone = p.name == "ask_hermes" && result.isOk
+    // Wartet die Schleife darauf, endet der Zug hier: das Modell wiederholt die Antwort nicht und erfindet keine Erklärung dazu.
+    if hermesDone { raw = .object(["ok": true, "end_turn": true, "summary": "Hermes hat geantwortet. Die Antwort steht dem Nutzer schon im Chat."]) }
     if !hermesDone && !silent {
       let text = result.isOk ? "Erledigt: \(p.confirmation.summary)." : "Nicht möglich: \(result.errorMessage ?? p.confirmation.summary)"
       appendMessages([ChatMessage(role: .assistant, content: text)], thread: turnThread)
@@ -264,7 +266,9 @@ extension CoreServices {
       // Die Schleife läuft weiter; das Modell erfährt, dass abgelehnt wurde.
       c.resume(returning: Self.decisionFailure(code: "REJECTED", error: "Der Nutzer hat abgelehnt: \(p.confirmation.summary). Nichts wurde ausgeführt."))
     } else {
-      appendMessages([ChatMessage(role: .assistant, content: "Abgelehnt: \(p.confirmation.summary).")], thread: thread)
+      // Im Hermes-Chat steht die Karte selbst da: nur „Nicht gesendet“, kein Satz von Lumi.
+      let text = p.name == "ask_hermes" && isHermesChat(thread) ? "Nicht gesendet." : "Abgelehnt: \(p.confirmation.summary)."
+      appendMessages([ChatMessage(role: .assistant, content: text)], thread: thread)
     }
     emit(.stateChanged)
   }

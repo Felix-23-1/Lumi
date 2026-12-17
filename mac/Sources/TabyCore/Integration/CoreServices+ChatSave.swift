@@ -24,10 +24,17 @@ extension CoreServices {
     return n.isEmpty || !MarkdownVault.isSafeFolder(n) ? nil : n
   }
 
+  /// Notizen-Ordner leer heißt: der ganze Obsidian-Vault ist freigegeben. Dann darf Lumi auf Klick in jeden sichtbaren Ordner
+  /// des Vaults schreiben (nie in versteckte wie `.obsidian`, nie über Symlinks).
+  var vaultWholeVaultWritable: Bool {
+    !settings.markdownVaultPath.isEmpty && settings.vaultNotesFolder.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+  }
+
   /// Ordner, in den Lumi auf Klick schreiben darf: der Lumi-Ordner, der Notizen-Ordner oder ein Unterordner davon. Sonst nil.
   func writableVaultFolder(_ folder: String) -> String? {
     let f = folder.trimmingCharacters(in: .whitespacesAndNewlines)
     guard MarkdownVault.isSafeFolder(f) else { return nil }
+    if vaultWholeVaultWritable { return f }
     let roots = [lumiFolderName] + (vaultNotesWriteFolder.map { [$0] } ?? [])
     return roots.contains { f == $0 || f.hasPrefix($0 + "/") } ? f : nil
   }
@@ -49,10 +56,12 @@ extension CoreServices {
     let lumi = lumiFolderName, notes = vaultNotesWriteFolder
     let chatDefault = chatSaveDefaultFolder, docDefault = documentDefaultFolder
     let recent = recentSaveFolder()
+    let wholeVault = vaultWholeVaultWritable
     let bases: [(String, VaultScope)] = [(lumi, .memory)] + (notes.map { [($0, VaultScope.notes)] } ?? [])
     let found: [(String, VaultScope)] = await Blocking.run {
       var out: [(String, VaultScope)] = []
-      for (base, scope) in bases {
+      let all = bases + (wholeVault ? Self.topLevelFolders(root: root, limit: 60).map { ($0, VaultScope.notes) } : [])
+      for (base, scope) in all {
         out.append((base, scope))
         for sub in Self.subfolders(root: root, base: base, depth: 2, limit: 60) { out.append((sub, scope)) }
       }
@@ -66,6 +75,17 @@ extension CoreServices {
     for (p, s) in found { add(p, s) }
     add(chatDefault, .memory); add(docDefault, .memory)   // die Standardordner gibt es vielleicht noch nicht; sie entstehen beim Schreiben
     return choices.sorted { a, b in a.group != b.group ? a.group == .memory : a.path.localizedStandardCompare(b.path) == .orderedAscending }
+  }
+
+  /// Sichtbare Ordner direkt im Vault-Stamm (keine versteckten, keine Symlinks), für die Ordnerwahl bei freigegebenem ganzem Vault.
+  nonisolated static func topLevelFolders(root: String, limit: Int) -> [String] {
+    let rootURL = URL(fileURLWithPath: MarkdownVault.normalizedRoot(root), isDirectory: true).resolvingSymlinksInPath()
+    guard let items = try? FileManager.default.contentsOfDirectory(at: rootURL, includingPropertiesForKeys: [.isDirectoryKey, .isSymbolicLinkKey],
+                                                                   options: [.skipsHiddenFiles]) else { return [] }
+    return items.filter { u in
+      let v = try? u.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey])
+      return v?.isDirectory == true && v?.isSymbolicLink != true && MarkdownVault.isSafeFolder(u.lastPathComponent)
+    }.map(\.lastPathComponent).sorted { $0.localizedStandardCompare($1) == .orderedAscending }.prefix(limit).map { $0 }
   }
 
   /// Unterordner unter `<root>/<base>`: keine versteckten, keine Symlinks, höchstens `depth` Ebenen und `limit` Ordner.

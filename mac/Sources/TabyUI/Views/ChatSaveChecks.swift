@@ -117,7 +117,7 @@ enum ChatSaveUIChecks {
                    "Fehler: keine Karte")
       },
       CheckCase("Einstellungen: Hinweis zum Notizen-Ordner sagt ehrlich, wann Lumi dort schreibt") {
-        try expect(ChatSaveLogic.notesFolderDetail("").contains("schreibt hier nie"))
+        try expect(ChatSaveLogic.notesFolderDetail("").contains("nur auf deinen Klick") && ChatSaveLogic.notesFolderDetail("").hasPrefix("Ganzer Vault"))
         let set = ChatSaveLogic.notesFolderDetail("Notizen")
         try expect(set.hasPrefix("Notizen") && set.contains("nur auf deinen Klick") && set.contains("nie von allein"))
         try expect(ChatSaveLogic.writeNote.contains("nie von selbst"))

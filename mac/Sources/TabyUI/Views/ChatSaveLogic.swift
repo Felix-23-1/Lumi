@@ -82,7 +82,7 @@ enum ChatSaveLogic {
   static func notesFolderDetail(_ folder: String) -> String {
     let f = folder.trimmingCharacters(in: .whitespaces)
     return f.isEmpty
-      ? "Ganzer Vault · Lumi liest hier und schreibt hier nie. Wähle einen Ordner, wenn gesicherte Chats und Dokumente auch dorthin dürfen."
+      ? "Ganzer Vault · Lumi liest hier; geschrieben wird nur auf deinen Klick (Chat sichern, Dokument in den Vault), nie von allein. Wähle einen Ordner, wenn Lumi nur dort ablegen darf."
       : "\(f) · Lumi liest hier; geschrieben wird nur auf deinen Klick (Chat sichern, Dokument in den Vault), nie von allein."
   }
 

@@ -80,7 +80,8 @@ public final class SpeechRecognizer {
     // Erst mit Apples Echo-Unterdrückung (Voice Processing), bei jedem Problem ohne: Diktat geht vor.
     var failure: String?
     var started = false
-    for voiceProcessing in [true, false] {
+    // Apples Echo-Unterdrückung aus: vermutlich Ursache für „Lumi hört nicht“ (am Mac nicht verifiziert). EchoGuard bleibt.
+    for voiceProcessing in [false] {
       let active = voiceProcessing && Self.enableVoiceProcessing(input)
       if voiceProcessing && !active { continue }
       if !voiceProcessing { Self.disableVoiceProcessing(input) }

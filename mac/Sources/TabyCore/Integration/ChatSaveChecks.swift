@@ -77,12 +77,15 @@ enum ChatSaveChecks {
         try FileManager.default.createDirectory(atPath: root + "/Lumi", withIntermediateDirectories: true)
         try FileManager.default.createSymbolicLink(atPath: root + "/Lumi/Link", withDestinationPath: outside)
         try ChatDeleteChecks.add(svc, thread: "t1", ["Hallo"])
-        for bad in ["Lumi/../Fremd", "../x", "/tmp/x", "Fremd", "Lumi/.hidden", "Lumi/Link", "Lumi/Link/Sub", "", "Notes", "Lumi/a\\b"] {
+        for bad in ["Lumi/../Fremd", "../x", "/tmp/x", ".obsidian", "Lumi/.hidden", "Lumi/Link", "Lumi/Link/Sub", "", "Lumi/a\\b"] {
           let r = await svc.chatSaveToVault("t1", folder: bad, fileName: "X", includeTools: false, deleteAfter: false, onConflict: .newFile)
           try expectEqual(code(r), "INVALID_ARGS", "abgelehnt: \(bad)")
         }
         try expect(((try? FileManager.default.contentsOfDirectory(atPath: outside)) ?? []).isEmpty, "durch den Symlink wurde nichts außerhalb geschrieben")
         try expect(!VaultMemoryChecks.exists(root, "Fremd/X.md") && VaultMemoryChecks.allMarkdown(root) == ["Fremd/a.md"], "im Vault wurde nichts geschrieben: \(VaultMemoryChecks.allMarkdown(root))")
+        // Notizen-Ordner leer = ganzer Vault freigegeben (Obsidian-Vault des Nutzers): auf Klick auch in einen Vault-Ordner, nie versteckt.
+        let whole = try ok(await svc.chatSaveToVault("t1", folder: "Fremd", fileName: "Im Vault", includeTools: false, deleteAfter: false, onConflict: .newFile))
+        try expect(whole.path.hasSuffix("/Fremd/Im Vault.md"), "ganzer Vault erlaubt: \(whole.path)")
         // Notizen-Ordner gesetzt → erlaubt (Entscheidung 1), nur dort und darunter.
         _ = await svc.updateSettings(SettingsPatch(vaultNotesFolder: "Notizen"), apiKey: nil)
         let inNotes = try ok(await svc.chatSaveToVault("t1", folder: "Notizen/Chats", fileName: "Im Notizen-Ordner", includeTools: false, deleteAfter: false, onConflict: .newFile))
@@ -170,7 +173,7 @@ enum ChatSaveChecks {
         let outside = try AuditVaultChecks.tempDir()
         try "geheim".write(toFile: outside + "/Plan.md", atomically: true, encoding: .utf8)
         let body = "---\ncreated: x\n---\n# Alter Plan\n```dataviewjs\nevil()\n```\n" + String(repeating: "Zeile mit etwas Text. ", count: 60)
-        let (svc, root) = try await vaultSvc(files: ["Lumi/Chats/Plan.md": body, "Fremd/Plan.md": "# F"])
+        let (svc, root) = try await vaultSvc(notes: "Notizen", files: ["Lumi/Chats/Plan.md": body, "Fremd/Plan.md": "# F"])
         try FileManager.default.createSymbolicLink(atPath: root + "/Lumi/Link", withDestinationPath: outside)
         try FileManager.default.createSymbolicLink(atPath: root + "/Lumi/Chats/Verweis.md", withDestinationPath: outside + "/Plan.md")
         let infoOpt = await svc.vaultFileInfo(folder: "Lumi/Chats", fileName: "Plan")

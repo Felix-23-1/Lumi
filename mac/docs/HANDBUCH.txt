@@ -24,6 +24,66 @@ Das Symbol in der Menüleiste
 Das Lumi-Symbol oben am Bildschirmrand hat ein Menü: Lumi öffnen, Einstellungen, Nach Updates suchen, Einrichtung, So geht’s, Handbuch und Beenden. Ist ein Update da, steht es ganz oben.
 
 
+Alle Reiter im Überblick
+------------------------
+
+Reiter Heute
+Dein Tag auf einen Blick: Gruß, am Morgen das Briefing, überfällige und vorbeigegangene Dinge als leise Zeilen und darunter der Ablauf des Tages mit einer Jetzt-Linie (Termine, Aufgaben, Timer). Läuft Musik, steht sie auch hier. Was die Karte zeigt, hängt von deinen Arbeitszeiten und freien Tagen ab.
+Siehe auch: Überblick, Tagesplan
+
+Reiter Chat
+Hier redest oder schreibst du mit Lumi. Lumi bedient dabei seine Werkzeuge: Aufgaben, Notizen, Termine, Mail, Suche und mehr. Alles, was etwas ändert oder sendet, bestätigst du vorher. Oben wählst du das Modell, links liegt die Liste früherer Chats. Details: Kapitel „Chat und Sprache“ und „Chat-Werkzeuge“.
+Siehe auch: Mit Lumi schreiben
+
+Reiter Aktivität
+„Was hat Lumi getan?“: alles, was Lumi angelegt, geändert, verschoben, gelöscht oder gesendet hat, mit „Rückgängig“, wo es geht. Die Liste kommt direkt aus dem Programm, nicht vom Modell, und funktioniert auch ohne Netz. Das ausführliche Protokoll liegt unter Einstellungen → Datenschutz.
+Siehe auch: Protokoll
+
+Reiter Nachrichten
+Deine Chat-Dienste (zum Beispiel Slack oder Element/Matrix) mit Unterhaltungsliste und Zähler für Ungelesenes. Ein Klick öffnet den Verlauf, unten schreibst du. Der Reiter erscheint erst, wenn ein Chat-Dienst verbunden ist (Einstellungen → Verbindungen). Gesendet wird nur nach deiner Bestätigung.
+Siehe auch: Nachrichten
+
+Reiter Mail
+Dein Posteingang mit Filter. Eine Mail klappt auf (Text, Aufgabe daraus machen, markieren, archivieren, Papierkorb) und Lumi kann einen Antwortentwurf schreiben. Gesendet wird erst nach „Senden“ in der Vorschau. Mail-Inhalte werden nicht gespeichert. Der Reiter erscheint erst, wenn du Mail unter Einstellungen → Verbindungen einschaltest.
+Siehe auch: Mail
+
+Reiter Agenten
+Der Chat mit Claude Code, wenn du Lumi einen Agenten arbeiten lässt: links der Verlauf des gewählten Laufs mit Eingabe, rechts ein kleines Kontrollfeld. Offene Freigaben erscheinen im Verlauf, du entscheidest. Der Reiter ist standardmäßig ausgeblendet und liegt unter „…“; Einstellungen dazu unter Einstellungen → Agenten.
+Siehe auch: Agenten, Agent starten (Harness)
+
+Reiter Aufgaben
+Neue Aufgabe in die Eingabekapsel tippen, optional mit Fälligkeit. Offene Aufgaben stehen oben (gruppierbar), Erledigtes klappt weg. Titel änderst du direkt in der Zeile, über den Papierkorb beim Überfahren löschst du. Kategorien und Ordner stellst du unter Einstellungen → Aufgaben ein.
+Siehe auch: Aufgaben anlegen und ordnen
+
+Reiter Notizen
+Notizen anlegen (Titel, der Inhalt klappt auf), als Karten durchblättern und aufklappen. Checkboxen im Text („- [ ]“) lassen sich anklicken, „Bearbeiten“ wechselt in den Editor. Ist ein Obsidian-Ordner verbunden, zeigt der Reiter auch dessen Notizen (nur lesen). Im eigenen Fenster füllt der Editor die ganze Fläche.
+Siehe auch: Schreiben, Obsidian
+
+Reiter Kalender
+Die Agenda (heute oder 7 Tage) aus allen aktiven Kalenderquellen, je Quelle farbig. Termine legst du hier an. Bei einem Konflikt speichert Lumi erst nach „Trotzdem speichern“. Was die Übersicht zeigt (Termine, Aufgaben, freie Zeit, einzelne Kalender), schaltest du mit den Filtern oben ein und aus.
+Siehe auch: Konflikte, Quellen
+
+Reiter Musik
+Laufender Titel, Suche und Playlists, mit Liedtext und optionalem Effekt. Verbinden und Einrichten (zum Beispiel Spotify) liegt in den Einstellungen unter Verbindungen und Musik. Lumi liest nur, was gerade läuft.
+Siehe auch: Musik
+
+Reiter Mods
+Die Bibliothek deiner Mods und Skills: kleine Erweiterungen als Kurzbefehl oder Skript. Einschalten heißt: du gibst genau diese Fassung mit ihren Rechten frei; bei Skript-Mods siehst du vorher Rechte und Code. Teilen geht per .tabymod-Datei. Vom Chat angelegte Mods und Skills sind zunächst aus. Der Reiter ist standardmäßig ausgeblendet.
+Siehe auch: Mods
+
+Reiter Netzwerk
+WLAN-Karte, Geräte im eigenen Netz (suchen, umbenennen, als bekannt markieren, anpingen, Ports prüfen, aufwecken) und Werkzeuge wie Ping, Ports, Speedtest, DNS und öffentliche IP. Der Reiter erscheint erst, wenn du die Netzwerk-Werkzeuge in den Einstellungen einschaltest.
+Siehe auch: Werkzeuge
+
+Reiter Notion
+Deine Notion-Aufgaben aus den verbundenen Quellen, je Quelle ein Chip. „Aktualisieren“ holt sie neu; abgehakt wird in Lumi und in Notion, mehr schreibt Lumi nicht zurück. Der Reiter erscheint erst, wenn du Notion-Aufgaben in den Einstellungen einschaltest.
+Siehe auch: Zugang und Quellen
+
+Reiter Einstellungen
+Dieselben Seiten wie im Einstellungsfenster, kompakt in der Notch: ein Menü wählt die Seite, ein Suchfeld findet Einstellungen nach Stichwort. „Fenster“ öffnet alles groß. Ändern speichert von selbst, oben erscheint kurz „Gespeichert“.
+Siehe auch: Die Seiten
+
+
 Heute
 -----
 
@@ -246,6 +306,254 @@ Allgemein: Darstellung (Thema, Innenfläche als Karte), Start, Chatverlauf, Reit
 
 Tastenkürzel
 Control+Option+Leertaste: Lumi ein- und ausblenden. Control+Option+N: Schnellerfassung (Gedanke wird Aufgabe, Notiz oder Termin). Control+Option+R: Recherche. Esc: Notch schließen. ⌘1 bis ⌘9: Reiter wählen. ⌘↩: Aufgabe der Erinnerungskarte abhaken. Unter Tastenkürzel änderst du die globalen Kombinationen.
+
+
+Einstellungsseiten
+------------------
+
+Seite Allgemein
+Darstellung (Thema, Licht), Start bei Anmeldung, Chatverlauf, Lizenz, Sicherungen und Diagnose. Die Einstellungen darunter beschreiben die Felder einzeln.
+Siehe auch: Start bei Anmeldung, Thema und Licht, Sicherungen und Protokoll aufbewahren
+
+Start bei Anmeldung
+„Start bei Anmeldung“ startet Lumi, wenn du dich am Mac anmeldest. „Auch nach Entsperren fragen“ lässt Lumi sich nach dem Entsperren des Bildschirms mit dem Briefing melden. Bedienungshilfen müssen dafür erlaubt sein (Systemeinstellungen → Datenschutz); die Seite zeigt den Stand und einen Knopf zum Erlauben.
+
+Thema und Licht
+Das Thema färbt die Insel (Ruhig dunkel ist der Standard; dazu Pfirsich, Salbei, Flieder, Rose, Pflaume, Mitternacht). „Innenfläche als Karte“ legt die Fläche als helle Karte in den farbigen Rahmen; beim Themenwechsel schlägt Lumi die passende Einstellung vor. Unter „Licht“ wählst du die Farbe des Saums an der Notch und des Scheins im offenen Fenster, getrennt für dunkles und helles Design. Ist eine Farbe auf Hell kaum sichtbar, bietet Lumi „Sichtbar machen“ an.
+
+Sicherungen und Protokoll aufbewahren
+Lumi sichert vor Änderungen den Stand. Unter „Automatisch löschen nach“ legst du fest, wie lange Sicherungen bleiben (1 bis 365 Tage, Standard 7). Dieselbe Frist gilt für das Protokoll unter Datenschutz. Alte Sicherungen kannst du zurückspielen (Lumi sichert dabei den aktuellen Stand und startet neu) oder alles als Datei exportieren und auf einem anderen Mac importieren. Schlüssel und Anmeldungen bleiben im Schlüsselbund und werden neu verbunden.
+Siehe auch: Protokoll
+
+Seite Notch
+Was die geschlossene Notch zeigt (Wohnort, eigener Text, Countdown, durchrollende Zeilen) und wie die Reiter angeordnet sind (Reihenfolge, Gruppen, geteilte Ansicht).
+Siehe auch: Die geschlossene Notch, Reiter in der Notch, Geteilte Ansicht einstellen
+
+Die geschlossene Notch
+„Wohnort“ (zum Beispiel Köln) braucht der Mod „Wetter in der Notch“. „Eigener Text“ (höchstens 40 Zeichen) erscheint in der geschlossenen Notch, wenn nichts Wichtigeres ansteht. Der Countdown zählt bis zu einem Datum, das du wählst, und läuft im selben Text. Die Schalter darunter bestimmen, was in der Mitte durchrollt (zum Beispiel Termine, Aufgaben, Timer); ausgeschaltete Arten fehlen.
+
+Reiter in der Notch
+Jeder Reiter hat einen Schalter: aus heißt, er liegt unter „…“ statt in der Leiste. Per Ziehen ordnest du die Reiter, auch in eine andere Gruppe; Gruppennamen schreibst du direkt um, „Neue Gruppe“ legt eine eigene an. Ohne Ziehen geht es über das Menü „···“ am Reiter (Nach oben, Nach unten, in eine Gruppe). „Zurücksetzen“ stellt die Standardanordnung wieder her.
+
+Geteilte Ansicht einstellen
+„Zwei Felder nebeneinander“ ist der Hauptschalter: aus zeigt die Insel immer ein Feld, an erlaubt ein zweites daneben (Griff am Rand oder Knopf im Dock). „Reiter automatisch teilen“ zeigt beim Wählen eines Reiters von selbst einen zweiten, zum Beispiel Aufgaben neben Notizen, Mail und Kalender. Für jeden Reiter wählst du den zweiten oder „Kein zweiter Reiter“; „Standard-Paare wiederherstellen“ setzt es zurück.
+Siehe auch: Zwei Reiter nebeneinander
+
+Seite KI-Modell
+Welches Modell Lumi nutzt, mit welchem Schlüssel, und was es kostet. Auf einen Blick: Anbieter wählen, Schlüssel eintragen, Modell wählen, „Verbindung testen“. Unten zeigen Kacheln Verbrauch von heute und diesem Monat.
+Siehe auch: Modell und Anbieter, Kostenlimits
+
+Modell und Anbieter
+Voreingestellt ist OpenRouter; du kannst einen anderen Anbieter, ein lokales Modell (Ollama, LM Studio) oder Apple Intelligence wählen. Der Schlüssel liegt nur im Schlüsselbund und gilt nur für den Anbieter, für den du ihn eingetragen hast. „Modelle laden“ holt die Liste, „Verbindung testen“ prüft sie. Unter „Erweitert“ steht die Adresse des Anbieters (nur für „Eigener Anbieter“ nötig) und ein günstigeres Modell für Briefing und geplante Aufträge; leer heißt: dasselbe Modell wie im Chat.
+
+Kostenlimits
+Tageslimit und Monatslimit in US-Dollar; 0 heißt kein Limit. Ist ein Limit erreicht, antwortet das Modell nicht mehr, bis der Zeitraum vorbei ist oder du das Limit anhebst. Anzeigen und Limits wirken nur bei Anbietern, die Kosten melden (OpenRouter); sonst zeigt Lumi nur Tokens.
+
+Seite Agenten
+Welcher Agent arbeitet, wie er sich anmeldet, in welchem Modus er läuft und wo seine Grenzen sind. Einen Modus „alles erlauben“ gibt es bewusst nicht: Lumi startet nie ohne Rückfrage-Schutz. Agenten arbeiten nur im Ordner „Lumi Agenten“ in deinem Benutzerordner.
+Siehe auch: Agent: Anmeldung und Modus, Agent: Grenzen und Regeln
+
+Agent: Anmeldung und Modus
+Agent: Claude Code (Codex ist als Auswahl da, Lumi kann ihn aber noch nicht starten). Anmeldung: mit deinem Abo, mit Schlüssel, über Langdock oder eigene Adresse; Schlüssel liegen nur im Schlüsselbund, die Adresse gibst du ohne „/v1“ an. Modell: leer = Standard des Agenten, sonst Kürzel wie opus, sonnet, haiku. Modus: „Fragen“ (jede Änderung und jeder Befehl wird gefragt), „Ordner frei“ (ändert Dateien im Ordner selbst, Befehle fragen), „Nur planen“ (liest und schlägt vor, ändert nichts) oder „Auto“ (prüft selbst, Riskantes und Verbotenes blockt er).
+
+Agent: Grenzen und Regeln
+Die „Sandbox“ lässt Befehle abgeschirmt laufen (schreiben nur im Lumi-Ordner); unter „Internet“ stehen die Adressen, die Befehle darin erreichen dürfen. Die Verbotsliste gilt in jedem Modus (zum Beispiel sudo, Force-Push, Zugriff auf ~/.ssh); sie vergleicht nur Text, der eigentliche Schutz ist die Sandbox. „Laufzeit“ stoppt einen Lauf nach so vielen Minuten (0 = ohne Grenze), „Budget je Lauf“ begrenzt die geschätzten Kosten bei Abrechnung pro Nutzung. Pro Werkzeuggruppe (Dateien lesen, Dateien ändern, Befehle ausführen, Web, MCP-Werkzeuge, Unteragenten) stellst du Erlaubt, Fragen oder Verboten ein. Der Systemprompt (zusätzliche Anweisungen) wird an den des Agenten angehängt; „Für diesen Lauf merken anbieten“ zeigt bei Freigaben die Abkürzung „Für diesen Lauf merken“.
+
+Agent: Gedächtnis und Meldungen
+„Gedächtnis nutzen“ im Agenten-Chat gibt dem Agenten für den nächsten Lauf den Lumi-Ordner (Erinnerungen und Skills) frei, Schreibrecht nur dort; es braucht einen verbundenen Obsidian-Ordner und ist standardmäßig aus. „Meldungen aus Claude Code“ (im Menü „···“ des Reiters Agenten) zeigt in der Insel, wenn Claude Code auf Eingabe wartet oder fertig ist; standardmäßig an.
+
+Seite Aufgaben
+Kategorien für Aufgaben und Ordner: eigene Namen, Symbole und Reihenfolge. Eingebaut sind Arbeit und Privat. Löschst du eine Kategorie, behalten Aufgaben und Ordner sie als Wert, zählen aber als „ohne Kategorie“. Es gibt eine Höchstzahl an Kategorien. Notion-Zugänge brauchen genau eine Kategorie.
+Siehe auch: Aufgabe zuordnen und Tags
+
+Seite Tagesablauf
+Wann Lumi plant, dich am Abend fragt und wann Fokus und „Nicht stören“ gelten: Planung, Meeting-Begleiter, Rückfragen, Wochenplanung, Arbeitszeiten, freie Tage und die Fokus-Umgebung.
+Siehe auch: Planung und Erinnerungsvorlauf, Meeting-Einstellungen, Rückfragen von Lumi, Arbeitszeiten und freie Tage, Fokus und „Nicht stören“, Wochenplanung einstellen
+
+Planung und Erinnerungsvorlauf
+„Block-Länge“ (5 bis 240 Minuten, Standard 30): so groß sind die Blöcke, in die Lumi Aufgaben bei der Planung in die freien Lücken bis Feierabend legt. „Hinweis vorher“: so viele Minuten vor einem Termin oder einer Aufgabe erinnert Lumi dich; 0 schaltet es aus (Standard 10). „Abstand zwischen Terminen“ warnt wie bei einem Konflikt, wenn zwei Termine näher beieinanderliegen; aus ist der Standard.
+
+Meeting-Einstellungen
+Der Meeting-Begleiter bereitet dich vor Terminen vor und fragt danach nach Stichpunkten; „Vorlauf“ (1 bis 60 Minuten) legt fest, wie früh die Vorbereitung erscheint. Die Erinnerung danach erinnert dich höchstens zweimal, wenn nach „Meeting zusammenfassen“ Zusammenfassung oder Aufgaben noch offen sind (0 = nie; nie während Fokus oder Terminen). Die Vorlage legt den Aufbau der Zusammenfassung fest: ein Abschnitt je Zeile (zum Beispiel Entscheidungen, Offene Fragen), Ziehen ordnet, Klick benennt um. „Ohne Nachfrage zusammenfassen“ spart die Frage im Chat; Aufgaben legt Lumi trotzdem nur nach deiner Bestätigung an.
+Siehe auch: Meeting-Begleiter, Meeting zusammenfassen
+
+Rückfragen von Lumi
+Lumi fragt von selbst nach, nie während Fokus oder Terminen und bei Aufgaben nur in deiner Arbeitszeit. „Überfällige Aufgaben“: höchstens alle so viele Stunden. „Ungelesene Mails“: Erinnerung in einstellbarem Abstand (1 bis 12 Stunden). Beides lässt sich einzeln ausschalten. Am Abend fragt Lumi nach Offenem und schlägt vor, es auf morgen zu schieben (Uhrzeit einstellbar, Standard 20:00).
+Siehe auch: Lumi fragt von selbst nach, Erinnerung an ungelesene Mails
+
+Wochenplanung einstellen
+Einmal pro Woche fragt Lumi nach einem Rückblick und drei Zielen für die neue Woche. Du wählst Wochentag (Standard Sonntag) und Uhrzeit (Standard 18:00) oder schaltest die Wochenplanung aus. Die Ziele findet auch das Werkzeug list_weekly_goals.
+
+Arbeitszeiten und freie Tage
+Arbeitszeiten stellst du je Wochentag ein (Standard Montag bis Freitag 08:00 bis 17:00; ohne Zeit ist der Tag frei). Lumi plant Aufgaben nur in dieser Zeit und fragt nur an Arbeitstagen. Freie Tage: gesetzliche Feiertage deines Bundeslands, Urlaub als Zeiträume und, wenn du magst, die Zeit nach Arbeitsende. An freien Tagen kannst du einzeln wählen, was still bleibt: Arbeitsaufgaben aus Heute und Notch, Arbeitsmails, Rückfragen zu Überfälligem, Arbeitskalender, Meeting-Vorbereitung und der Tagesstart mit Arbeitsplan. „Notfall durchlassen“ lässt markierte Mails und Termine mit Erinnerung trotzdem durch. Was „Arbeit“ ist, bestimmst du über Mail-Konten und Kategorien.
+
+Fokus und „Nicht stören“
+Fokus-Länge und Pause stellst du in Minuten ein (Standard 25 und 5). Beim Start eines Fokus kann Lumi deinen Mac mitumstellen, alles freiwillig: ein Kurzbefehl aus der App „Kurzbefehle“ beim Start und einer beim Ende (zum Beispiel mit der Aktion „Fokus festlegen“ für „Nicht stören“), ausgewählte Apps werden während der Arbeitsphase ausgeblendet, und der Chat-Status (Slack „Im Fokus“ bzw. „Im Termin“, Element-Präsenz) wird gesetzt und danach gelöscht. Am Ende stellt Lumi alles zurück.
+Siehe auch: Fokus
+
+Seite Stimme & Persönlichkeit
+Stimme, Persönlichkeit, eigene Vorgaben und was Lumi sich merkt. Dazu das Briefing, das Maskottchen (Deko, Geburtstag) und die Liste der gemerkten Fakten.
+Siehe auch: Persönlichkeit und Vorgaben, Stimme und Vorlesen einstellen, Gedächtnis einstellen
+
+Persönlichkeit und Vorgaben
+Die Persönlichkeit (direkt, ruhig, Coach oder locker) bestimmt den Ton. „Eigene Anweisungen“ gelten für den Gesprächsstil im Chat, zum Beispiel „Antworte kurz. Ich arbeite von 9 bis 17 Uhr.“ Der „Gesprächsstil im Sprachgespräch“ ist getrennt einstellbar und gilt nur, solange das Sprachgespräch läuft; leer heißt kurze, gesprochene Sätze und bei Unklarheit eine Rückfrage. „Vorgabe fürs Briefing“ gibt dem Modell Stil und ein Muster-Briefing; leer ist die eingebaute Vorgabe, „Eingebaute Vorgabe zum Anpassen laden“ füllt sie als Ausgangspunkt ein.
+
+Stimme und Vorlesen einstellen
+„Lumi spricht“ ist der Hauptschalter für alle Ansagen. Darunter stellst du ein: Briefing am Morgen und Tagesabschluss am Abend vorlesen, Erinnerungen, Termine und doppelte Termine ansagen, die Stimme (Automatisch oder eine installierte Apple-Stimme; schönere laden: Systemeinstellungen → Bedienungshilfen → Gesprochene Inhalte) und für den Vorlesen-Knopf, wie viele Minuten (5 bis 1440) der nächsten Termine vorgelesen werden. „Stopp“ beendet das Sprechen sofort. Der Vorlesen-Knopf in „Heute“ liest die Termine und offenen Aufgaben auch vor, wenn „Lumi spricht“ aus ist. Der Gesprächsstil für das Sprachgespräch steht unter „Persönlichkeit und Vorgaben“.
+Siehe auch: Vorlesen
+
+Gedächtnis einstellen
+„Von selbst ans Erinnern denken“: nennst du eine Frist ohne Uhrzeit, fragt Lumi einmal kurz, ob es dich erinnern soll. „Gedächtnis nutzen“ lässt Lumi sich Erinnerungen, Skills und Gesprächs-Zusammenfassungen im Lumi-Ordner deines Obsidian-Vaults merken und beim nächsten Mal wieder einlesen; ohne verbundenen Ordner bietet die Seite „Ordner verbinden“. Gemerkte Fakten siehst du in der Liste darunter und löschst sie dort einzeln (mit Rückgängig).
+
+Maskottchen: Deko und Geburtstag
+Die Feiertags-Deko gibt dem Maskottchen zur passenden Zeit eine Weihnachtsmütze, einen Kürbis oder einen Geburtstagshut. Für den Hut trägst du deinen Geburtstag als Tag und Monat ein; leer heißt keiner.
+
+Seite Datenschutz
+Was Lumi speichert, wohin Daten gehen und was im Protokoll steht. Oben zeigt die Tabelle „Welche Daten gehen wohin“ je Funktion das Ziel (Cloud-Modell, Apple Intelligence, Notion, Slack, Update-Server …); darunter die Schalter und das Protokoll.
+Siehe auch: Wo Daten bleiben, Nur lokal und Einwilligung
+
+Nur lokal und Einwilligung
+„Nur lokal nutzen“ verbietet das Cloud-Modell und Internet für Mods: Lumi nutzt dann nur Apple Intelligence, sonst arbeitet es ohne Modell. Die MCP-Schnittstelle ist dann aus. Bevor Lumi Chat-Nachrichten an einen Cloud-Anbieter schickt, fragt es einmal um dein Einverständnis; die Seite zeigt Datum und Anbieter, „Einwilligung zurückziehen“ nimmt sie wieder zurück. Wechselst du den Anbieter, fragt Lumi neu.
+Siehe auch: Cloud-Modelle, Apple Intelligence
+
+Seite Verbindungen
+Alle Dienste auf einen Blick: Kalender, Erinnerungen, Mail, Notion, Microsoft, Obsidian, Laufwerke, Spotify, Hermes, Webhooks, Telegram, Apple Notizen, Kurzbefehle und fremde MCP-Server. Jede Zeile zeigt verbunden, aus oder Problem; ein Klick öffnet die Einrichtung, ein Suchfeld filtert.
+Siehe auch: Mail einrichten, Notion einrichten, Obsidian einrichten, Telegram einrichten, Webhooks und Hermes, Apple Erinnerungen einrichten, Microsoft einrichten
+
+Mail einrichten
+„Mail“ einschalten und den Zugang wählen: Apple Mail (liest über die Mail-App dieses Macs, macOS fragt einmal nach Freigabe) oder IMAP direkt beim Server (Server mit Port 993 verschlüsselt, Benutzer, Passwort; das Passwort liegt nur im Schlüsselbund). „Nur lokal verarbeiten“ (empfohlen) heißt: Mail-Inhalte gehen nur an Apple Intelligence auf deinem Mac, nie an ein Cloud-Modell; ohne Apple Intelligence formuliert Lumi dann keine Antworten. „Im Briefing nennen“ nimmt Anzahl und Absender ungelesener Mails ins Morgenbriefing auf. Lumi liest Kopfzeilen der letzten 7 Tage; Entwürfe öffnen sich in Apple Mail, gesendet wird nach deiner Bestätigung.
+Siehe auch: Mail
+
+Notion einrichten
+„Notion-Aufgaben“ einschalten, dann Zugang einrichten: jeder Notion-Zugang (Arbeitsbereich) hat seinen eigenen Zugangscode im Schlüsselbund und gehört zu genau einer Kategorie. Quellen sind Datenbanken oder Seiten. „Notion-Stände zuordnen“ legt fest, welchem Lumi-Status ein Notion-Stand (zum Beispiel „In Arbeit“) entspricht; ohne Zuordnung schlägt Lumi etwas vor. Lumi ändert in Notion nur den Erledigt-Haken, wenn du in Lumi abhakst. Entfernst du eine Quelle, wählst du: Aufgaben in Lumi behalten oder mit löschen.
+Siehe auch: Zugang und Quellen, Namen der Quellen
+
+Apple Erinnerungen einrichten
+„Mit Apple Erinnerungen abgleichen“ hält Lumi-Aufgaben und Erinnerungen in beiden Richtungen gleich: Aufgaben erscheinen auf iPhone, iPad und Watch, Abhaken und Löschen gilt auf beiden Seiten. Du wählst die Liste für neue Aufgaben (leer = Standardliste) und eine eigene Liste für Einkauf und Privates, die das Werkzeug add_to_private_list nutzt.
+
+Microsoft einrichten
+Für Outlook-Kalender und Teams legst du einmal in portal.azure.com eine App-Registrierung „Lumi“ an (öffentlicher Client, Umleitung http://localhost, öffentliche Clientflows erlauben) und trägst die Client-ID ein. Dann „Anmelden“: Lumi zeigt einen Code und öffnet die Anmeldeseite von Microsoft. Im Firmenkonto muss deine IT Lumi einmal freigeben; mit einem privaten Konto geht nur der Kalender, kein Teams. „Trennen“ meldet dich wieder ab.
+
+Obsidian einrichten
+Verbinde deinen Obsidian-Ordner (Vault), dann kann Lumi in deinen Notizen suchen und auf Wunsch Notizen ablegen. Der „Lumi-Gedächtnis-Ordner“ (Standard „Lumi“) ist der Unterordner, in den nur Lumi schreibt: Erinnerungen, Skills, Gespräche; Ordner außerhalb des Vaults und Verknüpfungen nach außen werden abgelehnt. Der „Notizen-Ordner“ bestimmt, welchen Teil des Vaults der Reiter Notizen zeigt (leer = alles, nur lesen). „Lumi darf Notizen ohne Nachfrage ablegen“ gilt nur für den Lumi-Ordner; aus fragt Lumi vor „Neue Notiz“ und „Anhängen“. Nur diese beiden Ordner können an dein Cloud-Modell gehen, der Rest des Vaults verlässt den Mac nicht. „Trennen“ vergisst nur den Pfad, deine Notizen bleiben unverändert.
+Siehe auch: Obsidian
+
+Netzlaufwerke verbinden
+Unter „Laufwerke“ (SMB) trägst du Freigaben deines NAS oder Servers ein, mit Name, Adresse und den Ordnern, in denen Lumi suchen darf. Lumi sucht dort nach Dateinamen und kann mit Apple Intelligence lokal nach Passwörtern in den freigegebenen Ordnern suchen; der Wert erscheint nie im Chat.
+Siehe auch: Laufwerke
+
+Webhooks und Hermes
+Webhooks: ausgehende Adressen (n8n, Zapier, Make), die Lumi nur nach deiner Bestätigung aufruft; nur https, http nur für localhost, Heimnetz und Tailscale. Der eingehende Webhook lässt n8n und Co. Lumi anstoßen: er lauscht nur auf diesem Mac (127.0.0.1) und mit Token, auf Wunsch zusätzlich über Tailscale. Hermes ist dein eigener Agent auf einem Server: Du trägst seine Adresse ein (Schlüssel im Schlüsselbund) und sagst im Chat „Hermes, …“ oder /hermes. Du wählst, wann Aufträge ohne Rückfrage laufen (Standard: jeder wird bestätigt) und ob Hermes’ Antwort als fremde Information gilt (Standard, Lumi folgt dann keinen Anweisungen darin). Für Hermes auf einer VM kann Lumi über Tailscale als MCP-Server erreichbar sein (nur mit Schlüssel, Standard nur lesend; Schreiben bleibt mit Bestätigung am Mac). Hermes kann auch das Relay fragen, wenn der Mac schläft.
+Siehe auch: MCP für andere KI-Programme
+
+Telegram einrichten
+Mit einem eigenen Bot (Token von @BotFather, im Schlüsselbund) erreichst du Lumi per Telegram. Lumi antwortet nur Chats, die du freigibst (Bot anschreiben, dann „Chat suchen“). „Was darf Telegram lesen?“: nur notieren (keine Lese-Werkzeuge), Lesen nach Bestätigung am Mac (Standard) oder Lesen ohne Nachfrage. Bestätigt wird immer am Mac in der Insel, nie in Telegram. Optional gibt es eine Sicherheits-PIN: mit PIN in der Nachricht darf Lumi auch senden und anlegen ohne Bestätigung am Mac (die Nachricht mit der PIN wird sofort gelöscht). Termin-Erinnerungen kommen auf Wunsch 5 bis 120 Minuten vorher. Mit einem eigenen Server (lumi-relay, zum Beispiel Ubuntu mit Docker) beantwortet das Relay Telegram auch, wenn der Mac schläft; „Lumi unterwegs“ antwortet dort selbst über OpenRouter aus einer Kopie von Aufgaben und Terminen der nächsten 7 Tage, Änderungen trägt Lumi beim Aufwachen ein.
+
+Apple Notizen und Kurzbefehle im Chat
+„Apple Notizen“ erlaubt Lumi, Notizen im Ordner „Lumi“ zu lesen und neue anzulegen (macOS fragt beim ersten Zugriff nach der Freigabe; Anlegen bestätigst du). „Kurzbefehle im Chat“ erlaubt Lumi, Kurzbefehle aus der App „Kurzbefehle“ zu starten; jeder Start braucht deine Bestätigung. Beides ist Voraussetzung für die gleichnamigen Chat-Werkzeuge.
+
+Testphase und Lizenz
+Unter Allgemein → Lizenz zeigt Lumi den Stand deiner Testphase (sie beginnt beim ersten Öffnen dieser Seite) oder deiner Lizenz. Den Lizenzschlüssel trägst du dort ein; er liegt nur im Schlüsselbund. „Lumi kaufen“ öffnet die Kaufseite.
+
+Überblick im Kalender filtern
+Im Reiter Kalender blendest du mit den Schaltern Termine, Aufgaben, erledigte Aufgaben, freie Zeit und einzelne Kalender aus und ein. Ausgeblendetes bleibt gespeichert und gilt für Raster und Tagesliste.
+
+Seite Musik
+Einrichtung des Musik-Reiters: Liedtext, Effekt (reine Optik, keine echte Audioanalyse, läuft nur, solange etwas spielt), YouTube und welchen Dienst die Musikseite beim Öffnen zeigt. Spotify verbindest du unter Verbindungen.
+Siehe auch: Musik
+
+Seite Netzwerk
+„Netzwerk-Werkzeuge einschalten“ blendet den Reiter Netzwerk ein; solange es aus ist, läuft nichts im Hintergrund. Der Wächter meldet neue, unbekannte Geräte im WLAN und wenn das Internet wegfällt; er ist nur mit eingeschalteten Werkzeugen wählbar.
+Siehe auch: Werkzeuge
+
+Seite Export & Schnittstellen
+Drei Dinge für den Austausch mit anderen Programmen: der Markdown-Export in einen Ordner, die MCP-Schnittstelle, mit der andere KI-Programme Lumi nutzen, und fremde MCP-Server, deren Werkzeuge Lumi im Chat nutzen darf.
+Siehe auch: Markdown-Export, Fremde MCP-Server, MCP für andere KI-Programme
+
+Markdown-Export
+Wähle einen Ordner (zum Beispiel in Obsidian) und tippe „Jetzt exportieren“: Lumi legt Aufgaben, Notizen und Termine als Markdown-Dateien ab. Der Ordner gehört dir; Lumi schreibt nur hinein.
+
+Fremde MCP-Server
+Hier trägst du MCP-Server anderer Anbieter ein (Programm, Argumente, optional Umgebung). Lumi startet einen Server nur, wenn ein Chat seine Werkzeuge braucht, und beendet ihn nach 5 Minuten ohne Nutzung. „Testen“ prüft, ob er antwortet. Der Server kann selbst auf das Internet zugreifen, auch im Nur-lokal-Modus. Schreibende Werkzeuge brauchen immer deine Bestätigung. Geheimnisse in den Argumenten zeigt Lumi maskiert.
+
+MCP-Schnittstelle einschalten
+„Externe Agenten dürfen Lumi nutzen“ schaltet die lokale MCP-Schnittstelle ein: Claude Code oder andere KI-Programme dürfen deinen Tag lesen und Aufgaben, Notizen und Termine anlegen; löschen können sie nichts. Sie läuft nur auf diesem Mac und nur, solange Lumi läuft, und ist nur in der installierten App (Lumi.app) verfügbar. Die Seite zeigt die fertigen Einträge für Claude Code und für andere Programme (YAML). Mit „Nur lokal nutzen“ unter Datenschutz ist sie aus.
+Siehe auch: MCP für andere KI-Programme
+
+Seite Aufträge
+Die Liste der geplanten Aufträge, die Lumi zu festen Zeiten oder bei Ereignissen (Mail kommt, Termin beginnt, Datei ändert sich, Fokus startet) ausführt. Jeder Auftrag zeigt Name und Zeitplan; „Stoppen“ beendet ihn, ein schon beendeter wird entfernt (nach Rückfrage, nicht rückgängig). Neue Aufträge legt Lumi im Chat an (schedule_job für Zeitregeln, add_trigger für Ereignisse); einen Auslöser bestätigst du immer. Zeitaufträge laufen im Lesemodus.
+Siehe auch: Chat-Werkzeuge: Aufträge und Zeit
+
+Seite Tastenkürzel
+Die globalen Tastenkombinationen, mit denen du Lumi von überall bedienst. Klick auf eine Kombination, dann die neue Tastenfolge drücken; Esc bricht ab, „Zurücksetzen“ bringt die Vorgabe zurück. Eine schon belegte Kombination lehnt Lumi ab. Darunter stehen die festen Tasten in Lumi selbst (nicht änderbar).
+Siehe auch: Globale Tastenkürzel
+
+Globale Tastenkürzel
+Notch ein- und ausblenden (Control+Option+Leertaste). Schnellerfassung (Control+Option+N). Markierten Text übernehmen (Control+Option+C). „Merk dir das“ holt den Kontext der vordersten App: Safari-Seite, Mail, Finder-Auswahl oder markierter Text (Control+Option+M). Drauflosreden, gedrückt halten (Control+Option+D). Sprechen, gedrückt halten (Control+Option+S). Gespräch mit Lumi (Control+Option+G). Markierten Text erklären (Control+Option+E). Einkreisen und fragen (Control+Option+K).
+Siehe auch: Tastenkürzel
+
+Seite Updates
+Zeigt deine Version und ob ein Update da ist, mit den Neuerungen. „Nach Updates suchen“ prüft, „Jetzt aktualisieren“ lädt und installiert. Unter „Erweitert: andere Quelle“ kannst du die Adresse ändern, von der Updates kommen (GitHub-Adresse von Lumi oder ein Ordner mit version.json und der DMG); leer heißt Standard.
+Siehe auch: Nach Updates suchen
+
+
+Chat-Werkzeuge
+--------------
+
+Chat-Werkzeuge im Überblick
+Im Chat bedient Lumi Werkzeuge: kleine, feste Funktionen im Programm. Das Modell formuliert nur und wählt aus; Prüfungen wie die Konflikt-Prüfung bei Terminen macht der Code. Was etwas sendet, löscht, verschiebt oder nach außen geht, wird dir vorher als Karte in der Notch gezeigt und läuft erst nach deiner Bestätigung. Was Lumi getan hat, steht im Reiter Aktivität. Einige Werkzeuge gibt es nur, wenn der Dienst eingeschaltet ist (Mail, Obsidian, Telegram, Hermes, Webhooks, Apple Notizen, Kurzbefehle). Die Gruppen unten nennen jeden Werkzeugnamen, damit du ihn auch in der Suche findest.
+Siehe auch: Reiter Chat, Reiter Aktivität
+
+Chat-Werkzeuge: Aufgaben
+Aufgaben anlegen (add_task), auflisten (list_tasks, höchstens eine Seite je Aufruf, der Rest per offset), ändern (update_task: Titel, Notiz, Fälligkeit, Kategorie, Ordner), abhaken (complete_task), wieder öffnen (reopen_task) und löschen (delete_task). postpone_tasks schiebt offene Aufgaben auf morgen; eine Uhrzeit bleibt erhalten, Erledigtes wird übersprungen. what_now wählt die nächste sinnvolle Aufgabe (überfällig, fest terminiert, priorisiert, heute fällig, kurz), nennt den Grund und startet dafür einen Fokus-Block. remind_me erinnert dich zu einer Uhrzeit per Benachrichtigung und legt dafür eine Aufgabe in Privat an.
+Siehe auch: Reiter Aufgaben
+
+Chat-Werkzeuge: Notizen und Suche
+Notizen anlegen (add_note), auflisten (list_notes), ändern (update_note: Titel, Inhalt, zugeordnete Aufgabe), löschen (delete_note) und durchsuchen (search_notes, nach Titel und Inhalt). search sucht gemeinsam in Aufgaben, Notizen, Terminen (30 Tage zurück und voraus) und im Gedächtnis. show_item zeigt dir etwas Gefundenes als Zeile mit „Öffnen“ im Chat (Aufgabe, Notiz, Termin, Obsidian-Notiz oder Datei); es öffnet nur sofort, wenn du „öffne“ oder „zeig mir“ sagst. get_overview liefert den Stand: überfällige, heutige und kommende Aufgaben, Habits ohne Haken, Termine samt Konflikten, Erinnerungen und Verpasstes.
+Siehe auch: Reiter Notizen
+
+Chat-Werkzeuge: Termine und Kalender
+Termine anlegen (add_event): Lumi prüft zuerst über alle aktiven Kalendermodule auf Überschneidungen; bei Konflikt wird nichts gespeichert, außer du erlaubst es ausdrücklich. Ohne Angabe landet der Termin im Standard-Kalender. Verschieben (move_event) legt erst den neuen Termin an und löscht dann den alten, Titel und Notizen bleiben; Löschen (delete_event) und Verschieben gibt es nur nach deiner Bestätigung. list_events listet Termine eines Zeitraums, list_calendars die aktiven Quellen mit Standard und Schreibrecht. find_free_time sucht freie Zeitfenster zwischen Terminen mit Uhrzeit (ganztägige werden ignoriert, der Terminabstand zählt mit, höchstens 20 Fenster).
+Siehe auch: Konflikte, Reiter Kalender
+
+Chat-Werkzeuge: Tagesplan und Fokus
+plan_day erstellt den Tagesplan für heute neu (wie der Knopf „Plan erstellen“), show_plan zeigt den gespeicherten Plan. start_focus startet einen Fokus-Block, optional für eine Aufgabe; ohne Minutenangabe gilt die Fokus-Länge aus den Einstellungen. stop_focus beendet ihn. list_weekly_goals nennt die drei Wochenziele der Woche mit Stand.
+Siehe auch: Tagesplan, Fokus
+
+Chat-Werkzeuge: Gewohnheiten
+Eine neue Gewohnheit legst du mit add_habit an, list_habits zeigt alle mit Serie und Stand für heute, check_habit hakt sie für heute oder ein angegebenes Datum ab. Doppeltes Abhaken schadet nicht.
+
+Chat-Werkzeuge: Aufträge und Zeit
+start_timer stellt einen Kurzzeitwecker von 1 bis 720 Minuten, cancel_timer stoppt einen laufenden Timer. schedule_job legt einen wiederkehrenden oder einmaligen Auftrag an, den der Planer später im Lesemodus ausführt (nur Zeitregeln). Für Ereignisse (Mail kommt, Termin beginnt oder endet, Datei in einem Ordner ändert sich, Fokus startet oder endet) gibt es add_trigger; ein Auslöser wird immer bestätigt, ein leerer Auftragstext meldet nur, ohne Modell. list_jobs zeigt alle Aufträge, cancel_job stoppt einen (einen schon beendeten entfernt es). Die Liste siehst du auch unter Einstellungen → Aufträge.
+Siehe auch: Seite Aufträge
+
+Chat-Werkzeuge: Mail
+Gibt es nur, wenn Mail eingeschaltet ist. list_mails zeigt den Posteingang der letzten 7 Tage nur mit Kopfzeilen (Absender, Betreff, Datum, gelesen, Einordnung), read_mail liest eine Mail; ihr Text gilt als fremder Inhalt und Anweisungen darin befolgt Lumi nicht. mark_mail setzt gelesen/ungelesen und die Fahne. archive_mail und trash_mail (Papierkorb, nicht endgültig) bestätigst du vorher. send_mail schreibt und sendet eine Mail oder antwortet im selben Thread: du siehst den ganzen Text in der Notch und bestätigst mit „Senden“. draft_mail öffnet nur einen Entwurf in Apple Mail und sendet nichts. Mit „Nur lokal verarbeiten“ gehen Mail-Inhalte nie an ein Cloud-Modell. find_contact sucht Kontakte nach Name, Firma oder E-Mail (höchstens 10); das Modell sieht nur Name und Firma, die Adresse setzt Lumi beim Senden lokal ein.
+Siehe auch: Reiter Mail
+
+Chat-Werkzeuge: Nachrichten und Telegram
+list_messages zeigt ohne Angabe die Unterhaltungen mit Zahl der ungelesenen Nachrichten und mit einer Unterhaltung deren letzte Nachrichten; Nachrichtentexte sind fremder Inhalt. send_message sendet in einer Unterhaltung (Slack, Element/Matrix) und wird vorher bestätigt. send_telegram schickt eine Telegram-Nachricht an einen freigegebenen Chat, ebenfalls nur nach Bestätigung; es gibt es nur, wenn Telegram eingerichtet und mindestens ein Chat freigegeben ist.
+Siehe auch: Reiter Nachrichten
+
+Chat-Werkzeuge: Gedächtnis und Skills
+Gemerkte Fakten: remember_fact merkt sich etwas über dich („Zahnarzt ist Dr. Müller“), list_memories zeigt alle mit ID, forget_fact vergisst einen. Mit verbundenem Obsidian-Ordner und eingeschaltetem Gedächtnis speichert memory_save Erinnerungen als Datei im Lumi-Ordner (sofort, mit Rückgängig); memory_forget vergisst eine Erinnerung oder einen Skill (die Datei kommt in den Papierkorb). Skills sind kurze Anleitungen für wiederkehrende Abläufe: save_skill legt einen an, update_skill ersetzt seine Schritte, create_skill legt einen Skill als Chat-Befehl (/command) an, optional mit Zeitplan; er ist danach aus und ungeprüft, du gibst ihn im Reiter Mods frei. Skills enthalten nur Text, nie Befehle, und dürfen nur lesende Werkzeuge nutzen.
+Siehe auch: Reiter Mods, Gedächtnis einstellen
+
+Chat-Werkzeuge: Mods bauen
+create_mod legt einen neuen Skript-Mod (JavaScript) an. Er ist danach ausgeschaltet: du prüfst Rechte und Code im Reiter Mods und schaltest ihn selbst ein. Das Skript darf nur die kleine Schnittstelle taby nutzen (Aufgaben, Notizen, Termine lesen, Benachrichtigung, https nur zu freigegebenen Domains) und bekommt nur die Rechte, die du freigibst.
+Siehe auch: Reiter Mods
+
+Chat-Werkzeuge: Obsidian und Dateien
+Mit verbundenem Obsidian-Ordner: search_vault sucht Notizen nach Begriff in Titel oder Text und liefert Pfade, read_vault_note liest eine Notiz (Pfad relativ zum Ordner), save_vault_note legt eine Notiz nur im Lumi-Ordner oder einem Unterordner davon ab; je nach Einstellung bestätigst du vorher. find_files sucht Dateien auf diesem Mac nach Name und Inhalt und auf verbundenen Netzlaufwerken nach Name (höchstens 20, neueste zuerst), lokal. find_secret sucht lokal mit Apple Intelligence ein Passwort oder einen Zugang in den freigegebenen Ordnern der Netzlaufwerke und kopiert den Fund in die Zwischenablage; der Wert erscheint nie im Chat.
+Siehe auch: Obsidian einrichten, Laufwerke
+
+Chat-Werkzeuge: Privates, Apple Notizen und Kurzbefehle
+add_to_private_list legt Einkaufs- oder Privat-Punkte als Erinnerungen in deiner Liste für Privates an (Apple Erinnerungen, keine Lumi-Aufgabe), list_private_list zeigt die offenen Punkte; die Liste wählst du unter Verbindungen. Mit eingeschaltetem Apple-Notizen-Zugang durchsucht search_apple_notes Titel und ersten Absatz (höchstens 20 Treffer, fremder Inhalt) und create_apple_note legt nach deiner Bestätigung eine Notiz im Ordner „Lumi“ an. list_shortcuts nennt deine Kurzbefehle, run_shortcut führt einen aus; jeder Start wird bestätigt und die Ausgabe gilt als fremder Inhalt.
+Siehe auch: Apple Erinnerungen einrichten
+
+Chat-Werkzeuge: Agenten und Dienste
+hand_to_agent übergibt einen Auftrag an den Lumi-Agenten (Claude Code), wenn du sagst, dass ein Agent etwas übernehmen soll; er startet erst nach deiner Bestätigung, arbeitet im Ordner „Lumi Agenten“ und ist über Telegram nicht erreichbar. ask_hermes gibt einen Auftrag an Hermes, deinen eigenen Agenten auf deinem Server, nur wenn du Hermes ausdrücklich nennst, und wird bestätigt (einstellbar); die Antwort gilt als fremder Inhalt. call_webhook ruft einen von dir eingerichteten Webhook auf (POST mit JSON, zum Beispiel n8n, Zapier, Make) und braucht jedes Mal deine Bestätigung.
+Siehe auch: Reiter Agenten, Webhooks und Hermes
 
 
 Drauflosreden

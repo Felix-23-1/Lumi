@@ -42,7 +42,7 @@ public struct HandbookHit: Equatable, Sendable {
 
 public enum HandbookContent {
   public static let chapters: [HandbookChapter] =
-    start + alltag + chat + mail + mehr + sicherheit + einstellungen + drauflosreden + hilfe
+    start + reiter + alltag + chat + mail + mehr + sicherheit + einstellungen + seiten + werkzeuge + drauflosreden + hilfe
 
   /// Kleinschreibung ohne Akzente („Büro“ → „buro“), für Suche und Kennungen.
   public static func fold(_ s: String) -> String {

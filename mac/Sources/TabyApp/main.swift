@@ -252,7 +252,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     guard let settings = model?.state?.settings else { return }
     let wanted = [settings.globalShortcut, settings.quickCaptureShortcut, settings.captureSelectionShortcut,
                   settings.captureContextShortcut, settings.voiceInputShortcut, settings.voiceChatShortcut,
-                  settings.explainShortcut, settings.circleShortcut]
+                  settings.explainShortcut, settings.circleShortcut, settings.rambleHoldShortcut]
     guard wanted != registeredShortcuts else { return }
     hotKeys.unregisterAll()
     // Was macOS nicht belegen ließ (z. B. schon von einer anderen App vergeben): die Einstellungen zeigen es rot.
@@ -282,8 +282,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     claim(settings.explainShortcut) { [weak self] in self?.explainSelection() }
     // Fest belegt: Bildschirmausschnitt einkreisen und per Stimme dazu fragen.
     claim(settings.circleShortcut) { [weak self] in self?.circleAndAsk() }
-    // Fest belegt (kein Einstellungsfeld im Vertrag): Drauflosreden – halten und sprechen, Loslassen zerlegt in die Liste.
-    claim(Self.rambleShortcut, onPress: { [weak self] in self?.startRamble() }, onRelease: { [weak self] in self?.stopRamble() })
+    // Drauflosreden – halten und sprechen, Loslassen zerlegt in die Liste (einstellbar unter Tastenkürzel).
+    claim(settings.rambleHoldShortcut, onPress: { [weak self] in self?.startRamble() }, onRelease: { [weak self] in self?.stopRamble() })
     // Fest belegt: Anfrage-Recherche öffnen (Eingabe, Fortschritt, Rückfragen in der Notch).
     claim(Self.researchShortcut) { [weak self] in self?.island?.openResearch() }
     model?.shortcutConflicts = refused
@@ -293,7 +293,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
   static let explainShortcut = "Control+Option+E"
   static let circleShortcut = "Control+Option+K"
   static let researchShortcut = "Control+Option+R"
-  static let rambleShortcut = "Control+Option+D"
 
   /// „Lumi, erklär mir das“: markierten Text holen, Karte zeigen, Erklärung holen.
   /// Erklärung für einen schon vorhandenen Text (Rechtsklick → Dienste → „Mit Lumi erklären“, braucht keine Freigabe).
@@ -512,8 +511,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     updateItem = update
     menu.addItem(.separator())
     menu.addItem(withTitle: "Lumi öffnen", action: #selector(openIsland), keyEquivalent: "").target = self
-    let ramble = menu.addItem(withTitle: "Drauflosreden", action: #selector(startRambleFromMenu), keyEquivalent: "d")
-    ramble.keyEquivalentModifierMask = [.control, .option]
+    let ramble = menu.addItem(withTitle: "Drauflosreden", action: #selector(startRambleFromMenu), keyEquivalent: "")
     ramble.target = self
     menu.addItem(withTitle: "Einstellungen…", action: #selector(openSettings), keyEquivalent: ",").target = self
     menu.addItem(withTitle: "Nach Updates suchen…", action: #selector(openUpdates), keyEquivalent: "").target = self

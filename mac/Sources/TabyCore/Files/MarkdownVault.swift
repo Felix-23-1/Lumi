@@ -102,9 +102,15 @@ public final class MarkdownVault: @unchecked Sendable {
   /// Fehler beim Schreiben; `message` ist für den Nutzer (Deutsch).
   public enum WriteError: Error, Equatable {
     case invalidFolder, notRegularFile, failed, rootMissing, tooLarge
+    /// Die Zieldatei gibt es schon (bei `WriteConflict.ask`); Größe in Bytes und Stand (lokale Zeit) für die Rückfrage.
+    case exists(name: String, size: Int, modified: String)
+    /// Die alte Datei ließ sich nicht in den Papierkorb legen; sie bleibt unberührt.
+    case trashFailed
 
     public var message: String {
       switch self {
+      case .exists(let name, _, _): return "„\(name)“ gibt es schon."
+      case .trashFailed: return "Die alte Datei ließ sich nicht in den Papierkorb legen. Sie bleibt unverändert."
       case .invalidFolder: return "Der Ordner liegt nicht im Obsidian-Vault."
       case .rootMissing: return "Obsidian-Ordner nicht gefunden – ist das Laufwerk verbunden?"
       case .tooLarge: return "Die Notiz ist zu groß zum Anhängen (mehr als 5 MB)."
@@ -116,8 +122,11 @@ public final class MarkdownVault: @unchecked Sendable {
 
   /// Schreibt in `<root>/<folder>/`. `append` hängt an `<title>.md` an, wenn die Datei existiert;
   /// sonst entsteht eine neue Datei (bei Namensgleichheit `-2`, `-3` …). Nie außerhalb der Wurzel.
+  /// `conflict` (statt `append`) wählt bei vorhandener Datei: `ask` wirft `exists`, `newFile` nimmt `-2`, `replace` legt die alte Datei
+  /// vorher in den Papierkorb (nie still überschreiben), `append` hängt an. `header` ersetzt den Standardkopf (Front matter).
   public static func write(root: String, title: String, content: String, append: Bool,
-                           folder: String, now: Date, heading: String? = nil) throws -> FileHit {
+                           folder: String, now: Date, heading: String? = nil,
+                           conflict: WriteConflict? = nil, header: String? = nil) throws -> FileHit {
     let rootURL = URL(fileURLWithPath: normalizedRoot(root), isDirectory: true).resolvingSymlinksInPath()
     // Kein Ordner (z. B. Laufwerk nicht verbunden): nicht still einen Pfad anlegen.
     var isDir: ObjCBool = false
@@ -130,7 +139,16 @@ public final class MarkdownVault: @unchecked Sendable {
     let body = defuse(content)
     let base = safeFileName(title)
     let plain = dir.appendingPathComponent(base + ".md")
-    if append, try exists(plain) {
+    let mode = conflict ?? (append ? .append : .newFile)
+    if mode == .ask, try exists(plain) {
+      let attrs = try? FileManager.default.attributesOfItem(atPath: plain.path)
+      throw WriteError.exists(name: plain.lastPathComponent, size: attrs?[.size] as? Int ?? 0,
+                              modified: (attrs?[.modificationDate] as? Date).map(LocalTime.format) ?? stamp)
+    }
+    if mode == .replace, try exists(plain) {
+      do { try FileManager.default.trashItem(at: plain, resultingItemURL: nil) } catch { throw WriteError.trashFailed }
+    }
+    if mode == .append, try exists(plain) {
       let size = (try? FileManager.default.attributesOfItem(atPath: plain.path))?[.size] as? Int ?? 0
       guard size <= maxAppendBytes else { throw WriteError.tooLarge }
       var data = try Data(contentsOf: plain)
@@ -140,11 +158,11 @@ public final class MarkdownVault: @unchecked Sendable {
     }
     var file = plain
     var n = 2
-    while try exists(file) {
+    while mode != .replace, try exists(file) {
       file = dir.appendingPathComponent("\(base)-\(n).md")
       n += 1
     }
-    try Data("---\ncreated: \(stamp)\nsource: Lumi\n---\n\(heading.map { $0 + "\n" } ?? "")\(body)".utf8).write(to: file, options: .atomic)
+    try Data("\(header ?? "---\ncreated: \(stamp)\nsource: Lumi\n---\n")\(heading.map { $0 + "\n" } ?? "")\(body)".utf8).write(to: file, options: .atomic)
     return try checked(file, rootURL, stamp)
   }
 

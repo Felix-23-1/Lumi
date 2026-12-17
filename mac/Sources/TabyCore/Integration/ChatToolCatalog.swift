@@ -7,7 +7,7 @@ extension CoreServices {
   func chatToolDefs(fromTelegram: Bool, mcpRoutes: [MCPRoute]) -> [ToolDef] {
     ToolRegistry.definitions + modToolDefs() + [ModRuntime.createModTool, SkillCreation.tool] + mailToolDefs() + connectorToolDefs()
       + CoreServices.timerSearchToolDefs + filesToolDefs() + PrivateListTools.definitions + mcpToolDefs(mcpRoutes)
-      + [Self.showItemToolDef, ConversationSearch.toolDef] + (fromTelegram ? [] : [Self.handToAgentToolDef])
+      + [Self.showItemToolDef, ConversationSearch.toolDef, Self.createDocumentToolDef] + (fromTelegram ? [] : [Self.handToAgentToolDef])
       + vaultToolDefs + vaultMemoryToolDefs + secretToolDefs + connectionToolDefs()
   }
 

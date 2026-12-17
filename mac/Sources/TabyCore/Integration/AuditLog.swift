@@ -39,6 +39,8 @@ enum AuditSummary {
     "mark_inbox_done": "Eingang erledigt", "cancel_job": "Auftrag abgebrochen",
     "add_trigger": "Auslöser angelegt", "job_event_run": "Auftrag ausgelöst",
     "move_event": "Termin verschoben", "delete_event": "Termin gelöscht",
+    "save_chat_to_vault": "Chat im Vault gesichert", "save_document_to_vault": "Dokument im Vault abgelegt",
+    "save_document_to_notes": "Dokument in Notizen abgelegt",
     "memory_save": "Gemerkt", "memory_forget": "Vergessen",
     "save_skill": "Skill gemerkt", "update_skill": "Skill aktualisiert",
   ]

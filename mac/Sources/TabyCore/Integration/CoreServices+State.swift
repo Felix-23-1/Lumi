@@ -92,6 +92,7 @@ extension CoreServices {
     )
     state.saveError = saveError
     state.activeChatThreadId = activeThread
+    state.chatDocuments = values.chatDocuments
     state.chatThreads = values.chatThreads.map { var t = $0; t.activity = chatActivity(t.id); return t }
     state.listening = listenSession?.info
     state.speaking = speaker.isSpeaking
@@ -113,6 +114,7 @@ struct StateStoreValues: Sendable {
   var calendarSources: [CalendarSourceConfig] = []
   var messages: [ChatMessage] = []
   var chatThreads: [ChatThread] = []
+  var chatDocuments: [ChatDocument] = []
   var usage = UsageSummary()
   var focus: FocusSession?
   var focusMinutesToday = 0
@@ -132,6 +134,7 @@ struct StateStoreValues: Sendable {
     v.calendarSources = (try? store.calendarSources.list()) ?? []
     v.messages = (try? store.messages.list(limit: CoreServices.historyLimit, thread: thread)) ?? []
     v.chatThreads = store.chatThreads.list()
+    v.chatDocuments = store.chatDocuments.list(thread: thread)
     v.usage = (try? store.usage.summary(dailyLimit: s.dailyCostLimitUsd, monthlyLimit: s.monthlyCostLimitUsd)) ?? UsageSummary()
     v.focus = try? store.focus.current()
     v.focusMinutesToday = (try? store.focus.minutesToday()) ?? 0

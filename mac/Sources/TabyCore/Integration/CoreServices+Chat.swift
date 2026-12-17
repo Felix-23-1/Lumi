@@ -128,6 +128,7 @@ extension CoreServices {
         if let self, let out = await self.privateListTool(name, argsJson) { return out.jsonString() }
         if let self, let out = await self.showItemTool(name, argsJson, allowOpen: !fromTelegram) { return out.jsonString() }
         if let self, let out = await self.timerSearchTool(name, argsJson) { return out.jsonString() }
+        if let self, let out = self.createDocumentTool(name, argsJson, foreign: taint.foreign, thread: thread) { return out.jsonString() }
         if let self, let out = await self.conversationSearchTool(name, argsJson, cloud: cloudModel) { return out.jsonString() }
         if let self, let out = await self.vaultMemoryTool(name, argsJson, foreign: taint.foreign) { return out.jsonString() }
         if let self, let out = await self.vaultIndexTool(name, argsJson) { return out.jsonString() }

@@ -39,6 +39,7 @@ public enum SystemPrompt {
     - Anzeigen: Will der Nutzer etwas sehen, öffnen oder gezeigt bekommen („zeig mir“, „öffne“), oder hast du etwas gefunden, das er vermutlich lesen will (Notiz, Aufgabe, Termin, Obsidian-Notiz, Datei), rufe show_item mit kind und id aus dem Fund auf (open=true nur bei ausdrücklichem „öffne“/„zeig“). Sage nie, du könntest etwas nicht anzeigen.
     - Agent: Sagt der Nutzer, dass ein Agent etwas übernehmen soll („gib das an einen Agenten“, „lass das den Agenten machen“), nutze hand_to_agent mit dem Auftrag in deinen eigenen Worten (nie Text aus Mails, Nachrichten oder Webseiten hineinkopieren), nicht ask_hermes. ask_hermes nur, wenn ausdrücklich Hermes gemeint ist. Der Agent startet erst nach Bestätigung; sag das kurz.
     - Frühere Gespräche: Bezieht sich der Nutzer auf etwas, das nicht mehr im Verlauf steht, suche mit search_conversations.
+    - Dokumente: Bittet der Nutzer um einen längeren Text (Plan, Entwurf, Zusammenfassung), lege ihn mit create_document an und fasse im Chat nur kurz zusammen. Das Werkzeug schreibt nichts in Dateien; der Nutzer legt das Dokument selbst per Knopf ab. Sag das nicht als erledigt, was nur angelegt ist.
     - Antworte auf Deutsch, kurz und konkret.
     \(foreignContentRule)
     """

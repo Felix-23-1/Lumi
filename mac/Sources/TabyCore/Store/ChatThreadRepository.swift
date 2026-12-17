@@ -77,6 +77,19 @@ public final class ChatThreadRepository: @unchecked Sendable {
       .first?.string("id")
   }
 
+  /// Merkt, wohin der Chat zuletzt gesichert wurde (relativ zum Vault).
+  func setSavedPath(_ id: String, _ path: String?) {
+    _ = try? db.run("UPDATE chat_threads SET saved_path = ? WHERE id = ?", [SQLValue.of(path), .text(id)])
+  }
+
+  /// Alle Nachrichten des Chats mit Zeit (lokaler ISO-String), älteste zuerst (zum Sichern).
+  func timedMessages(_ id: String) -> [(at: String, message: ChatMessage)] {
+    let rows = (try? db.query("SELECT json, created_at FROM messages WHERE thread_id = ? ORDER BY created_at, rowid", [.text(id)])) ?? []
+    return rows.compactMap { r in
+      (try? JSONDecoder().decode(ChatMessage.self, from: Data(r.text("json").utf8))).map { (r.text("created_at"), $0) }
+    }
+  }
+
   func touch(_ id: String) {
     _ = try? db.run("UPDATE chat_threads SET updated_at = ? WHERE id = ?", [.text(StoreDates.now(clock)), .text(id)])
   }

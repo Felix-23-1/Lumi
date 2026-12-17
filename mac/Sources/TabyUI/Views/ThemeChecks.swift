@@ -62,6 +62,64 @@ enum ThemeChecks {
         s.lightLight = "3F6A3F"
         try expectEqual(LumiLightColor.hex(s.lightLight, dark: false), 0x3F6A3F)
       },
+      CheckCase("Licht: Größe und Helligkeit (Stufen, Grenzen, Standard, Ruhe, Hinweise, Deckkraft, Zurücksetzen, Patch)") {
+        try expectEqual(LumiLightTuning.sizeFactors, [0.5, 0.75, 1, 1.4, 1.8])
+        try expectEqual(LumiLightTuning.brightnessFactors, [0.4, 0.7, 1, 1.35, 1.7])
+        for (i, f) in LumiLightTuning.sizeFactors.enumerated() { try expectEqual(LumiLightTuning.sizeFactor(i + 1), f) }
+        for (i, f) in LumiLightTuning.brightnessFactors.enumerated() { try expectEqual(LumiLightTuning.brightnessFactor(i + 1), f) }
+        try expectEqual(LumiLightTuning.sizeFactor(0), 0.5, "unter 1 wird 1")
+        try expectEqual(LumiLightTuning.sizeFactor(99), 1.8, "über 5 wird 5")
+        try expectEqual(LumiLightTuning.brightnessFactor(-4), 0.4)
+        try expectEqual(LumiLightTuning(size: 7, brightness: 0, alert: 3).size, 5)
+        try expectEqual(LumiLightTuning(size: 7, brightness: 0, alert: 3).brightness, 1)
+        try expectEqual(LumiLightTuning.valueText("normal", 3), "normal · 3 von 5")
+        // Standard = heutiges Aussehen.
+        let std = LumiLightTuning(settings: TabySettings.defaults)
+        try expect(std.isStandard && std == .standard, "Standardwerte")
+        try expectEqual(std.sizeFactor, 1)
+        let all: [LumiLightState] = [.rest, .sleep, .focus, .thinking, .listening, .has, .done, .error]
+        for st in all {
+          try expectEqual(std.level(st), st.level, "Standard \(st) wie heute")
+          try expectEqual(std.opacity(0.42, st), 0.42 * st.level)
+        }
+        try expectEqual(std.level(.rest), 0, "Ruhe aus bei Schalter aus")
+        try expectEqual(LumiLightTuning(rest: false, brightness: 5).level(.rest), 0, "auch bei hoher Helligkeit")
+        try expectEqual(std.lampOpacity(.done, dark: true), 0.30)
+        try expectEqual(std.lampOpacity(.rest, dark: false), 0.26 * 0.55)
+        // Ruhe an: sichtbar, 0,35 mal Helligkeitsfaktor.
+        try expectEqual(LumiLightTuning(rest: true).level(.rest), 0.35)
+        try expect(LumiLightTuning(rest: true).opacity(0.55, .rest) > 0, "Ruhe sichtbar")
+        try expectEqual(LumiLightTuning(rest: true, brightness: 5).level(.rest), 0.35 * 1.7)
+        try expectEqual(LumiLightTuning(rest: true, alert: 1).level(.rest), 0.35, "Ruhe folgt Helligkeit, nicht Hinweise")
+        // Fehler, Zuhören, „hat etwas“ folgen „Hinweise und Fehler“, die übrigen „Helligkeit“.
+        let t = LumiLightTuning(brightness: 5, alert: 1)
+        for st in [LumiLightState.error, .listening, .has] { try expectEqual(t.level(st), 0.4, "\(st) folgt alert") }
+        for st in [LumiLightState.done, .thinking, .focus, .sleep] { try expectEqual(t.level(st), st.level * 1.7, "\(st) folgt Helligkeit") }
+        try expectEqual(LumiLightTuning(brightness: 1, alert: 5).level(.error), 1.7)
+        // Deckkraft nie über 1.
+        let max = LumiLightTuning(rest: true, size: 5, brightness: 5, alert: 5)
+        for st in all {
+          for base in [0.42, 0.55, 1] { try expect(max.opacity(base, st) <= 1, "Deckkraft \(st) ≤ 1") }
+          for dark in [true, false] { try expect(max.lampOpacity(st, dark: dark) <= 1) }
+        }
+        try expectEqual(max.opacity(0.55, .error), 0.55 * 1.7, "0,935")
+        try expectEqual(LumiLightTuning(brightness: 5).opacity(1, .done), 1, "begrenzt auf 1")
+        // Einstellungen → Tuning; Zurücksetzen lässt Farben; Patch-Diff.
+        var s = TabySettings.defaults
+        s.lightRest = true; s.lightSize = 5; s.lightBrightness = 2; s.lightAlertBrightness = 4
+        s.lightDark = "9FC98F"; s.lightLight = "3F6A3F"
+        try expectEqual(LumiLightTuning(settings: s), LumiLightTuning(rest: true, size: 5, brightness: 2, alert: 4))
+        try expectEqual(LumiLightTuning(settings: nil), .standard)
+        let p = SettingsLogic.patch(from: .defaults, to: s)
+        try expectEqual(p.lightRest, true); try expectEqual(p.lightSize, 5)
+        try expectEqual(p.lightBrightness, 2); try expectEqual(p.lightAlertBrightness, 4)
+        try expectEqual(SettingsLogic.patch(from: s, to: s).lightSize, nil)
+        try expect(SettingsLogic.isEmpty(SettingsLogic.patch(from: s, to: s)), "unverändert = leerer Patch")
+        LumiLightTuning.reset(&s)
+        try expect(LumiLightTuning(settings: s).isStandard, "Zurücksetzen = Standard")
+        try expectEqual(s.lightDark, "9FC98F", "Farben bleiben")
+        try expectEqual(s.lightLight, "3F6A3F", "Farben bleiben")
+      },
       CheckCase("Themes: Fließtext-Kontrast mindestens 4,5:1 (Text und t2 auf Karte, Insel und Rahmen; Balken)") {
         for p in ThemePalette.all {
           let pairs: [(String, Color, Color)] = [
@@ -182,6 +240,72 @@ enum ThemeChecks {
         s.open(tab: .settings)
       })
     }
+    out += lightSnapshots
     return out
+  }
+
+  /// Gruppe „Licht“ (Seite Allgemein, dunkel/hell) und Saum-Vergleich für Größe, Helligkeit, Ruhe und Fehler.
+  @MainActor private static var lightSnapshots: [SnapshotSpec] {
+    var out: [SnapshotSpec] = []
+    for (p, tag) in [(ThemePalette.ruhig, "dunkel"), (.pfirsich, "hell")] {
+      out.append(SnapshotSpec("licht-einstellungen-\(tag)", size: CGSize(width: TabLayout.contentWidth, height: 1500)) {
+        Theme.palette = p
+        let fake = FakeServices()
+        ThemePalette.select(p.id, in: &fake.current.settings)
+        fake.current.settings.lightRest = true
+        fake.current.settings.lightSize = 4
+        fake.current.settings.lightBrightness = 4
+        let model = AppModel(services: fake)
+        let s = fake.current
+        var view = SettingsView(settings: s.settings, sources: s.calendarSources, jobs: s.jobs, page: .general, privacyState: s)
+        view.pageHeight = 1480
+        return ViewSnapshots.wrapPicker(view.tabyPage().frame(maxHeight: .infinity, alignment: .top).background(p.island), model)
+      })
+    }
+    // Vergleich: geschlossene Notch (Saum) und Schein, je Zeile andere Werte.
+    let rows: [(String, LumiLightTuning, LumiLightState)] = [
+      ("Standard 3/3/3", .standard, .done),
+      ("Größe 1", LumiLightTuning(size: 1), .done), ("Größe 5", LumiLightTuning(size: 5), .done),
+      ("Helligkeit 1", LumiLightTuning(brightness: 1), .done), ("Helligkeit 5", LumiLightTuning(brightness: 5), .done),
+      ("Ruhe aus", .standard, .rest), ("Ruhe an", LumiLightTuning(rest: true), .rest),
+      ("Fehler 1", LumiLightTuning(alert: 1), .error), ("Fehler 5", LumiLightTuning(alert: 5), .error),
+    ]
+    for (p, tag) in [(ThemePalette.ruhig, "dunkel"), (.pfirsich, "hell")] {
+      out.append(SnapshotSpec("licht-saum-vergleich-\(tag)", size: CGSize(width: 520, height: 1000)) {
+        Theme.palette = p
+        var base = TabySettings.defaults
+        ThemePalette.select(p.id, in: &base)
+        return AnyView(VStack(alignment: .leading, spacing: 14) {
+          ForEach(0..<rows.count, id: \.self) { LightCompareRow(label: rows[$0].0, tuning: rows[$0].1, state: rows[$0].2, base: base) }
+        }
+        .padding(16).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background(p.dark ? Color(shellHex: 0x12141D) : Color(shellHex: 0xECEFF5)))
+      })
+    }
+    return out
+  }
+}
+
+/// Eine Zeile des Saum-Vergleichs: Notch mit Saum und Fenster mit Schein.
+private struct LightCompareRow: View {
+  let label: String
+  let tuning: LumiLightTuning
+  let state: LumiLightState
+  let base: TabySettings
+
+  var body: some View {
+    var st = base
+    st.lightRest = tuning.rest; st.lightSize = tuning.size; st.lightBrightness = tuning.brightness; st.lightAlertBrightness = tuning.alert
+    return HStack(spacing: 18) {
+      Text(label).font(.system(size: 12)).foregroundStyle(Theme.text).frame(width: 110, alignment: .leading)
+      LumiSaum(shape: UnevenRoundedRectangle(bottomLeadingRadius: 12, bottomTrailingRadius: 12), state: state, settings: st)
+        .frame(width: 110, height: 22)
+        .frame(width: 150, height: 40, alignment: .top)
+      ZStack(alignment: .top) {
+        Theme.palette.island
+        LumiLamp(state: state, settings: st, width: 190, height: 84)
+      }
+      .frame(width: 190, height: 84).clipped()
+    }
   }
 }

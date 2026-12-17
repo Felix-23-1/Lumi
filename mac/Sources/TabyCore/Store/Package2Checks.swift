@@ -59,6 +59,19 @@ extension StoreChecks {
       try p2Equal(s.focusMinutes, 1)
       try p2Equal(s.breakMinutes, 60)
     },
+    CheckCase("Licht: Schalter und Regler speichern, lesen und werden auf 1…5 begrenzt, Standard 3/3/3 aus") {
+      let (store, _) = try p2Store()
+      var s = try store.settings.get()
+      try p2Equal(s.lightRest, false)
+      try p2Equal([s.lightSize, s.lightBrightness, s.lightAlertBrightness], [3, 3, 3])
+      s = try store.settings.update(SettingsPatch(lightRest: true, lightSize: 5, lightBrightness: 1, lightAlertBrightness: 2))
+      try p2Equal(s.lightRest, true)
+      try p2Equal([s.lightSize, s.lightBrightness, s.lightAlertBrightness], [5, 1, 2])
+      s = try store.settings.get()
+      try p2Equal([s.lightSize, s.lightBrightness, s.lightAlertBrightness], [5, 1, 2], "gelesen")
+      s = try store.settings.update(SettingsPatch(lightSize: 9, lightBrightness: 0, lightAlertBrightness: -3))
+      try p2Equal([s.lightSize, s.lightBrightness, s.lightAlertBrightness], [5, 1, 1], "begrenzt")
+    },
     CheckCase("Paket 2 Einstellungen: ungültige Uhrzeit lässt den alten Wert") {
       let (store, _) = try p2Store()
       _ = try store.settings.update(SettingsPatch(dayEndTime: "21:15"))

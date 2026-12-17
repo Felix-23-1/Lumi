@@ -164,7 +164,7 @@ struct ObsidianCard: View {
         .lineLimit(1).truncationMode(.middle)
       RuhigCap(text: "Ordner im Vault").padding(.top, 8)
       folderRow(title: "Notizen-Ordner",
-                detail: "\(VaultFolderLogic.notesFolderLabel(form.vaultNotesFolder)) · Lumi liest hier nur, schreibt nie",
+                detail: ChatSaveLogic.notesFolderDetail(form.vaultNotesFolder),
                 action: chooseNotesFolder)
       folderRow(title: "Lumi-Gedächtnis-Ordner",
                 detail: "\(form.vaultWriteFolder) · hier schreibt nur Lumi: Erinnerungen, Skills, Gespräche",

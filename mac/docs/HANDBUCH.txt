@@ -136,6 +136,18 @@ Das Suchfeld oben in der Leiste durchsucht Titel und Nachrichten aller Chats, mi
 Meeting-Chat
 Jedes Meeting bekommt einen eigenen Chat; die Rückfrage „Was davon sind Aufgaben?“ steht nur dort. Wechselst du weg, wartet sie („wartet auf dich“) und bleibt bestehen. Es gibt immer nur eine offene Meeting-Sitzung: Startest du eine zweite, fragt Lumi „Vorschläge zu … sind noch offen – verwerfen?“. „Meeting zusammenfassen“ springt in den Meeting-Chat des Meetings, auch wenn er neu entsteht.
 
+Chat in den Vault sichern
+Im Chat-Menü („…“ oder Rechtsklick auf die Zeile) legt „In den Vault sichern …“ den Chat als Markdown-Datei in deinem Obsidian-Vault ab. Der Dialog zeigt Zielordner, Dateiname und eine Vorschau; „Werkzeug-Zeilen mitnehmen“ ist aus, weil sie oft Text aus Mail oder Web enthalten, und „Nach dem Sichern löschen“ löscht den Chat erst, nachdem die Datei geschrieben und zurückgelesen wurde (nie den Hauptchat). Lumi schreibt nur auf deinen Klick und nie von selbst, nur in den Lumi-Ordner oder, wenn du dort einen Ordner gesetzt hast, in den Notizen-Ordner. Ohne Vault bleibt der Eintrag gedimmt und sagt warum; beim Notaus ist das Sichern angehalten. Danach zeigt ein Hinweis mit „Öffnen“ und „Im Finder“ den Pfad, und die Chat-Zeile trägt „im Vault“. „Als Datei sichern …“ fragt nach einem beliebigen Ort, „Als Markdown kopieren“ legt den Text in die Zwischenablage.
+
+Wenn die Datei schon existiert
+Gibt es den Dateinamen im Zielordner schon, fragt Lumi nach: „Als neue Datei ablegen“ (mit -2 im Namen, vorgewählt), „Ersetzen“ (die alte Datei geht in den Papierkorb) oder „Unten anhängen“ (mit Zeitstempel; nur bei Dateien). Ohne deine Wahl wird nichts überschrieben.
+
+Dokumente aus dem Chat
+Bittest du Lumi um einen Plan, Entwurf oder Text, legt das Werkzeug create_document ihn als Dokument an: Titel und Markdown, höchstens 64 KB, 2000 Zeilen und 20 Dokumente je Chat. Das Werkzeug schreibt selbst nie eine Datei; im Chat erscheint eine Karte mit Vorschau und den Knöpfen „In den Vault“ (Alt-Klick wählt den Ordner), „In Notizen“ (als Notiz in der App), „Kopieren“ und „Als Datei sichern …“, jeder nur auf deinen Klick. Änderst du das Dokument im Gespräch, entsteht eine neue Fassung. Stammt der Inhalt aus fremdem Text (Mail, Web), sagt die Karte das, und die Datei trägt es im Kopf. Dokumente werden mit dem Chat gelöscht; abgelegte Dateien bleiben im Vault.
+
+Wohin gesichert wird
+Unter Einstellungen > Allgemein > Chats > „Ablegen im Vault“ stehen die Standardordner „Gesicherte Chats“ (chatSaveFolder, Vorgabe Chats) und „Dokumente aus dem Chat“ (documentFolder, Vorgabe Dokumente), jeweils unterhalb des Lumi-Ordners. In der Ordnerwahl stehen nur erlaubte Ordner: der Lumi-Ordner und, falls gesetzt, der Notizen-Ordner; Verknüpfungen, versteckte Ordner und „..“ werden abgelehnt. Ist der Notizen-Ordner der ganze Vault, schreibt Lumi dort nicht; wähle dafür einen Ordner unter Einstellungen > Verbindungen > Obsidian.
+
 Alle Chats löschen
 Unter Einstellungen > Allgemein > Chats löscht „Alle Chats löschen“ jeden Chat und leert den Hauptchat. Der Dialog sagt dasselbe ehrlich wie beim einzelnen Chat und verlangt zur Bestätigung das Wort „löschen“. Danach zeigt Lumi, was von den automatischen Sicherungen übrig bleibt.
 

@@ -14,6 +14,8 @@ struct DisplayMessage: Equatable, Identifiable {
   var isFailure = false
   /// Erfolgreich angelegter Skill: der Chat zeigt dafür eine Karte statt der Textzeile.
   var skill: SkillCard?
+  /// Erfolgreiches create_document: die Karte zu diesem Dokument (id) statt einer Textzeile.
+  var document: String?
   /// Erfolgreiches show_item: leise Zeile mit „Öffnen“ statt reiner Textzeile.
   var show: ShowTarget?
   /// Werkzeugzeile (läuft / fertig / fehlgeschlagen); nur wenn `display(rows: true)`.
@@ -127,6 +129,10 @@ enum ChatLogic {
       if m.role != .tool { flushOpen() }
       if let card = createdSkill(m) {
         out.append(DisplayMessage(id: out.count, role: m.role, text: "Neuer Skill · /\(card.command)", isAction: true, skill: card))
+        continue
+      }
+      if let docId = ChatSaveLogic.createdDocumentId(m) {
+        out.append(DisplayMessage(id: out.count, role: m.role, text: "Dokument angelegt", isAction: true, document: docId))
         continue
       }
       if let target = shownTarget(m) {

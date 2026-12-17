@@ -241,6 +241,9 @@ struct ChatHistoryRow: View {
         if let dot = meta.dot ?? (newDot ? .accent : nil) { RuhigDot(kind: dot) }
         HStack(spacing: 6) {
           Text(thread.title).font(.system(size: 13, weight: current ? .semibold : .regular)).foregroundStyle(Theme.text).lineLimit(1)
+          if thread.savedPath != nil {
+            Text("im Vault").font(.system(size: 11)).foregroundStyle(Theme.tertiary).lineLimit(1).layoutPriority(-1)
+          }
           if thread.kind == .main {
             Text(ChatHistoryLogic.mainNote).font(.system(size: 12)).foregroundStyle(Theme.tertiary).lineLimit(1).layoutPriority(-1)
           }
@@ -320,36 +323,53 @@ struct ChatRenameField: View {
 // MARK: - Menü
 
 /// Kleine Palette zu einem Chat (s3, Radius 14): Umbenennen, Löschen (unten, Warnfarbe) bzw. beim Hauptchat „Verlauf leeren“.
-/// „In den Vault sichern“, „Als Datei sichern“ und „Als Markdown kopieren“ kommen mit Paket 6 (nicht als Attrappe).
+/// „In den Vault sichern“ bleibt ohne Vault und bei Notaus sichtbar (gedimmt, mit Grund); der Dialog sagt dann, was fehlt.
 struct ChatMenuPalette: View {
   struct Item: Identifiable, Equatable {
-    enum Kind { case rename, delete, clear }
+    enum Kind { case rename, saveVault, saveFile, copy, delete, clear }
     let kind: Kind
+    var saveState: ChatSaveLogic.SaveState = .ready
     var id: String { "\(kind)" }
     var title: String {
-      switch kind { case .rename: "Umbenennen"; case .delete: "Löschen …"; case .clear: "Verlauf leeren" }
+      switch kind {
+      case .rename: "Umbenennen"
+      case .saveVault: "In den Vault sichern …"
+      case .saveFile: "Als Datei sichern …"
+      case .copy: "Als Markdown kopieren"
+      case .delete: "Löschen …"
+      case .clear: "Verlauf leeren"
+      }
     }
     var symbol: String {
-      switch kind { case .rename: "pencil"; case .delete, .clear: "trash" }
+      switch kind {
+      case .rename: "pencil"
+      case .saveVault: "tray.and.arrow.down"
+      case .saveFile: "square.and.arrow.down"
+      case .copy: "doc.on.doc"
+      case .delete, .clear: "trash"
+      }
     }
-    var note: String? { kind == .clear ? "mit Rückgängig" : nil }
+    var note: String? { kind == .clear ? "mit Rückgängig" : kind == .saveVault ? saveState.note : nil }
+    var dimmed: Bool { kind == .saveVault && saveState.disabled }
   }
 
-  static func items(for t: ChatThread) -> [Item] {
-    t.kind == .main ? [Item(kind: .clear)] : [Item(kind: .rename), Item(kind: .delete)]
+  static func items(for t: ChatThread, saveState: ChatSaveLogic.SaveState = .ready) -> [Item] {
+    let save = [Item(kind: .saveVault, saveState: saveState), Item(kind: .saveFile), Item(kind: .copy)]
+    return t.kind == .main ? save + [Item(kind: .clear)] : [Item(kind: .rename)] + save + [Item(kind: .delete)]
   }
 
   let thread: ChatThread
+  var saveState: ChatSaveLogic.SaveState = .ready
   let onPick: (Item.Kind) -> Void
   let onClose: () -> Void
   @State private var selected = 0
   @FocusState private var focused: Bool
 
   var body: some View {
-    let items = Self.items(for: thread)
+    let items = Self.items(for: thread, saveState: saveState)
     VStack(alignment: .leading, spacing: 2) {
       ForEach(Array(items.enumerated()), id: \.element.id) { i, item in
-        if item.kind == .delete || item.kind == .clear { Rectangle().fill(Theme.hairline).frame(height: 1).padding(.vertical, 4).padding(.horizontal, 6) }
+        if i > 0, item.kind == .delete || item.kind == .clear || item.kind == .saveVault { Rectangle().fill(Theme.hairline).frame(height: 1).padding(.vertical, 4).padding(.horizontal, 6) }
         let danger = item.kind == .delete || item.kind == .clear
         Button { onPick(item.kind) } label: {
           HStack(spacing: 10) {
@@ -359,6 +379,7 @@ struct ChatMenuPalette: View {
             if let n = item.note { Text(n).font(.system(size: 12)).foregroundStyle(Theme.tertiary) }
           }
           .foregroundStyle(danger ? Theme.warn : Theme.text)
+          .opacity(item.dimmed ? 0.55 : 1)
           .padding(.horizontal, 10).frame(height: 34)
           .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Theme.text.opacity(selected == i ? 0.08 : 0)))
           .contentShape(Rectangle())
@@ -396,6 +417,8 @@ struct ChatDialog<Content: View>: View {
   var danger = true
   var enabled = true
   var busy = false
+  /// Leise Zeile links in der Fußzeile (z. B. wohin gesichert wird).
+  var footerNote: String?
   let onCancel: () -> Void
   let onConfirm: () -> Void
   @ViewBuilder var content: () -> Content
@@ -410,6 +433,9 @@ struct ChatDialog<Content: View>: View {
       .frame(maxWidth: .infinity, alignment: .leading)
       Rectangle().fill(Theme.hairline).frame(height: 1)
       HStack(spacing: 8) {
+        if let footerNote {
+          Text(footerNote).font(.system(size: 12)).foregroundStyle(Theme.tertiary).lineLimit(1).truncationMode(.middle)
+        }
         Spacer(minLength: 0)
         if let cancelTitle {
           Button(cancelTitle, action: onCancel).buttonStyle(PillButtonStyle(kind: .secondary))

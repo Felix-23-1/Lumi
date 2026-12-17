@@ -22,6 +22,15 @@ extension SettingsView {
       PillToggle(title: "Gesprächs-Zusammenfassungen im Vault", isOn: $form.vaultMemory)
       Text("Kurze Stichpunkte je Chat unter Lumi/Gespräche (Gedächtnis). Gelöschte Chats werden dort mit entfernt.")
         .font(.system(size: 12)).foregroundStyle(Theme.tertiary).fixedSize(horizontal: false, vertical: true)
+      RuhigCap(text: "Ablegen im Vault").padding(.top, 8)
+      FieldRow(label: "Gesicherte Chats", info: ChatSaveLogic.chatFolderInfo(lumi: ChatSaveLogic.lumiFolder(form))) {
+        RuhigField(placeholder: "Chats", text: $form.chatSaveFolder, icon: "folder", showsReturn: false)
+      }
+      FieldRow(label: "Dokumente aus dem Chat", info: ChatSaveLogic.documentFolderInfo(lumi: ChatSaveLogic.lumiFolder(form))) {
+        RuhigField(placeholder: "Dokumente", text: $form.documentFolder, icon: "folder", showsReturn: false)
+      }
+      Text(ChatSaveLogic.writeNote)
+        .font(.system(size: 12)).foregroundStyle(Theme.tertiary).fixedSize(horizontal: false, vertical: true)
       RuhigCap(text: "Alle Chats löschen").padding(.top, 8)
       Text(ChatHistoryLogic.deleteAllHint(chats: max(1, threads.count), messages: messages))
         .font(.system(size: 12)).foregroundStyle(Theme.tertiary).fixedSize(horizontal: false, vertical: true)

@@ -1128,6 +1128,32 @@ final class StubServices: TabyServices {
   var saved: [NewEvent] = []
   var chatError: LlmError?
   var chatDelayNs: UInt64 = 0
+  // Chat sichern und Dokumente (Bauplan O, Pakete 6 und 7): gespielte Antworten und was die Oberfläche verlangt hat.
+  var saveResults: [ToolResult<FileHit>] = []
+  var saveCalls: [(id: String, folder: String, fileName: String, includeTools: Bool, deleteAfter: Bool, conflict: WriteConflict)] = []
+  var markdownText = "---\ncreated: 2026-12-16T14:55\nsource: Lumi\nchat: Bauplan Gartenhaus\n---\n# Bauplan Gartenhaus\n**Du** (14:50): Mach mir einen Bauplan"
+  var markdownTools: [Bool] = []
+  var folderChoices: [VaultFolderChoice] = []
+  var docVaultResults: [ToolResult<FileHit>] = []
+  var docVaultCalls: [(id: String, folder: String?, conflict: WriteConflict)] = []
+  var docNoteResults: [ToolResult<Note>] = []
+  var docNoteCalls: [(id: String, conflict: WriteConflict)] = []
+  func chatMarkdown(_ id: String, includeTools: Bool) async -> ToolResult<String> { markdownTools.append(includeTools); return .ok(markdownText) }
+  func chatSaveToVault(_ id: String, folder: String, fileName: String, includeTools: Bool, deleteAfter: Bool,
+                       onConflict: WriteConflict) async -> ToolResult<FileHit> {
+    saveCalls.append((id, folder, fileName, includeTools, deleteAfter, onConflict))
+    return saveResults.isEmpty ? .failure(code: "NOT_SUPPORTED", error: "Hier nicht verfügbar.") : saveResults.removeFirst()
+  }
+  func vaultFolderChoices() async -> [VaultFolderChoice] { folderChoices }
+  func saveDocumentToVault(_ id: String, folder: String?, onConflict: WriteConflict) async -> ToolResult<FileHit> {
+    docVaultCalls.append((id, folder, onConflict))
+    return docVaultResults.isEmpty ? .failure(code: "NOT_SUPPORTED", error: "Hier nicht verfügbar.") : docVaultResults.removeFirst()
+  }
+  func saveDocumentToNotes(_ id: String, onConflict: WriteConflict) async -> ToolResult<Note> {
+    docNoteCalls.append((id, onConflict))
+    return docNoteResults.isEmpty ? .failure(code: "NOT_SUPPORTED", error: "Hier nicht verfügbar.") : docNoteResults.removeFirst()
+  }
+  func documentMarkdown(_ id: String) async -> ToolResult<String> { .ok("# Dokument") }
   var chatWasCancelled = false
   // Alles anhalten: Sperre, Zahlen des Notaus und gespielte Antworten für den Agent-Start (leer = FakeServices).
   var stopped = false

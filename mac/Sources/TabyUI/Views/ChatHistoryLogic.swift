@@ -122,6 +122,7 @@ enum ChatHistoryLogic {
     case .queued: s += " · in der Warteschlange"
     case .idle: break
     }
+    if t.savedPath != nil { s += " · im Vault gesichert" }
     return s
   }
 

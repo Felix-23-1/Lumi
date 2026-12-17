@@ -14,6 +14,9 @@ struct ChatView: View {
   @ObservedObject private var meetingChat = MeetingChatSession.shared
   /// Verlaufsleiste: Suche, Menü, Umbenennen, Löschen (Bauplan O, Paket 5).
   @ObservedObject private var history: ChatHistoryUI
+  /// In den Vault sichern, Ordnerwahl, Konfliktfrage, Toast (Bauplan O, Pakete 6 und 7).
+  @ObservedObject private var saveUI: ChatSaveUI
+  @State private var expandedDocs: Set<String> = []
   @State private var focusTick = 0
   @State private var showMore = false
   @FocusState private var inputFocused: Bool
@@ -46,12 +49,13 @@ struct ChatView: View {
   var previewMenuButton = false
 
   init(state: AppState, controller: ChatController? = nil, previewFocus: Bool = false, history: ChatHistoryUI? = nil,
-       previewHover: String? = nil) {
+       previewHover: String? = nil, save: ChatSaveUI? = nil) {
     self.state = state
     self.previewFocus = previewFocus
     self.previewHover = previewHover
     _chat = StateObject(wrappedValue: controller ?? ChatController.shared)
     _history = ObservedObject(wrappedValue: history ?? ChatHistoryUI.shared)
+    _saveUI = ObservedObject(wrappedValue: save ?? ChatSaveUI.shared)
   }
 
   // MARK: Chats (Bauplan O, Paket 5)
@@ -191,9 +195,43 @@ struct ChatView: View {
   @ViewBuilder private var overlays: some View {
     if let m = history.menu, let t = threads.first(where: { $0.id == m.id }) {
       ChatScrim { history.menu = nil }.opacity(0.01)
-      ChatMenuPalette(thread: t, onPick: { pickMenu($0, t) }, onClose: { history.menu = nil })
-        .offset(x: max(0, min(m.anchor.x + 24, pageWidth - 240)), y: m.anchor.y + 2)
+      StopLockReader(center: model.stop) { locked in
+        ChatMenuPalette(thread: t, saveState: ChatSaveLogic.state(vaultPath: state.settings.markdownVaultPath, locked: locked),
+                        onPick: { pickMenu($0, t) }, onClose: { history.menu = nil })
+      }
+      .offset(x: max(0, min(m.anchor.x + 24, pageWidth - 240)), y: m.anchor.y + 2)
+      .transition(.opacity)
+    }
+    if saveUI.request != nil, saveUI.choosing == nil, saveUI.conflict == nil {
+      ChatScrim { saveUI.close() }
+      StopLockReader(center: model.stop) { locked in
+        ChatSaveDialog(ui: saveUI, state: ChatSaveLogic.state(vaultPath: state.settings.markdownVaultPath, locked: locked),
+                       backupDays: state.settings.backupRetentionDays,
+                       onChooseFolder: { Task { await saveUI.chooseFolder(.chat, current: saveUI.folder, model: model) } },
+                       onToggleTools: { Task { await saveUI.refreshPreview(model: model) } },
+                       onSave: { Task { await saveUI.save(model: model, chat: chat) } },
+                       onSetupVault: { saveUI.close(); model.onOpenTab?(.settings) })
+      }
+      .padding(.horizontal, 24).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top).padding(.top, 36)
+      .transition(.opacity)
+    }
+    if let target = saveUI.choosing {
+      ChatScrim { saveUI.choosing = nil }
+      ChatFolderPalette(ui: saveUI, title: folderTitle(target), defaultFolder: target == .chat ? ChatSaveLogic.chatFolder(state.settings) : ChatSaveLogic.documentFolder(state.settings),
+                        onApply: { Task { await saveUI.applyFolder(model: model) } })
+        .padding(.horizontal, 24).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top).padding(.top, 36)
         .transition(.opacity)
+    }
+    if saveUI.conflict != nil {
+      ChatScrim { saveUI.conflict = nil }
+      ChatConflictDialog(ui: saveUI) { Task { await saveUI.resolveConflict(model: model, chat: chat) } }
+        .padding(.horizontal, 24).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top).padding(.top, 48)
+        .transition(.opacity)
+    }
+    if let t = saveUI.toast {
+      ChatSaveToast(toast: t, onOpen: { openToast(t) }, onReveal: { if let p = t.path { ChatSaveUI.reveal(p) } }, onClose: { saveUI.dismissToast() })
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom).padding(.bottom, 18)
+        .transition(.opacity.combined(with: .offset(y: 6)))
     }
     if let req = history.delete {
       ChatScrim { history.cancelDelete() }
@@ -231,8 +269,31 @@ struct ChatView: View {
     case .clear:
       history.menu = nil
       Task { await chat.clear(model) }
+    case .saveVault:
+      history.menu = nil
+      saveUI.open(t, model: model)
+    case .saveFile:
+      history.menu = nil
+      Task { await saveUI.saveChatAsFile(t, model: model) }
+    case .copy:
+      history.menu = nil
+      Task { await saveUI.copyChat(t.id, model: model) }
     }
   }
+
+  private func folderTitle(_ target: ChatSaveUI.Target) -> String {
+    switch target {
+    case .chat: return "„\(ChatHistoryLogic.shortTitle(saveUI.request?.title ?? "", limit: 40))“"
+    case .document(let id): return "„\(ChatHistoryLogic.shortTitle(state.chatDocuments.first { $0.id == id }?.title ?? "Dokument", limit: 40))“"
+    }
+  }
+
+  private func openToast(_ t: ChatSaveUI.Toast) {
+    if let p = t.path { ChatSaveUI.openFile(p) }
+    else if let id = t.noteId { model.show(ShowTarget(kind: .note, id: id, title: "Notiz")) }
+  }
+
+  private var vaultAbsolute: (String) -> String { { ChatSaveLogic.absolute(vault: state.settings.markdownVaultPath, relative: $0) } }
 
   /// Fehler im Verlauf, dort wo die Antwort käme: ein Satz in Lumis Worten, Nochmal versuchen, Einstellungen, Schließen.
   private func errorLine(_ err: String) -> some View {
@@ -470,6 +531,9 @@ struct ChatView: View {
             bubble(m).id(m.id)
               .transition(.asymmetric(insertion: .move(edge: .bottom).combined(with: .opacity), removal: .opacity))
           }
+          if let saved = activeThread?.savedPath {
+            ChatSavedLine(path: saved, onOpen: { ChatSaveUI.openFile(vaultAbsolute(saved)) }, onReveal: { ChatSaveUI.reveal(vaultAbsolute(saved)) })
+          }
           if meetingHere {
             MeetingChatCard(session: meetingChat).id(Self.meetingId).transition(.opacity)
           }
@@ -526,6 +590,8 @@ struct ChatView: View {
         .padding(.vertical, -3)
     } else if let skill = m.skill {
       SkillCreatedCard(card: skill)
+    } else if let docId = m.document {
+      documentCard(docId)
     } else if let target = m.show {
       HStack(spacing: 8) {
         Image(systemName: ChatLogic.showSymbol(target.kind))
@@ -568,6 +634,34 @@ struct ChatView: View {
         .textSelection(.enabled)
         .fixedSize(horizontal: false, vertical: true)
         .padding(.trailing, 30)
+    }
+  }
+
+  /// Karte zu einem Dokument aus dem Chat; gibt es das Dokument nicht mehr, steht nur die leise Zeile.
+  @ViewBuilder private func documentCard(_ id: String) -> some View {
+    if let doc = state.chatDocuments.first(where: { $0.id == id }) {
+      StopLockReader(center: model.stop) { locked in
+        ChatDocumentCard(doc: doc, state: ChatSaveLogic.state(vaultPath: state.settings.markdownVaultPath, locked: locked),
+                         noteExists: doc.noteId.map { nid in state.notes.contains { $0.id == nid } } ?? false,
+                         vaultRoot: state.settings.markdownVaultPath, expanded: expandedDocs.contains(id),
+                         onToggle: { if expandedDocs.contains(id) { expandedDocs.remove(id) } else { expandedDocs.insert(id) } },
+                         onVault: { choose in
+                           if choose { Task { await saveUI.chooseFolder(.document(id), current: ChatSaveLogic.documentFolder(state.settings), model: model) } }
+                           else { Task { await saveUI.saveDocumentToVault(id, folder: nil, mode: .ask, model: model) } }
+                         },
+                         onNotes: { Task { await saveUI.saveDocumentToNotes(id, mode: .ask, model: model) } },
+                         onCopy: { Task { await saveUI.copyDocument(id, model: model) } },
+                         onFile: { Task { await saveUI.saveDocumentAsFile(id, title: doc.title, model: model) } },
+                         onOpenNote: { if let nid = doc.noteId { model.show(ShowTarget(kind: .note, id: nid, title: doc.title)) } },
+                         onOpenFile: { ChatSaveUI.openFile($0) },
+                         onSetupVault: { model.onOpenTab?(.settings) })
+      }
+    } else {
+      HStack(spacing: 5) {
+        Image(systemName: "doc.text").font(.system(size: 10, weight: .semibold))
+        Text("Dokument angelegt").font(.system(size: 12))
+      }
+      .foregroundStyle(Theme.secondary).padding(.leading, 2)
     }
   }
 

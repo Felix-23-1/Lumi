@@ -127,9 +127,11 @@ enum ChatHistoryChecks {
         try expectEqual(p.map(\.text).joined(), "Punkt Fundament, 9 Pfeiler")
         try expectEqual(ChatHistoryLogic.marked("Café", query: "cafe").filter(\.hit).count, 1)
       },
-      CheckCase("Chat-Verlauf: Menü – Hauptchat „Verlauf leeren“, sonst Umbenennen und Löschen; „In den Vault sichern“ kommt mit Paket 6") {
-        try expectEqual(ChatMenuPalette.items(for: threads()[0]).map(\.title), ["Verlauf leeren"])
-        try expectEqual(ChatMenuPalette.items(for: threads()[1]).map(\.title), ["Umbenennen", "Löschen …"])
+      CheckCase("Chat-Verlauf: Menü – Hauptchat „Verlauf leeren“, sonst Umbenennen und Löschen; dazwischen Sichern, Datei, Kopieren") {
+        try expectEqual(ChatMenuPalette.items(for: threads()[0]).map(\.title).last, "Verlauf leeren")
+        try expectEqual(ChatMenuPalette.items(for: threads()[1]).map(\.title).first, "Umbenennen")
+        try expectEqual(ChatMenuPalette.items(for: threads()[1]).map(\.title).last, "Löschen …")
+        try expect(!ChatMenuPalette.items(for: threads()[0]).contains { $0.kind == .delete || $0.kind == .rename }, "Hauptchat: weder löschen noch umbenennen")
       },
       CheckCase("⌘K: Chats stehen als eigene Gruppe, Treffer im Titel und in Nachrichten") {
         let hits = [ChatThreadHit(threadId: "garten", title: "Bauplan Gartenhaus", date: "2026-12-16T14:52", snippet: "… Fundament …", inTitle: false)]

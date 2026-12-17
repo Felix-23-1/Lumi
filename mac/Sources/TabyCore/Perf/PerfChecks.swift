@@ -105,6 +105,72 @@ enum PerfChecks {
   ] }
 }
 
+// MARK: - Payload-Diät (Paket P3)
+
+extension PerfChecks {
+  static func manyTasks(_ n: Int, prefix: String = "Aufgabe") -> [TabyTask] {
+    (0..<n).map { i in
+      TabyTask(id: "id-\(prefix)-\(i)-" + String(repeating: "x", count: 20), title: "\(prefix) \(i) mit etwas Text",
+               notes: String(repeating: "Notiz ", count: 20), due: "2026-12-16T1\(i % 10):00", createdAt: "2026-12-01T08:00",
+               tags: ["a", "b"])
+    }
+  }
+
+  @MainActor static var payloadCases: [CheckCase] { [
+    CheckCase("Perf: Systemprompt bleibt bei 500 Aufgaben klein, nennt den Rest als Zahl und führt keine Notizen mit") {
+      let clock = ControllableClock("2026-12-16T09:00")
+      let big = Overview(overdueTasks: manyTasks(200, prefix: "Alt"), todayTasks: manyTasks(150, prefix: "Heute"), upcomingTasks: manyTasks(150, prefix: "Bald"))
+      let p = SystemPrompt.build(clock: clock, personality: .ruhig, customInstructions: "", overview: big, settings: .defaults)
+      let bare = SystemPrompt.build(clock: clock, personality: .ruhig, customInstructions: "", overview: .empty, settings: .defaults)
+      try expect(p.count <= 12_000, "Systemprompt bei 500 Aufgaben: \(p.count) Zeichen")
+      try expect(p.count - bare.count <= 8_000, "Überblick-Anteil: \(p.count - bare.count) Zeichen")
+      try expect(!p.contains("Notiz Notiz"), "Aufgaben-Notizen nicht im Prompt")
+      let json = try expectNotNil(JSONValue.parse(SystemPrompt.overviewJSON(big)))
+      try expectEqual(json["overdueTasks"]?.arrayValue?.count, SystemPrompt.maxOverdueInPrompt)
+      try expectEqual(json["todayTasks"]?.arrayValue?.count, SystemPrompt.maxTodayInPrompt)
+      try expectEqual(json["upcomingTasks"]?.arrayValue?.count, SystemPrompt.maxUpcomingInPrompt)
+      let hidden = try expectNotNil(json["nichtAufgefuehrt"])
+      try expectEqual(hidden["ueberfaelligeAufgaben"]?.numberValue, Double(200 - SystemPrompt.maxOverdueInPrompt))
+      try expectEqual(hidden["heutigeAufgaben"]?.numberValue, Double(150 - SystemPrompt.maxTodayInPrompt))
+      try expectEqual(hidden["kommendeAufgaben"]?.numberValue, Double(150 - SystemPrompt.maxUpcomingInPrompt))
+      try expect(hidden["hinweis"]?.stringValue?.contains("list_tasks") == true, "Hinweis nennt das Werkzeug zum Nachladen")
+      // Die ersten Aufgaben bleiben (Reihenfolge der Quelle), mit Id, Titel und Fälligkeit.
+      let first = try expectNotNil(json["todayTasks"]?.arrayValue?.first)
+      try expectEqual(first["title"]?.stringValue, "Heute 0 mit etwas Text")
+      try expect(first["id"]?.stringValue?.hasPrefix("id-Heute-0-") == true && first["due"]?.stringValue != nil)
+    },
+    CheckCase("Perf: kleiner Überblick bleibt vollständig und ohne Kürzungshinweis") {
+      let o = Overview(overdueTasks: manyTasks(2, prefix: "A"), todayTasks: manyTasks(3, prefix: "H"), upcomingTasks: manyTasks(4, prefix: "K"))
+      let json = try expectNotNil(JSONValue.parse(SystemPrompt.overviewJSON(o)))
+      try expectEqual(json["overdueTasks"]?.arrayValue?.count, 2)
+      try expectEqual(json["todayTasks"]?.arrayValue?.count, 3)
+      try expectEqual(json["upcomingTasks"]?.arrayValue?.count, 4)
+      try expect(json["nichtAufgefuehrt"] == nil, "nichts gekürzt, kein Hinweis")
+    },
+    CheckCase("Perf: der Überblick wird je Zug nur nach verändernden Werkzeugen neu geholt") {
+      // Lesen, Lesen, Antwort: ein Abruf. Mit add_task dazwischen: ein weiterer Abruf in der folgenden Runde.
+      func run(_ names: [String]) async throws -> Int {
+        let calls = AgentLoopChecks.Box(0)
+        var steps: [ScriptedLlmClient.Step] = names.enumerated().map { .message(AgentLoopChecks.toolCallMessage($1, "{}", id: "c\($0)")) }
+        steps.append(.message(AgentLoopChecks.text("Fertig")))
+        let tools = names.map { ToolDef(name: $0, description: "x", parameters: [:]) }
+        var d = AgentLoopChecks.deps(ScriptedLlmClient(steps), overview: { calls.value += 1; return .empty })
+        d.tools = tools
+        _ = try await AgentLoop.run(d, history: [], userText: "Was steht an?")
+        return calls.value
+      }
+      let readOnly = try await run(["list_tasks", "get_overview"])
+      let mutating = try await run(["list_tasks", "add_task"])
+      let unknown = try await run(["unbekannt_x"])
+      let none = try await run([])
+      try expectEqual(readOnly, 1, "nur lesende Werkzeuge: ein Überblick für alle drei Runden")
+      try expectEqual(mutating, 2, "add_task ändert den Stand: neue Abfrage für die letzte Runde")
+      try expectEqual(unknown, 2, "unbekannte Werkzeuge gelten als verändernd")
+      try expectEqual(none, 1)
+    },
+  ] }
+}
+
 // MARK: - Datenbank-Hygiene (Paket P5)
 
 extension PerfChecks {

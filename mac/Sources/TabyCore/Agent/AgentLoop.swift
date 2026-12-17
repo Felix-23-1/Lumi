@@ -72,6 +72,14 @@ public enum AgentLoop {
     return Array(messages[start...])
   }
 
+  /// Werkzeuge, die nichts am Stand von Aufgaben, Terminen oder Erinnerungen ändern: nach ihnen bleibt der Überblick im Systemprompt gültig.
+  /// Alles andere (auch jedes unbekannte oder fremde Werkzeug) lässt die nächste Runde den Überblick neu holen.
+  static let pureReadTools: Set<String> = [
+    "get_overview", "list_tasks", "list_notes", "search_notes", "list_events", "list_calendars", "find_free_time", "list_jobs",
+    "list_memories", "list_messages", "list_habits", "show_plan", "list_weekly_goals", "search_vault", "read_vault_note",
+    "search_conversations",
+  ]
+
   static func failureJSON(code: String, error: String) -> String {
     JSONValue.object(["ok": .bool(false), "code": .string(code), "error": .string(error)]).jsonString()
   }
@@ -119,8 +127,11 @@ public enum AgentLoop {
     }
     record(userMessage)
 
+    // Der Überblick gilt für den ganzen Zug, solange nur lesende Werkzeuge liefen (spart je Runde die Abfrage und den Neuaufbau).
+    var overviewCache: Overview?
     func systemMessage(extra: String? = nil) async -> ChatMessage {
-      let overview = await deps.getOverview()
+      let overview: Overview
+      if let cached = overviewCache { overview = cached } else { overview = await deps.getOverview(); overviewCache = overview }
       let memories = await deps.getMemories()
       let prompt = SystemPrompt.build(
         clock: deps.clock, personality: deps.personality,
@@ -164,6 +175,7 @@ public enum AgentLoop {
           cancelledDuring = Task.isCancelled
         }
         // Fremdes Material ist nie Anweisung: zentral verpacken. Lumis eigene Fehler bleiben draußen.
+        if !AgentLoop.pureReadTools.contains(call.function.name) { overviewCache = nil }
         let capped = capResult(result, limit: deps.maxToolResultChars)
         let packed = ForeignContent.isWrapped(capped) || isOwnFailure(capped) ? capped : ForeignContent.wrap(capped)
         let toolMessage = ChatMessage(role: .tool, content: packed, name: call.function.name, toolCallId: call.id)

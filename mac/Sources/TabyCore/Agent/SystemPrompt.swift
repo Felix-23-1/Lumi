@@ -53,11 +53,47 @@ public enum SystemPrompt {
     }.joined(separator: ", ")
   }
 
+  /// Höchstens so viele Einträge je Liste im Systemprompt (jede Runde geht er mit); der Rest steht nur als Zahl da und
+  /// ist mit `list_tasks` (offset/limit) bzw. `list_events` abrufbar. Jede Aufgabe kostet etwa 200 Zeichen Prompt.
+  static let maxOverdueInPrompt = 8, maxTodayInPrompt = 10, maxUpcomingInPrompt = 7
+  static let maxEventsTodayInPrompt = 15, maxEventsUpcomingInPrompt = 12, maxRemindersInPrompt = 12, maxHabitsInPrompt = 12
+  /// Optionale Felder einer Aufgabe, die im Prompt nichts bringen (Notizen holt das Modell bei Bedarf mit list_tasks).
+  /// Nur Optionales entfällt, damit der Überblick weiter als `Overview` lesbar bleibt.
+  static let promptTaskDropped: [String] = ["notes", "doneAt", "folderId"]
+
   static func overviewJSON(_ overview: Overview) -> String {
+    var o = overview
+    var hidden: [String: JSONValue] = [:]
+    func cut<T>(_ list: inout [T], _ max: Int, _ key: String) {
+      guard list.count > max else { return }
+      hidden[key] = .number(Double(list.count - max))
+      list = Array(list.prefix(max))
+    }
+    cut(&o.overdueTasks, maxOverdueInPrompt, "ueberfaelligeAufgaben")
+    cut(&o.todayTasks, maxTodayInPrompt, "heutigeAufgaben")
+    cut(&o.upcomingTasks, maxUpcomingInPrompt, "kommendeAufgaben")
+    cut(&o.eventsToday, maxEventsTodayInPrompt, "heutigeTermine")
+    cut(&o.eventsUpcoming, maxEventsUpcomingInPrompt, "kommendeTermine")
+    cut(&o.remindersToday, maxRemindersInPrompt, "heutigeErinnerungen")
+    cut(&o.habitsToday, maxHabitsInPrompt, "offeneGewohnheiten")
     let enc = JSONEncoder()
     enc.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
-    guard let data = try? enc.encode(overview) else { return "{}" }
-    return String(decoding: data, as: UTF8.self)
+    guard let data = try? enc.encode(o), var json = JSONValue.parse(String(decoding: data, as: UTF8.self)),
+          case .object(var fields) = json else { return "{}" }
+    for key in ["overdueTasks", "todayTasks", "upcomingTasks"] {
+      guard case .array(let tasks)? = fields[key] else { continue }
+      fields[key] = .array(tasks.map { task in
+        guard case .object(var t) = task else { return task }
+        for k in promptTaskDropped { t.removeValue(forKey: k) }
+        return .object(t)
+      })
+    }
+    if !hidden.isEmpty {
+      hidden["hinweis"] = .string("Gekürzt: weitere Einträge sind hier nicht aufgeführt. Aufgaben mit list_tasks (limit, offset), Termine mit list_events nachladen.")
+      fields["nichtAufgefuehrt"] = .object(hidden)
+    }
+    json = .object(fields)
+    return json.jsonString()
   }
 
   static let maxMemories = 50

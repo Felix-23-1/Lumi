@@ -29,6 +29,8 @@ final class ChatRuntime {
   var turnCancel: [String: () -> Void] = [:]
   /// Id eines neuen Chats, dessen Zeile erst mit der ersten Nachricht entsteht.
   var pendingNew: String?
+  /// Hermes-Chats, in denen gerade ein Auftrag läuft (nimmt keinen Platz in der Warteschlange, ein Auftrag darf 10 Minuten dauern).
+  var hermesBusy: Set<String> = []
   var busy: Bool { runningThread != nil }
 }
 
@@ -115,6 +117,7 @@ extension CoreServices {
   func chatActivity(_ id: String) -> ChatThreadActivity {
     let rt = chatRuntime
     let hasCard = pending.contains { confirmations.cardThread[$0.confirmation.id] == id }
+    if chatRuntime.hermesBusy.contains(id) { return .answering }
     if rt.runningThread == id {
       return confirmations.waiters.keys.contains { confirmations.cardThread[$0] == id } ? .waitingForYou : .answering
     }

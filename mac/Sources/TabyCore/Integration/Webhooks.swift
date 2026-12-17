@@ -208,19 +208,41 @@ extension CoreServices {
     }
   }
 
-  /// `/hermes <Auftrag>` im Mac-Chat (nie Telegram). Ohne Rückfrage bei „selbst geschrieben“ und „nie fragen“, sonst als Karte.
-  /// nil: kein Hermes-Befehl, der Text geht den normalen Weg.
+  /// `/hermes <Auftrag>` im Mac-Chat (nie Telegram); im Hermes-Chat jede Nachricht ohne Vorsatz (Plan S1).
+  /// Ohne Rückfrage bei „selbst geschrieben“ und „nie fragen“, sonst als Karte. Die erste Nachricht eines NEUEN Chats mit „/hermes“
+  /// macht ihn zum Hermes-Chat, aber erst, wenn Hermes eingerichtet ist und der Auftrag gültig ist.
+  /// nil: kein Hermes-Auftrag, der Text geht den normalen Weg (Skill, `/lumi` im Hermes-Chat, Lumi).
   func hermesCommand(_ text: String, onPartial: (@MainActor (String) -> Void)?) async -> [ChatMessage]? {
     let t = text.trimmedText
-    guard t.lowercased() == "/hermes" || t.lowercased().hasPrefix("/hermes ") || t.lowercased().hasPrefix("/hermes\n") else { return nil }
-    // Ein gleichnamiger Skill gilt nur, solange Hermes nicht eingerichtet ist.
-    guard hermesReady || skillCall(t) == nil else { return nil }
+    let active = chatRuntime.activeThread
+    let inHermesChat = isHermesChat(active)
+    let task: String
+    var startsChat = false
+    if let typed = HermesChatRules.hermesTask(t) {
+      // Ein gleichnamiger Skill gilt nur, solange Hermes nicht eingerichtet ist.
+      guard hermesReady || skillCall(t) == nil else { return nil }
+      task = typed
+      // Neuer Chat = noch keine Zeile (der Hauptchat hat immer eine). Vor `typedChatThread()` entscheiden, das legt die Zeile an.
+      startsChat = active != ChatThreadRepository.mainId && !store.chatThreads.exists(active)
+    } else if inHermesChat {
+      if let lumi = HermesChatRules.lumiText(t) {
+        guard lumi.isEmpty else { return nil }  // „/lumi Text“: einmal Lumi, siehe `chatSend`
+        let user = ChatMessage(role: .user, content: t)
+        let m = ChatMessage(role: .assistant, content: HermesChatRules.askLumiWhat)
+        appendMessages([user, m], thread: active); emit(.stateChanged)
+        return [user, m]
+      }
+      if skillCall(t) != nil { return nil }  // Skills laufen im Hermes-Chat einmal bei Lumi
+      task = t
+    } else { return nil }
     messenger.noteIslandUse()
-    let task = String(t.dropFirst(7)).trimmedText
-    let user = ChatMessage(role: .user, content: t)
-    let thread = typedChatThread()  // der Befehl wurde im sichtbaren Chat getippt: die Antwort gehört dorthin
+    let thread = startsChat ? active : typedChatThread()  // der Befehl wurde im sichtbaren Chat getippt: die Antwort gehört dorthin
+    let hermesChat = inHermesChat
+    // In einem Hermes-Chat steht die Nachricht ohne „/hermes“; sonst wie getippt.
+    var user = ChatMessage(role: .user, content: hermesChat ? task : t)
     func reply(_ s: String) -> [ChatMessage] {
       let m = ChatMessage(role: .assistant, content: s)
+      ensureThreadRow(thread, firstText: nil)  // ein ungültiger erster Auftrag macht keinen Hermes-Chat, die Antwort braucht trotzdem einen Chat
       appendMessages([user, m], thread: thread); emit(.stateChanged)
       return [user, m]
     }
@@ -229,19 +251,36 @@ extension CoreServices {
       appendMessages([user] + msgs, thread: thread); emit(.stateChanged)
       return [user] + msgs
     }
-    guard hermesReady else { return reply("Hermes ist nicht eingerichtet. Adresse und Schlüssel trägst du unter Einstellungen > Verbindungen > Hermes ein.") }
-    guard !task.isEmpty else { return reply("Was soll Hermes tun? Schreib den Auftrag hinter /hermes, z. B. „/hermes prüfe den Server“.") }
-    guard task.count <= HermesAPI.maxTask else { return reply("Der Auftrag ist zu lang (höchstens 4000 Zeichen).") }
+    guard hermesReady else { return reply(HermesChatRules.notSetUp) }
+    guard !task.isEmpty else { return reply(HermesChatRules.askWhat) }
+    guard task.count <= HermesAPI.maxTask else { return reply(HermesChatRules.tooLong) }
+    if startsChat {
+      // Erst jetzt wird der Chat zum Hermes-Chat: Titel aus den Worten hinter „/hermes“, die Nachricht ohne Vorsatz.
+      store.chatThreads.create(id: thread, title: ChatThreadRepository.codeTitle(from: task), kind: .hermes)
+      if chatRuntime.pendingNew == thread { chatRuntime.pendingNew = nil }
+      user = ChatMessage(role: .user, content: task)
+    }
+    let inHermes = hermesChat || startsChat
     let args = JSONValue.object(["task": .string(task), "direct": .bool(true)])
     if settings.connections.hermesConfirm == .manual {
       let asked = await requestConfirmation(name: "ask_hermes", argumentsJSON: args.jsonString(), thread: thread)
-      return reply(asked["code"]?.stringValue == "NEEDS_CONFIRMATION"
-                   ? "Hermes-Auftrag wartet auf deine Bestätigung in der Notch." : (asked["error"]?.stringValue ?? "Nicht möglich."))
+      let waiting = asked["code"]?.stringValue == "NEEDS_CONFIRMATION"
+      if inHermes {
+        // Die Karte steht schon im Chat: keine zweite Zeile von Lumi dazwischen.
+        appendMessages(waiting ? [user] : [user, ChatMessage(role: .assistant, content: asked["error"]?.stringValue ?? "Nicht möglich.")], thread: thread)
+        emit(.stateChanged)
+        return [user]
+      }
+      return reply(waiting ? "Hermes-Auftrag wartet auf deine Bestätigung in der Notch." : (asked["error"]?.stringValue ?? "Nicht möglich."))
     }
     let partial: (@Sendable (String) -> Void)? = onPartial.map { cb in
       { @Sendable (s: String) in Task { @MainActor in cb("Hermes:\n" + s) } }
     }
-    let out = await performHermes(task: task, onPartial: partial ?? { _ in })
+    chatRuntime.hermesBusy.insert(thread); emit(.stateChanged)
+    defer { chatRuntime.hermesBusy.remove(thread); emit(.stateChanged) }
+    // Notaus bricht den laufenden Auftrag ab; ein Auftrag darf lange dauern und belegt nie den Platz der Lumi-Chats.
+    let out = (try? await stoppable(thread: thread) { [self] in await performHermes(task: task, onPartial: partial ?? { _ in }) })
+      ?? WebhookOutcome(ok: false, status: nil, error: "Abgebrochen.", body: "")
     auditHermes(actor: AuditActor.user, out, confirmed: false)
     return out.ok ? replyAnswer(out.body) : reply(out.error ?? "Hermes-Auftrag fehlgeschlagen.")
   }

@@ -72,6 +72,12 @@ public final class ChatThreadRepository: @unchecked Sendable {
     return ((try? db.run(sql, [.text(clean), .text(source), .text(id)])) ?? 0) > 0
   }
 
+  /// Art des Chats ändern (Hermes-Chat an/aus); `main` und Meeting-Chats nie.
+  @discardableResult
+  public func setKind(_ id: String, _ kind: ChatThreadKind) -> Bool {
+    ((try? db.run("UPDATE chat_threads SET kind = ? WHERE id = ? AND kind IN ('normal', 'hermes')", [.text(kind.rawValue), .text(id)])) ?? 0) > 0
+  }
+
   public func meetingThread(key: String) -> String? {
     ((try? db.query("SELECT id FROM chat_threads WHERE kind = 'meeting' AND meeting_key = ? ORDER BY created_at LIMIT 1", [.text(key)])) ?? [])
       .first?.string("id")

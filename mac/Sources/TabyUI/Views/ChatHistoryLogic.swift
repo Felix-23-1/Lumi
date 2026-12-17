@@ -44,6 +44,11 @@ enum ChatHistoryLogic {
   }
 
   static func meta(_ t: ChatThread, now: String) -> RowMeta {
+    // Hermes-Chat: nur der Punkt (arbeitet = Akzent, wartet = Warnfarbe), die Kapsel „Hermes“ steht davor.
+    if t.kind == .hermes {
+      if t.activity == .answering { return RowMeta(text: "", dot: .accent) }
+      if t.activity == .waitingForYou { return RowMeta(text: "", dot: .warn) }
+    }
     switch t.activity {
     case .answering: return RowMeta(text: "antwortet …", dot: .accent)
     case .queued: return RowMeta(text: "in der Warteschlange", dot: nil)
@@ -112,6 +117,7 @@ enum ChatHistoryLogic {
     if noModel && (isNew || t == nil) { return "Kein Modell gewählt" }
     guard let t, !isNew else { return "Frag Lumi – sie sagt, was sie getan hat" }
     if t.kind == .main { return "Telegram, Aufträge und Hinweise landen hier" }
+    if t.kind == .hermes { return hermesSubtitle(waiting: t.activity == .waitingForYou) }
     var s = stamp(t.updatedAt, now: now)
     let n = t.messageCount
     if n > 0 { s += " · \(n) \(n == 1 ? "Nachricht" : "Nachrichten")" }
@@ -124,6 +130,11 @@ enum ChatHistoryLogic {
     }
     if t.savedPath != nil { s += " · im Vault gesichert" }
     return s
+  }
+
+  /// Zweite Zeile im Kopf eines Hermes-Chats; „Hermes-Chat“ steht vorn, damit es auch in schmalen Fenstern lesbar bleibt.
+  static func hermesSubtitle(waiting: Bool) -> String {
+    waiting ? "Hermes-Chat · wartet auf dich" : "Hermes-Chat · Nachrichten gehen an Hermes"
   }
 
   static func headerTitle(_ t: ChatThread?, isNew: Bool) -> String {

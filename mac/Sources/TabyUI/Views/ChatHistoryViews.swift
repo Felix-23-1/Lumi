@@ -249,6 +249,7 @@ struct ChatHistoryRow: View {
           }
         }
         Spacer(minLength: 4)
+        if thread.kind == .hermes { RuhigKbd(key: "Hermes") }
         if showMore {
           Image(systemName: "ellipsis").font(.system(size: 12, weight: .semibold)).foregroundStyle(Theme.tertiary)
             .frame(width: 24, height: 24).contentShape(Rectangle())
@@ -326,13 +327,14 @@ struct ChatRenameField: View {
 /// „In den Vault sichern“ bleibt ohne Vault und bei Notaus sichtbar (gedimmt, mit Grund); der Dialog sagt dann, was fehlt.
 struct ChatMenuPalette: View {
   struct Item: Identifiable, Equatable {
-    enum Kind { case rename, saveVault, saveFile, copy, delete, clear }
+    enum Kind { case rename, continueNormal, saveVault, saveFile, copy, delete, clear }
     let kind: Kind
     var saveState: ChatSaveLogic.SaveState = .ready
     var id: String { "\(kind)" }
     var title: String {
       switch kind {
       case .rename: "Umbenennen"
+      case .continueNormal: "Als normalen Chat weiterführen"
       case .saveVault: "In den Vault sichern …"
       case .saveFile: "Als Datei sichern …"
       case .copy: "Als Markdown kopieren"
@@ -343,6 +345,7 @@ struct ChatMenuPalette: View {
     var symbol: String {
       switch kind {
       case .rename: "pencil"
+      case .continueNormal: "arrow.uturn.backward"
       case .saveVault: "tray.and.arrow.down"
       case .saveFile: "square.and.arrow.down"
       case .copy: "doc.on.doc"
@@ -355,7 +358,9 @@ struct ChatMenuPalette: View {
 
   static func items(for t: ChatThread, saveState: ChatSaveLogic.SaveState = .ready) -> [Item] {
     let save = [Item(kind: .saveVault, saveState: saveState), Item(kind: .saveFile), Item(kind: .copy)]
-    return t.kind == .main ? save + [Item(kind: .clear)] : [Item(kind: .rename)] + save + [Item(kind: .delete)]
+    if t.kind == .main { return save + [Item(kind: .clear)] }
+    let head = t.kind == .hermes ? [Item(kind: .rename), Item(kind: .continueNormal)] : [Item(kind: .rename)]
+    return head + save + [Item(kind: .delete)]
   }
 
   let thread: ChatThread
@@ -390,7 +395,7 @@ struct ChatMenuPalette: View {
       }
     }
     .padding(6)
-    .frame(width: 230)
+    .frame(width: 280)
     .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Theme.surface3))
     .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Theme.hairline, lineWidth: 1))
     .shadow(color: .black.opacity(0.55), radius: 32, y: 24)
@@ -572,5 +577,27 @@ struct ChatWaitLine: View {
     }
     .padding(.leading, 14)
     .accessibilityElement(children: .contain)
+  }
+}
+
+/// Toast nach „Als normalen Chat weiterführen“: ein Satz und „Rückgängig“ (macht den Chat wieder zum Hermes-Chat).
+struct HermesBackToast: View {
+  var onUndo: () -> Void = {}
+  var onClose: () -> Void = {}
+
+  var body: some View {
+    HStack(spacing: 10) {
+      Text(ChatHermesLogic.backToastText).font(.system(size: 12)).foregroundStyle(Theme.text).lineLimit(1)
+      Button("Rückgängig", action: onUndo).buttonStyle(RuhigLinkStyle(muted: true))
+        .help("Macht den Chat wieder zu einem Hermes-Chat")
+      Button(action: onClose) { Image(systemName: "xmark").font(.system(size: 10, weight: .semibold)) }
+        .buttonStyle(RoundIconButtonStyle(size: 20)).accessibilityLabel("Hinweis schließen")
+    }
+    .padding(.vertical, 6).padding(.leading, 14).padding(.trailing, 6)
+    .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Theme.surface3))
+    .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Theme.hairline, lineWidth: 1))
+    .shadow(color: .black.opacity(0.5), radius: 16, y: 12)
+    .accessibilityElement(children: .contain)
+    .accessibilityLabel(ChatHermesLogic.backToastText)
   }
 }

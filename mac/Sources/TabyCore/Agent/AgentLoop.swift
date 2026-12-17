@@ -166,6 +166,7 @@ public enum AgentLoop {
       let calls = message.toolCalls ?? []
       if calls.isEmpty { finished = true; break }
 
+      var endTurn = false
       for call in calls {
         try checkCancelled()
         var (result, cancelledDuring) = await runToolBounded(deps, known: known, call: call)
@@ -174,6 +175,8 @@ public enum AgentLoop {
           result = await wait(id)
           cancelledDuring = Task.isCancelled
         }
+        // Das Werkzeug hat dem Nutzer schon alles gezeigt (z. B. Hermes-Antwort im Chat): das Modell wiederholt oder erfindet nichts mehr.
+        if JSONValue.parse(result)?["end_turn"]?.boolValue == true { endTurn = true }
         // Fremdes Material ist nie Anweisung: zentral verpacken. Lumis eigene Fehler bleiben draußen.
         if !AgentLoop.pureReadTools.contains(call.function.name) { overviewCache = nil }
         let capped = capResult(result, limit: deps.maxToolResultChars)
@@ -183,6 +186,7 @@ public enum AgentLoop {
         record(toolMessage)
         if cancelledDuring { throw LlmError(.cancelled, LlmMessages.cancelled) }
       }
+      if endTurn { finished = true; break }
     }
     if !finished && steps > 0 {
       // Schritte aufgebraucht: eine letzte Anfrage ohne Werkzeuge, sonst ein fester Satz aus Code.

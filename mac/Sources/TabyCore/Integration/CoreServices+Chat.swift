@@ -29,7 +29,7 @@ extension CoreServices {
     if let msgs = await hermesCommand(text, onPartial: nil) { return msgs }
     if let call = skillCall(text) { return try await runSkill(call.id, input: call.input, onPartial: nil) }
     messenger.noteIslandUse()
-    return try await chatTurn(text, systemNote: nil)
+    return try await chatTurn(text, systemNote: lumiNote(text))
   }
 
   /// Chat-Turn mit Bildern aus „Datei in die Notch“ (nie über globalen Zustand; keine Skills).
@@ -49,7 +49,12 @@ extension CoreServices {
     if let msgs = await hermesCommand(text, onPartial: onPartial) { return msgs }
     if let call = skillCall(text) { return try await runSkill(call.id, input: call.input, onPartial: onPartial, awaitCards: true) }
     messenger.noteIslandUse()
-    return try await chatTurn(text, systemNote: nil, awaitCards: true, onPartial: onPartial, onStep: onStep)
+    return try await chatTurn(text, systemNote: lumiNote(text), awaitCards: true, onPartial: onPartial, onStep: onStep)
+  }
+
+  /// „/lumi <Text>“ im Hermes-Chat: einmal Lumi, mit dem bisherigen Verlauf des Chats; der Chat bleibt ein Hermes-Chat.
+  private func lumiNote(_ text: String) -> String? {
+    HermesChatRules.lumiText(text) != nil && isHermesChat(chatRuntime.activeThread) ? HermesChatRules.lumiNote : nil
   }
 
   /// Ein Nutzer-Turn. `systemNote` geht nur in den Systemprompt, nicht in den Verlauf.

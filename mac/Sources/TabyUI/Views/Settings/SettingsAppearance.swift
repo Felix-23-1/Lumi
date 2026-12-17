@@ -34,12 +34,51 @@ extension SettingsView {
         form.lightLight = v
         applyAppearance()
       }
-      Text("Lumi leuchtet als Saum an der Notch und als Schein im offenen Fenster. Fehler bleiben immer in der Warnfarbe.")
+      lightTuningControls
+      Text("Lumi leuchtet als Saum an der Notch und als Schein im offenen Fenster. „Größe“ und „Helligkeit“ gelten für beide Designs, nur die Farbe ist je Design. „Hinweise und Fehler“ stellt Zuhören, „hat etwas“ und Fehler getrennt ein; Fehler bleiben immer in der Warnfarbe.")
         .font(.system(size: 11)).foregroundStyle(Theme.tertiary)
         .fixedSize(horizontal: false, vertical: true)
     }
     .tabyCard()
   }
+
+  /// Größe, Helligkeit, Hinweise und Fehler, Ruhe-Schalter, Zurücksetzen und Live-Vorschau.
+  private var lightTuningControls: some View {
+    let t = LumiLightTuning(settings: form)
+    return VStack(alignment: .leading, spacing: 10) {
+      HStack(alignment: .top, spacing: 12) {
+        VStack(alignment: .leading, spacing: 8) {
+          LumiLightSlider(title: "Größe", step: form.lightSize, words: LumiLightTuning.sizeWords) { v in
+            form.lightSize = v; saveLight()
+          }
+          LumiLightSlider(title: "Helligkeit", step: form.lightBrightness, words: LumiLightTuning.brightnessWords) { v in
+            form.lightBrightness = v; saveLight()
+          }
+          LumiLightSlider(title: "Hinweise und Fehler", step: form.lightAlertBrightness,
+                          words: LumiLightTuning.brightnessWords) { v in
+            form.lightAlertBrightness = v; saveLight()
+          }
+        }
+        LumiLightPreview(tuning: t, color: LumiLightColor.color(settings: form, dark: Theme.palette.dark))
+      }
+      PillToggle(title: "In Ruhe leise leuchten", isOn: Binding(get: { form.lightRest }, set: { v in
+        form.lightRest = v; saveLight()
+      }), info: "Aus: In Ruhe zeigt die geschlossene Notch keinen Saum. An: Der Saum bleibt auch in Ruhe leise sichtbar und folgt „Helligkeit“.")
+      HStack {
+        Spacer(minLength: 0)
+        Button("Zurücksetzen") {
+          LumiLightTuning.reset(&form); saveLight()
+        }
+        .buttonStyle(RuhigLinkStyle(muted: true))
+        .disabled(t.isStandard)
+        .opacity(t.isStandard ? 0.4 : 1)
+        .help("Alle Regler normal, Ruhe aus; die Farben bleiben")
+      }
+    }
+  }
+
+  /// Regler und Schalter speichern wie die Farbwahl; die Insel baut sich danach neu auf (verzögert, nicht mitten im Ziehen).
+  private func saveLight() { SettingsPage.requested = page }
 
   /// Sofort speichern; die Insel baut sich im neuen Thema neu auf und öffnet wieder diese Seite.
   private func applyAppearance() {
@@ -198,6 +237,86 @@ struct LumiLightPicker: View {
         .frame(width: 54, height: 12)
     }
     .frame(width: 96, height: 30)
+    .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+    .accessibilityHidden(true)
+  }
+}
+
+/// Regler mit fünf Stufen; Wert als Wort und Zahl daneben („normal · 3 von 5“), auch für VoiceOver.
+struct LumiLightSlider: View {
+  let title: String
+  let step: Int
+  let words: [String]
+  let set: (Int) -> Void
+  @Environment(\.tabySnapshot) private var snapshot
+
+  var body: some View {
+    let s = LumiLightTuning.clamp(step)
+    VStack(alignment: .leading, spacing: 2) {
+      HStack(alignment: .firstTextBaseline, spacing: 8) {
+        Text(title).font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.text)
+        Spacer(minLength: 8)
+        Text(LumiLightTuning.valueText(words[s - 1], s))
+          .font(.system(size: 12).monospacedDigit()).foregroundStyle(Theme.secondary)
+      }
+      if snapshot {
+        // Native Regler zeichnet ImageRenderer nicht; Ersatz nur für Bilder.
+        GeometryReader { g in
+          ZStack(alignment: .leading) {
+            Capsule().fill(Theme.surface3).frame(height: 4)
+            Capsule().fill(Theme.accent).frame(width: g.size.width * CGFloat(s - 1) / 4, height: 4)
+            Circle().fill(.white).frame(width: 16, height: 16)
+              .offset(x: (g.size.width - 16) * CGFloat(s - 1) / 4)
+          }
+          .frame(maxHeight: .infinity)
+        }
+        .frame(height: 24)
+      } else {
+        Slider(value: Binding(get: { Double(s) }, set: { set(LumiLightTuning.clamp(Int($0.rounded()))) }), in: 1...5, step: 1)
+          .tint(Theme.accent)
+          .accessibilityLabel(title)
+          .accessibilityValue("\(s) von 5, \(words[s - 1])")
+      }
+      HStack {
+        Text(words[0]); Spacer(); Text(words[4])
+      }
+      .font(.system(size: 10.5)).foregroundStyle(Theme.tertiary)
+    }
+  }
+}
+
+/// Live-Vorschau: oben die geschlossene Mini-Notch mit Saum, darunter ein Mini-Fenster mit Lampenschein.
+struct LumiLightPreview: View {
+  let tuning: LumiLightTuning
+  let color: Color
+
+  var body: some View {
+    let dark = Theme.palette.dark
+    let notch = UnevenRoundedRectangle(bottomLeadingRadius: 6, bottomTrailingRadius: 6)
+    let z = tuning.sizeFactor
+    // Vorschau zeigt den aktiven Zustand (Ruhe-Schalter wirkt nur an der echten Notch).
+    let state = LumiLightState.done
+    ZStack(alignment: .top) {
+      RoundedRectangle(cornerRadius: 8, style: .continuous)
+        .fill(dark ? Color(shellHex: 0x12141D) : Color(shellHex: 0xECEFF5))
+      notch.fill(Color.black)
+        .shadow(color: color.opacity(tuning.opacity(0.42, state)), radius: 7 * z, y: 4)
+        .shadow(color: color.opacity(tuning.opacity(0.55, state)), radius: 2 * z, y: 1)
+        .frame(width: 54, height: 12)
+      ZStack(alignment: .top) {
+        RoundedRectangle(cornerRadius: 6, style: .continuous).fill(dark ? Color(shellHex: 0x050506) : Color(shellHex: 0xFBFBFC))
+        Rectangle()
+          .fill(EllipticalGradient(colors: [color.opacity(tuning.lampOpacity(state, dark: dark)), color.opacity(0)],
+                                   center: .top, startRadiusFraction: 0, endRadiusFraction: 0.5))
+          .frame(width: 70 * z, height: 36 * z)
+        UnevenRoundedRectangle(bottomLeadingRadius: 4, bottomTrailingRadius: 4).fill(Color.black)
+          .frame(width: 36, height: 7)
+      }
+      .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+      .frame(width: 84, height: 40)
+      .padding(.top, 26)
+    }
+    .frame(width: 104, height: 70)
     .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
     .accessibilityHidden(true)
   }

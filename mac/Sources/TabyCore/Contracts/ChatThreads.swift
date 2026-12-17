@@ -42,8 +42,14 @@ public struct ChatDeleteReport: Equatable, Sendable {
   /// Ablaufdatum der ältesten automatischen Sicherung, die den Chat noch enthält (Sicherungen werden NICHT umgeschrieben).
   public var backupsExpireAt: String?
   public var cancelledTurn: Bool
-  public init(messages: Int = 0, vaultSections: Int = 0, backupsExpireAt: String? = nil, cancelledTurn: Bool = false) {
+  /// Alte Gesprächs-Zusammenfassungen im Vault ohne Chat-Marke: lassen sich keinem Chat zuordnen und bleiben liegen (der Dialog sagt das).
+  public var unmarkedSummaryFiles: Int
+  /// Der Vault-Teil ging nicht (Notaus, Ordner unsicher/nicht erreichbar); die Datenbank ist trotzdem bereinigt.
+  public var vaultProblem: String?
+  public init(messages: Int = 0, vaultSections: Int = 0, backupsExpireAt: String? = nil, cancelledTurn: Bool = false,
+              unmarkedSummaryFiles: Int = 0, vaultProblem: String? = nil) {
     self.messages = messages; self.vaultSections = vaultSections; self.backupsExpireAt = backupsExpireAt; self.cancelledTurn = cancelledTurn
+    self.unmarkedSummaryFiles = unmarkedSummaryFiles; self.vaultProblem = vaultProblem
   }
 }
 

@@ -67,6 +67,11 @@ enum VaultMemoryLogic {
   }
 
   /// Titel für die Zeile: der Titel des Eintrags, sonst der Dateiname ohne Endung.
+  /// Rückfrage vor dem Löschen: Name und Pfad, immer nur Papierkorb.
+  static let deleteQuestion = "In den Papierkorb legen?"
+  static let deleteHint = "Du findest die Notiz dort wieder."
+  static func deleteTarget(_ e: VaultEntry) -> String { "„\(title(e))“ · \(e.path)" }
+
   static func title(_ e: VaultEntry) -> String {
     let t = e.title.trimmingCharacters(in: .whitespacesAndNewlines)
     if !t.isEmpty { return t }

@@ -56,7 +56,7 @@ Neue Aufgabe in die Eingabekapsel tippen, optional mit Fälligkeit. Offene Aufga
 Siehe auch: Aufgaben anlegen und ordnen
 
 Reiter Notizen
-Notizen anlegen (Titel, der Inhalt klappt auf), als Karten durchblättern und aufklappen. Checkboxen im Text („- [ ]“) lassen sich anklicken, „Bearbeiten“ wechselt in den Editor. Ist ein Obsidian-Ordner verbunden, zeigt der Reiter auch dessen Notizen (nur lesen). Im eigenen Fenster füllt der Editor die ganze Fläche.
+Notizen anlegen (Titel, der Inhalt klappt auf), als Karten durchblättern und aufklappen. Checkboxen im Text („- [ ]“) lassen sich anklicken, „Bearbeiten“ wechselt in den Editor. Ist ein Obsidian-Ordner verbunden, zeigt der Reiter auch dessen Notizen (lesen und anhängen). „Löschen“ steht an jeder Obsidian-Notiz und im Reiter Gedächtnis: erst die Rückfrage mit Name und Pfad („In den Papierkorb legen?“), dann liegt die Datei im Papierkorb, nie endgültig gelöscht, und „Rückgängig“ holt sie zurück. Das gilt nur für sichtbare Markdown-Dateien: im Lumi-Ordner, im Notizen-Ordner und darunter, bei leerem Notizen-Ordner im ganzen Vault; nie in versteckten Ordnern (.obsidian), nie über Verknüpfungen, nie Ordner. Lumi löscht das nur auf deinen Klick, nie über den Chat; beim Notaus bleibt alles liegen. Der Schritt steht im Protokoll. Im eigenen Fenster füllt der Editor die ganze Fläche.
 Siehe auch: Schreiben, Obsidian
 
 Reiter Kalender
@@ -577,7 +577,7 @@ Microsoft einrichten
 Für Outlook-Kalender und Teams legst du einmal in portal.azure.com eine App-Registrierung „Lumi“ an (öffentlicher Client, Umleitung http://localhost, öffentliche Clientflows erlauben) und trägst die Client-ID ein. Dann „Anmelden“: Lumi zeigt einen Code und öffnet die Anmeldeseite von Microsoft. Im Firmenkonto muss deine IT Lumi einmal freigeben; mit einem privaten Konto geht nur der Kalender, kein Teams. „Trennen“ meldet dich wieder ab.
 
 Obsidian einrichten
-Verbinde deinen Obsidian-Ordner (Vault), dann kann Lumi in deinen Notizen suchen und auf Wunsch Notizen ablegen. Der „Lumi-Gedächtnis-Ordner“ (Standard „Lumi“) ist der Unterordner, in den nur Lumi schreibt: Erinnerungen, Skills, Gespräche; Ordner außerhalb des Vaults und Verknüpfungen nach außen werden abgelehnt. Der „Notizen-Ordner“ bestimmt, welchen Teil des Vaults der Reiter Notizen zeigt (leer = alles, nur lesen). „Lumi darf Notizen ohne Nachfrage ablegen“ gilt nur für den Lumi-Ordner; aus fragt Lumi vor „Neue Notiz“ und „Anhängen“. Nur diese beiden Ordner können an dein Cloud-Modell gehen, der Rest des Vaults verlässt den Mac nicht. „Trennen“ vergisst nur den Pfad, deine Notizen bleiben unverändert.
+Verbinde deinen Obsidian-Ordner (Vault), dann kann Lumi in deinen Notizen suchen und auf Wunsch Notizen ablegen. Der „Lumi-Gedächtnis-Ordner“ (Standard „Lumi“) ist der Unterordner, in den nur Lumi schreibt: Erinnerungen, Skills, Gespräche; Ordner außerhalb des Vaults und Verknüpfungen nach außen werden abgelehnt. Der „Notizen-Ordner“ bestimmt, welchen Teil des Vaults der Reiter Notizen zeigt (leer = alles; löschen kannst du dort nur per Klick, siehe Reiter Notizen). „Lumi darf Notizen ohne Nachfrage ablegen“ gilt nur für den Lumi-Ordner; aus fragt Lumi vor „Neue Notiz“ und „Anhängen“. Nur diese beiden Ordner können an dein Cloud-Modell gehen, der Rest des Vaults verlässt den Mac nicht. „Trennen“ vergisst nur den Pfad, deine Notizen bleiben unverändert.
 Siehe auch: Obsidian
 
 Netzlaufwerke verbinden

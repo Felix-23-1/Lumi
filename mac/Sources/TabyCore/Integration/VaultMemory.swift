@@ -164,26 +164,75 @@ enum VaultMemory {
     return Change(rel: rel, abs: url.path, title: title, previous: old)
   }
 
+  /// Vault-relative Ordner, in denen der Nutzer per Klick Notizen löschen und zurückholen darf (leer = ganzer Vault).
+  static func userBases(lumi: String, notes: String?, whole: Bool) -> [String] {
+    whole ? [""] : [lumi] + (notes.map { [$0] } ?? [])
+  }
+
+  static func inBases(_ rel: String, _ bases: [String]) -> Bool { bases.contains { $0.isEmpty || rel.hasPrefix($0 + "/") } }
+
+  /// Echter Pfad einer vorhandenen, sichtbaren .md-Datei unter `bases`; kein Symlink auf dem Weg, kein Ordner.
+  static func userNote(root: String, bases: [String], path: String) throws -> (url: URL, rel: String) {
+    let refused = Failure(code: "INVALID_ARGS", message: "Diese Notiz darf Lumi nicht löschen.")
+    guard VaultListing.isPlainRelative(path), path.lowercased().hasSuffix(".md"), inBases(path, bases) else { throw refused }
+    var url = URL(fileURLWithPath: MarkdownVault.normalizedRoot(root), isDirectory: true).resolvingSymlinksInPath()
+    let parts = path.split(separator: "/").map(String.init)
+    for (i, part) in parts.enumerated() {
+      url.appendPathComponent(part)
+      guard let type = (try? FileManager.default.attributesOfItem(atPath: url.path))?[.type] as? FileAttributeType else {
+        throw Failure(code: "NOT_FOUND", message: "Keine Markdown-Datei unter diesem Pfad.")
+      }
+      guard type == (i == parts.count - 1 ? .typeRegular : .typeDirectory) else { throw refused }
+    }
+    return (url, path)
+  }
+
+  /// Löschen auf Klick des Nutzers (nie über ein Modell-Werkzeug): eine .md-Datei unter `bases` in den Papierkorb.
+  static func trashNote(root: String, bases: [String], path: String) throws -> Change {
+    let (url, rel) = try userNote(root: root, bases: bases, path: path)
+    // Rückgängig legt den Inhalt neu an; zu große Dateien gehen nicht (ein leerer Vorher-Stand hieße „entfernen“).
+    let size = (try? FileManager.default.attributesOfItem(atPath: url.path))?[.size] as? Int ?? 0
+    guard size <= maxUndoBytes, let old = try? Data(contentsOf: url) else {
+      throw Failure(code: "TOO_LARGE", message: "Die Notiz ist zu groß für „Rückgängig“. Lösche sie im Finder.")
+    }
+    let title = VaultListing.headline(url).title
+    do { try FileManager.default.trashItem(at: url, resultingItemURL: nil) }
+    catch { throw Failure(code: "ERROR", message: "Die Datei konnte nicht in den Papierkorb gelegt werden.") }
+    return Change(rel: rel, abs: url.path, title: title, previous: old)
+  }
+
+  static let maxUndoBytes = 5 * 1024 * 1024
+
   /// Rückgängig: Datei entfernen (`previous` nil), alten Inhalt wiederherstellen oder eine gelöschte Datei neu anlegen
-  /// (`overwrite` false: nur, wenn dort noch nichts liegt). Nur innerhalb des Lumi-Ordners.
-  static func restore(root: String, lumi: String, abs: String, previous: Data?, overwrite: Bool) throws {
-    guard let dir = lumiDirectory(root: root, folder: lumi), abs.hasPrefix(dir.path + "/"),
-          VaultListing.isPlainRelative(String(abs.dropFirst(dir.path.count + 1))) else { throw UndoFailure.failed }
-    let url = URL(fileURLWithPath: abs)
-    // Der Elternordner darf (nach Symlinks) nicht aus dem Lumi-Ordner führen, sonst träfe Schreiben/Löschen eine Datei außerhalb.
-    let parent = url.deletingLastPathComponent().resolvingSymlinksInPath().path
-    guard parent == dir.path || parent.hasPrefix(dir.path + "/") else { throw UndoFailure.failed }
+  /// (`overwrite` false: nur, wenn dort noch nichts liegt). Nur sichtbare .md-Dateien unter `bases`, nie über einen Symlink.
+  static func restore(root: String, bases: [String], abs: String, previous: Data?, overwrite: Bool) throws {
+    let rootReal = URL(fileURLWithPath: MarkdownVault.normalizedRoot(root), isDirectory: true).resolvingSymlinksInPath().path
+    guard abs.hasPrefix(rootReal + "/") else { throw UndoFailure.failed }
+    let rel = String(abs.dropFirst(rootReal.count + 1))
+    guard VaultListing.isPlainRelative(rel), rel.lowercased().hasSuffix(".md"), inBases(rel, bases) else { throw UndoFailure.failed }
     let fm = FileManager.default
-    let type = (try? fm.attributesOfItem(atPath: abs))?[.type] as? FileAttributeType
-    guard type == nil || type == .typeRegular else { throw UndoFailure.failed }
+    // Vorhandene Teile des Wegs dürfen keine Symlinks sein, sonst träfe Schreiben/Löschen eine Datei außerhalb.
+    var cur = URL(fileURLWithPath: rootReal, isDirectory: true)
+    let parts = rel.split(separator: "/").map(String.init)
+    var type: FileAttributeType?
+    for (i, part) in parts.enumerated() {
+      cur.appendPathComponent(part)
+      type = (try? fm.attributesOfItem(atPath: cur.path))?[.type] as? FileAttributeType
+      if type == .typeSymbolicLink { throw UndoFailure.failed }
+      if type == nil { break }
+      if i < parts.count - 1, type != .typeDirectory { throw UndoFailure.failed }
+    }
+    let url = URL(fileURLWithPath: abs)
+    let exists = type != nil
+    guard !exists || type == .typeRegular else { throw UndoFailure.failed }
     guard let previous else {
-      if type != nil { try fm.removeItem(at: url) }
+      if exists { try fm.removeItem(at: url) }
       return
     }
-    if type != nil, !overwrite { throw UndoFailure.failed }
+    if exists, !overwrite { throw UndoFailure.failed }
     try fm.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
     try previous.write(to: url, options: .atomic)
-    guard url.resolvingSymlinksInPath().path.hasPrefix(dir.path + "/") else {
+    guard url.resolvingSymlinksInPath().path.hasPrefix(rootReal + "/") else {
       try? fm.removeItem(at: url)
       throw UndoFailure.failed
     }
@@ -354,35 +403,51 @@ extension CoreServices {
     return .ok(note.text)
   }
 
+  /// Löschen auf Klick (Reiter Gedächtnis und Obsidian): Lumi-Ordner und, je nach Notizen-Ordner, der Vault. Immer Papierkorb.
+  /// Kein Modell-Werkzeug erreicht diese Funktion (`memory_forget` bleibt auf den Lumi-Ordner beschränkt).
   public func deleteMemoryEntry(path: String) async -> ToolResult<Empty> {
     let root = settings.markdownVaultPath
     guard !root.isEmpty else { return .failure(code: "NO_VAULT", error: Self.noVaultMessage) }
-    let lumi = lumiFolderName, now = clock.now(), vault = self.vault
-    let result: ToolResult<Empty>
+    do { try requireNotStopped() } catch { return .failure(code: "LOCKED", error: ToolRegistry.lockedMessage) }
+    let bases = userNoteBases, now = clock.now(), vault = self.vault
+    let result: ToolResult<VaultMemory.Change>
     do {
-      _ = try await Blocking.run { () throws -> VaultMemory.Change in
-        let c = try VaultMemory.trash(root: root, lumi: lumi, path: path, subfolders: [])
+      let c = try await Blocking.run { () throws -> VaultMemory.Change in
+        let c = try VaultMemory.trashNote(root: root, bases: bases, path: path)
         vault.rescan(root: root, now: now)
         return c
       }
-      result = .ok(Empty())
+      result = .ok(c)
     } catch let f as VaultMemory.Failure {
       result = .failure(code: f.code, error: f.message)
     } catch {
       result = .failure(code: "ERROR", error: "Löschen ist fehlgeschlagen.")
     }
-    if result.isOk { await syncVaultIndex(force: true) }
-    audit(actor: AuditActor.user, tool: "memory_forget", confirmed: true, ok: result.isOk)
+    var undoId: UUID?
+    if case .ok(let c) = result {
+      undoId = pushUndo(.vaultFile(abs: c.abs, previous: c.previous, overwrite: false), "Notiz in den Papierkorb gelegt: \(c.title)")
+      await syncVaultIndex(force: true)
+    }
+    let auditId = audit(actor: AuditActor.user, tool: "delete_vault_note", confirmed: true, ok: result.isOk)
+    if let undoId { timersUndo.activityLinks[auditId] = undoId }
     if result.isOk { changed() }
-    return result
+    switch result {
+    case .ok: return .ok(Empty())
+    case .failure(let code, let msg): return .failure(code: code, error: msg)
+    }
+  }
+
+  /// Ordner, in denen der Nutzer per Klick löschen darf: Lumi-Ordner, Notizen-Ordner oder (Notizen-Ordner leer) der ganze Vault.
+  var userNoteBases: [String] {
+    VaultMemory.userBases(lumi: lumiFolderName, notes: vaultNotesWriteFolder, whole: vaultWholeVaultWritable)
   }
 
   // MARK: Rückgängig
 
   func restoreVaultFile(abs: String, previous: Data?, overwrite: Bool) async throws {
-    let root = settings.markdownVaultPath, lumi = lumiFolderName, now = clock.now(), vault = self.vault
+    let root = settings.markdownVaultPath, bases = userNoteBases, now = clock.now(), vault = self.vault
     try await Blocking.run { () throws -> Void in
-      try VaultMemory.restore(root: root, lumi: lumi, abs: abs, previous: previous, overwrite: overwrite)
+      try VaultMemory.restore(root: root, bases: bases, abs: abs, previous: previous, overwrite: overwrite)
       vault.rescan(root: root, now: now)
     }
     await syncVaultIndex(force: true)

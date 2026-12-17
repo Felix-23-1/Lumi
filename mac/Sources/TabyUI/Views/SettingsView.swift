@@ -61,7 +61,7 @@ struct SettingsView: View {
   @State var mcpTestResults: [String: String] = [:]
   @State var copied: String?
   @State var voices: [VoiceInfo] = []
-  @State var page: SettingsPage = .model
+  @State var page: SettingsPage = .general
   /// Suche über alle Seiten (Titel, Stichworte, Beschreibung).
   @State var settingsQuery = ""
   @State var shortcutNames: [String] = []
@@ -119,7 +119,7 @@ struct SettingsView: View {
     if let hubPreview { _hermesInfo = State(initialValue: HermesInfo(found: hubPreview.found, connected: hubPreview.connected)) }
     _form = State(initialValue: settings)
     _addKind = State(initialValue: addKind)
-    _page = State(initialValue: page ?? (addKind != nil ? .connections : .model))
+    _page = State(initialValue: page ?? (addKind != nil ? .connections : .general))
     _shortcutNames = State(initialValue: shortcuts)
     _apps = State(initialValue: apps)
   }

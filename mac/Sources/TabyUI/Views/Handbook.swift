@@ -29,6 +29,11 @@ public struct HandbookChapter: Equatable, Identifiable, Sendable {
   public let title: String
   public let symbol: String
   public let sections: [HandbookSection]
+  /// Ein Satz unter dem Titel; nur bei den geteilten Kapiteln (Einstellungsseiten, Chat und Sprache).
+  public var subtitle: String? = nil
+  /// Kürzerer Name für die Seitenleiste, wenn der Titel dort zu lang oder mehrdeutig wäre.
+  public var navTitle: String? = nil
+  public var label: String { navTitle ?? title }
 }
 
 /// Ein Suchtreffer: Abschnitt mit Kapitel, Punktzahl und kurzem Ausschnitt.
@@ -41,8 +46,15 @@ public struct HandbookHit: Equatable, Sendable {
 }
 
 public enum HandbookContent {
-  public static let chapters: [HandbookChapter] =
+  /// Die Inhalte, wie sie in den HandbookContent+*.swift stehen (vor der Teilung und Gruppierung).
+  static let baseChapters: [HandbookChapter] =
     start + reiter + alltag + chat + mail + mehr + sicherheit + einstellungen + seiten + werkzeuge + drauflosreden + hilfe
+
+  /// Alle Kapitel in der Reihenfolge der Gruppen (Gliederung: HandbookStructure.swift).
+  public static let chapters: [HandbookChapter] = {
+    let pool = Dictionary(uniqueKeysWithValues: splitChapters(baseChapters).map { ($0.id, $0) })
+    return groups.flatMap { $0.chapterIds.compactMap { pool[$0] } }
+  }()
 
   /// Kleinschreibung ohne Akzente („Büro“ → „buro“), für Suche und Kennungen.
   public static func fold(_ s: String) -> String {
@@ -91,7 +103,7 @@ public enum HandbookContent {
     let ids = Set(search(query, in: all).map(\.section.id))
     return all.compactMap { c in
       let s = c.sections.filter { ids.contains($0.id) }
-      return s.isEmpty ? nil : HandbookChapter(id: c.id, title: c.title, symbol: c.symbol, sections: s)
+      return s.isEmpty ? nil : HandbookChapter(id: c.id, title: c.title, symbol: c.symbol, sections: s, subtitle: c.subtitle, navTitle: c.navTitle)
     }
   }
 
@@ -138,162 +150,11 @@ public enum HandbookContent {
     var out = "Lumi – Handbuch\n===============\n"
     for chapter in chapters {
       out += "\n\n\(chapter.title)\n" + String(repeating: "-", count: chapter.title.count) + "\n"
+      if let sub = chapter.subtitle { out += sub + "\n" }
       for s in chapter.sections {
         out += "\n\(s.heading)\n\(s.body)\n"
         let see = s.related.compactMap { locate($0)?.section.heading }
         if !see.isEmpty { out += "Siehe auch: " + see.joined(separator: ", ") + "\n" }
-      }
-    }
-    return out
-  }
-}
-
-public struct HandbookView: View {
-  @State private var query: String
-  @State private var selected = HandbookContent.chapters[0].id
-  @State private var target: String?
-  @Environment(\.tabySnapshot) private var snapshot
-
-  public init(initialQuery: String = "") { _query = State(initialValue: initialQuery) }
-
-  private var searching: Bool { !HandbookContent.words(query).isEmpty }
-  private var hits: [HandbookHit] { HandbookContent.search(query) }
-  private var toc: [HandbookChapter] { HandbookContent.chapters(matching: query) }
-  private var current: HandbookChapter? {
-    HandbookContent.chapters.first { $0.id == selected } ?? HandbookContent.chapters.first
-  }
-
-  private func open(_ sectionId: String) {
-    guard let found = HandbookContent.locate(sectionId) else { return }
-    query = ""
-    selected = found.chapter.id
-    target = sectionId
-  }
-
-  /// Snapshots: ImageRenderer zeichnet ScrollView nicht, also dort der Inhalt direkt.
-  @ViewBuilder private func scrolling<C: View>(@ViewBuilder _ content: () -> C) -> some View {
-    if snapshot { content() } else { ScrollView { content() } }
-  }
-
-  public var body: some View {
-    HStack(alignment: .top, spacing: 0) {
-      VStack(alignment: .leading, spacing: 8) {
-        RuhigField(placeholder: "Im Handbuch suchen…", text: $query, icon: "magnifyingglass", showsReturn: false) { EmptyView() }
-        scrolling { contents }
-      }
-      .frame(width: 210)
-      .padding(14)
-      Rectangle().fill(Theme.hairline).frame(width: 1)
-      ScrollViewReader { proxy in
-        scrolling {
-          VStack(alignment: .leading, spacing: 14) {
-            if searching { results } else if let c = current { chapter(c) }
-          }
-          .frame(maxWidth: .infinity, alignment: .topLeading)
-          .padding(22)
-        }
-        .onChange(of: target) { _, id in
-          guard let id else { return }
-          withAnimation(.easeOut(duration: 0.2)) { proxy.scrollTo(id, anchor: .top) }
-          target = nil
-        }
-      }
-    }
-  }
-
-  /// Inhaltsverzeichnis: Kapitel; beim gewählten (oder bei Suche: bei allen mit Treffern) die Abschnitte als Anker.
-  private var contents: some View {
-    VStack(alignment: .leading, spacing: 2) {
-      ForEach(toc) { c in
-        SidebarRow(title: c.title, symbol: c.symbol, selected: !searching && current?.id == c.id) {
-          query = ""; selected = c.id
-        }
-        if searching || current?.id == c.id {
-          ForEach(c.sections, id: \.id) { s in
-            Button { open(s.id) } label: {
-              Text(s.heading).font(.system(size: 12)).foregroundStyle(Theme.secondary).lineLimit(1)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.leading, 30).padding(.vertical, 2)
-            }
-            .buttonStyle(.plain)
-          }
-        }
-      }
-      if toc.isEmpty {
-        Text("Nichts gefunden.").font(.system(size: 12)).foregroundStyle(Theme.tertiary).padding(8)
-      }
-    }
-  }
-
-  private func chapter(_ c: HandbookChapter) -> some View {
-    VStack(alignment: .leading, spacing: 14) {
-      Text(c.title).font(.system(size: 20, weight: .semibold)).foregroundStyle(Theme.text)
-      ForEach(c.sections, id: \.id) { s in
-        VStack(alignment: .leading, spacing: 4) {
-          Text(s.heading).font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.text)
-          Text(s.body).font(.system(size: 13)).foregroundStyle(Theme.secondary).lineSpacing(3)
-            .fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
-          let see = s.related.compactMap { HandbookContent.locate($0)?.section }
-          if !see.isEmpty {
-            HStack(spacing: 2) {
-              Text("Siehe auch").font(.system(size: 12)).foregroundStyle(Theme.tertiary)
-              ForEach(see, id: \.id) { r in
-                Button(r.heading) { open(r.id) }.buttonStyle(RuhigLinkStyle())
-              }
-            }
-          }
-        }
-        .id(s.id)
-      }
-    }
-  }
-
-  private var results: some View {
-    VStack(alignment: .leading, spacing: 14) {
-      RuhigCap(text: "Treffer", count: hits.count)
-      if hits.isEmpty {
-        Text("Zu „\(query.trimmingCharacters(in: .whitespaces))“ steht nichts im Handbuch. Versuch ein anderes Wort oder schau hier:")
-          .font(.system(size: 13)).foregroundStyle(Theme.secondary).fixedSize(horizontal: false, vertical: true)
-        HStack(spacing: 2) {
-          ForEach(HandbookContent.suggestions(for: query), id: \.self) { h in
-            Button(h) { query = h }.buttonStyle(RuhigLinkStyle())
-          }
-        }
-      }
-      ForEach(hits, id: \.section.id) { hit in
-        Button { open(hit.section.id) } label: {
-          VStack(alignment: .leading, spacing: 3) {
-            Text(highlighted(hit.section.heading, size: 13, weight: .semibold, base: Theme.text))
-            Text(hit.chapterTitle).font(.system(size: 11)).foregroundStyle(Theme.tertiary)
-            Text(highlighted(hit.snippet, size: 12, weight: .regular, base: Theme.secondary))
-              .lineSpacing(2).fixedSize(horizontal: false, vertical: true)
-          }
-          .frame(maxWidth: .infinity, alignment: .leading)
-          .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-      }
-    }
-  }
-
-  /// Hebt die Suchwörter hervor (Textfarbe, fett) – nur Theme-Farben.
-  private func highlighted(_ text: String, size: CGFloat, weight: Font.Weight, base: Color) -> AttributedString {
-    var out = AttributedString(text)
-    out.foregroundColor = base
-    out.font = .system(size: size, weight: weight)
-    let chars = Array(text)
-    let folded = HandbookContent.fold(text)
-    guard Array(folded).count == chars.count else { return out }
-    for term in HandbookContent.words(query) {
-      var from = folded.startIndex
-      while let r = folded.range(of: term, range: from..<folded.endIndex) {
-        let lo = folded.distance(from: folded.startIndex, to: r.lowerBound)
-        let hi = folded.distance(from: folded.startIndex, to: r.upperBound)
-        let a = out.index(out.startIndex, offsetByCharacters: lo)
-        let b = out.index(out.startIndex, offsetByCharacters: hi)
-        out[a..<b].foregroundColor = Theme.text
-        out[a..<b].font = .system(size: size, weight: .bold)
-        from = r.upperBound
       }
     }
     return out

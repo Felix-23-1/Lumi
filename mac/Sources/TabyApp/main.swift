@@ -190,12 +190,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
       NSApp.activate(ignoringOtherApps: true)
       return
     }
-    let view = HandbookView().frame(width: 820, height: 600).lumiWindow(model)
+    let view = HandbookView(onOpenChat: { [weak self] in self?.island?.open(tab: .chat) }).frame(minWidth: 520, minHeight: 420).lumiWindow(model)
     let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 820, height: 600),
                           styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
     window.title = "Handbuch"
     window.isReleasedWhenClosed = false
-    window.minSize = NSSize(width: 640, height: 420)
+    window.minSize = NSSize(width: 520, height: 420)
     window.backgroundColor = NSColor(red: 0.05, green: 0.05, blue: 0.06, alpha: 1)
     window.contentView = NSHostingView(rootView: view)
     window.center()

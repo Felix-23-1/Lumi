@@ -91,6 +91,105 @@ enum HandbookChecks {
           try expect(!keywords.contains(k), "\(k) ist beschrieben, also keine Ausnahme")
         }
       },
+      CheckCase("Handbuch-Gliederung: jeder Abschnitt genau einmal erreichbar, keine Waise, keine Doppelten, Teilung verliert nichts") {
+        let base = HandbookContent.baseChapters.flatMap(\.sections).map(\.id)
+        let shown = HandbookContent.chapters.flatMap(\.sections).map(\.id)
+        try expectEqual(shown.count, base.count, "Abschnitts-Summe bleibt (vorher \(base.count))")
+        try expectEqual(Set(shown), Set(base), "dieselben Abschnitte")
+        try expectEqual(Set(shown).count, shown.count, "kein Abschnitt doppelt")
+        let grouped = HandbookContent.groups.flatMap(\.chapterIds)
+        try expectEqual(Set(grouped).count, grouped.count, "kein Kapitel in zwei Gruppen")
+        let pool = HandbookContent.splitChapters(HandbookContent.baseChapters).map(\.id)
+        try expectEqual(Set(grouped), Set(pool), "jedes Kapitel liegt in genau einer Gruppe, keine Gruppe zeigt auf Fehlendes")
+        try expectEqual(HandbookContent.chapters.count, pool.count, "alle Kapitel erreichbar")
+        try expectEqual(HandbookContent.groups.count, 6, "sechs Gruppen")
+        for g in HandbookContent.groups { try expect(!g.tagline.isEmpty && !g.symbol.isEmpty && !g.chapterIds.isEmpty, g.id) }
+        // Reihenfolge im Kapitel bleibt die der Inhalte.
+        for c in HandbookContent.baseChapters where c.id != "seiten" && c.id != "chat" {
+          let now = HandbookContent.chapters.first { $0.id == c.id }?.sections.map(\.id)
+          try expectEqual(now, c.sections.map(\.id), "Reihenfolge \(c.id)")
+        }
+      },
+      CheckCase("Handbuch-Gliederung: 15 Einstellungsseiten und 4 Chat-Themen mit Untertitel, Seite beginnt mit ihrem Seiten-Abschnitt") {
+        for p in SettingsPage.allCases {
+          let c = HandbookContent.chapters.first { $0.id == "seite-\(p.rawValue)" }
+          try expect(c != nil, "Kapitel für Seite \(p.rawValue)")
+          try expectEqual(c?.sections.first?.id, HandbookCoverage.pageSection(p), "erster Abschnitt \(p.rawValue)")
+          try expectEqual(c?.title, p.title)
+          try expect(!(c?.subtitle ?? "").isEmpty, "Untertitel \(p.rawValue)")
+        }
+        let chat = HandbookContent.chapters.filter { $0.id.hasPrefix("chat-") && $0.id != "chat-werkzeuge" }
+        try expectEqual(chat.map(\.sections.count), [4, 3, 7, 7], "Chat-Themen")
+        try expect(chat.allSatisfy { !($0.subtitle ?? "").isEmpty }, "Untertitel Chat")
+        try expectEqual(HandbookContent.chapters.first { $0.id == "einstellungen" }?.label, "Überblick")
+      },
+      CheckCase("Handbuch: Schritte, Häufige Fragen und „Probier es aus“ zeigen nur auf vorhandene Abschnitte und Sätze") {
+        try expectEqual(HandbookContent.steps.count, 4)
+        try expectEqual(HandbookContent.faq.count, 8)
+        try expectEqual(Set(HandbookContent.faq.map(\.question)).count, 8, "Fragen eindeutig")
+        try expectEqual(HandbookContent.faq.filter(\.suggested).count, 3)
+        for id in HandbookContent.steps.map(\.sectionId) + HandbookContent.faq.map(\.sectionId) {
+          try expect(HandbookContent.locate(id) != nil, "Ziel fehlt: \(id)")
+        }
+        for q in HandbookContent.faq { try expect(!(HandbookContent.locate(q.sectionId)?.section.body ?? "").isEmpty, q.question) }
+        try expect(HandbookContent.locate(HandbookContent.troubleshootingChapterId) == nil, "Kennung ist ein Kapitel, kein Abschnitt")
+        try expect(HandbookContent.chapters.contains { $0.id == HandbookContent.troubleshootingChapterId }, "Wenn etwas hakt")
+        for t in HandbookContent.tries {
+          let body = HandbookContent.locate(t.sectionId)?.section.body ?? ""
+          try expect(body.contains("„\(t.sentence)“") || body.contains(t.sentence), "Satz nicht im Abschnitt \(t.sectionId)")
+        }
+        let first = HandbookContent.firstSentence("Fahr mit der Maus an die Notch: Lumi zeigt kurz, was ansteht. Ein Klick öffnet ihn.")
+        try expectEqual(first, "Fahr mit der Maus an die Notch: Lumi zeigt kurz, was ansteht.")
+        try expect(HandbookContent.firstSentence(String(repeating: "wort ", count: 60)).hasSuffix("…"), "langer Satz gekürzt")
+      },
+      CheckCase("Handbuch: Tastenkürzel-Seite stimmt mit den Abschnitten und den Einstellungsfeldern überein") {
+        let keywords = Set(HandbookCoverage.sections.flatMap(\.keywords))
+        let defaults = Dictionary(uniqueKeysWithValues: Mirror(reflecting: TabySettings.defaults).children.compactMap { c in
+          (c.value as? String).flatMap { v in c.label.map { ($0, v) } }
+        })
+        for r in HandbookContent.shortcuts {
+          let body = HandbookContent.locate(r.sectionId)?.section.body ?? ""
+          try expect(body.contains(r.evidence), "„\(r.evidence)“ steht nicht im Abschnitt \(r.sectionId)")
+          try expect(!r.keys.isEmpty, r.action)
+          if let f = r.field {
+            try expect(keywords.contains(f), "Feld \(f) ist im Handbuch nicht beschrieben")
+            try expectEqual(defaults[f]?.replacingOccurrences(of: "Space", with: "Leertaste"), r.evidence, "Vorgabe von \(f)")
+          }
+        }
+        // Jede im Handbuch genannte Control+Option-Kombination steht auch in der Tabelle.
+        let known = Set(HandbookContent.shortcuts.map(\.evidence))
+        for s in HandbookCoverage.sections {
+          let re = try NSRegularExpression(pattern: "Control\\+Option\\+[A-Za-z]+")
+          for m in re.matches(in: s.body, range: NSRange(s.body.startIndex..., in: s.body)) {
+            let combo = (s.body as NSString).substring(with: m.range)
+            try expect(known.contains(combo), "\(combo) (\(s.id)) fehlt auf der Tastenkürzel-Seite")
+          }
+        }
+        // Jedes änderbare globale Kürzel der Einstellungen mit Vorgabe, das das Handbuch nennt, ist in der Tabelle.
+        let fields = Set(HandbookContent.shortcuts.compactMap(\.field))
+        for f in ["globalShortcut", "quickCaptureShortcut", "captureSelectionShortcut", "captureContextShortcut", "rambleHoldShortcut",
+                  "voiceInputShortcut", "voiceChatShortcut", "explainShortcut", "circleShortcut"] {
+          try expect(fields.contains(f), "\(f) fehlt in der Tabelle")
+        }
+        try expectEqual(Set(HandbookContent.shortcuts.map(\.action)).count, HandbookContent.shortcuts.count, "Zeilen eindeutig")
+      },
+      CheckCase("Handbuch-Suche: jede Stichwort-Liste findet ihren Abschnitt, Treffer-Gruppen halten die Reihenfolge") {
+        var checked = 0
+        for s in HandbookCoverage.sections {
+          for k in s.keywords {
+            let found = HandbookContent.search(k).map(\.section.id)
+            try expect(found.contains(s.id), "Stichwort „\(k)“ findet \(s.id) nicht")
+            checked += 1
+          }
+        }
+        try expect(checked > 300, "Stichwörter geprüft: \(checked)")
+        let hits = HandbookContent.search("Stimme")
+        let groups = HandbookContent.grouped(hits)
+        try expectEqual(groups.flatMap(\.hits).count, hits.count, "nichts geht in der Gruppierung verloren")
+        try expectEqual(Set(groups.map(\.chapterId)).count, groups.count, "ein Block je Kapitel")
+        try expect(groups.count > 1, "mehrere Kapitel")
+        try expectEqual(groups.first?.hits.first?.section.id, hits.first?.section.id, "bester Treffer zuerst")
+      },
       CheckCase("Handbuch: docs/HANDBUCH.txt stimmt mit dem Handbuch der App überein (neu erzeugen: TabyChecks --write-handbook docs/HANDBUCH.txt)") {
         guard let file = try? String(contentsOfFile: "docs/HANDBUCH.txt", encoding: .utf8) else {
           print("  (Handbuch-Datei übersprungen: nicht im Arbeitsordner)")
@@ -102,16 +201,23 @@ enum HandbookChecks {
   }
 
   @MainActor static var snapshots: [SnapshotSpec] {
-    [
-      SnapshotSpec("view-handbook", size: CGSize(width: 820, height: 600)) {
-        AnyView(HandbookView().environment(\.tabySnapshot, true).background(Color(red: 0.05, green: 0.05, blue: 0.06)))
-      },
-      SnapshotSpec("view-handbook-search", size: CGSize(width: 820, height: 600)) {
-        AnyView(HandbookView(initialQuery: "notch tastenkürzel").environment(\.tabySnapshot, true).background(Color(red: 0.05, green: 0.05, blue: 0.06)))
-      },
-      SnapshotSpec("view-handbook-empty", size: CGSize(width: 820, height: 300)) {
-        AnyView(HandbookView(initialQuery: "Diktieren qwertz").environment(\.tabySnapshot, true).background(Color(red: 0.05, green: 0.05, blue: 0.06)))
-      },
+    func spec(_ name: String, _ w: CGFloat, _ h: CGFloat, _ view: @autoclosure @escaping @MainActor () -> HandbookView) -> SnapshotSpec {
+      SnapshotSpec(name, size: CGSize(width: w, height: h)) {
+        AnyView(view().environment(\.tabySnapshot, true).background(Color(red: 0.05, green: 0.05, blue: 0.06)))
+      }
+    }
+    return [
+      spec("view-handbuch-1-start", 820, 640, HandbookView(lastRead: "chat-mehrere")),
+      spec("view-handbuch-2-thema", 820, 640, HandbookView(initialPage: .chapter("chat-mehrere"))),
+      spec("view-handbuch-2b-alle-aufgeklappt", 820, 1300, HandbookView(initialPage: .chapter("chat-mehrere"), expandAll: true)),
+      spec("view-handbuch-3-probier-es-aus", 820, 560, HandbookView(initialPage: .chapter("chat-schreiben"))),
+      spec("view-handbuch-4-suche", 820, 780, HandbookView(initialQuery: "Stimme")),
+      spec("view-handbuch-5-leer", 820, 600, HandbookView(initialQuery: "bluetooth")),
+      spec("view-handbuch-6-fragen", 820, 640, HandbookView(initialPage: .faq)),
+      spec("view-handbuch-7-kuerzel", 820, 860, HandbookView(initialPage: .shortcuts)),
+      spec("view-handbuch-8-einstellungsseite", 820, 700, HandbookView(initialPage: .chapter("seite-shortcuts"))),
+      spec("view-handbuch-9a-schmal", 520, 640, HandbookView(initialPage: .chapter("chat-mehrere"), compact: true)),
+      spec("view-handbuch-9b-schmal-themen", 520, 640, HandbookView(initialPage: .chapter("chat-mehrere"), compact: true, themesOpen: true)),
     ]
   }
 }

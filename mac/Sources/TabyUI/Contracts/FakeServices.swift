@@ -176,6 +176,10 @@ public final class FakeServices: TabyServices {
     if let v = patch.insetCard { s.insetCard = v }
     if let v = patch.lightDark { s.lightDark = v }
     if let v = patch.lightLight { s.lightLight = v }
+    if let v = patch.lightRest { s.lightRest = v }
+    if let v = patch.lightSize { s.lightSize = v }
+    if let v = patch.lightBrightness { s.lightBrightness = v }
+    if let v = patch.lightAlertBrightness { s.lightAlertBrightness = v }
     if let v = patch.autoSplit { s.autoSplit = v }
     if let v = patch.tabPairs { s.tabPairs = v }
     if let v = patch.meetingNotes { s.meetingNotes = v }

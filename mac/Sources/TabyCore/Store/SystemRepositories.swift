@@ -577,6 +577,10 @@ public final class SettingsRepository: @unchecked Sendable {
     if let v = s["insetCard"]?.boolValue { out.insetCard = v }
     if let v = s["lightDark"]?.stringValue { out.lightDark = v }
     if let v = s["lightLight"]?.stringValue { out.lightLight = v }
+    if let v = s["lightRest"]?.boolValue { out.lightRest = v }
+    for (k, set) in [("lightSize", \TabySettings.lightSize), ("lightBrightness", \TabySettings.lightBrightness), ("lightAlertBrightness", \TabySettings.lightAlertBrightness)] {
+      if let v = s[k]?.numberValue { out[keyPath: set] = min(5, max(1, Int(v))) }
+    }
     if let v = s["explainShortcut"]?.stringValue { out.explainShortcut = v }
     if let v = s["circleShortcut"]?.stringValue { out.circleShortcut = v }
     if let v = s["notionStatusMap"]?.stringValue, let d = v.data(using: .utf8),
@@ -738,6 +742,10 @@ public final class SettingsRepository: @unchecked Sendable {
     if let v = patch.insetCard { pairs.append(("insetCard", .bool(v))) }
     if let v = patch.lightDark { pairs.append(("lightDark", .string(v))) }
     if let v = patch.lightLight { pairs.append(("lightLight", .string(v))) }
+    if let v = patch.lightRest { pairs.append(("lightRest", .bool(v))) }
+    if let v = patch.lightSize { pairs.append(("lightSize", .number(Double(min(5, max(1, v)))))) }
+    if let v = patch.lightBrightness { pairs.append(("lightBrightness", .number(Double(min(5, max(1, v)))))) }
+    if let v = patch.lightAlertBrightness { pairs.append(("lightAlertBrightness", .number(Double(min(5, max(1, v)))))) }
     if let v = patch.explainShortcut { pairs.append(("explainShortcut", .string(v))) }
     if let v = patch.circleShortcut { pairs.append(("circleShortcut", .string(v))) }
     if let v = patch.notionStatusMap, let d = try? JSONEncoder().encode(NotionStatusRules.cleaned(v)),

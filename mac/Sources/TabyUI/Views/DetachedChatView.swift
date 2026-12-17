@@ -27,7 +27,7 @@ public struct DetachedChatView: View {
         .background(Theme.surface1)
       Rectangle().fill(Theme.hairline).frame(width: 1)
       VStack(spacing: 0) {
-        StopBar(center: model.stop)
+        StopBar(center: model.stop, chats: state.chatThreads)
         ChatView(state: state, controller: chat)
       }
         .frame(maxWidth: 720, maxHeight: .infinity, alignment: .top)

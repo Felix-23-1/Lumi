@@ -114,7 +114,14 @@ struct ChatFolderPalette: View {
   @ObservedObject var ui: ChatSaveUI
   let title: String
   let defaultFolder: String
+  /// Überschrift statt „Wohin mit …?“ (Einstellungen) und Beschriftung des Knopfs.
+  var heading: String?
+  var applyTitle = "Hier ablegen"
+  var hint = "Lumi schreibt nur in diese Ordner deines Vaults. Außerhalb nie."
+  /// „Alles anhalten“ ist aktiv: neue Ordner entstehen dann nicht (der Kern lehnt es ebenfalls ab).
+  var locked = false
   let onApply: () -> Void
+  var onCreate: () -> Void = {}
   @Environment(\.tabySnapshot) private var snapshot
 
   private func group(_ scope: VaultScope) -> [VaultFolderChoice] { ui.choices.filter { $0.group == scope } }
@@ -122,9 +129,9 @@ struct ChatFolderPalette: View {
   var body: some View {
     VStack(spacing: 0) {
       VStack(alignment: .leading, spacing: 4) {
-        Text("Wohin mit \(title)?").font(.system(size: 14, weight: .semibold)).foregroundStyle(Theme.text)
+        Text(heading ?? "Wohin mit \(title)?").font(.system(size: 14, weight: .semibold)).foregroundStyle(Theme.text)
           .fixedSize(horizontal: false, vertical: true)
-        Text("Lumi schreibt nur in diese Ordner deines Vaults. Außerhalb nie.").font(.system(size: 12)).foregroundStyle(Theme.tertiary)
+        Text(hint).font(.system(size: 12)).foregroundStyle(Theme.tertiary)
       }
       .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 20).padding(.top, 18).padding(.bottom, 8)
       let list = VStack(alignment: .leading, spacing: 2) {
@@ -133,12 +140,14 @@ struct ChatFolderPalette: View {
       }
       .padding(.horizontal, 10).padding(.bottom, 8)
       if snapshot { list.frame(maxHeight: 250, alignment: .top).clipped() } else { ScrollView { list }.frame(maxHeight: 250) }
+      // „Neuer Ordner“ steht fest unter der Liste, damit es auch bei langer Liste nie weggescrollt ist.
+      newFolder.padding(.bottom, 8)
       Rectangle().fill(Theme.hairline).frame(height: 1)
       HStack(spacing: 8) {
-        Text("↑↓ wählen · ⏎ hier ablegen · Esc zurück").font(.system(size: 12)).foregroundStyle(Theme.tertiary).lineLimit(1)
+        Text(heading == nil ? "↑↓ wählen · ⏎ hier ablegen · Esc zurück" : "↑↓ wählen · Esc zurück").font(.system(size: 12)).foregroundStyle(Theme.tertiary).lineLimit(1)
         Spacer(minLength: 0)
         Button("Abbrechen") { ui.choosing = nil }.buttonStyle(PillButtonStyle(kind: .secondary)).keyboardShortcut(.cancelAction)
-        Button("Hier ablegen", action: onApply).buttonStyle(PillButtonStyle(kind: .primary)).disabled(ui.picked.isEmpty)
+        Button(applyTitle, action: onApply).buttonStyle(PillButtonStyle(kind: .primary)).disabled(ui.picked.isEmpty)
       }
       .padding(.horizontal, 14).frame(height: 52)
     }
@@ -149,6 +158,42 @@ struct ChatFolderPalette: View {
     .accessibilityElement(children: .contain)
     .accessibilityAddTraits(.isModal)
     .accessibilityLabel("Zielordner wählen")
+  }
+
+  /// „Neuer Ordner“: nur auf Klick, nur unter dem gewählten Ordner; der Name wird vom Kern bereinigt, „/“ und „..“ gehen nicht.
+  @ViewBuilder private var newFolder: some View {
+    let parent = ChatSaveLogic.shortFolder(ui.picked)
+    if ui.newFolderOpen {
+      VStack(alignment: .leading, spacing: 6) {
+        RuhigField(placeholder: "Name des neuen Ordners", text: $ui.newFolderName, icon: "folder.badge.plus", showsReturn: true, onSubmit: onCreate) { EmptyView() }
+        Text("Entsteht in „\(parent)“. Ohne „/“ und „..“.").font(.system(size: 12)).foregroundStyle(Theme.tertiary)
+        if let e = ui.folderError {
+          Text(e).font(.system(size: 12)).foregroundStyle(Theme.warn).fixedSize(horizontal: false, vertical: true)
+        }
+        HStack(spacing: 14) {
+          Button("Anlegen", action: onCreate).buttonStyle(RuhigLinkStyle())
+            .disabled(ui.newFolderName.trimmingCharacters(in: .whitespaces).isEmpty || ui.busy)
+          Button("Abbrechen") { ui.newFolderOpen = false; ui.folderError = nil }.buttonStyle(RuhigLinkStyle(muted: true))
+        }
+      }
+      .padding(.horizontal, 20).padding(.top, 8)
+    } else {
+      Button { ui.openNewFolder() } label: {
+        HStack(spacing: 10) {
+          Image(systemName: "plus").font(.system(size: 13)).frame(width: 16).foregroundStyle(Theme.accent)
+          Text("Neuer Ordner in „\(parent)“ …").font(.system(size: 13)).foregroundStyle(Theme.accent).lineLimit(1)
+          Spacer(minLength: 8)
+          if locked { Text("angehalten").font(.system(size: 12)).foregroundStyle(Theme.tertiary) }
+        }
+        .padding(.horizontal, 20).frame(height: 34)
+        .contentShape(Rectangle())
+      }
+      .buttonStyle(.plain)
+      .disabled(locked || ui.picked.isEmpty)
+      .opacity(locked ? 0.45 : 1)
+      .help(locked ? "Angehalten: Lumi legt nichts an" : "Legt unter dem gewählten Ordner einen neuen an")
+      .accessibilityLabel("Neuer Ordner in \(ui.picked)")
+    }
   }
 
   @ViewBuilder private func section(_ name: String, _ items: [VaultFolderChoice]) -> some View {
@@ -182,13 +227,20 @@ struct ChatFolderPalette: View {
 struct ChatConflictDialog: View {
   @ObservedObject var ui: ChatSaveUI
   let onConfirm: () -> Void
+  @Environment(\.tabyNow) private var nowEnv
 
   var body: some View {
     if let c = ui.conflict {
       let note: Bool = { if case .documentNote = c.kind { return true }; return false }()
       ChatDialog(title: c.title, confirmTitle: "Weiter", danger: false, footerNote: "Ohne deine Wahl wird nichts überschrieben",
                  onCancel: { ui.conflict = nil }, onConfirm: onConfirm) {
-        ChatDialogText(text: c.detail)
+        ChatDialogText(text: ChatSaveLogic.conflictDetail(existing: c.existing, newBytes: c.newBytes, fallback: c.detail, now: NowResolver.now(nowEnv)))
+        if let e = c.existing {
+          Button(c.showDiff ? "Unterschiede ausblenden" : "Unterschiede") { ui.conflict?.showDiff.toggle() }
+            .buttonStyle(RuhigLinkStyle())
+            .accessibilityHint("Zeigt Größe, Stand und erste Zeilen der vorhandenen und der neuen Datei")
+          if c.showDiff { differences(e, c) }
+        }
         VStack(alignment: .leading, spacing: 2) {
           ForEach(ChatSaveLogic.conflictChoices(note: note, fileName: c.fileName, allowAppend: c.allowAppend)) { choice in
             let on = choice.mode == c.selected
@@ -213,6 +265,33 @@ struct ChatConflictDialog: View {
   }
 }
 
+extension ChatConflictDialog {
+  /// Vorhanden und neu untereinander: cap mit Größe, darunter die ersten Zeilen mit Zitatlinie (wie die Vorschau im Sichern-Dialog).
+  @ViewBuilder fileprivate func differences(_ e: ExistingFileInfo, _ c: ChatSaveUI.Conflict) -> some View {
+    VStack(alignment: .leading, spacing: 6) {
+      RuhigCap(text: "Vorhanden · \(ChatSaveLogic.bytesText(e.bytes))")
+      quote(ChatSaveLogic.differenceLines(existing: e))
+      Text(ChatSaveLogic.differencesNote).font(.system(size: 12)).foregroundStyle(Theme.tertiary).fixedSize(horizontal: false, vertical: true)
+      RuhigCap(text: "Neu" + (c.newBytes.map { " · " + ChatSaveLogic.bytesText($0) } ?? "")
+               + (ChatSaveLogic.sizeDelta(old: e.bytes, new: c.newBytes).map { " (\($0))" } ?? ""))
+      quote(ChatSaveLogic.differenceLines(c.newLines))
+    }
+    .padding(.top, 2)
+  }
+
+  private func quote(_ lines: [String]) -> some View {
+    VStack(alignment: .leading, spacing: 1) {
+      if lines.isEmpty { Text("(leer)").font(.system(size: 12)).foregroundStyle(Theme.tertiary) }
+      ForEach(Array(lines.enumerated()), id: \.offset) { _, l in
+        Text(l).font(.system(size: 12)).foregroundStyle(l.hasPrefix("#") ? Theme.text : Theme.secondary).lineLimit(1)
+      }
+    }
+    .padding(.leading, 10)
+    .overlay(alignment: .leading) { Rectangle().fill(Theme.hairline).frame(width: 2) }
+    .frame(maxWidth: .infinity, alignment: .leading)
+  }
+}
+
 // MARK: - Toast und Zeile im Chat
 
 /// Toast (§5): s3, Radius 12, Schatten, unten Mitte; „Öffnen“ und „Im Finder zeigen“ bei Dateien.
@@ -220,6 +299,7 @@ struct ChatSaveToast: View {
   let toast: ChatSaveUI.Toast
   let onOpen: () -> Void
   let onReveal: () -> Void
+  var onUndo: () -> Void = {}
   let onClose: () -> Void
 
   var body: some View {
@@ -227,6 +307,10 @@ struct ChatSaveToast: View {
       Text(toast.text).font(.system(size: 12)).foregroundStyle(Theme.text).lineLimit(1)
       if toast.path != nil || toast.noteId != nil { Button("Öffnen", action: onOpen).buttonStyle(RuhigLinkStyle()) }
       if toast.path != nil { Button("Im Finder zeigen", action: onReveal).buttonStyle(RuhigLinkStyle(muted: true)) }
+      if toast.undo != nil {
+        Button("Rückgängig", action: onUndo).buttonStyle(RuhigLinkStyle(muted: true))
+          .help("Legt die eben geschriebene Datei in den Papierkorb, solange sie unverändert ist")
+      }
       Button(action: onClose) { Image(systemName: "xmark").font(.system(size: 10, weight: .semibold)) }
         .buttonStyle(RoundIconButtonStyle(size: 20)).accessibilityLabel("Hinweis schließen")
     }
@@ -239,6 +323,25 @@ struct ChatSaveToast: View {
   }
 }
 
+/// „Gesichert · Lumi/Chats/Plan.md“ in einer Zeile: bei Platzmangel schrumpft zuerst der Ordner (vorn gekürzt), dann die Beschriftung,
+/// der Dateiname zuletzt (nur in der Mitte, Endung bleibt) – er bleibt also sichtbar.
+struct SavedPathText: View {
+  let label: String
+  let path: String
+  var body: some View {
+    let name = (path as NSString).lastPathComponent
+    let dir = path.count > name.count ? String(path.dropLast(name.count)) : ""
+    HStack(spacing: 0) {
+      Text(label + (path.isEmpty ? "" : " ")).lineLimit(1).layoutPriority(1)
+      Text(dir).lineLimit(1).truncationMode(.head)
+      Text(name).lineLimit(1).truncationMode(.middle).layoutPriority(2)
+    }
+    .font(.system(size: 12))
+    .accessibilityElement(children: .ignore)
+    .accessibilityLabel(label + " " + path)
+  }
+}
+
 /// Nach dem Sichern steht im Chat eine Zeile statt Knöpfen: Häkchen, Pfad, Öffnen, Im Finder.
 struct ChatSavedLine: View {
   let path: String
@@ -247,7 +350,8 @@ struct ChatSavedLine: View {
   var body: some View {
     HStack(spacing: 6) {
       Image(systemName: "checkmark.circle").font(.system(size: 10, weight: .semibold))
-      Text(ChatSaveLogic.savedLine(path)).font(.system(size: 12)).lineLimit(1).truncationMode(.middle)
+      // Der Dateiname bleibt sichtbar: gekürzt wird vorn (Ordner), nie hinten.
+      SavedPathText(label: ChatSaveLogic.savedLabel, path: path)
       Button("Öffnen", action: onOpen).buttonStyle(RuhigLinkStyle())
       Button("Im Finder", action: onReveal).buttonStyle(RuhigLinkStyle(muted: true))
     }
@@ -296,8 +400,8 @@ struct ChatDocumentCard: View {
         }
       }
       previewBlock(p)
-      if noteSaved { savedRow(ChatSaveLogic.noteSavedLine(doc.title), open: onOpenNote, reveal: nil) }
-      if let v = doc.vaultPath { savedRow(ChatSaveLogic.vaultSavedLine(v), open: { onOpenFile(ChatSaveLogic.absolute(vault: vaultRoot, relative: v)) },
+      if noteSaved { savedRow(ChatSaveLogic.noteSavedLine(doc.title), "", open: onOpenNote, reveal: nil) }
+      if let v = doc.vaultPath { savedRow(ChatSaveLogic.vaultSavedLabel, v, open: { onOpenFile(ChatSaveLogic.absolute(vault: vaultRoot, relative: v)) },
                                           reveal: { ChatSaveUI.reveal(ChatSaveLogic.absolute(vault: vaultRoot, relative: v)) }) }
       HStack(spacing: 8) {
         Button { onVault(NSEvent.modifierFlags.contains(.option)) } label: { Label("In den Vault", systemImage: "tray.and.arrow.down").lineLimit(1).fixedSize() }
@@ -351,10 +455,10 @@ struct ChatDocumentCard: View {
     if expanded && !snapshot { ScrollView { block }.frame(maxHeight: 260) } else { block }
   }
 
-  private func savedRow(_ text: String, open: @escaping () -> Void, reveal: (() -> Void)?) -> some View {
+  private func savedRow(_ label: String, _ path: String, open: @escaping () -> Void, reveal: (() -> Void)?) -> some View {
     HStack(spacing: 6) {
       Image(systemName: "checkmark.circle").font(.system(size: 10, weight: .semibold))
-      Text(text).font(.system(size: 12)).lineLimit(1).truncationMode(.middle)
+      SavedPathText(label: label, path: path)
       Button("Öffnen", action: open).buttonStyle(RuhigLinkStyle())
       if let reveal { Button("Im Finder", action: reveal).buttonStyle(RuhigLinkStyle(muted: true)) }
     }

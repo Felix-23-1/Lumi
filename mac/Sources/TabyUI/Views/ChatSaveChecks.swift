@@ -123,7 +123,177 @@ enum ChatSaveUIChecks {
         try expect(ChatSaveLogic.writeNote.contains("nie von selbst"))
       },
 
+      CheckCase("Q4 Wortlaut: Pfad kürzt den Ordner, nie den Dateinamen; Standardordner relativ zum Lumi-Ordner; Unterschiede nennen Größe und Stand") {
+        let long = "Lumi/Dokumente/Projekte/Haus/Bauplan Gartenhaus Fassung 2.md"
+        let shown = ChatSaveLogic.displayPath(long, limit: 44)
+        try expect(shown.count <= 44 && shown.hasSuffix("/Bauplan Gartenhaus Fassung 2.md") && shown.hasPrefix("Lumi/"), "Dateiname bleibt: \(shown)")
+        try expectEqual(ChatSaveLogic.displayPath("Lumi/Chats/Plan.md"), "Lumi/Chats/Plan.md", "kurz bleibt kurz")
+        let huge = ChatSaveLogic.displayPath("Lumi/Chats/" + String(repeating: "A", count: 80) + ".md", limit: 30)
+        try expect(huge.count <= 30 && huge.hasSuffix(".md") && huge.contains("…"), "sehr langer Name: Endung bleibt: \(huge)")
+        try expectEqual(ChatSaveLogic.vaultSavedLine("Lumi/Dokumente/Plan.md"), "Im Vault abgelegt · Lumi/Dokumente/Plan.md")
+        try expect(ChatSaveLogic.vaultSavedLine(long).hasSuffix("Fassung 2.md"), "Zeile unter der Karte endet mit dem Dateinamen")
+        try expectEqual(ChatSaveLogic.relativeToLumi("Lumi/Chats/Haus", lumi: "Lumi"), "Chats/Haus")
+        try expectEqual(ChatSaveLogic.relativeToLumi("Lumi", lumi: "Lumi"), nil, "der Lumi-Ordner selbst ist kein Standardordner")
+        try expectEqual(ChatSaveLogic.relativeToLumi("Notizen/X", lumi: "Lumi"), nil, "nur unterhalb des Lumi-Ordners")
+        try expectEqual(ChatSaveLogic.relativeToLumi("Lumi2/X", lumi: "Lumi"), nil, "Namensvetter")
+        let info = ExistingFileInfo(path: "Lumi/Dokumente/Plan.md", bytes: 2150, modifiedAt: "2026-12-16T14:53", preview: "---\n# Alt\nZeile")
+        try expectEqual(ChatSaveLogic.conflictDetail(existing: info, newBytes: 2650, fallback: "x", now: now),
+                        "Zuletzt geändert heute, 14:53 · 2,1 KB. Die neue Fassung hat 2,6 KB.", "Wortlaut wie im Mockup")
+        try expectEqual(ChatSaveLogic.conflictDetail(existing: nil, newBytes: 5, fallback: "Kern-Meldung", now: now), "Kern-Meldung")
+        try expectEqual(ChatSaveLogic.sizeDelta(old: 2150, new: 2650), "+500 Bytes")
+        try expectEqual(ChatSaveLogic.sizeDelta(old: 1000, new: 3100), "+2,1 KB")
+        try expectEqual(ChatSaveLogic.sizeDelta(old: 100, new: 40), "−60 Bytes")
+        try expectEqual(ChatSaveLogic.sizeDelta(old: 100, new: 100), nil)
+        try expectEqual(ChatSaveLogic.differenceLines(existing: info), ["# Alt", "Zeile"], "Trennlinie des Kopfes fällt weg")
+        try expectEqual(ChatSaveLogic.differenceLines(["", "a", "b", "c", "d", "e"]).count, 4, "höchstens vier Zeilen")
+      },
+      CheckCase("Q4 Rückgängig an der Dateigrenze: neue Datei geht in den Papierkorb; geänderte, fehlende und Verknüpfungen bleiben unberührt") {
+        let fm = FileManager.default
+        let root = NSTemporaryDirectory() + "undo-\(UUID().uuidString)"
+        let outside = NSTemporaryDirectory() + "undo-out-\(UUID().uuidString)"
+        try fm.createDirectory(atPath: root + "/Lumi/Chats", withIntermediateDirectories: true)
+        try fm.createDirectory(atPath: outside, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(atPath: root); try? fm.removeItem(atPath: outside) }
+        let f = root + "/Lumi/Chats/Plan.md"
+        try "# Plan\n".write(toFile: f, atomically: true, encoding: .utf8)
+        let stamp = try expectNotNil(ChatSaveLogic.undoStamp(path: f), "Stempel der frisch geschriebenen Datei")
+        // Geändert seit dem Sichern: bleibt liegen.
+        try "# Plan\nvom Nutzer ergänzt\n".write(toFile: f, atomically: true, encoding: .utf8)
+        try expectEqual(ChatSaveLogic.undoSave(stamp, vault: root), .changed)
+        try expect(fm.fileExists(atPath: f), "geänderte Datei bleibt")
+        // Unverändert: Papierkorb, nicht gelöscht.
+        let again = try expectNotNil(ChatSaveLogic.undoStamp(path: f), "neuer Stempel")
+        try expectEqual(ChatSaveLogic.undoSave(again, vault: root), .trashed)
+        try expect(!fm.fileExists(atPath: f), "Datei weg aus dem Vault")
+        try expectEqual(ChatSaveLogic.undoSave(again, vault: root), .missing, "zweites Mal: gibt es nicht mehr")
+        // Ausbruch: Datei außerhalb des Vaults und Verknüpfung auf eine Datei außerhalb.
+        let foreign = outside + "/Fremd.md"
+        try "fremd".write(toFile: foreign, atomically: true, encoding: .utf8)
+        let fs = try expectNotNil(ChatSaveLogic.undoStamp(path: foreign), "Stempel")
+        try expectEqual(ChatSaveLogic.undoSave(fs, vault: root), .outside)
+        try fm.createSymbolicLink(atPath: root + "/Lumi/Chats/Link.md", withDestinationPath: foreign)
+        try expect(ChatSaveLogic.undoStamp(path: root + "/Lumi/Chats/Link.md") == nil, "Verknüpfung bekommt keinen Stempel")
+        let forged = ChatSaveLogic.UndoStamp(path: root + "/Lumi/Chats/Link.md", bytes: 5, modified: fs.modified)
+        try expect(ChatSaveLogic.undoSave(forged, vault: root) != .trashed && fm.fileExists(atPath: foreign), "Ziel der Verknüpfung bleibt")
+        try expectEqual(ChatSaveLogic.undoSave(fs, vault: ""), .outside, "ohne Vault nichts")
+        try expect(ChatSaveLogic.undoText(.changed).contains("geändert"), "ehrlicher Satz")
+      },
+      CheckCase("Q4 Stop-Leiste und „kein Modell“: Leiste nennt den gestoppten Chat; Hilfesatz sagt, was ohne Modell geht") {
+        var t = ChatHistoryChecks.threads()
+        try expectEqual(StopLogic.stoppedChatNote(t), nil, "kein Chat gestoppt: keine Zeile")
+        t[1].activity = .stopped
+        let one = try expectNotNil(StopLogic.stoppedChatNote(t), "ein Chat")
+        try expect(one.contains("„\(ChatHistoryLogic.shortTitle(t[1].title, limit: 32))“") && one.contains("Lesen, Suchen und Löschen gehen weiter"), one)
+        t[0].activity = .stopped
+        try expect(StopLogic.stoppedChatNote(t)?.hasPrefix("In den Chats") == true, "mehrere")
+        try expect(ChatLogic.noModelHelp.contains("Aufgaben, Notizen und Termine") && ChatLogic.noModelHelp.contains("sichern und löschen"))
+      },
+
       // MARK: Zustand an der Kern-Grenze (Stub)
+      CheckCase("Q4 Konflikt: „Unterschiede“ holt die vorhandene Datei vom Kern (Fremdtext), nennt neue Größe und erste Zeilen; Dokument genauso") {
+        let svc = StubServices()
+        svc.saveResults = [.failure(code: "EXISTS", error: "„Plan.md“ gibt es schon.")]
+        svc.fileInfo = ExistingFileInfo(path: "Lumi/Chats/Plan.md", bytes: 2150, modifiedAt: "2026-12-16T14:53", preview: "# Alter Plan\nErste Zeile")
+        let model = appModel(state(settings()), svc)
+        let ui = ChatSaveUI()
+        ui.open(ChatHistoryChecks.threads()[1], model: model)
+        ui.fileName = "Plan"
+        await ui.save(model: model, chat: ChatController())
+        try expectEqual(svc.fileInfoCalls.last?.folder, "Lumi/Chats")
+        try expectEqual(svc.fileInfoCalls.last?.fileName, "Plan")
+        let c = try expectNotNil(ui.conflict, "Konflikt")
+        try expectEqual(c.existing?.bytes, 2150)
+        try expectEqual(c.newBytes, svc.markdownText.utf8.count, "neue Größe = Markdown des Chats")
+        try expect(c.newLines.contains("# Bauplan Gartenhaus"), "erste Zeilen der neuen Fassung: \(c.newLines)")
+        try expect(!c.showDiff, "Unterschiede erst auf Klick")
+        // Ohne Angaben des Kerns bleibt es bei dessen Meldung (kein Absturz, keine Erfindung).
+        let svc2 = StubServices()
+        svc2.saveResults = [.failure(code: "EXISTS", error: "„Plan.md“ gibt es schon.")]
+        let model2 = appModel(state(settings()), svc2)
+        let ui2 = ChatSaveUI()
+        ui2.open(ChatHistoryChecks.threads()[1], model: model2)
+        await ui2.save(model: model2, chat: ChatController())
+        try expect(ui2.conflict?.existing == nil && ui2.conflict?.detail == "„Plan.md“ gibt es schon.", "Rückfall auf die Kern-Meldung")
+        // Dokument: Ordner = Standard aus den Einstellungen.
+        let svc3 = StubServices()
+        svc3.docVaultResults = [.failure(code: "EXISTS", error: "x")]
+        svc3.fileInfo = svc.fileInfo
+        let model3 = appModel(state(settings(), docs: [doc()]), svc3)
+        let ui3 = ChatSaveUI()
+        await ui3.saveDocumentToVault("d1", folder: nil, mode: .ask, model: model3)
+        try expectEqual(svc3.fileInfoCalls.last?.folder, "Lumi/Dokumente")
+        try expectEqual(ui3.conflict?.newBytes, ChatSaveUIChecks.gartenContent.utf8.count)
+      },
+      CheckCase("Q4 Neuer Ordner: legt unter dem gewählten Ordner an und wählt ihn; Fehler des Kerns bleiben sichtbar; Einstellungen zeigen nur den Lumi-Ordner") {
+        let svc = StubServices()
+        svc.folderChoices = folderChoices
+        svc.createFolderResults = [.failure(code: "INVALID_ARGS", error: "Der Ordnername braucht Buchstaben."),
+                                   .ok(VaultFolderChoice(path: "Lumi/Dokumente/Garten", group: .memory))]
+        let model = appModel(state(settings(), docs: [doc()]), svc)
+        let ui = ChatSaveUI()
+        await ui.chooseFolder(.document("d1"), current: "Lumi/Dokumente", model: model)
+        ui.openNewFolder()
+        ui.newFolderName = "../x"
+        await ui.createFolder(model: model)
+        try expectEqual(svc.createFolderCalls.last?.parent, "Lumi/Dokumente")
+        try expectEqual(svc.createFolderCalls.last?.name, "../x", "der Kern entscheidet über den Namen")
+        try expectEqual(ui.folderError, "Der Ordnername braucht Buchstaben.")
+        try expect(ui.newFolderOpen && ui.picked == "Lumi/Dokumente", "bei Fehler bleibt alles, wie es war")
+        ui.newFolderName = "Garten"
+        await ui.createFolder(model: model)
+        try expect(!ui.newFolderOpen && ui.folderError == nil, "Feld zu")
+        try expectEqual(ui.picked, "Lumi/Dokumente/Garten", "neuer Ordner ist gewählt")
+        try expect(ui.choices.contains { $0.path == "Lumi/Dokumente/Garten" }, "und in der Liste")
+        ui.newFolderName = "   "
+        ui.openNewFolder()
+        ui.newFolderName = "  "
+        let calls = svc.createFolderCalls.count
+        await ui.createFolder(model: model)
+        try expectEqual(svc.createFolderCalls.count, calls, "leerer Name geht nie an den Kern")
+        // Einstellungen: nur Ordner unter dem Lumi-Ordner, nicht der Lumi-Ordner selbst, keine Notizen-Ordner.
+        await ui.chooseFolder(.settingChat, current: "Lumi/Chats", model: model)
+        try expect(ui.choices.allSatisfy { $0.group == .memory && $0.path.hasPrefix("Lumi/") }, "nur Lumi: \(ui.choices.map(\.path))")
+        try expect(ui.choosing?.isSetting == true && !ui.choices.contains { $0.path == "Lumi" })
+        try expectEqual(ui.picked, "Lumi/Chats")
+        await ui.applyFolder(model: model)
+        try expect(svc.docVaultCalls.isEmpty, "Einstellungen legen nichts ab")
+      },
+      CheckCase("Q4 Sichern und löschen: Löschbericht kommt im Dialog, der Toast sagt „Rückgängig geht nicht mehr“; Sichern allein bietet Rückgängig an") {
+        let dir = NSTemporaryDirectory() + "q4-\(UUID().uuidString)"
+        try FileManager.default.createDirectory(atPath: dir + "/Lumi/Chats", withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(atPath: dir) }
+        try "# Plan\n".write(toFile: dir + "/Lumi/Chats/Plan.md", atomically: true, encoding: .utf8)
+        let svc = StubServices()
+        svc.saveResults = [.ok(hit("Lumi/Chats/Plan.md")), .ok(hit("Lumi/Chats/Plan.md")), .ok(hit("Lumi/Chats/Plan.md"))]
+        svc.saveDeleted = ChatDeleteReport(messages: 4, vaultSections: 1, backupsExpireAt: "2026-12-23", cancelledTurn: false)
+        // „model.refresh()“ lädt den Zustand der Attrappe neu (ohne Vault); darum je Speichern ein frisches Modell.
+        @MainActor func fresh() -> AppModel { appModel(state(settings { $0.markdownVaultPath = dir }), svc) }
+        var model = fresh()
+        let ui = ChatSaveUI()
+        ui.open(ChatHistoryChecks.threads()[1], model: model)
+        ui.deleteAfter = true
+        await ui.save(model: model, chat: ChatController())
+        try expectEqual(ui.toast?.text, ChatSaveLogic.deletedNoUndo)
+        try expect(ui.toast?.undo == nil)
+        let r = try expectNotNil(ui.deleteResult, "Bericht")
+        try expect(r.title.contains("gesichert und gelöscht") && r.lines.contains { $0.contains("läuft am 23.12. ab") }, "\(r)")
+        // Ohne Löschen: Rückgängig, nur beim Anlegen einer neuen Datei.
+        ui.deleteResult = nil
+        model = fresh()
+        ui.open(ChatHistoryChecks.threads()[1], model: model)
+        await ui.save(model: model, chat: ChatController(), mode: .newFile)
+        try expectEqual(ui.toast?.text, "In den Vault gesichert")
+        try expect(ui.toast?.undo != nil && ui.deleteResult == nil, "neue Datei: Rückgängig da, kein Bericht")
+        model = fresh()
+        ui.undoSave(model: model)
+        try expectEqual(ui.toast?.text, "Datei in den Papierkorb gelegt")
+        try expect(!FileManager.default.fileExists(atPath: dir + "/Lumi/Chats/Plan.md"), "Datei liegt im Papierkorb, nicht mehr im Vault")
+        try "# Plan\n".write(toFile: dir + "/Lumi/Chats/Plan.md", atomically: true, encoding: .utf8)
+        model = fresh()
+        ui.open(ChatHistoryChecks.threads()[1], model: model)
+        await ui.save(model: model, chat: ChatController(), mode: .replace)
+        try expect(ui.toast?.undo == nil, "Ersetzen: kein Rückgängig (die alte Datei liegt schon im Papierkorb)")
+      },
       CheckCase("Chat sichern: Dialog öffnet mit Standardwerten und Vorschau; Werkzeug-Zeilen schalten die Vorschau um") {
         let svc = StubServices()
         let model = appModel(state(settings()), svc)
@@ -192,7 +362,8 @@ enum ChatSaveUIChecks {
         ui.deleteAfter = true
         await ui.save(model: model, chat: chat)
         try expectEqual(svc.saveCalls.last?.deleteAfter, true)
-        try expectEqual(ui.toast?.text, "Gesichert und Chat gelöscht")
+        try expectEqual(ui.toast?.text, ChatSaveLogic.deletedNoUndo, "ehrlich: kein Rückgängig")
+        try expect(ui.toast?.undo == nil, "bei „Danach löschen“ kein Rückgängig")
       },
       CheckCase("Dokument: Ablegen fragt bei Konflikt, die Wahl geht an den Kern; Notizen ohne „anhängen\"; Ordnerwahl legt im gewählten Ordner ab") {
         let svc = StubServices()
@@ -238,7 +409,7 @@ enum ChatSaveUIChecks {
   }
 
   @MainActor private static func page(_ f: FakeServices, ui: ChatSaveUI? = nil, history: ChatHistoryUI? = nil, halted: Bool = false,
-                                      size: CGSize, hover: String? = nil) -> AnyView {
+                                      size: CGSize, hover: String? = nil, controller: ChatController? = nil) -> AnyView {
     MeetingChatSession.shared.reset()
     let model = AppModel(services: f, preloaded: f.current)
     if halted {
@@ -246,11 +417,11 @@ enum ChatSaveUIChecks {
       c.preview(locked: true, summary: .init(runs: 1, cards: 0, at: now), toast: nil)
       StopCenters.install(c, for: model)
     }
-    let view = ChatView(state: f.current, controller: ChatController(), history: history ?? ChatHistoryUI(), previewHover: hover, save: ui ?? ChatSaveUI())
+    let view = ChatView(state: f.current, controller: controller ?? ChatController(), history: history ?? ChatHistoryUI(), previewHover: hover, save: ui ?? ChatSaveUI())
       .tabyPage().environmentObject(model).tabyNow(now).environment(\.tabySnapshot, true)
       .environment(\.tabyPageWidth, size.width).tabyContentCap(size.height)
     if halted {
-      return AnyView(VStack(spacing: 0) { StopBar(center: model.stop); view })
+      return AnyView(VStack(spacing: 0) { StopBar(center: model.stop, chats: f.current.chatThreads); view })
     }
     return AnyView(view)
   }
@@ -336,6 +507,80 @@ enum ChatSaveUIChecks {
       },
       SnapshotSpec("chat-save-12a-card-no-vault", size: size) {
         page(fake(settings { $0.markdownVaultPath = "" }, docs: [doc()], messages: log()), size: size)
+      },
+      // Bauplan Q4
+      SnapshotSpec("chat-save-q4-10c-conflict-diff", size: size) {
+        var c = ChatSaveUI.Conflict(kind: .documentVault(id: "d1", folder: nil), title: "„Bauplan Gartenhaus.md“ gibt es schon in Lumi/Dokumente",
+                                    detail: "„Bauplan Gartenhaus.md“ gibt es schon.", fileName: "Bauplan Gartenhaus.md", allowAppend: true,
+                                    existing: ExistingFileInfo(path: "Lumi/Dokumente/Bauplan Gartenhaus.md", bytes: 2150, modifiedAt: "2026-12-16T14:53",
+                                                               preview: "---\ncreated: 2026-12-16T14:53\n# Bauplan Gartenhaus (3 × 4 m)\n## Fundament\n- Punktfundament, 9 Pfeiler"),
+                                    newBytes: 2650,
+                                    newLines: ["# Bauplan Gartenhaus (3 × 4 m)", "## Fundament", "- Punktfundament, 9 Pfeiler, frostfrei 80 cm", "## Material"])
+        c.showDiff = true
+        return page(fake(s, docs: [doc()], messages: log()), ui: ChatSaveUI(conflict: c), size: CGSize(width: 680, height: 640))
+      },
+      SnapshotSpec("chat-save-q4-9b-folder-new", size: size) {
+        page(fake(s, docs: [doc()], messages: log()),
+             ui: ChatSaveUI(choosing: .document("d1"), choices: folderChoices, picked: "Lumi/Dokumente", newFolderOpen: true, newFolderName: "Garten"), size: size)
+      },
+      SnapshotSpec("chat-save-q4-9c-folder-new-error", size: size) {
+        page(fake(s, docs: [doc()], messages: log()),
+             ui: ChatSaveUI(choosing: .document("d1"), choices: folderChoices, picked: "Lumi/Dokumente", newFolderOpen: true, newFolderName: "***",
+                            folderError: "Der Ordnername braucht Buchstaben oder Ziffern, ohne „/“ und „..“."), size: size)
+      },
+      SnapshotSpec("chat-save-q4-9d-folder-row", size: size) {
+        page(fake(s, docs: [doc()], messages: log()), ui: ChatSaveUI(choosing: .document("d1"), choices: folderChoices, picked: "Lumi/Dokumente/Haus"), size: size)
+      },
+      SnapshotSpec("chat-save-q4-7g-toast-undo", size: size) {
+        var t = ChatHistoryChecks.threads(); t[1].savedPath = "Lumi/Chats/Bauplan Gartenhaus.md"
+        let u = ChatSaveLogic.UndoStamp(path: vault + "/Lumi/Chats/Bauplan Gartenhaus.md", bytes: 2150, modified: Date(timeIntervalSince1970: 0))
+        return page(fake(s, docs: [], messages: garten, threads: t),
+                    ui: ChatSaveUI(toast: .init(text: "In den Vault gesichert", path: vault + "/Lumi/Chats/Bauplan Gartenhaus.md", undo: u)), size: size)
+      },
+      SnapshotSpec("chat-save-q4-7h-toast-deleted", size: size) {
+        page(fake(s, docs: [], messages: garten, active: "main"),
+             ui: ChatSaveUI(toast: .init(text: ChatSaveLogic.deletedNoUndo, path: vault + "/Lumi/Chats/Bauplan Gartenhaus.md")), size: size)
+      },
+      SnapshotSpec("chat-save-q4-7i-delete-report", size: size) {
+        let lines = ChatHistoryLogic.resultLines(ChatDeleteReport(messages: 4, vaultSections: 1, backupsExpireAt: "2026-12-23", unmarkedSummaryFiles: 2))
+        return page(fake(s, docs: [], messages: [], active: "main"),
+                    ui: ChatSaveUI(toast: .init(text: ChatSaveLogic.deletedNoUndo, path: vault + "/Lumi/Chats/Bauplan Gartenhaus.md"),
+                                   deleteResult: ChatDeleteResult(title: ChatSaveLogic.deletedResultTitle("Bauplan Gartenhaus"), lines: lines)), size: size)
+      },
+      SnapshotSpec("chat-save-q4-12c-no-model", size: size) {
+        let f = fake(settings { $0.llmModel = "" }, docs: [], messages: [ChatMessage(role: .user, content: "Schreib mir einen Plan für die Steuererklärung")],
+                     threads: ChatHistoryChecks.threads(), active: "garten")
+        f.current.appleIntelligenceAvailable = true
+        return page(f, size: size, controller: ChatController(error: "Kein Modell erreichbar: keins gewählt"))
+      },
+      SnapshotSpec("chat-save-q4-12d-no-model-new-chat", size: size) {
+        let f = fake(settings { $0.llmModel = "" }, docs: [], messages: [], threads: ChatHistoryChecks.threads(), active: "neu")
+        f.current.appleIntelligenceAvailable = true
+        return page(f, size: size)
+      },
+      SnapshotSpec("chat-save-q4-12e-menu-no-vault", size: size) {
+        page(fake(settings { $0.markdownVaultPath = "" }, docs: [], messages: garten),
+             history: ChatHistoryUI(menu: .init(id: "garten", anchor: CGPoint(x: 0, y: 190))), size: size, hover: "garten")
+      },
+      SnapshotSpec("chat-save-q4-12f-halted-names-chat", size: size) {
+        page(fake(s, docs: [], messages: garten, threads: ChatHistoryChecks.threads(urlaub: .stopped), active: "urlaub"), halted: true, size: size)
+      },
+      SnapshotSpec("chat-save-q4-11b-settings-rows", size: CGSize(width: 680, height: 260)) {
+        let f = fake(s, docs: [], messages: [])
+        let model = AppModel(services: f, preloaded: f.current)
+        return AnyView(VStack(alignment: .leading, spacing: 8) {
+          RuhigCap(text: "Ablegen im Vault")
+          ChatFolderSettingRow(label: "Gesicherte Chats", info: ChatSaveLogic.chatFolderInfo(lumi: "Lumi"), target: .settingChat, value: ChatSaveLogic.chatFolder(s))
+          ChatFolderSettingRow(label: "Dokumente aus dem Chat", info: ChatSaveLogic.documentFolderInfo(lumi: "Lumi"), target: .settingDocument,
+                               value: ChatSaveLogic.documentFolder(settings { $0.documentFolder = "Projekte/Haus/Gartenhaus/Fassungen" }))
+        }.tabyCard().tabyPage().environmentObject(model).tabyNow(now).environment(\.tabySnapshot, true))
+      },
+      SnapshotSpec("chat-save-q4-11c-settings-folder", size: CGSize(width: 680, height: 560)) {
+        let f = fake(s, docs: [], messages: [])
+        let model = AppModel(services: f, preloaded: f.current)
+        let ui = ChatSaveUI(choosing: .settingDocument, choices: folderChoices.filter { $0.group == .memory && $0.path != "Lumi" }, picked: "Lumi/Dokumente")
+        return AnyView(ChatSettingsDialogs(ui: ChatHistoryUI(), state: f.current, save: ui, onFolder: { _, _ in })
+          .environmentObject(model).tabyPage().tabyNow(now).environment(\.tabySnapshot, true))
       },
       SnapshotSpec("chat-save-12b-card-halted", size: size) {
         page(fake(s, docs: [doc()], messages: log()), halted: true, size: size)

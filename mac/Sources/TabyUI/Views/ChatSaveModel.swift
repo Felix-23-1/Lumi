@@ -17,7 +17,17 @@ final class ChatSaveUI: ObservableObject {
   }
 
   /// Wohin die Ordnerwahl ihr Ergebnis gibt.
-  enum Target: Equatable { case chat, document(String) }
+  /// `settingChat` und `settingDocument`: Standardordner in den Einstellungen (nur unterhalb des Lumi-Ordners).
+  enum Target: Equatable {
+    case chat, document(String), settingChat, settingDocument
+    var isSetting: Bool { self == .settingChat || self == .settingDocument }
+    var purpose: VaultFolderPurpose {
+      switch self {
+      case .chat, .settingChat: return .chat
+      case .document, .settingDocument: return .document
+      }
+    }
+  }
 
   /// Was gefragt wird, wenn die Datei oder Notiz schon da ist.
   struct Conflict: Equatable {
@@ -28,6 +38,11 @@ final class ChatSaveUI: ObservableObject {
     var fileName: String
     var allowAppend: Bool
     var selected: WriteConflict = .newFile
+    /// Für „Unterschiede“: die vorhandene Datei (Größe, Stand, erste Zeilen als Fremdtext) und die ersten Zeilen der neuen Fassung.
+    var existing: ExistingFileInfo?
+    var newBytes: Int?
+    var newLines: [String] = []
+    var showDiff = false
   }
 
   struct Toast: Equatable {
@@ -35,6 +50,8 @@ final class ChatSaveUI: ObservableObject {
     /// Absoluter Pfad der Datei (für „Öffnen“ und „Im Finder zeigen“); nil bei Notizen.
     var path: String?
     var noteId: String?
+    /// Nur wenn Lumi die Datei neu angelegt hat und der Chat noch da ist; sonst bietet der Toast kein „Rückgängig“ an.
+    var undo: ChatSaveLogic.UndoStamp?
   }
 
   @Published var request: Request?
@@ -50,11 +67,18 @@ final class ChatSaveUI: ObservableObject {
   @Published var error: String?
   @Published var conflict: Conflict?
   @Published var toast: Toast?
+  /// Löschbericht nach „Sichern und löschen“ (nur wenn es etwas zu sagen gibt), im selben Dialog wie beim Löschen.
+  @Published var deleteResult: ChatDeleteResult?
+  @Published var newFolderOpen = false
+  @Published var newFolderName = ""
+  @Published var folderError: String?
   private var toastTask: Task<Void, Never>?
 
   init(request: Request? = nil, folder: String = "", fileName: String = "", includeTools: Bool = false, deleteAfter: Bool = false,
        preview: (lines: [String], more: Int) = ([], 0), choosing: Target? = nil, choices: [VaultFolderChoice] = [], picked: String = "",
-       error: String? = nil, conflict: Conflict? = nil, toast: Toast? = nil) {
+       error: String? = nil, conflict: Conflict? = nil, toast: Toast? = nil, newFolderOpen: Bool = false, newFolderName: String = "",
+       folderError: String? = nil, deleteResult: ChatDeleteResult? = nil) {
+    self.newFolderOpen = newFolderOpen; self.newFolderName = newFolderName; self.folderError = folderError; self.deleteResult = deleteResult
     self.request = request; self.folder = folder; self.fileName = fileName; self.includeTools = includeTools; self.deleteAfter = deleteAfter
     self.preview = preview; self.choosing = choosing; self.choices = choices; self.picked = picked; self.error = error
     self.conflict = conflict; self.toast = toast
@@ -84,27 +108,49 @@ final class ChatSaveUI: ObservableObject {
   func save(model: AppModel, chat: ChatController = .shared, mode: WriteConflict = .ask) async {
     guard let req = request, !busy else { return }
     busy = true; error = nil
-    let r = await model.services.chatSaveToVault(req.threadId, folder: folder, fileName: fileName, includeTools: includeTools,
-                                                 deleteAfter: deleteAfter && !req.isMain, onConflict: mode)
+    let r = await model.services.chatSaveToVaultResult(req.threadId, folder: folder, fileName: fileName, includeTools: includeTools,
+                                                       deleteAfter: deleteAfter && !req.isMain, onConflict: mode)
     busy = false
     switch r {
-    case .ok(let hit):
+    case .ok(let result):
+      let hit = result.file
       let deleted = deleteAfter && !req.isMain
       let vault = model.state?.settings.markdownVaultPath ?? ""
       let abs = hit.path.hasPrefix("/") ? hit.path : ChatSaveLogic.absolute(vault: vault, relative: hit.path)
       request = nil; conflict = nil
       if deleted { await afterDelete(req.threadId, model: model, chat: chat) }
       await model.refresh()
-      show(Toast(text: ChatSaveLogic.savedToast(deleted: deleted), path: abs))
+      if deleted {
+        // Der Chat ist weg: nichts mehr zurückzunehmen, und der Toast sagt das ehrlich.
+        show(Toast(text: ChatSaveLogic.deletedNoUndo, path: abs))
+        let lines = result.deleted.map(ChatHistoryLogic.resultLines) ?? []
+        if !lines.isEmpty { deleteResult = ChatDeleteResult(title: ChatSaveLogic.deletedResultTitle(req.title), lines: lines) }
+      } else {
+        // Rückgängig nur für eine neu angelegte Datei: bei Ersetzen und Anhängen gäbe es kein „vorher“, das der Papierkorb zurückbringt.
+        let fresh = mode == .ask || mode == .newFile
+        show(Toast(text: ChatSaveLogic.savedToast(deleted: false), path: abs, undo: fresh ? ChatSaveLogic.undoStamp(path: abs) : nil))
+      }
     case .failure(let code, let msg):
       if code == "EXISTS" {
-        conflict = Conflict(kind: .chat, title: ChatSaveLogic.conflictTitle(name: ChatSaveLogic.withMd(fileName), folder: folder, note: false),
-                            detail: msg, fileName: ChatSaveLogic.withMd(fileName), allowAppend: false)
+        let name = ChatSaveLogic.withMd(fileName)
+        var md: String?
+        if case .ok(let t) = await model.services.chatMarkdown(req.threadId, includeTools: includeTools) { md = t }
+        let info = await model.services.vaultFileInfo(folder: folder, fileName: fileName)
+        conflict = Conflict(kind: .chat, title: ChatSaveLogic.conflictTitle(name: name, folder: folder, note: false),
+                            detail: msg, fileName: name, allowAppend: false, existing: info, newBytes: md?.utf8.count,
+                            newLines: ChatSaveLogic.differenceLines(md.map { $0.split(separator: "\n", omittingEmptySubsequences: true).map(String.init) } ?? preview.lines))
       } else {
         error = msg
         if code == "SAVED_NOT_DELETED" { request = nil; await model.refresh(); model.showFlash(TabyNotification(title: "Gesichert, nicht gelöscht", body: msg)) }
       }
     }
+  }
+
+  /// „Rückgängig“ im Toast: die eben geschriebene Datei, falls unverändert, in den Papierkorb (nie löschen).
+  func undoSave(model: AppModel) {
+    guard let u = toast?.undo else { return }
+    let outcome = ChatSaveLogic.undoSave(u, vault: model.state?.settings.markdownVaultPath ?? "")
+    show(Toast(text: ChatSaveLogic.undoText(outcome)))
   }
 
   /// Wie nach „Löschen“: Entwürfe und Meeting-Sitzung des Chats vergessen, in den Hauptchat wechseln, wenn man darin war.
@@ -133,9 +179,39 @@ final class ChatSaveUI: ObservableObject {
   // MARK: Ordnerwahl
 
   func chooseFolder(_ target: Target, current: String, model: AppModel) async {
-    choices = await model.services.vaultFolderChoices()
+    choices = await loadChoices(target, model: model)
     picked = choices.contains { $0.path == current } ? current : (choices.first { $0.isDefault }?.path ?? choices.first?.path ?? current)
+    newFolderOpen = false; newFolderName = ""; folderError = nil
     choosing = target
+  }
+
+  /// Einstellungen: nur unterhalb des Lumi-Ordners (die Standardordner sind relativ dazu), nie der Lumi-Ordner selbst.
+  private func loadChoices(_ target: Target, model: AppModel) async -> [VaultFolderChoice] {
+    let all = await model.services.vaultFolderChoices(purpose: target.purpose)
+    guard target.isSetting else { return all }
+    let lumi = ChatSaveLogic.lumiFolder(model.state?.settings ?? TabySettings.defaults)
+    return all.filter { $0.group == .memory && $0.path.hasPrefix(lumi + "/") }
+  }
+
+  func openNewFolder() { newFolderName = ""; folderError = nil; newFolderOpen = true }
+
+  /// „Neuer Ordner“ unter dem gewählten Ordner; nur auf Klick. Der Kern bereinigt den Namen und lehnt Ausbrüche ab.
+  func createFolder(model: AppModel) async {
+    let name = newFolderName.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard let target = choosing, !busy, !name.isEmpty, !picked.isEmpty else { return }
+    busy = true; folderError = nil
+    let r = await model.services.vaultCreateFolder(parent: picked, name: name)
+    busy = false
+    switch r {
+    case .ok(let made):
+      var list = await loadChoices(target, model: model)
+      if !list.contains(where: { $0.path == made.path }) { list.append(made) }
+      choices = list
+      picked = made.path
+      newFolderOpen = false; newFolderName = ""
+    case .failure(_, let msg):
+      folderError = msg
+    }
   }
 
   func applyFolder(model: AppModel) async {
@@ -144,6 +220,7 @@ final class ChatSaveUI: ObservableObject {
     switch target {
     case .chat: folder = picked
     case .document(let id): await saveDocumentToVault(id, folder: picked, mode: .ask, model: model)
+    case .settingChat, .settingDocument: break   // die Einstellungsseite übernimmt `picked` selbst
     }
   }
 
@@ -162,9 +239,13 @@ final class ChatSaveUI: ObservableObject {
     case .failure(let code, let msg):
       if code == "EXISTS" {
         let doc = model.state?.chatDocuments.first { $0.id == id }
-        let name = ChatSaveLogic.withMd(ChatSaveLogic.defaultFileName(doc?.title ?? "Dokument"))
-        conflict = Conflict(kind: .documentVault(id: id, folder: folder), title: ChatSaveLogic.conflictTitle(name: name, folder: folder ?? ChatSaveLogic.documentFolder(model.state?.settings ?? TabySettings.defaults), note: false),
-                            detail: msg, fileName: name, allowAppend: true)
+        let base = ChatSaveLogic.defaultFileName(doc?.title ?? "Dokument")
+        let name = ChatSaveLogic.withMd(base)
+        let target = folder ?? ChatSaveLogic.documentFolder(model.state?.settings ?? TabySettings.defaults)
+        let info = await model.services.vaultFileInfo(folder: target, fileName: base)
+        conflict = Conflict(kind: .documentVault(id: id, folder: folder), title: ChatSaveLogic.conflictTitle(name: name, folder: target, note: false),
+                            detail: msg, fileName: name, allowAppend: true, existing: info, newBytes: doc.map { $0.content.utf8.count },
+                            newLines: ChatSaveLogic.differenceLines((doc?.content ?? "").split(separator: "\n", omittingEmptySubsequences: true).map(String.init)))
       } else {
         model.showFlash(TabyNotification(title: "Nicht abgelegt", body: msg))
       }

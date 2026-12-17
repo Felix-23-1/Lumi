@@ -1145,6 +1145,25 @@ final class StubServices: TabyServices {
     return saveResults.isEmpty ? .failure(code: "NOT_SUPPORTED", error: "Hier nicht verfügbar.") : saveResults.removeFirst()
   }
   func vaultFolderChoices() async -> [VaultFolderChoice] { folderChoices }
+  func vaultFolderChoices(purpose: VaultFolderPurpose) async -> [VaultFolderChoice] { folderChoices }
+  // Bauplan Q4: vorhandene Datei für „Unterschiede“, neuer Ordner, Löschbericht nach „Sichern und löschen“.
+  var fileInfo: ExistingFileInfo?
+  var fileInfoCalls: [(folder: String, fileName: String)] = []
+  var createFolderResults: [ToolResult<VaultFolderChoice>] = []
+  var createFolderCalls: [(parent: String, name: String)] = []
+  var saveDeleted: ChatDeleteReport?
+  func vaultFileInfo(folder: String, fileName: String) async -> ExistingFileInfo? { fileInfoCalls.append((folder, fileName)); return fileInfo }
+  func vaultCreateFolder(parent: String, name: String) async -> ToolResult<VaultFolderChoice> {
+    createFolderCalls.append((parent, name))
+    return createFolderResults.isEmpty ? .failure(code: "NOT_SUPPORTED", error: "Hier nicht verfügbar.") : createFolderResults.removeFirst()
+  }
+  func chatSaveToVaultResult(_ id: String, folder: String, fileName: String, includeTools: Bool, deleteAfter: Bool,
+                             onConflict: WriteConflict) async -> ToolResult<ChatSaveResult> {
+    switch await chatSaveToVault(id, folder: folder, fileName: fileName, includeTools: includeTools, deleteAfter: deleteAfter, onConflict: onConflict) {
+    case .ok(let hit): return .ok(ChatSaveResult(file: hit, deleted: deleteAfter ? saveDeleted : nil))
+    case .failure(let code, let msg): return .failure(code: code, error: msg)
+    }
+  }
   func saveDocumentToVault(_ id: String, folder: String?, onConflict: WriteConflict) async -> ToolResult<FileHit> {
     docVaultCalls.append((id, folder, onConflict))
     return docVaultResults.isEmpty ? .failure(code: "NOT_SUPPORTED", error: "Hier nicht verfügbar.") : docVaultResults.removeFirst()

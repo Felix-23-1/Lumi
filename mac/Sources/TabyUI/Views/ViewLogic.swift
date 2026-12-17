@@ -201,6 +201,9 @@ enum ChatLogic {
     }
   }
 
+  /// Satz unter der Fehlerzeile ohne Modell: ehrlich, was fehlt und was trotzdem geht (Mockup chat-verlauf-dokumente 12c).
+  static let noModelHelp = "Ohne Modell kann ich nichts schreiben. Was ohne Modell geht: Aufgaben, Notizen und Termine direkt in den Reitern, und hier im Verlauf suchen, sichern und löschen."
+
   /// Anzeigename des Modells für die Kapsel oben ("claude-sonnet-4.5").
   static func modelLabel(_ model: String) -> String {
     let trimmed = model.trimmingCharacters(in: .whitespaces)

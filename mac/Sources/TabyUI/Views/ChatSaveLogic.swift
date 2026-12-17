@@ -35,6 +35,43 @@ enum ChatSaveLogic {
     return parts[0] + "/…/" + parts[parts.count - 1]
   }
 
+  /// Pfad mit Dateinamen für eine Zeile: der Dateiname bleibt immer sichtbar, gekürzt wird zuerst der Ordner in der Mitte
+  /// („Lumi/…/Plan.md“), erst danach der Name selbst in der Mitte (Endung bleibt).
+  static func displayPath(_ path: String, limit: Int = 44) -> String {
+    guard path.count > limit else { return path }
+    let parts = path.split(separator: "/").map(String.init)
+    guard let name = parts.last else { return path }
+    let shownName: String
+    if name.count + 2 > limit {
+      let ext = (name as NSString).pathExtension
+      let tail = ext.isEmpty ? "" : "." + ext
+      let stem = String(name.dropLast(tail.count))
+      let room = Swift.max(3, limit - tail.count - 1)
+      let head = (room + 1) / 2, back = room / 2
+      shownName = String(stem.prefix(head)) + "…" + String(stem.suffix(back)) + tail
+      return shownName
+    }
+    shownName = name
+    guard parts.count > 1 else { return shownName }
+    let room = limit - shownName.count - 3   // „/…/“
+    let first = parts[0]
+    if parts.count == 2 || first.count > room { return (first.count > room ? "…" : first) + "/" + shownName }
+    return first + "/…/" + shownName
+  }
+
+  /// Standardordner in den Einstellungen sind relativ zum Lumi-Ordner; die Ordnerwahl liefert „Lumi/Chats/Unter“. Unter dem Lumi-Ordner oder nil.
+  static func relativeToLumi(_ picked: String, lumi: String) -> String? {
+    guard picked.hasPrefix(lumi + "/") else { return nil }
+    let rest = String(picked.dropFirst(lumi.count + 1))
+    return rest.isEmpty ? nil : rest
+  }
+
+  static func settingFolderTitle(chat: Bool) -> String { chat ? "Standardordner für gesicherte Chats" : "Standardordner für Dokumente" }
+  static func settingFolderValue(_ sub: String, fallback: String, lumi: String) -> String {
+    let t = sub.trimmingCharacters(in: .whitespacesAndNewlines)
+    return lumi + "/" + (t.isEmpty || t.hasPrefix("/") || t.contains("..") ? fallback : t)
+  }
+
   // MARK: Einstellungen
 
   static func chatFolderInfo(lumi: String) -> String { "Unterordner im Lumi-Ordner „\(lumi)“. Dort landet „In den Vault sichern“, wenn du keinen anderen wählst." }
@@ -101,7 +138,8 @@ enum ChatSaveLogic {
 
   /// Ergebnis nach dem Sichern: Toast und Zeile im Chat.
   static func savedToast(deleted: Bool) -> String { deleted ? "Gesichert und Chat gelöscht" : "In den Vault gesichert" }
-  static func savedLine(_ path: String) -> String { "Chat im Vault gesichert · \(path)" }
+  static let savedLabel = "Chat im Vault gesichert ·"
+  static func savedLine(_ path: String) -> String { "\(savedLabel) \(displayPath(path))" }
 
   /// Pfad im Vault → absoluter Pfad auf dem Mac (nur zum Öffnen und für den Finder).
   static func absolute(vault: String, relative: String) -> String {
@@ -131,9 +169,88 @@ enum ChatSaveLogic {
     return out
   }
 
+  /// Satz unter dem Titel: Stand und Größe der vorhandenen Datei und der neuen Fassung; ohne Angaben des Kerns dessen Meldung.
+  static func conflictDetail(existing: ExistingFileInfo?, newBytes: Int?, fallback: String, now: String) -> String {
+    guard let e = existing else { return fallback }
+    var s = "Zuletzt geändert \(whenText(e.modifiedAt, now: now)) · \(bytesText(e.bytes))."
+    if let n = newBytes { s += " Die neue Fassung hat \(bytesText(n))." }
+    return s
+  }
+
+  /// „heute, 14:53“, „gestern, 18:02“, „Fr, 11.12., 08:10“.
+  static func whenText(_ iso: String, now: String) -> String {
+    let s = ChatHistoryLogic.stamp(iso, now: now)
+    if s.isEmpty { return iso }
+    return s.hasPrefix("Heute") || s.hasPrefix("Gestern") ? s.prefix(1).lowercased() + s.dropFirst() : s
+  }
+
+  static let differencesNote = "Fremdtext: so steht es in der Datei, Lumi hat es nicht geprüft."
+
+  /// Erste Zeilen für „Unterschiede“ (ohne Trennlinien des Kopfes und Leerzeilen), höchstens `max`.
+  static func differenceLines(_ lines: [String], max: Int = 4, width: Int = 90) -> [String] {
+    lines.map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty && $0 != "---" }.prefix(max)
+      .map { $0.count > width ? String($0.prefix(width - 1)) + "…" : $0 }
+  }
+
+  static func differenceLines(existing: ExistingFileInfo) -> [String] {
+    differenceLines(existing.preview.split(separator: "\n", omittingEmptySubsequences: true).map(String.init))
+  }
+
+  /// „+0,5 KB“ bzw. „−0,3 KB“ gegenüber der vorhandenen Datei; nil bei gleicher Größe oder ohne Angabe.
+  static func sizeDelta(old: Int, new: Int?) -> String? {
+    guard let new, new != old else { return nil }
+    let d = abs(new - old)
+    let text = d < 1024 ? "\(d) Bytes" : String(format: "%.1f KB", Double(d) / 1024).replacingOccurrences(of: ".", with: ",")
+    return (new > old ? "+" : "−") + text
+  }
+
   static func conflictTitle(name: String, folder: String?, note: Bool) -> String {
     note ? "Die Notiz „\(name)“ gibt es schon" : "„\(name)“ gibt es schon" + (folder.map { " in \($0)" } ?? "")
   }
+
+  // MARK: Rückgängig im Sicherungs-Toast
+
+  /// Was Lumi gerade geschrieben hat: Pfad, Größe und Änderungszeit. Rückgängig gilt nur, solange die Datei genau so noch daliegt.
+  struct UndoStamp: Equatable {
+    var path: String
+    var bytes: Int
+    var modified: Date
+  }
+
+  enum UndoOutcome: Equatable { case trashed, changed, missing, outside, failed }
+
+  static func undoStamp(path: String) -> UndoStamp? {
+    guard let a = try? FileManager.default.attributesOfItem(atPath: path), a[.type] as? FileAttributeType == .typeRegular,
+          let size = a[.size] as? Int, let at = a[.modificationDate] as? Date else { return nil }
+    return UndoStamp(path: path, bytes: size, modified: at)
+  }
+
+  /// Legt die Datei in den Papierkorb (nie löschen), wenn sie im Vault liegt, keine Verknüpfung ist und sich seit dem Sichern nicht geändert hat.
+  static func undoSave(_ stamp: UndoStamp, vault: String) -> UndoOutcome {
+    let root = URL(fileURLWithPath: vault, isDirectory: true).resolvingSymlinksInPath().path
+    let url = URL(fileURLWithPath: stamp.path)
+    guard !vault.isEmpty, url.resolvingSymlinksInPath().path.hasPrefix(root + "/") else { return .outside }
+    guard let a = try? FileManager.default.attributesOfItem(atPath: stamp.path) else { return .missing }
+    guard a[.type] as? FileAttributeType == .typeRegular, a[.size] as? Int == stamp.bytes,
+          let at = a[.modificationDate] as? Date, abs(at.timeIntervalSince(stamp.modified)) < 0.001 else { return .changed }
+    do { try FileManager.default.trashItem(at: url, resultingItemURL: nil) } catch { return .failed }
+    return .trashed
+  }
+
+  static func undoText(_ o: UndoOutcome) -> String {
+    switch o {
+    case .trashed: return "Datei in den Papierkorb gelegt"
+    case .changed: return "Die Datei wurde inzwischen geändert und bleibt liegen"
+    case .missing: return "Die Datei gibt es nicht mehr"
+    case .outside: return "Die Datei liegt nicht im Vault und bleibt unberührt"
+    case .failed: return "Die Datei ließ sich nicht in den Papierkorb legen"
+    }
+  }
+
+  /// Bei „Danach löschen“ gibt es nichts mehr zurückzunehmen: der Chat ist weg. Der Toast sagt das, statt „Rückgängig“ anzubieten.
+  static let deletedNoUndo = "Gesichert und Chat gelöscht · Rückgängig geht nicht mehr"
+
+  static func deletedResultTitle(_ title: String) -> String { "„\(ChatHistoryLogic.shortTitle(title, limit: 40))“ ist gesichert und gelöscht" }
 
   // MARK: Dokument-Karte
 
@@ -148,8 +265,9 @@ enum ChatSaveLogic {
     return (shown, Swift.max(0, all.count - shown.count))
   }
 
-  static func sizeText(_ content: String) -> String {
-    let b = content.utf8.count
+  static func sizeText(_ content: String) -> String { bytesText(content.utf8.count) }
+
+  static func bytesText(_ b: Int) -> String {
     if b < 1024 { return "\(b) Bytes" }
     let kb = Double(b) / 1024
     return String(format: "%.1f KB", kb).replacingOccurrences(of: ".", with: ",")
@@ -158,7 +276,8 @@ enum ChatSaveLogic {
   static let foreignNote = "enthält Text aus Mail oder Web"
 
   static func noteSavedLine(_ title: String) -> String { "In Notizen gespeichert · „\(ChatHistoryLogic.shortTitle(title, limit: 40))“" }
-  static func vaultSavedLine(_ path: String) -> String { "Im Vault abgelegt · \(path)" }
+  static let vaultSavedLabel = "Im Vault abgelegt ·"
+  static func vaultSavedLine(_ path: String) -> String { "\(vaultSavedLabel) \(displayPath(path))" }
 
   /// Welche Knöpfe stehen an der Karte? `note` = Notiz gibt es noch, `vault` = schon im Vault.
   struct DocButtons: Equatable {

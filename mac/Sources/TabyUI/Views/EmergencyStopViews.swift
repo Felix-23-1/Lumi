@@ -221,6 +221,8 @@ struct StopSideItem: View {
 /// Ruhige Leiste oben auf jeder Seite (Haarlinie, Warnpunkt, kein Rahmen). „Freigeben“ hebt die Sperre auf.
 struct StopBar: View {
   @ObservedObject var center: StopCenter
+  /// Chats des Kerns: im Chat nennt die Leiste, in welchem Chat eine Antwort gestoppt wurde.
+  var chats: [ChatThread] = []
 
   var body: some View {
     if center.locked {
@@ -233,6 +235,9 @@ struct StopBar: View {
             if let s = center.summary {
               Text(StopLogic.barDetail(runs: s.runs, cards: s.cards, at: s.at))
                 .font(.system(size: 12)).foregroundStyle(Theme.tertiary)
+            }
+            if let c = StopLogic.stoppedChatNote(chats) {
+              Text(c).font(.system(size: 12)).foregroundStyle(Theme.tertiary).fixedSize(horizontal: false, vertical: true)
             }
           }
           Spacer(minLength: 8)

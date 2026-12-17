@@ -26,6 +26,10 @@ enum ChatSaveChecks {
     try expectEqual(code(r), want, msg)
   }
 
+  static func modified(_ path: String) throws -> Date {
+    try expectNotNil(try FileManager.default.attributesOfItem(atPath: path)[.modificationDate] as? Date, "Änderungszeit")
+  }
+
   static func big(_ n: Int) -> String { String(repeating: "x", count: n) }
 
   static var cases: [CheckCase] {
@@ -160,6 +164,89 @@ enum ChatSaveChecks {
         _ = await svc.updateSettings(SettingsPatch(markdownVaultPath: ""), apiKey: nil)
         let none = await svc.vaultFolderChoices()
         try expect(none.isEmpty, "ohne Vault keine Wahl")
+      },
+
+      CheckCase("Unterschiede: vaultFileInfo nennt Größe, Stand und erste Zeilen (Fremdtext entschärft); nichts für fehlende, fremde, Symlink- oder versteckte Ziele") {
+        let outside = try AuditVaultChecks.tempDir()
+        try "geheim".write(toFile: outside + "/Plan.md", atomically: true, encoding: .utf8)
+        let body = "---\ncreated: x\n---\n# Alter Plan\n```dataviewjs\nevil()\n```\n" + String(repeating: "Zeile mit etwas Text. ", count: 60)
+        let (svc, root) = try await vaultSvc(files: ["Lumi/Chats/Plan.md": body, "Fremd/Plan.md": "# F"])
+        try FileManager.default.createSymbolicLink(atPath: root + "/Lumi/Link", withDestinationPath: outside)
+        try FileManager.default.createSymbolicLink(atPath: root + "/Lumi/Chats/Verweis.md", withDestinationPath: outside + "/Plan.md")
+        let infoOpt = await svc.vaultFileInfo(folder: "Lumi/Chats", fileName: "Plan")
+        let info = try expectNotNil(infoOpt, "vorhandene Datei")
+        try expectEqual(info.path, "Lumi/Chats/Plan.md")
+        try expectEqual(info.bytes, body.utf8.count)
+        try expectEqual(info.modifiedAt, LocalTime.format(try modified(root + "/Lumi/Chats/Plan.md")), "Stand = Änderungszeit der Datei")
+        try expect(info.preview.hasPrefix("created: x\n# Alter Plan") && info.preview.count <= 400 && !info.preview.contains("```dataview"), "Vorschau: \(info.preview.prefix(60))")
+        let withMd = await svc.vaultFileInfo(folder: "Lumi/Chats", fileName: "Plan.md")
+        try expect(withMd?.path == info.path, "mit .md genauso")
+        for (f, n) in [("Lumi/Chats", "Gibt es nicht"), ("Fremd", "Plan"), ("Lumi/Link", "Plan"), ("../x", "Plan"), ("Lumi/.h", "Plan"), ("Lumi/Chats", "Verweis"), ("Lumi/Chats", "")] {
+          let r = await svc.vaultFileInfo(folder: f, fileName: n)
+          try expect(r == nil, "kein Ergebnis für \(f)/\(n)")
+        }
+        let none = try await vaultSvc()
+        _ = await none.0.updateSettings(SettingsPatch(markdownVaultPath: ""), apiKey: nil)
+        let noVault = await none.0.vaultFileInfo(folder: "Lumi/Chats", fileName: "Plan")
+        try expect(noVault == nil, "ohne Vault nichts")
+      },
+
+      CheckCase("Sichern mit Bericht: chatSaveToVaultResult liefert den Löschbericht nur bei „Danach löschen“; Fehler und Notaus wie bisher; Standardordner je Zweck") {
+        let (svc, root) = try await vaultSvc()
+        try ChatDeleteChecks.add(svc, thread: "t1", ["Eins"])
+        let keep = try ok(await svc.chatSaveToVaultResult("t1", folder: "Lumi/Chats", fileName: "Bleibt", includeTools: false, deleteAfter: false, onConflict: .ask))
+        try expect(keep.deleted == nil && keep.file.name == "Bleibt.md" && svc.store.chatThreads.exists("t1"), "ohne Löschen kein Bericht")
+        try ChatDeleteChecks.add(svc, thread: "t2", ["Zwei", "Drei"])
+        let gone = try ok(await svc.chatSaveToVaultResult("t2", folder: "Lumi/Chats", fileName: "Weg", includeTools: false, deleteAfter: true, onConflict: .ask))
+        try expectEqual(gone.deleted?.messages, 4, "Bericht nennt die gelöschten Nachrichten")
+        try expect(!svc.store.chatThreads.exists("t2") && VaultMemoryChecks.exists(root, "Lumi/Chats/Weg.md"), "Datei liegt, Chat weg")
+        try expectCode(await svc.chatSaveToVaultResult("t1", folder: "Lumi/Chats", fileName: "Bleibt", includeTools: false, deleteAfter: true, onConflict: .ask), "EXISTS")
+        try expectCode(await svc.chatSaveToVaultResult("t1", folder: "../x", fileName: "X", includeTools: false, deleteAfter: false, onConflict: .ask), "INVALID_ARGS")
+        _ = await svc.emergencyStop()
+        try expectCode(await svc.chatSaveToVaultResult("t1", folder: "Lumi/Chats", fileName: "Neu", includeTools: false, deleteAfter: false, onConflict: .ask), "LOCKED")
+        svc.releaseEmergencyStop()
+        let chat = await svc.vaultFolderChoices(purpose: .chat), doc = await svc.vaultFolderChoices(purpose: .document)
+        try expectEqual(chat.filter(\.isDefault).map(\.path), ["Lumi/Chats"], "Standard Chat")
+        try expectEqual(doc.filter(\.isDefault).map(\.path), ["Lumi/Dokumente"], "Standard Dokument")
+      },
+
+      CheckCase("Neuer Ordner: nur unter Lumi- und Notizen-Ordner, Name bereinigt, kein „..“, kein Symlink, nie bei Notaus, nichts außerhalb") {
+        let outside = try AuditVaultChecks.tempDir()
+        let (svc, root) = try await vaultSvc(notes: "Notizen", files: ["Lumi/Chats/a.md": "# A", "Fremd/c.md": "# C", "Notizen/n.md": "# N"])
+        try FileManager.default.createSymbolicLink(atPath: root + "/Lumi/Link", withDestinationPath: outside)
+        let made = try ok(await svc.vaultCreateFolder(parent: "Lumi/Chats", name: "  Projekt: Haus*  "))
+        try expectEqual(made.path, "Lumi/Chats/Projekt Haus", "Name bereinigt")
+        try expectEqual(made.group, .memory)
+        var isDir: ObjCBool = false
+        try expect(FileManager.default.fileExists(atPath: root + "/Lumi/Chats/Projekt Haus", isDirectory: &isDir) && isDir.boolValue, "Ordner liegt")
+        let listed = await svc.vaultFolderChoices()
+        try expect(listed.contains { $0.path == "Lumi/Chats/Projekt Haus" }, "taucht in der Wahl auf")
+        let again = try ok(await svc.vaultCreateFolder(parent: "Lumi/Chats", name: "Projekt Haus"))
+        try expectEqual(again.path, made.path, "vorhandener Ordner ist kein Fehler")
+        let inNotes = try ok(await svc.vaultCreateFolder(parent: "Notizen", name: "Neu"))
+        try expectEqual(inNotes.group, .notes, "Notizen-Ordner")
+        let everything = try ok(await svc.vaultCreateFolder(parent: "Lumi", name: "Dokumente"))
+        try expect(everything.path == "Lumi/Dokumente" && !everything.isDefault, "auch noch fehlende Standardordner")
+        for name in ["..", "../x", "a/b", "a\\b", ".versteckt", "...", "", "   ", "***", "x/../y"] {
+          try expectCode(await svc.vaultCreateFolder(parent: "Lumi/Chats", name: name), "INVALID_ARGS", "Name abgelehnt: \(name)")
+        }
+        for parent in ["..", "../x", "/tmp", "Fremd", "Lumi/Link", "Lumi/Link/Sub", "Lumi/.h", "", "Notizen2", "Lumi/../Fremd"] {
+          try expectCode(await svc.vaultCreateFolder(parent: parent, name: "Neu"), "INVALID_ARGS", "Elternordner abgelehnt: \(parent)")
+        }
+        try expectCode(await svc.vaultCreateFolder(parent: "Lumi/Chats/a.md", name: "x"), "INVALID_ARGS", "unter einer Datei")
+        try expectCode(await svc.vaultCreateFolder(parent: "Lumi/Chats/Projekt Haus/e/f/g", name: "tief"), "INVALID_ARGS", "zu tief")
+        try expect(((try? FileManager.default.contentsOfDirectory(atPath: outside)) ?? []).isEmpty, "durch den Symlink entstand außerhalb nichts")
+        try expect(!FileManager.default.fileExists(atPath: root + "/Fremd/Neu") && !FileManager.default.fileExists(atPath: root + "/Neu"), "nichts neben den freigegebenen Ordnern")
+        let list = ((try? FileManager.default.contentsOfDirectory(atPath: root)) ?? []).sorted()
+        try expectEqual(list, ["Fremd", "Lumi", "Notizen"], "Wurzel unverändert")
+        _ = await svc.emergencyStop()
+        try expectCode(await svc.vaultCreateFolder(parent: "Lumi/Chats", name: "NachNotaus"), "LOCKED")
+        try expect(!FileManager.default.fileExists(atPath: root + "/Lumi/Chats/NachNotaus"), "Notaus: nichts angelegt")
+        svc.releaseEmergencyStop()
+        _ = await svc.updateSettings(SettingsPatch(markdownVaultPath: ""), apiKey: nil)
+        try expectCode(await svc.vaultCreateFolder(parent: "Lumi/Chats", name: "Neu"), "NO_VAULT")
+        let audit = await svc.listAudit(limit: 50)
+        try expect(audit.contains { $0.tool == "create_vault_folder" }, "protokolliert")
       },
 
       CheckCase("Dokument: create_document prüft Titel, Größe (64 KB, 2000 Zeilen), 20 je Chat und Fassungen; das Ergebnis enthält nie den Inhalt") {

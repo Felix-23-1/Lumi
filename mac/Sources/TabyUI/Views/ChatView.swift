@@ -216,10 +216,13 @@ struct ChatView: View {
       .padding(.horizontal, 24).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top).padding(.top, 36)
       .transition(.opacity)
     }
-    if let target = saveUI.choosing {
+    if let target = saveUI.choosing, !target.isSetting {
       ChatScrim { saveUI.choosing = nil }
-      ChatFolderPalette(ui: saveUI, title: folderTitle(target), defaultFolder: target == .chat ? ChatSaveLogic.chatFolder(state.settings) : ChatSaveLogic.documentFolder(state.settings),
-                        onApply: { Task { await saveUI.applyFolder(model: model) } })
+      StopLockReader(center: model.stop) { locked in
+        ChatFolderPalette(ui: saveUI, title: folderTitle(target), defaultFolder: target == .chat ? ChatSaveLogic.chatFolder(state.settings) : ChatSaveLogic.documentFolder(state.settings),
+                          locked: locked, onApply: { Task { await saveUI.applyFolder(model: model) } },
+                          onCreate: { Task { await saveUI.createFolder(model: model) } })
+      }
         .padding(.horizontal, 24).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top).padding(.top, 36)
         .transition(.opacity)
     }
@@ -230,13 +233,20 @@ struct ChatView: View {
         .transition(.opacity)
     }
     if let t = saveUI.toast {
-      ChatSaveToast(toast: t, onOpen: { openToast(t) }, onReveal: { if let p = t.path { ChatSaveUI.reveal(p) } }, onClose: { saveUI.dismissToast() })
+      ChatSaveToast(toast: t, onOpen: { openToast(t) }, onReveal: { if let p = t.path { ChatSaveUI.reveal(p) } },
+                    onUndo: { saveUI.undoSave(model: model) }, onClose: { saveUI.dismissToast() })
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom).padding(.bottom, 18)
         .transition(.opacity.combined(with: .offset(y: 6)))
     }
     if let req = history.delete {
       ChatScrim { history.cancelDelete() }
       ChatDeleteDialog(text: deleteText(req), ui: history) { Task { await history.confirmDelete(model: model, chat: chat) } }
+        .padding(.horizontal, 24).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top).padding(.top, 48)
+        .transition(.opacity)
+    }
+    if let r = saveUI.deleteResult {
+      ChatScrim { saveUI.deleteResult = nil }
+      ChatResultDialog(result: r) { saveUI.deleteResult = nil }
         .padding(.horizontal, 24).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top).padding(.top, 48)
         .transition(.opacity)
     }
@@ -286,6 +296,7 @@ struct ChatView: View {
     switch target {
     case .chat: return "„\(ChatHistoryLogic.shortTitle(saveUI.request?.title ?? "", limit: 40))“"
     case .document(let id): return "„\(ChatHistoryLogic.shortTitle(state.chatDocuments.first { $0.id == id }?.title ?? "Dokument", limit: 40))“"
+    case .settingChat, .settingDocument: return ""
     }
   }
 
@@ -313,11 +324,39 @@ struct ChatView: View {
           Button("Nochmal versuchen") { chat.retry(model) }
             .buttonStyle(PillButtonStyle(kind: .primary, compact: true))
         }
-        Button("Einstellungen öffnen") { model.onOpenTab?(.settings) }
-          .buttonStyle(PillButtonStyle(kind: .secondary, compact: true))
+        if noModel {
+          noModelButtons
+        } else {
+          Button("Einstellungen öffnen") { model.onOpenTab?(.settings) }
+            .buttonStyle(PillButtonStyle(kind: .secondary, compact: true))
+        }
+      }
+      if noModel {
+        Text(ChatLogic.noModelHelp).font(.system(size: 12)).foregroundStyle(Theme.secondary).fixedSize(horizontal: false, vertical: true)
       }
     }
     .padding(.trailing, 30)
+  }
+
+  /// Ohne Modell: Apple Intelligence mit einem Klick (wenn der Mac es kann) oder ein Modell wählen. Beides ändert nur Einstellungen, nichts sonst.
+  @ViewBuilder private var noModelButtons: some View {
+    HStack(spacing: 10) {
+      if state.appleIntelligenceAvailable {
+        Button("Apple Intelligence nutzen") {
+          Task {
+            let apple = TabySettings.appleIntelligenceModel
+            _ = await model.services.updateSettings(SettingsPatch(llmModel: apple, briefingModel: apple), apiKey: nil)
+            await model.refresh()
+            chat.dismissError()
+          }
+        }
+        .buttonStyle(RuhigLinkStyle(muted: true))
+        .accessibilityHint("Stellt Chat und Briefing auf das Modell um, das auf diesem Mac läuft")
+      }
+      Spacer(minLength: 0)
+      Button("Modell wählen") { model.onOpenTab?(.settings) }
+        .buttonStyle(PillButtonStyle(kind: .primary, compact: true))
+    }
   }
 
   /// Einwilligung für das Cloud-Modell: vor dem ersten Senden fragen, der Text wartet.
@@ -506,8 +545,7 @@ struct ChatView: View {
                 Text("Lumi braucht einen KI-Zugang, z. B. OpenRouter oder Apple Intelligence.")
                   .font(.system(size: 12)).foregroundStyle(Theme.secondary)
                   .fixedSize(horizontal: false, vertical: true)
-                Button("KI-Zugang einrichten") { model.onOpenTab?(.settings) }
-                  .buttonStyle(PillButtonStyle(kind: .primary, compact: true))
+                noModelButtons
               }
               Text("Zum Beispiel:")
                 .font(.system(size: 12)).foregroundStyle(Theme.tertiary)
@@ -532,7 +570,8 @@ struct ChatView: View {
             bubble(m).id(m.id)
               .transition(.asymmetric(insertion: .move(edge: .bottom).combined(with: .opacity), removal: .opacity))
           }
-          if let saved = activeThread?.savedPath {
+          // Nach „Rückgängig“ (Datei im Papierkorb) gibt es nichts mehr zu öffnen: die Zeile bleibt dann weg.
+          if let saved = activeThread?.savedPath, snapshot || FileManager.default.fileExists(atPath: vaultAbsolute(saved)) {
             ChatSavedLine(path: saved, onOpen: { ChatSaveUI.openFile(vaultAbsolute(saved)) }, onReveal: { ChatSaveUI.reveal(vaultAbsolute(saved)) })
           }
           if meetingHere {

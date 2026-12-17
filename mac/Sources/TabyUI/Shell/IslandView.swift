@@ -1403,7 +1403,7 @@ private struct OpenBoard: View {
           }
         case .tab:
           VStack(spacing: 0) {
-            StopBar(center: model.stop).padding(.horizontal, Theme.pad)
+            StopBar(center: model.stop, chats: store.appState?.chatThreads ?? []).padding(.horizontal, Theme.pad)
             // Offene Rückfragen immer oben; Chat und Heute zeigen sie schon selbst.
             if let pending = store.appState?.pendingConfirmations, !pending.isEmpty,
                store.tab != .chat, store.tab != .today,

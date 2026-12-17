@@ -37,6 +37,15 @@ enum StopLogic {
     return s + t
   }
 
+  /// Dritte Zeile der Leiste im Chat: welche Antwort der Notaus gestoppt hat. nil, wenn kein Chat gestoppt wurde.
+  static func stoppedChatNote(_ threads: [ChatThread]) -> String? {
+    let names = threads.filter { $0.activity == .stopped }.map { "„" + ChatHistoryLogic.shortTitle($0.title, limit: 32) + "“" }
+    guard !names.isEmpty else { return nil }
+    let list = names.count <= 2 ? names.joined(separator: " und ") : names.prefix(2).joined(separator: ", ") + " und \(names.count - 2) weitere"
+    let what = names.count == 1 ? "Im Chat \(list) wurde die Antwort gestoppt." : "In den Chats \(list) wurden die Antworten gestoppt."
+    return what + " Lesen, Suchen und Löschen gehen weiter."
+  }
+
   /// „HH:MM“ aus einer lokalen ISO-Zeit; sonst unverändert.
   static func hhmm(_ iso: String) -> String {
     guard let t = iso.split(separator: "T").last, iso.contains("T"), t.count >= 5 else { return iso }

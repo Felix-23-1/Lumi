@@ -146,6 +146,7 @@ enum ChatDeleteChecks {
         try expectEqual(try String(contentsOfFile: rootA + "/Notiz.md", encoding: .utf8), "bleibt", "außerhalb unberührt")
         let aw6 = await a.unmarkedConversationFiles()
         try expectEqual(aw6, 1, "alte Datei wird gemeldet")
+        try expectEqual(report.unmarkedSummaryFiles, 1, "Bericht nennt die Dateien ohne Marke")
         // Hat ein Tag nur diesen Chat, verschwindet die leere Datei ganz.
         let (c, rootC) = try await AssistCoreChecks.vaultRig()
         try await summarize(c, thread: "allein", ["Nur-ich"])
@@ -165,14 +166,14 @@ enum ChatDeleteChecks {
         try FileManager.default.createSymbolicLink(atPath: root + "/Lumi/Gespräche", withDestinationPath: outside)
         try add(svc, thread: "weg", ["Hallo"])
         let before = try String(contentsOfFile: outside + "/x.md", encoding: .utf8)
-        let bad = await svc.chatDelete("weg")
-        try expectEqual(code(bad), "VAULT", "Symlink-Ordner abgelehnt")
+        let bad = try ok(await svc.chatDelete("weg"))
+        try expect(bad.vaultProblem != nil, "Symlink-Ordner abgelehnt, als vaultProblem gemeldet")
         try expectEqual(try String(contentsOfFile: outside + "/x.md", encoding: .utf8), before, "Datei hinter dem Symlink unberührt")
         try expect(!svc.store.chatThreads.exists("weg"), "Datenbank trotzdem bereinigt")
         _ = await svc.updateSettings(SettingsPatch(vaultWriteFolder: "../draussen"), apiKey: nil)
         try add(svc, thread: "weg2", ["Hallo"])
-        let dotdot = await svc.chatDelete("weg2")
-        try expectEqual(code(dotdot), "VAULT", "„..“ abgelehnt")
+        let dotdot = try ok(await svc.chatDelete("weg2"))
+        try expect(dotdot.vaultProblem != nil, "„..“ abgelehnt, als vaultProblem gemeldet")
       },
 
       CheckCase("Chat löschen: Notaus – Zeilen gehen weg, der Vault-Schritt meldet LOCKED und schreibt nichts") {
@@ -180,8 +181,8 @@ enum ChatDeleteChecks {
         try await summarize(svc, thread: "weg", ["Quokka-Notaus"])
         let before = try dayFile(root)
         _ = await svc.emergencyStop()
-        let r = await svc.chatDelete("weg")
-        try expectEqual(code(r), "LOCKED")
+        let r = try ok(await svc.chatDelete("weg"))
+        try expect(r.vaultProblem?.contains("Notaus") == true, "Notaus als vaultProblem gemeldet")
         try expect(!svc.store.chatThreads.exists("weg") && svc.store.messages.count(thread: "weg") == 0, "Löschen reduziert auch bei Notaus")
         try expectEqual(try dayFile(root), before, "im Vault wurde nichts geschrieben")
         svc.releaseEmergencyStop()

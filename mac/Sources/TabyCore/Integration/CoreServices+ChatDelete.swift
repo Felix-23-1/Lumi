@@ -16,7 +16,7 @@ extension CoreServices {
   }
 
   /// Wie viele Gesprächs-Dateien im Vault keine Marke tragen (von vor den Chats): sie lassen sich keinem Chat zuordnen und bleiben liegen.
-  /// Der Lösch-Dialog nennt das. Vertragswunsch: `ChatDeleteReport.unmarkedSummaryFiles`.
+  /// Der Lösch-Dialog nennt das.
   public func unmarkedConversationFiles() async -> Int {
     let root = settings.markdownVaultPath
     guard !root.isEmpty else { return 0 }
@@ -107,21 +107,21 @@ extension CoreServices {
     try? store.db.execute("PRAGMA wal_checkpoint(TRUNCATE);")
     report.backupsExpireAt = backupsExpireAt(since: since)
     emit(.stateChanged)
-    let vaultProblem = await removeVaultSections(ids: everything ? nil : Set(ids), report: &report)
+    report.vaultProblem = await removeVaultSections(ids: everything ? nil : Set(ids), report: &report)
+    report.unmarkedSummaryFiles = await unmarkedConversationFiles()
     if settings.connections.relayAssistant, let key = relay.lastSnapshotKey {
       await relayPushSnapshot(tasks: (try? store.tasks.list()) ?? [], settings, key: key)   // gelöschte Zeilen fallen aus der Kopie
     }
     changed()
-    if let vaultProblem { return vaultProblem }
     return .ok(report)
   }
 
-  /// Schneidet die Gesprächs-Abschnitte aus dem Vault. Notaus: nichts wird geschrieben (Fehler LOCKED), die Datenbank ist trotzdem schon bereinigt.
-  private func removeVaultSections(ids: Set<String>?, report: inout ChatDeleteReport) async -> ToolResult<ChatDeleteReport>? {
+  /// Schneidet die Gesprächs-Abschnitte aus dem Vault. Gibt einen Satz zurück, wenn der Vault-Teil nicht ging (Notaus, Ordner unsicher); die Datenbank ist dann trotzdem schon bereinigt.
+  private func removeVaultSections(ids: Set<String>?, report: inout ChatDeleteReport) async -> String? {
     let root = settings.markdownVaultPath
     guard !root.isEmpty else { return nil }
     do { try requireNotStopped() } catch {
-      return .failure(code: "LOCKED", error: "Der Chat ist gelöscht. Seine Zusammenfassung im Obsidian-Ordner bleibt, solange der Notaus gilt (dort wird nichts geschrieben).")
+      return "Seine Zusammenfassung im Obsidian-Ordner bleibt, solange der Notaus gilt (dort wird nichts geschrieben)."
     }
     let lumi = Self.vaultLumiFolder(settings.vaultWriteFolder)
     do {
@@ -130,7 +130,7 @@ extension CoreServices {
       if cut.files > 0 { await syncVaultIndex(force: true) }
       return nil
     } catch {
-      return .failure(code: "VAULT", error: "Der Chat ist gelöscht. Seine Zusammenfassung im Obsidian-Ordner konnte nicht entfernt werden (Ordner nicht sicher oder nicht erreichbar).")
+      return "Seine Zusammenfassung im Obsidian-Ordner konnte nicht entfernt werden (Ordner nicht sicher oder nicht erreichbar)."
     }
   }
 }

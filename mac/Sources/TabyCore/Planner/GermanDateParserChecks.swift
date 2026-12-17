@@ -70,6 +70,21 @@ enum GermanDateParserChecks {
     CheckCase("Wortgrenze: \"Donnerstagsrunde\" ist kein Wochentag") {
       try check("Donnerstagsrunde planen", "Donnerstagsrunde planen", nil)
     },
+    CheckCase("„bis“ geht mit der Angabe aus dem Titel: bis Freitag, bis morgen, bis 18 Uhr, bis zum 15.10.") {
+      try check("Brief an Anna bis Freitag", "Brief an Anna", "2024-03-08")
+      try check("Brief an Anna bis morgen", "Brief an Anna", "2024-03-05")
+      try check("Bericht bis 18 Uhr", "Bericht", "2024-03-04T18:00")
+      try check("Bericht bis morgen 18 Uhr", "Bericht", "2024-03-05T18:00")
+      try check("Bericht bis spätestens Freitag", "Bericht", "2024-03-08")
+      try check("Bericht bis zum 15.10.", "Bericht", "2024-10-15")
+      try check("bis Freitag Bericht schreiben", "Bericht schreiben", "2024-03-08")
+      try check("Bis Freitag: Bericht", "Bericht", "2024-03-08")
+    },
+    CheckCase("„bis“ bleibt, wo es keine Angabe einleitet (Zeitraum, kein Datum)") {
+      try check("Bericht bis Ende Januar", "Bericht bis Ende Januar", nil)
+      try check("Mittagspause von 12 bis 13 Uhr", "Mittagspause von 12 bis", "2024-03-04T13:00")
+      try check("Das Wort Bisher bleibt", "Das Wort Bisher bleibt", nil)
+    },
     CheckCase("Nur Phrase: Titel wird leer (Aufrufer nimmt den Originaltext)") {
       try check("morgen", "", "2024-03-05")
     },

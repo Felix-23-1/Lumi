@@ -78,10 +78,19 @@ public enum GermanDateParser {
     var due = String(format: "%04d-%02d-%02d", c.year ?? 0, c.month ?? 0, c.day ?? 0)
     if let time { due += String(format: "T%02d:%02d", time.hour, time.minute) }
 
-    let title = rest.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+    // „bis Freitag“, „bis zum 15.10.“, „bis 18 Uhr“: das Wort „bis“ gehört zur Angabe und geht mit.
+    // Nicht bei „von 9 bis 11 Uhr“ (Ziffer davor): dort ist es Teil eines Zeitraums.
+    rest = rest.replacingOccurrences(
+      of: #"(?<![\p{L}\d])(?<!\d\s)(?<!Uhr\s)bis(?:\s+spätestens)?(?:\s+zum|\s+zur)?(?:\s*\#(marker))+"#,
+      with: " ", options: [.regularExpression, .caseInsensitive])
+    let title = rest.replacingOccurrences(of: marker, with: " ")
+      .split(whereSeparator: \.isWhitespace).joined(separator: " ")
       .trimmingCharacters(in: CharacterSet(charactersIn: ",;:-").union(.whitespaces))
     return (title, due)
   }
+
+  /// Steht an der Stelle einer herausgeschnittenen Angabe, damit ein davor stehendes „bis“ mitgehen kann.
+  private static let marker = "\u{1}"
 
   private static func match(_ pattern: String, in s: String) -> (groups: [String], range: NSRange)? {
     guard let re = RegexCache.compile(pattern, options: [.caseInsensitive]) else { return nil }
@@ -95,6 +104,6 @@ public enum GermanDateParser {
   }
 
   private static func cut(_ s: String, _ range: NSRange) -> String {
-    (s as NSString).replacingCharacters(in: range, with: " ")
+    (s as NSString).replacingCharacters(in: range, with: " \(marker) ")
   }
 }

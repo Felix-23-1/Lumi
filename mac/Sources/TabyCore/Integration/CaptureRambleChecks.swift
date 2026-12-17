@@ -367,6 +367,15 @@ enum CaptureRambleChecks {
         try expectEqual(task.due, "2026-10-16")
         try expectEqual(task.title, "Folien fertig machen")
         try expectEqual(svc.currentUndoLabels().first, "Aufgabe angelegt")
+        // „bis Freitag“: das „bis“ geht mit dem Datum aus dem Titel, im Kategorie-Weg wie beim Drauflosreden.
+        guard case .ok(let brief) = await svc.addCategorizedTask(text: "Brief an Anna bis Freitag", category: nil) else {
+          throw CheckFailure(message: "bis Freitag", location: "")
+        }
+        try expectEqual(brief.title, "Brief an Anna")
+        try expectEqual(brief.due, "2026-10-16")
+        let ramble = try await live(svc, "Brief an Anna bis Freitag. Milch kaufen bis morgen", final: true)
+        try expectEqual(ramble.map(\.title), ["Brief an Anna", "Milch kaufen"])
+        svc.discardCaptureProposals()
         guard case .failure(let bad, _) = await svc.addCategorizedTask(text: "x y", category: "gibt-es-nicht") else { throw CheckFailure(message: "INVALID", location: "") }
         try expectEqual(bad, "INVALID")
         guard case .ok = await svc.addCategorizedTask(text: "Ohne Kategorie", category: nil) else { throw CheckFailure(message: "ohne", location: "") }

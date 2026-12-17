@@ -212,6 +212,35 @@ enum TelegramReminderChecks {
         try expect(TelegramPin.extract("schick 1234 an Anna") == nil && TelegramPin.extract("123456789 x") == nil, "nur ganz vorn")
       },
 
+      CheckCase("Telegram-Schlange: höchstens 5 wartende, weitere werden höflich abgewiesen (ohne Modell-Aufruf), danach läuft alles weiter") {
+        // Das Modell antwortet nie (`.hang`); eine Sperre mit Semaphor würde die gemeinsame URLSession samt Telegram blockieren.
+        let r = try await C.rig(model: [.hang], tele: [C.sendOk], connections: conn(reminders: false))
+        _ = r.svc.storeTelegramToken("1:x")
+        let svc = r.svc
+        let model = try expectNotNil(r.model, "Stub")
+        let first = ChatThreadChecks.send(svc, "läuft gerade")
+        try await ChatThreadChecks.waitFor("läuft") { svc.chatRuntime.runningThread != nil }
+        var turns: [Task<Void, Never>] = []
+        for i in 1...TelegramRules.maxQueued {
+          // Die fünfte Nachricht kommt über Telegram selbst und darf noch warten.
+          if i < TelegramRules.maxQueued { await svc.chatNewThread(); turns.append(Task { _ = try? await ChatThreadChecks.send(svc, "wartet \(i)").value }) }
+          else { turns.append(Task { await svc.handleTelegramMessage(chat: "111", name: "Anna", text: "Telegram vier", messageId: 1) }) }
+          try await ChatThreadChecks.waitFor("wartet \(i)") { svc.chatRuntime.waiters.count == i }
+        }
+        let before = model.requests.count
+        await svc.handleTelegramMessage(chat: "111", name: "Anna", text: "Telegram sechs", messageId: 2)
+        try expectEqual(sends(r.tele), [TelegramRules.busyReply], "höfliche Absage")
+        try expectEqual(svc.chatRuntime.waiters.count, 5, "Schlange unverändert")
+        try expectEqual(model.requests.count, before, "kein Modell-Aufruf für die abgewiesene Nachricht")
+        let audit = await svc.listAudit(limit: 50)
+        try expect(audit.contains { $0.tool == "telegram_busy" && !$0.summary.contains("sechs") }, "protokolliert, ohne Text")
+        try expect(!(try svc.store.messages.list(limit: 100, thread: ChatThreadRepository.mainId).compactMap(\.content).joined().contains("sechs")), "nicht gespeichert")
+        _ = await svc.emergencyStop()   // beendet den hängenden Turn und leert die Schlange
+        for t in turns { await t.value }
+        _ = await first.result
+        try await ChatThreadChecks.waitFor("Schlange leer") { svc.chatRuntime.waiters.isEmpty }
+      },
+
       CheckCase("Telegram-PIN: gilt genau einen Turn, wird entfernt, nie protokolliert, löscht die Nachricht, Lesen ohne Karte") {
         let r = try await pinRig(
           model: [StubServer.toolCall("remember_fact", #"{"text":"Anna mag Tee"}"#), StubServer.text("Gemerkt."),

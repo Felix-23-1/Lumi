@@ -127,6 +127,16 @@ enum MeetingChatLogic {
     return rows.isEmpty ? "Ich habe keine Aufgabe von dir gefunden." : greeting(s.title)
   }
 
+  /// Meta-Zeile einer fremden Aufgabe: „Zitat“ · [mm:ss] · Anna · Mi. 16. Dez. · Für andere, wird nicht angelegt.
+  static func otherMeta(_ c: ActionCandidate, today: String) -> String {
+    meta(Row(candidate: c, selected: false, warning: nil), fromCode: false, today: today) + " · Für andere, wird nicht angelegt"
+  }
+
+  /// „… und 2 weitere“, wenn mehr als drei Aufgaben anderer da sind (nur drei stehen als Zeile).
+  static func othersMore(_ others: [ActionCandidate]) -> String? {
+    others.count > 3 ? "… und \(others.count - 3) weitere für andere" : nil
+  }
+
   /// „Für andere (wird nicht angelegt): Anna – Folie 3 anpassen“, höchstens 3.
   static func othersLine(_ others: [ActionCandidate]) -> String? {
     guard !others.isEmpty else { return nil }

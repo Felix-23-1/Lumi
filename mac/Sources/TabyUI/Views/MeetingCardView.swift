@@ -265,10 +265,9 @@ struct MeetingCardView: View {
   private var endedContent: some View {
     VStack(alignment: .leading, spacing: 10) {
       header(symbol: "pencil.and.list.clipboard", title: "Wie war „\(meeting.title)“?",
-             subtitle: session.isParked(meeting.id) ? "Notizen offen"
-               : meeting.prepNoteId == nil ? "Ein paar Stichpunkte reichen."
-               : "Mitschrift in der Termin-Notiz, dann zusammenfassen.")
-      if saved == nil {
+             subtitle: meeting.prepNoteId == nil ? "Ein paar Stichpunkte reichen." : endedSubtitle,
+             warning: saved == nil && session.isParked(meeting.id) ? parkedLine : nil)
+      if saved == nil, meeting.prepNoteId == nil {
         HStack(spacing: 8) {
           Button("Noch im Meeting") { stillIn(nil) }
             .buttonStyle(PillButtonStyle(kind: .secondary, compact: true))
@@ -281,7 +280,32 @@ struct MeetingCardView: View {
         notesEnd
       }
       followUpRow
+      if saved == nil, meeting.prepNoteId != nil { summaryHint }
     }
+  }
+
+  /// „14:00–14:38 · Mitschrift in der Termin-Notiz · 146 Zeilen“, mit Vorlage zusätzlich „fasst nach deiner Vorlage zusammen“.
+  private var endedSubtitle: String {
+    var parts: [String] = []
+    if !meeting.start.isEmpty {
+      parts.append(meeting.end.map { "\(meeting.start.suffix(5))–\($0.suffix(5))" } ?? String(meeting.start.suffix(5)))
+    }
+    parts.append("Mitschrift in der Termin-Notiz")
+    if let content = noteContent(meeting.prepNoteId) {
+      let minutes = MeetingPrep.mitschrift(in: content)
+      let n = ActionItems.parse(minutes).count + ActionItems.typedLines(minutes).count
+      if n > 0 { parts.append(n == 1 ? "1 Zeile" : "\(n) Zeilen") }
+    }
+    if let s = model.state?.settings, MeetingSummary.isAuto(template: s.meetingTemplate, auto: s.meetingTemplateAuto) {
+      parts.append("fasst nach deiner Vorlage zusammen")
+    }
+    return parts.joined(separator: " · ")
+  }
+
+  /// „Notizen offen · 2 Aufgaben nicht entschieden, Zusammenfassung nicht übernommen“ (Warnpunkt).
+  private var parkedLine: String {
+    "Notizen offen · " + (session.undecided > 0 ? "\(session.undecided == 1 ? "1 Aufgabe" : "\(session.undecided) Aufgaben") nicht entschieden, " : "")
+      + "Zusammenfassung nicht übernommen"
   }
 
   /// Mit Termin-Notiz: „Meeting zusammenfassen“ schaltet in den Chat, dort fragt Lumi, was Aufgaben sind.
@@ -302,8 +326,6 @@ struct MeetingCardView: View {
         if saved == nil, session.isParked(meeting.id) {
           Button("Weiter zusammenfassen") { startChat() }
             .buttonStyle(PillButtonStyle(kind: .primary, compact: true))
-          Button("Verwerfen") { session.discard(meeting: meeting.id, model: model); onDone() }
-            .buttonStyle(PillButtonStyle(kind: .ghost, compact: true))
         } else if saved == nil {
           Button("Meeting zusammenfassen") { startChat() }
             .buttonStyle(PillButtonStyle(kind: .primary, compact: true))
@@ -311,11 +333,17 @@ struct MeetingCardView: View {
           Button("Fertig") { onDone() }
             .buttonStyle(PillButtonStyle(kind: .primary, compact: true))
         }
-        Spacer(minLength: 0)
         Button("Notiz öffnen") { openNote(noteId) }
           .buttonStyle(PillButtonStyle(kind: .secondary, compact: true))
+        Spacer(minLength: 0)
+        if saved == nil, session.isParked(meeting.id) {
+          Button("Verwerfen") { session.discard(meeting: meeting.id, model: model); onDone() }
+            .buttonStyle(PillButtonStyle(kind: .secondary, compact: true))
+        } else if saved == nil {
+          Button("Noch im Meeting") { stillIn(nil) }
+            .buttonStyle(PillButtonStyle(kind: .secondary, compact: true))
+        }
       }
-      if saved == nil { summaryHint }
     }
   }
 
@@ -323,12 +351,8 @@ struct MeetingCardView: View {
   @ViewBuilder private var summaryHint: some View {
     let s = model.state?.settings
     if session.isParked(meeting.id) {
-      VStack(alignment: .leading, spacing: 4) {
-        RuhigMeta(text: (session.undecided > 0 ? "\(session.undecided == 1 ? "1 Aufgabe" : "\(session.undecided) Aufgaben") nicht entschieden, " : "")
-                  + "Zusammenfassung nicht übernommen", dot: .warn, tone: Theme.secondary, lines: 2)
-        Text("Die Karte bleibt, bis das Meeting fertig besprochen ist. „Weiter zusammenfassen“ öffnet den Chat mit der Liste, wie du sie verlassen hast.")
-          .font(.system(size: 11)).foregroundStyle(Theme.tertiary)
-      }
+      Text("Die Karte bleibt, bis das Meeting fertig besprochen ist. „Weiter zusammenfassen“ öffnet den Chat mit der Liste, wie du sie verlassen hast.")
+        .font(.system(size: 11)).foregroundStyle(Theme.tertiary)
     } else if let s, MeetingSummary.isAuto(template: s.meetingTemplate, auto: s.meetingTemplateAuto) {
       HStack(spacing: 4) {
         Text("Nach deiner Vorlage: " + MeetingSummary.sections(template: s.meetingTemplate).map(\.name).joined(separator: " · "))
@@ -402,16 +426,20 @@ struct MeetingCardView: View {
 
   // MARK: Bausteine
 
-  private func header(symbol: String, title: String, subtitle: String) -> some View {
+  private func header(symbol: String, title: String, subtitle: String, warning: String? = nil) -> some View {
     VStack(alignment: .leading, spacing: 3) {
       Text(title)
         .font(.system(size: 17, weight: .semibold))
         .foregroundStyle(Theme.text)
         .lineLimit(2)
-      Text(subtitle)
-        .font(.system(size: 12))
-        .foregroundStyle(Theme.tertiary)
-        .lineLimit(1)
+      if let warning {
+        RuhigMeta(text: warning, dot: .warn, tone: Theme.secondary, lines: 2)
+      } else {
+        Text(subtitle)
+          .font(.system(size: 12))
+          .foregroundStyle(Theme.tertiary)
+          .lineLimit(1)
+      }
     }
     .frame(maxWidth: .infinity, alignment: .leading)
     .accessibilityElement(children: .combine)

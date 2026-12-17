@@ -712,6 +712,7 @@ struct ChatView: View {
       ZStack(alignment: .leading) {
         if chat.input.isEmpty && !(listeningNow && !model.transcript.isEmpty) {
           Text(model.stop.locked ? StopLogic.chatPlaceholder : (thinkingHere || waitOther != nil) ? "Schreib weiter – wird eingereiht"
+               : meetingChat.listOpen(in: activeId) ? "Antworte Lumi … z. B. „Aufgabe 2 lieber Dienstag“"
                : display.isEmpty ? "Frag Lumi ..." : "Weiterschreiben ...")
             .foregroundStyle(Theme.tertiary).lineLimit(1).allowsHitTesting(false)
         }

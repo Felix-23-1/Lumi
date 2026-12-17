@@ -143,7 +143,7 @@ enum MeetingChatUIChecks {
         try expectEqual(L.add(base, name: "  ").count, 4)
         try expectEqual(L.add(base, name: "kurz").count, 4)
         try expectEqual(MeetingSummary.template(from: L.move(L.move(base, from: 3, to: 0), from: 0, to: 3)), "", "zurückgezogen = Standard")
-        try expect(MeetingTemplateLogic.autoText(false).hasPrefix("Aus:") && MeetingTemplateLogic.autoText(true).hasPrefix("An:"), "Satz")
+        try expect(MeetingTemplateLogic.autoText(false).hasPrefix("Aus (Standard):") && MeetingTemplateLogic.autoText(true).hasPrefix("An:"), "Satz")
       },
 
       CheckCase("Vorlage-Editor: Vorschau nimmt die letzte Zusammenfassung, fehlende Abschnitte bleiben leer") {
@@ -234,7 +234,7 @@ enum MeetingChatUIChecks {
           MeetingChatFakeData.start = .failure(code: "EMPTY", error: "x")
           var opened: TabyTab?
           model.onOpenTab = { opened = $0 }
-          let note = TabyNotification(title: "Meeting-Notizen sind noch offen", body: "b", meetingNotesId: "m9")
+          let note = TabyNotification(title: "Meeting-Notizen noch offen", body: "b", meetingNotesId: "m9")
           model.showFlash(note); store.tick()
           try expectEqual(store.machine.mode, .flash)
           try expectEqual(store.machine.flashDuration, store.machine.timing.flashWithActions, "Karte mit Knöpfen bleibt länger")
@@ -531,10 +531,18 @@ enum MeetingChatUIChecks {
   }
 
   /// Die Karte nach dem Meeting (Mockup 1a ohne, 1b mit Vorlage und „ohne Rückfrage“).
+  /// Termin-Notiz mit 146 Mitschrift-Zeilen (wie im Mockup: „146 Zeilen“).
+  static func transcriptNote() -> Note {
+    let lines = (0..<146).map { String(format: "- [%02d:%02d] %@: Satz %d", $0 / 60, $0 % 60, $0 % 2 == 0 ? "Ich" : "Andere", $0) }
+    return Note(id: "n-9", title: "Notizen: \(title)", content: MeetingPrep.appendingMitschrift(lines, to: "## Agenda\n- Preis\n"),
+                createdAt: "", updatedAt: "", meetingKey: "preview")
+  }
+
   @MainActor private static func endedCard(template: Bool) -> AnyView {
     let meeting = MeetingBrief(id: "m1", phase: .ended, title: title, start: "2026-10-11T14:00", end: "2026-10-11T14:38", prepNoteId: "n-9")
     let fake = FakeServices(sample: false)
     fake.current.meeting = meeting
+    fake.current.notes = [transcriptNote()]
     if template {
       fake.current.settings.meetingTemplate = "Kurz\nEntscheidungen\nOffene Fragen\nAufgaben"
       fake.current.settings.meetingTemplateAuto = true
@@ -589,7 +597,8 @@ enum MeetingChatUIChecks {
         return card(.summary, start: s, rows: rows, steps: steps, summary: draft, written: true)
       },
       SnapshotSpec("meeting-chat-empty", size: CGSize(width: TabLayout.contentWidth, height: 200)) {
-        card(.empty("In der Termin-Notiz steht noch nichts."), start: nil, steps: [])
+        card(.empty("In der Termin-Notiz steht noch nichts."), start: nil,
+             steps: [.init(id: "empty", kind: .warn, text: "Mitschrift leer: 0 Zeilen")])
       },
       SnapshotSpec("meeting-chat-nomodel-summary", size: CGSize(width: TabLayout.contentWidth, height: 260)) {
         let s = start(own: [], others: [], hasModel: false)
@@ -600,12 +609,27 @@ enum MeetingChatUIChecks {
         let meeting = MeetingBrief(id: "preview", phase: .ended, title: title, start: "2026-10-11T14:00", end: "2026-10-11T14:38", prepNoteId: "n-9")
         let fake = FakeServices(sample: false)
         fake.current.meeting = meeting
+        fake.current.notes = [transcriptNote()]
         let model = AppModel(services: fake, preloaded: fake.current)
         let session = MeetingChatSession()
         let s = start()
         session.preview(title: title, phase: .asking, start: s, rows: MeetingChatLogic.rows(s, settings: settings()), steps: [], parked: true)
         session.preview(title: title, phase: .asking, start: s, rows: Array(MeetingChatLogic.rows(s, settings: settings()).prefix(2)), steps: [], parked: true)
         return wrap(MeetingCardView(meeting: meeting, saved: nil, onSaved: { _ in }, onDone: {}, session: session).padding(14)
+          .background(Theme.palette.island), model)
+      },
+      SnapshotSpec("meeting-chat-created-list", size: CGSize(width: TabLayout.contentWidth, height: 420)) {
+        let fake = FakeServices(sample: false)
+        let model = AppModel(services: fake, preloaded: fake.current)
+        let session = MeetingChatSession()
+        var steps = [MeetingChatLogic.linesStep(start())]
+        steps.append(.init(id: "made-1", kind: .ok, text: "3 Aufgaben angelegt", undoCount: 3, undoLabel: MeetingChatLogic.tasksUndoLabel))
+        session.preview(title: title, phase: .summary, start: start(), rows: [], steps: steps, summary: draft,
+                        created: [MeetingChatCreated(id: "t1", title: "Angebot an Müller schicken", stepId: "made-1"),
+                                  MeetingChatCreated(id: "t2", title: "Abnahme-Termin vorschlagen", stepId: "made-1"),
+                                  MeetingChatCreated(id: "t3", title: "Q2-Budget klären", stepId: "made-1")],
+                        undoneCreated: ["t2"])
+        return wrap(MeetingChatCard(session: session).padding(14).frame(width: TabLayout.contentWidth, alignment: .topLeading)
           .background(Theme.palette.island), model)
       },
       SnapshotSpec("meeting-chat-summary-toast", size: CGSize(width: TabLayout.contentWidth, height: 560)) {

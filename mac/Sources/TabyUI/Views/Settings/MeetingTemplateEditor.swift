@@ -53,8 +53,8 @@ enum MeetingTemplateLogic {
   }
 
   static func autoText(_ on: Bool) -> String {
-    on ? "An: Lumi fasst direkt nach dem Entwurf zusammen und schreibt in die Termin-Notiz. Aufgaben legst du mit einem Klick an."
-       : "Aus: Lumi fragt im Chat, was Aufgaben sind (empfohlen, bis der Entwurf passt)."
+    on ? "An: Lumi fasst direkt nach dem Entwurf zusammen und schreibt nur die Notiz (mit Rückgängig). Aufgaben nie ohne deinen Klick."
+       : "Aus (Standard): Lumi fragt im Chat, was Aufgaben sind."
   }
 }
 
@@ -78,7 +78,7 @@ struct MeetingTemplateEditor: View {
     VStack(alignment: .leading, spacing: 8) {
       SectionHeader(symbol: "list.bullet.rectangle", title: "Entwurf für Meeting-Zusammenfassungen",
                     info: "Lumi fasst nach diesem Aufbau zusammen. Ziehen ordnet, Klick benennt um.")
-      VStack(alignment: .leading, spacing: 14) {
+      HStack(alignment: .top, spacing: 24) {
         VStack(alignment: .leading, spacing: 0) {
           ForEach(Array(sections.enumerated()), id: \.element.name) { i, sec in row(i, sec) }
           RuhigField(placeholder: "Abschnitt hinzufügen, z. B. Risiken", text: $newName, icon: "plus", onSubmit: add) { EmptyView() }
@@ -100,7 +100,7 @@ struct MeetingTemplateEditor: View {
       }
     }
     .onChange(of: auto) { _, on in
-      toast = on ? "Ab jetzt ohne Rückfrage zusammengefasst" : "Lumi fragt wieder im Chat nach"
+      toast = on ? "Ab jetzt fasst Lumi Meetings nach deinem Entwurf zusammen" : "Lumi fragt wieder im Chat nach"
       toastTask?.cancel()
       toastTask = Task {
         try? await Task.sleep(for: .milliseconds(3400))

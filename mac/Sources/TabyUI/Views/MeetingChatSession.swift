@@ -184,6 +184,7 @@ final class MeetingChatSession: ObservableObject {
     guard !Task.isCancelled else { return }
     switch r {
     case .failure(let code, let msg):
+      if code == "EMPTY" { steps = [.init(id: "empty", kind: .warn, text: "Mitschrift leer: 0 Zeilen")] }
       phase = code == "EMPTY" ? .empty(msg) : .failed(msg)
     case .ok(var s):
       if !title.isEmpty { s.title = title }
@@ -401,7 +402,9 @@ final class MeetingChatSession: ObservableObject {
   /// Nur Snapshots und Prüfungen: Zustand setzen.
   func preview(title: String, phase: Phase, start: MeetingChatStart?, rows: [MeetingChatLogic.Row], steps: [MeetingChatLogic.Step],
                summary: MeetingSummaryDraft? = nil, noteWritten: Bool = false, noteWrittenAt: String? = nil,
-               summaryError: String? = nil, parked: Bool = false, reviseNote: String? = nil, threadId: String? = nil) {
+               summaryError: String? = nil, parked: Bool = false, reviseNote: String? = nil, threadId: String? = nil,
+               created: [MeetingChatCreated] = [], undoneCreated: Set<String> = []) {
+    self.created = created; self.undoneCreated = undoneCreated
     self.threadId = threadId
     self.reviseNote = reviseNote
     self.parked = parked

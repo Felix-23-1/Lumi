@@ -10,7 +10,7 @@ extension HandbookContent {
       HandbookSection(heading: "Rückgängig und Wiederherstellen", body: "Nach dem Anlegen steht kurz „N Einträge angelegt · Rückgängig“ (6 Sekunden). Jeder angelegte Eintrag hat zudem sein eigenes „Rückgängig“; die anderen bleiben. Zurückgenommene Einträge lassen sich einzeln oder alle mit „Wiederherstellen“ neu anlegen, nie doppelt."),
     ]),
     HandbookChapter(id: "schnellerfassung-kategorie", title: "Schnellerfassung: Kategorie", symbol: "tag", sections: [
-      HandbookSection(heading: "Kategorie für Aufgaben", body: "Wählst du in der Schnellerfassung „Aufgabe“, erscheinen die Kategorien aus Einstellungen → Aufgaben als Auswahl. Ein Klick wählt eine Kategorie, ein zweiter hebt sie auf. „Neue Kategorie“ legt eine an und wählt sie gleich. Beim Anlegen trägt die Aufgabe diese Kategorie; Datum und Uhrzeit liest Lumi weiter aus deinem Text. Bei Drauflosreden setzt du die Kategorie einer Aufgabe über die Art-Markierung der Zeile („Kategorie: …“).",
+      HandbookSection(heading: "Kategorie für Aufgaben", body: "Wählst du in der Schnellerfassung „Aufgabe“, erscheinen die Kategorien aus Einstellungen → Aufgaben als Auswahl. Ein Klick wählt eine Kategorie, ein zweiter hebt sie auf. „Neue Kategorie“ legt eine an und wählt sie gleich. Beim Anlegen trägt die Aufgabe diese Kategorie; Datum und Uhrzeit liest Lumi weiter aus deinem Text; ein „bis“ davor („Brief an Anna bis Freitag“) geht mit der Angabe aus dem Titel, die Frist bleibt. Das gilt bei Drauflosreden genauso. Bei Drauflosreden setzt du die Kategorie einer Aufgabe über die Art-Markierung der Zeile („Kategorie: …“).",
                      keywords: ["Kategorie", "taskCategories", "Schnellerfassung", "Aufgabe"]),
     ]),
   ]

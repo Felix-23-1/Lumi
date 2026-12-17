@@ -1252,6 +1252,11 @@ enum ShellSnapshots {
       island("flash-task", height: 200) { _, fake in
         fake.emit(.flash(TabyNotification(title: "Zahnarzt anrufen", body: "Fällig um 11:00 – jetzt erledigen?", taskId: "t1")))
       },
+      island("flash-meeting-notes", height: 200) { _, fake in
+        fake.emit(.flash(TabyNotification(title: "Meeting-Notizen noch offen",
+                                          body: "„Angebot Müller GmbH“: Aufgaben oder Zusammenfassung warten noch auf dich.",
+                                          meetingNotesId: "m1")))
+      },
       island("flash", height: 200) { _, fake in
         fake.emit(.flash(TabyNotification(title: "Zahnarzt anrufen", body: "Fällig um 11:00 – jetzt erledigen?")))
       },

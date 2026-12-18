@@ -93,6 +93,9 @@ extension CoreServices {
     return own.isEmpty ? SystemPrompt.defaultVoiceStyle : own
   }
 
+  /// Hinweis „Zeilen werden angezeigt“: nur im Text-Chat (im Sprachgespräch und bei Telegram gibt es keine Zeilen).
+  func listRowsNote() -> String { voiceChatActive ? "" : SystemPrompt.listRowsNote }
+
   /// Gesprächsmodus: vom Nutzer gewollt, daher auch ohne eingeschaltete Ansagen.
   public func speakReply(_ text: String) async {
     let s = settings

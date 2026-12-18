@@ -59,6 +59,15 @@ enum FilesChecks {
         await svc.setVoiceChat(false)
         try expectEqual(svc.voiceStyleNote(svc.settings), "", "nach dem Gespräch wieder weg")
       },
+      CheckCase("Zeilen im Chat: Hinweis „nicht noch einmal auflisten“ nur im Text-Chat, nicht im Sprachgespräch") {
+        let svc = try await rig(apple: false, model: "openai/gpt-5")
+        try expectEqual(svc.listRowsNote(), SystemPrompt.listRowsNote, "Text-Chat")
+        try expect(SystemPrompt.listRowsNote.contains("list_events") && SystemPrompt.listRowsNote.contains("list_tasks") && SystemPrompt.listRowsNote.contains("[gekürzt"))
+        await svc.setVoiceChat(true)
+        try expectEqual(svc.listRowsNote(), "", "Sprachgespräch ohne Zeilen")
+        await svc.setVoiceChat(false)
+        try expectEqual(svc.listRowsNote(), SystemPrompt.listRowsNote)
+      },
       CheckCase("Laufwerke: nur nicht lokale Volumes sind Netzlaufwerke, der Startvolume nie") {
         let volumes = [NetworkDrives.Volume(name: "Macintosh HD", path: "/", isLocal: true),
                        NetworkDrives.Volume(name: "Extern", path: "/Volumes/Extern", isLocal: true),

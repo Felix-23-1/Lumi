@@ -129,7 +129,9 @@ struct ChatView: View {
 
   private var display: [DisplayMessage] {
     var d = ChatLogic.display(state.messages, rows: true, running: thinkingHere, pending: pendingHere,
-                              undoLabel: state.undoLabel, undone: chat.undone, hermesChat: isHermesChat)
+                              undoLabel: state.undoLabel, undone: chat.undone, hermesChat: isHermesChat, now: nowText)
+    // Zeilen einer Runde, deren Antwort noch nicht fertig ist: hängen an der streamenden Antwort (oder stehen allein, wenn nichts mehr kommt).
+    let trailing = isHermesChat ? nil : ChatLists.collect(state.messages, now: nowText).trailing
     if ownsRun, let p = chat.pendingUserText {
       // Im neuen Chat steht „/hermes“ nie in der Nachricht; im Hermes-Chat steht „/lumi“ nicht im Text.
       let shown = SlashMenuLogic.shownUserText(p, hermesChat: isHermesChat, isNewChat: isNewChat, hermesReady: hermesReadyNow)
@@ -139,8 +141,10 @@ struct ChatView: View {
       if isHermesChat, partial.hasPrefix(ChatLogic.hermesPrefix) {
         d.append(DisplayMessage(id: d.count, role: .assistant, text: String(partial.dropFirst(ChatLogic.hermesPrefix.count)), hermes: true))
       } else {
-        d.append(DisplayMessage(id: d.count, role: .assistant, text: partial))
+        d.append(DisplayMessage(id: d.count, role: .assistant, text: partial, lists: trailing, streaming: true, plain: partial.hasPrefix(ChatLogic.hermesPrefix)))
       }
+    } else if let trailing, !thinkingHere {
+      d.append(DisplayMessage(id: d.count, role: .assistant, text: "", lists: trailing))
     }
     // Eine Nachricht, die auf Lumi in einem anderen Chat wartet, steht schon hier (der Kern schickt sie später ab).
     for w in waitingHere { d.append(DisplayMessage(id: d.count, role: .user, text: w.text)) }
@@ -736,12 +740,16 @@ struct ChatView: View {
     } else {
       // Lumi: Text ohne Sprechblase und ohne Figur – die Figur sitzt nur in der Eingabe.
       VStack(alignment: .leading, spacing: 8) {
-        Text(m.text)
-          .font(.system(size: 13))
-          .foregroundStyle(Theme.text)
-          .lineSpacing(2)
-          .textSelection(.enabled)
-          .fixedSize(horizontal: false, vertical: true)
+        if m.plain {
+          Text(m.text)
+            .font(.system(size: 13))
+            .foregroundStyle(Theme.text)
+            .lineSpacing(2)
+            .textSelection(.enabled)
+            .fixedSize(horizontal: false, vertical: true)
+        } else {
+          ChatAnswerView(text: m.text, rows: m.lists, streaming: m.streaming)
+        }
         // „/hermes“ ohne Einrichtung: der Weg dorthin ist ein Knopf (der Chat bleibt ein normaler Chat).
         if m.text == HermesChatRules.notSetUp {
           Button("Hermes einrichten") { SettingsPage.requested = .connections; model.onOpenTab?(.settings) }

@@ -26,6 +26,12 @@ struct DisplayMessage: Equatable, Identifiable {
   var hermes = false
   /// Nachricht mit „/lumi“ im Hermes-Chat: einmal an Lumi; der Befehl steht nicht im Text, darüber steht „an Lumi“.
   var toLumi = false
+  /// Termin- und Aufgabenzeilen der Runde (aus dem Werkzeugergebnis, vom Code gezeichnet; das Modell schreibt nur den Satz dazu).
+  var lists: ChatLists.Rows?
+  /// Antwort wird gerade geschrieben: unfertige letzte Zeile bleibt Fließtext, kein „Kopieren“.
+  var streaming = false
+  /// Fremdtext (Hermes-Antwort im normalen Chat): nie als Markdown deuten, bleibt reiner Text.
+  var plain = false
 }
 
 struct SkillCard: Equatable {
@@ -111,8 +117,10 @@ enum ChatLogic {
   /// `pending` = offene Karten, `undoLabel` = oberster Rückgängig-Schritt, `undone` = in dieser Sitzung zurückgenommen.
   static func display(_ messages: [ChatMessage], rows: Bool = false, running: Bool = false,
                       pending: [PendingConfirmation] = [], undoLabel: String? = nil,
-                      undone: Set<String> = [], hermesChat: Bool = false) -> [DisplayMessage] {
+                      undone: Set<String> = [], hermesChat: Bool = false, now: String? = nil) -> [DisplayMessage] {
     var out: [DisplayMessage] = []
+    // Termin-/Aufgabenzeilen je Antwort (nur mit Uhrzeit von außen; ohne `now` keine Zeilen).
+    let listRows = now.map { ChatLists.collect(messages, now: $0).byMessage } ?? [:]
     var calls: [String: ToolCall] = [:]
     var answered = Set<String>()
     if rows {
@@ -149,7 +157,7 @@ enum ChatLogic {
       }
       // Hermes-Antwort (fremde Information): im Chat als Text zeigen, nicht als Werkzeug-Zeile.
       if m.role == .tool, m.name == "ask_hermes", let body = hermesAnswerText(m) {
-        out.append(DisplayMessage(id: out.count, role: .assistant, text: hermesChat ? body : "Hermes:\n" + body, hermes: hermesChat))
+        out.append(DisplayMessage(id: out.count, role: .assistant, text: hermesChat ? body : "Hermes:\n" + body, hermes: hermesChat, plain: true))
         continue
       }
       if rows, m.role == .tool {
@@ -172,7 +180,7 @@ enum ChatLogic {
         } else if hermesChat, m.role == .assistant, c.hasPrefix(hermesPrefix) {
           out.append(DisplayMessage(id: out.count, role: .assistant, text: String(c.dropFirst(hermesPrefix.count)), hermes: true))
         } else {
-          out.append(DisplayMessage(id: out.count, role: m.role, text: c))
+          out.append(DisplayMessage(id: out.count, role: m.role, text: c, lists: listRows[index], plain: m.role == .assistant && c.hasPrefix(hermesPrefix)))
         }
       }
       if rows, m.role == .assistant {

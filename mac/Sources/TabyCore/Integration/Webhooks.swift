@@ -212,7 +212,8 @@ extension CoreServices {
   /// Ohne Rückfrage bei „selbst geschrieben“ und „nie fragen“, sonst als Karte. Die erste Nachricht eines NEUEN Chats mit „/hermes“
   /// macht ihn zum Hermes-Chat, aber erst, wenn Hermes eingerichtet ist und der Auftrag gültig ist.
   /// nil: kein Hermes-Auftrag, der Text geht den normalen Weg (Skill, `/lumi` im Hermes-Chat, Lumi).
-  func hermesCommand(_ text: String, onPartial: (@MainActor (String) -> Void)?) async -> [ChatMessage]? {
+  /// `resend`: derselbe Auftrag noch einmal („Nochmal senden“ nach einem Fehler); die Nachricht des Nutzers steht schon im Chat und wird nicht noch einmal gespeichert.
+  func hermesCommand(_ text: String, onPartial: (@MainActor (String) -> Void)?, resend: Bool = false) async -> [ChatMessage]? {
     let t = text.trimmedText
     let active = chatRuntime.activeThread
     let inHermesChat = isHermesChat(active)
@@ -223,7 +224,7 @@ extension CoreServices {
       guard hermesReady || skillCall(t) == nil else { return nil }
       task = typed
       // Neuer Chat = noch keine Zeile (der Hauptchat hat immer eine). Vor `typedChatThread()` entscheiden, das legt die Zeile an.
-      startsChat = active != ChatThreadRepository.mainId && !store.chatThreads.exists(active)
+      startsChat = !resend && active != ChatThreadRepository.mainId && !store.chatThreads.exists(active)
     } else if inHermesChat {
       if let lumi = HermesChatRules.lumiText(t) {
         guard lumi.isEmpty else { return nil }  // „/lumi Text“: einmal Lumi, siehe `chatSend`
@@ -240,16 +241,17 @@ extension CoreServices {
     let hermesChat = inHermesChat
     // In einem Hermes-Chat steht die Nachricht ohne „/hermes“; sonst wie getippt.
     var user = ChatMessage(role: .user, content: hermesChat ? task : t)
+    func head() -> [ChatMessage] { resend ? [] : [user] }
     func reply(_ s: String) -> [ChatMessage] {
       let m = ChatMessage(role: .assistant, content: s)
       ensureThreadRow(thread, firstText: nil)  // ein ungültiger erster Auftrag macht keinen Hermes-Chat, die Antwort braucht trotzdem einen Chat
-      appendMessages([user, m], thread: thread); emit(.stateChanged)
-      return [user, m]
+      appendMessages(head() + [m], thread: thread); emit(.stateChanged)
+      return head() + [m]
     }
     func replyAnswer(_ body: String) -> [ChatMessage] {
       let msgs = hermesAnswerMessages(body)
-      appendMessages([user] + msgs, thread: thread); emit(.stateChanged)
-      return [user] + msgs
+      appendMessages(head() + msgs, thread: thread); emit(.stateChanged)
+      return head() + msgs
     }
     guard hermesReady else { return reply(HermesChatRules.notSetUp) }
     guard !task.isEmpty else { return reply(HermesChatRules.askWhat) }
@@ -267,9 +269,9 @@ extension CoreServices {
       let waiting = asked["code"]?.stringValue == "NEEDS_CONFIRMATION"
       if inHermes {
         // Die Karte steht schon im Chat: keine zweite Zeile von Lumi dazwischen.
-        appendMessages(waiting ? [user] : [user, ChatMessage(role: .assistant, content: asked["error"]?.stringValue ?? "Nicht möglich.")], thread: thread)
+        appendMessages(waiting ? head() : head() + [ChatMessage(role: .assistant, content: asked["error"]?.stringValue ?? "Nicht möglich.")], thread: thread)
         emit(.stateChanged)
-        return [user]
+        return head()
       }
       return reply(waiting ? "Hermes-Auftrag wartet auf deine Bestätigung in der Notch." : (asked["error"]?.stringValue ?? "Nicht möglich."))
     }
@@ -502,8 +504,7 @@ public extension TabyServices {
   /// „Testen“ in den Einstellungen: ein kurzer Auftrag an Hermes. Der Klick ist die Bestätigung.
   func testHermes() async -> String {
     guard let core = self as? CoreServices else { return "Hier nicht verfügbar." }
-    let out = await core.performHermes(task: "Antworte nur mit: OK")
-    core.audit(actor: AuditActor.user, tool: "test_hermes", confirmed: true, ok: out.ok, summary: "Hermes getestet")
+    let out = await core.hermesProbe()
     return out.ok ? "Hermes antwortet: \(out.body.prefix(80))" : (out.error ?? "Fehlgeschlagen.")
   }
 

@@ -79,7 +79,7 @@ extension HandbookContent {
      "Jedes Thema bekommt seinen eigenen Chat – so findest, ordnest und löschst du sie.",
      ["Mehrere Chats", "Frühere Gespräche finden", "Die Chat-Leiste", "Schreiben, während Lumi in einem anderen Chat antwortet",
       "Chat umbenennen, leeren und löschen", "In Chats suchen und ⌘K", "Meeting-Chat", "Hermes-Chat",
-      "Im Hermes-Chat: /lumi und zurück zum normalen Chat"]),
+      "Hermes-Fehler: Nochmal senden und Verbindung prüfen", "Im Hermes-Chat: /lumi und zurück zum normalen Chat"]),
     ("chat-sichern", "Sichern und Löschen", "tray.and.arrow.down",
      "Chats aufbewahren, sichern und löschen.",
      ["Chat für immer löschen", "Wie lange Chats bleiben", "Chat in den Vault sichern", "Wenn die Datei schon existiert",

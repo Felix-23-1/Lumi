@@ -158,6 +158,33 @@ enum HermesChatUIChecks {
         try expect(!SlashMenuLogic.announcesHermesChat(input: "/hermes prüfe", isNewChat: true, hermesReady: false))
       },
 
+      CheckCase("Hermes-Fehlerzeile: nur nach einem Hermes-Auftrag, Aktionen nur unter der letzten Zeile und nur im Leerlauf") {
+        let log = failLog + [ChatMessage(role: .assistant, content: "Hermes ist nicht erreichbar.")]
+        let d = ChatLogic.display(log, hermesChat: true)
+        let i = d.count - 1
+        try expectEqual(ChatHermesLogic.failureLine(in: d, at: i, hermesChat: true), "Hermes ist nicht erreichbar.")
+        try expect(ChatHermesLogic.showActions(in: d, at: i, busy: false, cardsWaiting: false))
+        try expect(!ChatHermesLogic.showActions(in: d, at: i, busy: true, cardsWaiting: false), "während der Arbeit keine Aktionen")
+        try expect(!ChatHermesLogic.showActions(in: d, at: i, busy: false, cardsWaiting: true), "mit wartender Karte keine Aktionen")
+        // Eine Antwort von Hermes mit demselben Satz ist kein Fehler; eine Folgenachricht nimmt die Aktionen weg.
+        try expect((ChatHermesLogic.failureLine(in: d, at: 1, hermesChat: true) == nil))
+        let more = ChatLogic.display(log + [ChatMessage(role: .user, content: "Noch mal")], hermesChat: true)
+        try expect(!ChatHermesLogic.showActions(in: more, at: i, busy: false, cardsWaiting: false))
+        try expect(ChatHermesLogic.failureLine(in: more, at: i, hermesChat: true) != nil, "die Zeile bleibt, nur ohne Aktionen")
+        // Normaler Chat: nur nach „/hermes …“; ein anderer Satz von Lumi bleibt Lumi-Text.
+        let n1 = ChatLogic.display([ChatMessage(role: .user, content: "/hermes prüfe den Server"), ChatMessage(role: .assistant, content: "Hermes ist nicht erreichbar.")])
+        try expect(ChatHermesLogic.failureLine(in: n1, at: 1, hermesChat: false) != nil)
+        let n2 = ChatLogic.display([ChatMessage(role: .user, content: "Wie spät ist es?"), ChatMessage(role: .assistant, content: "Abgebrochen.")])
+        try expect((ChatHermesLogic.failureLine(in: n2, at: 1, hermesChat: false) == nil))
+        // „An Lumi“ im Hermes-Chat ist kein Hermes-Auftrag.
+        let l = ChatLogic.display([ChatMessage(role: .user, content: "/lumi hallo"), ChatMessage(role: .assistant, content: "Abgebrochen.")], hermesChat: true)
+        try expect((ChatHermesLogic.failureLine(in: l, at: 1, hermesChat: true) == nil))
+        // Ergebniszeile von „Verbindung prüfen“; „nicht eingerichtet“ öffnet stattdessen die Einstellungen.
+        try expectEqual(ChatHermesLogic.checkLine(.ok)?.text, "Hermes antwortet.")
+        try expectEqual(ChatHermesLogic.checkLine(.failed("Hermes lehnt den Schlüssel ab."))?.failed, true)
+        try expect(ChatHermesLogic.checkLine(.notSetUp) == nil)
+      },
+
       CheckCase("Hermes-Karte: Titel „Auftrag an Hermes senden?“, Knöpfe „Ablehnen“ und „An Hermes senden“; andere Karten unverändert") {
         let p = PendingConfirmation(id: "1", tool: "ask_hermes", summary: "x", createdAt: "2026-12-16T14:52")
         try expectEqual(ConfirmationCards.title(p), "Auftrag an Hermes senden?")
@@ -177,6 +204,8 @@ enum HermesChatUIChecks {
     [ChatMessage(role: .assistant, content: nil, toolCalls: [ToolCall(id: id, name: "ask_hermes", arguments: "{}")]),
      ChatMessage(role: .tool, content: JSONValue.object(["ok": true, "untrusted_content": .string(body)]).jsonString(), name: "ask_hermes", toolCallId: id)]
   }
+
+  static var failLog: [ChatMessage] { hermesLog + [ChatMessage(role: .user, content: "Und seit wann ist das mit den Logins?")] }
 
   static var hermesLog: [ChatMessage] { [ChatMessage(role: .user, content: hq)] + hermesPair() }
 
@@ -250,6 +279,16 @@ enum HermesChatUIChecks {
         let log = hermesLog + [ChatMessage(role: .user, content: "Und seit wann ist das mit den Logins?")]
         let c = ChatController(thinking: true, turnThread: "h1")
         return page(fake(active: "h1", threads: withHermes(.answering), messages: log, sidebar: true), controller: c)
+      },
+      SnapshotSpec("hermes-chat-6c-error", size: size) {
+        page(fake(active: "h1", threads: withHermes(), messages: failLog + [ChatMessage(role: .assistant, content: "Hermes ist nicht erreichbar.")], sidebar: true))
+      },
+      SnapshotSpec("hermes-chat-6c2-error-normal-chat", size: size) {
+        let log = weekLog + [ChatMessage(role: .user, content: "/hermes prüfe den Server"), ChatMessage(role: .assistant, content: "Hermes lehnt den Schlüssel ab.")]
+        return page(fake(active: "w", threads: [week] + ChatHistoryChecks.threads(), messages: log, sidebar: true))
+      },
+      SnapshotSpec("hermes-chat-6c3-error-narrow", size: narrow) {
+        page(fake(active: "h1", threads: withHermes(), messages: failLog + [ChatMessage(role: .assistant, content: "Hermes hat nicht innerhalb von 10 Minuten geantwortet.")]), width: narrow.width)
       },
       SnapshotSpec("hermes-chat-6d-single-order", size: size) {
         let log = weekLog + [ChatMessage(role: .user, content: "/hermes prüfe den Server"),

@@ -389,30 +389,41 @@ final class ChatController: ObservableObject {
     submit(text, model)
   }
 
+  /// „Nochmal senden“ unter einer Hermes-Fehlerzeile: derselbe Auftrag noch einmal, die Nachricht steht schon im Chat.
+  func resendHermes(_ model: AppModel) {
+    guard !thinking else { return }
+    start("", thread: Self.activeThread(model), model, speak: false, waiting: false, resend: true)
+  }
+
   private func submit(_ text: String, _ model: AppModel, speak: Bool = false) {
     start(text, thread: Self.activeThread(model), model, speak: speak, waiting: thinking)
   }
 
   /// Startet einen Zug. `waiting`: es rechnet noch ein anderer Zug; der Kern reiht diesen ein, hier wird er erst angezeigt, wenn er dran ist.
-  private func start(_ text: String, thread: String, _ model: AppModel, speak: Bool, waiting asWaiting: Bool) {
+  private func start(_ text: String, thread: String, _ model: AppModel, speak: Bool, waiting asWaiting: Bool, resend: Bool = false) {
     let id = UUID()
-    lastText = text
+    if !resend { lastText = text }
     if asWaiting {
       waiting.append(Waiting(id: id, thread: thread, text: text))
     } else {
       error = nil
       notices = []
       consentRetry = nil
-      pendingUserText = text
+      pendingUserText = resend ? nil : text
       step = nil
       turnThread = thread
       runId = id
       setThinking(true, model)
     }
-    let files = model.takeDroppedFiles()
+    let files = resend ? [] : model.takeDroppedFiles()
     let t = Task { [weak self] in
       do {
-        if files.isEmpty {
+        if resend {
+          _ = try await model.services.hermesResend(onPartial: { [weak self] partial in
+            self?.promote(id, model)
+            self?.showPartial(partial, id: id)
+          })
+        } else if files.isEmpty {
           _ = try await model.services.chatSendStreaming(text, onPartial: { [weak self] partial in
             self?.promote(id, model)
             self?.showPartial(partial, id: id)

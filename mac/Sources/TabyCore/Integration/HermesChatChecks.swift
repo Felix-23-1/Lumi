@@ -17,8 +17,8 @@ enum HermesChatChecks {
 
   /// `model` antwortet nur, wenn Lumi gefragt wird; `hermes` ist der Hermes-Server. `ready: false` = kein Schlüssel.
   static func setup(model: [StubReply] = [StubServer.text("Lumi sagt etwas.")], confirm: HermesConfirmMode = .always,
-                    ready: Bool = true) async throws -> Setup {
-    let hermes = StubServer([.json(status: 200, body: hermesAnswer)])
+                    ready: Bool = true, hermesScript: [StubReply]? = nil) async throws -> Setup {
+    let hermes = StubServer(hermesScript ?? [.json(status: 200, body: hermesAnswer)])
     let r = try await C.rig(model: model, hook: hermes,
                             connections: ConnectionSettings(hermesApiURL: "https://\(hermes.host)", hermesConfirm: confirm))
     if ready { _ = try r.svc.connectionSecret(HermesAPI.keychainAccount).set("k") }
@@ -32,7 +32,135 @@ enum HermesChatChecks {
     hermes.requests.compactMap { $0.body?["messages"]?.arrayValue?.last?["content"]?.stringValue }
   }
 
-  static var cases: [CheckCase] {
+  static let down = StubReply.transportError(.cannotConnectToHost)
+  static let ok = StubReply.json(status: 200, body: hermesAnswer)
+
+  static func userCount(_ svc: CoreServices, _ id: String) throws -> Int {
+    try svc.store.messages.list(limit: 100, thread: id).filter { $0.role == .user }.count
+  }
+
+  static var cases: [CheckCase] { retryCases + baseCases }
+
+  static var retryCases: [CheckCase] {
+    [
+      CheckCase("Hermes-Fehlerzeile: nur bekannte Fehlersätze zählen, auch nach einer bestätigten Karte („Nicht möglich: …“)") {
+        for t in ["Hermes ist nicht erreichbar.", "Hermes lehnt den Schlüssel ab.", "Hermes antwortete mit Status 502.", "Nicht gesendet.",
+                  "Nicht möglich: Hermes ist nicht erreichbar.", "Abgebrochen."] {
+          try expect(HermesChatRules.failureLine(t) != nil, t)
+        }
+        try expectEqual(HermesChatRules.failureLine("Nicht möglich: Hermes ist nicht erreichbar."), "Hermes ist nicht erreichbar.")
+        for t in ["Alles klar.", "Hermes:\nnginx läuft", "Hermes antwortete mit Status", "Nicht möglich: Der Termin liegt in der Vergangenheit.", ""] {
+          try expect(HermesChatRules.failureLine(t) == nil, t)
+        }
+      },
+
+      CheckCase("Hermes-Fehlerzeile: Hermes-Chat – Fehler, „Nochmal senden“ sendet genau einen neuen Auftrag, die Nutzernachricht steht nur einmal") {
+        let s = try await setup(hermesScript: [down, ok])
+        let svc = s.r.svc
+        await svc.chatNewThread()
+        let id = svc.chatRuntime.activeThread
+        _ = try await svc.chatSend("/hermes Prüfe den Server")
+        try expectEqual(T.texts(svc, id).last, "Hermes ist nicht erreichbar.")
+        try expect(svc.canResendHermes(id).ok, "Fehler zuletzt: erneut senden möglich")
+        let out = try await svc.hermesResend(onPartial: nil)
+        try expectEqual(s.hermes.requests.count, 2, "genau ein neuer Auftrag")
+        try expectEqual(tasks(s.hermes), ["Prüfe den Server", "Prüfe den Server"], "derselbe Auftrag")
+        try expectEqual(try userCount(svc, id), 1, "Nutzernachricht nur einmal")
+        try expect(!out.contains { $0.role == .user }, "Rückgabe ohne Nutzernachricht")
+        try expect(T.texts(svc, id).last?.contains("nginx läuft seit 12 Tagen") == true || svc.store.messages.list(limit: 5, thread: id).contains { ($0.content ?? "").contains("nginx") }, "Antwort steht im Chat")
+        try expectEqual(s.model.requests.count, 0, "Lumis Modell bleibt still")
+        // Danach steht kein Fehler mehr zuletzt: ein zweiter Klick sendet nichts.
+        _ = try await svc.hermesResend(onPartial: nil)
+        try expectEqual(s.hermes.requests.count, 2, "kein Doppelsenden")
+        try expectEqual(try svc.store.audit.list(limit: 50).filter { $0.tool == "ask_hermes" }.count, 2, "beide Aufträge im Protokoll")
+      },
+
+      CheckCase("Hermes-Fehlerzeile: „/hermes“ im normalen Chat – Fehler, erneut senden, kein zweiter Eintrag, Chat bleibt normal") {
+        let s = try await setup(hermesScript: [.json(status: 401, body: "{}"), ok])
+        let svc = s.r.svc
+        await svc.chatNewThread()
+        let id = svc.chatRuntime.activeThread
+        _ = try await svc.chatSend("Hallo")
+        _ = try await svc.chatSend("/hermes prüfe den Server")
+        try expectEqual(T.texts(svc, id).last, "Hermes lehnt den Schlüssel ab.")
+        let before = try userCount(svc, id)
+        _ = try await svc.hermesResend(onPartial: nil)
+        try expectEqual(try userCount(svc, id), before, "keine zweite Nutzernachricht")
+        try expectEqual(tasks(s.hermes), ["prüfe den Server", "prüfe den Server"])
+        try expectEqual(kind(svc, id), .normal)
+        // Ein Fehler eines anderen Auftrags (kein „/hermes“ davor) bekommt keine Aktion.
+        _ = try await svc.chatSend("Wie wird das Wetter?")
+        try expect(!svc.canResendHermes(id).ok)
+      },
+
+      CheckCase("Hermes-Fehlerzeile: bei „Immer fragen“ kommt nach „Nochmal senden“ wieder die Rückfrage, vorher geht nichts raus") {
+        let s = try await setup(confirm: .manual, hermesScript: [down, ok])
+        let svc = s.r.svc
+        await svc.chatNewThread()
+        let id = svc.chatRuntime.activeThread
+        _ = try await svc.chatSend("/hermes Prüfe den Server")
+        let card = try expectNotNil(svc.pending.first?.confirmation, "Karte")
+        _ = await svc.confirmAction(card.id)
+        try expectEqual(s.hermes.requests.count, 1)
+        try expect(HermesChatRules.failureLine(T.texts(svc, id).last ?? "") != nil, "Fehlerzeile: \(T.texts(svc, id))")
+        _ = try await svc.hermesResend(onPartial: nil)
+        try expectEqual(s.hermes.requests.count, 1, "vor der Bestätigung geht nichts raus")
+        try expectEqual(svc.pending.count, 1, "wieder eine Karte")
+        try expectEqual(try userCount(svc, id), 1, "Nutzernachricht nur einmal")
+        // Solange die Karte wartet, sendet ein zweiter Klick nichts.
+        _ = try await svc.hermesResend(onPartial: nil)
+        try expectEqual(svc.pending.count, 1)
+        let again = try expectNotNil(svc.pending.first?.confirmation)
+        let done = await svc.confirmAction(again.id)
+        try expect(done.isOk, done.errorMessage ?? "")
+        try expectEqual(s.hermes.requests.count, 2)
+        try expectEqual(try userCount(svc, id), 1)
+      },
+
+      CheckCase("Hermes-Fehlerzeile: Ablehnen („Nicht gesendet.“) lässt sich erneut senden; Notaus sperrt „Nochmal senden“ und „Verbindung prüfen“") {
+        let s = try await setup(confirm: .manual)
+        let svc = s.r.svc
+        await svc.chatNewThread()
+        let id = svc.chatRuntime.activeThread
+        _ = try await svc.chatSend("/hermes Prüfe den Server")
+        await svc.rejectAction(try expectNotNil(svc.pending.first?.confirmation).id)
+        try expectEqual(T.texts(svc, id).last, "Nicht gesendet.")
+        _ = try await svc.hermesResend(onPartial: nil)
+        try expectEqual(svc.pending.count, 1, "wieder gefragt")
+        await svc.rejectAction(try expectNotNil(svc.pending.first?.confirmation).id)
+        _ = await svc.emergencyStop()
+        do {
+          _ = try await svc.hermesResend(onPartial: nil)
+          throw CheckFailure(message: "Notaus: nichts darf rausgehen", location: "")
+        } catch let e as LlmError { try expectEqual(e.message, ToolRegistry.lockedMessage) }
+        try expectEqual(s.hermes.requests.count, 0)
+        try expectEqual(svc.pending.count, 0)
+        let r1 = await svc.checkHermes()
+        try expectEqual(r1, .failed(ToolRegistry.lockedMessage))
+        try expectEqual(s.hermes.requests.count, 0, "auch die Prüfung sendet nichts")
+      },
+
+      CheckCase("Hermes-Fehlerzeile: „Verbindung prüfen“ – erfolgreich, fehlgeschlagen, nicht eingerichtet; ändert den Chat nicht") {
+        let good = try await setup()
+        let r2 = await good.r.svc.checkHermes()
+        try expectEqual(r2, .ok)
+        try expectEqual(good.hermes.requests.count, 1)
+        let bad = try await setup(hermesScript: [.json(status: 401, body: "{}")])
+        let r3 = await bad.r.svc.checkHermes()
+        try expectEqual(r3, .failed("Hermes lehnt den Schlüssel ab."))
+        let down = try await setup(hermesScript: [down])
+        let r4 = await down.r.svc.checkHermes()
+        try expectEqual(r4, .failed("Hermes ist nicht erreichbar."))
+        let none = try await setup(ready: false)
+        let r5 = await none.r.svc.checkHermes()
+        try expectEqual(r5, .notSetUp)
+        try expectEqual(none.hermes.requests.count, 0, "ohne Einrichtung geht nichts raus")
+        try expectEqual(try userCount(good.r.svc, good.r.svc.chatRuntime.activeThread), 0, "keine Nachricht im Chat")
+      },
+    ]
+  }
+
+  static var baseCases: [CheckCase] {
     [
       CheckCase("Hermes-Chat: erste Nachricht „/hermes“ im neuen Chat macht ihn zum Hermes-Chat, ohne Vorsatz gespeichert, Titel aus den Worten dahinter") {
         let s = try await setup()

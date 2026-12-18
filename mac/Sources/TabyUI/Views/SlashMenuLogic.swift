@@ -86,9 +86,9 @@ enum SlashMenuLogic {
       all.append(Group(title: "Lumi", entries: [Entry(kind: .lumi, command: "/lumi", detail: lumiDetail, group: "Lumi", symbol: "bubble.left")]))
     } else if c.hermesReady {
       all.append(Group(title: "Hermes", entries: [Entry(kind: .hermes, command: "/hermes", detail: c.isNewChat ? hermesNew : hermesMid,
-                                                         group: "Hermes", symbol: "bird")]))
+                                                         group: "Hermes", symbol: "paperplane")]))
     } else {
-      all.append(Group(title: "Hermes", entries: [Entry(kind: .hermes, command: "/hermes", detail: hermesOff, group: "Hermes", symbol: "bird",
+      all.append(Group(title: "Hermes", entries: [Entry(kind: .hermes, command: "/hermes", detail: hermesOff, group: "Hermes", symbol: "paperplane",
                                                          disabled: true, hint: noSettingsHint)]))
     }
     // Ein Skill namens „hermes“ gilt nur, solange Hermes nicht eingerichtet ist (wie im Kern).

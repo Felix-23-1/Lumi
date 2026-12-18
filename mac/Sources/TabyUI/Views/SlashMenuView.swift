@@ -37,8 +37,9 @@ struct SlashMenuView: View {
     let on = i == menu.selected
     return Button { onPick(e) } label: {
       HStack(spacing: 10) {
-        Image(systemName: e.symbol).font(.system(size: 13)).frame(width: 16)
-          .foregroundStyle(e.disabled ? Theme.tertiary : Theme.secondary)
+        if e.kind == .hermes { HermesMark(size: 16).opacity(e.disabled ? 0.6 : 1).frame(width: 16) }
+        else { Image(systemName: e.symbol).font(.system(size: 13)).frame(width: 16)
+          .foregroundStyle(e.disabled ? Theme.tertiary : Theme.secondary) }
         commandText(e).frame(width: 112, alignment: .leading)
         Text(e.detail).font(.system(size: 12)).foregroundStyle(Theme.tertiary).lineLimit(1).truncationMode(.tail)
         Spacer(minLength: 8)
@@ -89,16 +90,5 @@ struct SlashMenuView: View {
     }
     .padding(.horizontal, 14).frame(height: 36)
     .overlay(alignment: .top) { Rectangle().fill(Theme.hairline).frame(height: 1) }
-  }
-}
-
-/// Hermes im Chat: ruhige Scheibe (s3) mit Flügel-Symbol statt der Kugel; die Kugel ist der einzige kräftige Farbpunkt und gehört Lumi.
-struct HermesDisc: View {
-  var size: CGFloat = 22
-  var body: some View {
-    Circle().fill(Theme.surface3)
-      .frame(width: size, height: size)
-      .overlay(Image(systemName: "bird").font(.system(size: size * 0.5, weight: .regular)).foregroundStyle(Theme.secondary))
-      .accessibilityHidden(true)
   }
 }

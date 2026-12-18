@@ -724,7 +724,7 @@ struct ChatView: View {
       // Hermes-Antwort im Hermes-Chat: schlichte Nachricht, Scheibe und kleiner Name als Absender, kein Kasten.
       VStack(alignment: .leading, spacing: 4) {
         HStack(spacing: 6) {
-          HermesDisc(size: 22)
+          HermesMark(size: 22)
           Text("Hermes").font(.system(size: 12, weight: .semibold)).foregroundStyle(Theme.tertiary)
         }
         Text(m.text)
@@ -824,7 +824,7 @@ struct ChatView: View {
   /// Hinweisblock oben im frischen Hermes-Chat (Leiste wie bei Notaus); scrollt mit weg und wird nicht gespeichert.
   private var hermesBanner: some View {
     HStack(alignment: .top, spacing: 10) {
-      HermesDisc(size: 22)
+      HermesMark(size: 22)
       VStack(alignment: .leading, spacing: 4) {
         Text(ChatHermesLogic.bannerTitle).font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.text)
         (Text(ChatHermesLogic.bannerBody + " ") + Text(ChatHermesLogic.bannerCommand).font(.system(size: 12, weight: .semibold)).foregroundStyle(Theme.text)
@@ -857,8 +857,8 @@ struct ChatView: View {
     HStack(spacing: 10) {
       // Live figure (gaze, breathing, "denkt" while answering) instead of the static orb, per spec section 7.
       if isHermesChat {
-        // Hermes-Chat: eine ruhige Scheibe mit Flügel statt der Kugel; die Kugel bleibt Lumi.
-        HermesDisc(size: 32)
+        // Hermes-Chat: das Hermes-Zeichen (schwarze Scheibe) statt der Kugel; die Kugel bleibt Lumi.
+        HermesMark(size: 32)
       } else if lumiHandoff {
         // In der Insel wohnt Lumi in einer eigenen Ebene und fliegt hierher; die Pille hält nur den Platz frei.
         Color.clear.frame(width: 32, height: 32)

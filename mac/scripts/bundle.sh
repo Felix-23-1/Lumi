@@ -24,6 +24,7 @@ ln -s Taby "$APP/Contents/MacOS/lumi-mcp"  # MCP-Server steckt im Hauptprogramm 
 # Lokale Symbole entfernen (vor dem Signieren): Binary rund 25 % kleiner, Verhalten gleich.
 strip -x "$APP/Contents/MacOS/Taby"
 cp Resources/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
+cp Resources/nous-stamp-dark-figur.svg Resources/nous-stamp-light-figur.svg "$APP/Contents/Resources/"
 
 # Kurzer Commit für die Update-Prüfung (leer ohne git). Muss zu publish-dmg.sh passen.
 COMMIT="$(git rev-parse --short HEAD 2>/dev/null || true)"

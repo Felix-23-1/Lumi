@@ -23,6 +23,18 @@ enum HermesChatUIChecks {
 
   @MainActor static var cases: [CheckCase] {
     [
+      CheckCase("Hermes-Zeichen: lädt die SVG aus dem Ordner, Reserve ohne Ordner, Menü ohne Vogel-Symbol") {
+        let dir = HermesMark.resourceDirectory
+        defer { HermesMark.resourceDirectory = dir }
+        let img = try expectNotNil(HermesMark.image, "SVG nicht geladen: \(String(describing: dir))")
+        try expect(img.width > 0 && img.height > 0)
+        HermesMark.resourceDirectory = nil
+        try expect(HermesMark.image == nil, "ohne Ordner greift die Reserve")
+        for c in [ctx(new: true), ctx(ready: false, new: true), ctx(hermesChat: true)] {
+          let m = try expectNotNil(SlashMenuLogic.menu(input: "/", c))
+          try expect(!m.entries.contains { $0.symbol == "bird" })
+        }
+      },
       CheckCase("Befehlsliste: „/“ öffnet, Leerzeichen oder anderer Anfang schließt; Reihenfolge Hermes, Skills (alphabetisch), Befehle") {
         try expect(SlashMenuLogic.isOpen("/") && SlashMenuLogic.isOpen("/he"))
         try expect(!SlashMenuLogic.isOpen("") && !SlashMenuLogic.isOpen("hallo /") && !SlashMenuLogic.isOpen("/hermes ") && !SlashMenuLogic.isOpen("/a\nb"))

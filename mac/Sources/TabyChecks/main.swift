@@ -10,6 +10,9 @@ import Foundation
 import TabyCore
 import TabyUI
 
+// Hermes-Zeichen: außerhalb des App-Pakets liegt die SVG-Datei in mac/Resources (relativ zu dieser Quelldatei).
+HermesMark.resourceDirectory = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Resources")
+
 @MainActor
 func runChecks(filters: [String], caseFilter: String? = nil) async -> Int32 {
   let suites = CoreChecks.all + UIChecks.all

@@ -250,8 +250,8 @@ final class ChatController: ObservableObject {
   private var queuedThread: String?
 
   init(thinking: Bool = false, error: String? = nil, pendingUserText: String? = nil, consentRetry: String? = nil,
-       queued: String? = nil, turnThread: String? = nil, waiting: [Waiting] = []) {
-    self.thinking = thinking; self.error = error; self.pendingUserText = pendingUserText
+       queued: String? = nil, turnThread: String? = nil, waiting: [Waiting] = [], partialText: String? = nil) {
+    self.thinking = thinking; self.error = error; self.pendingUserText = pendingUserText; self.partialText = partialText
     self.consentRetry = consentRetry; self.queued = queued; self.turnThread = turnThread; self.waiting = waiting
   }
 

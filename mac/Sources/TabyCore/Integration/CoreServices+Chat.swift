@@ -205,7 +205,7 @@ extension CoreServices {
         return try await run(name, argsJson)
       },
       personality: s.personality,
-      customInstructions: [s.customInstructions, systemNote ?? "", voiceStyleNote(s)].filter { !$0.isEmpty }.joined(separator: "\n\n"),
+      customInstructions: [s.customInstructions, systemNote ?? "", voiceStyleNote(s), fromTelegram ? "" : listRowsNote()].filter { !$0.isEmpty }.joined(separator: "\n\n"),
       getOverview: { [weak self] in await self?.overview() ?? .empty }, clock: clock,
       // Jede Nachricht sofort speichern: bricht die Schleife später ab (Fehler,
       // Abbruch), bleiben bereits ausgeführte Werkzeuge im Verlauf sichtbar –

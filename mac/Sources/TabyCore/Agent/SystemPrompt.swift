@@ -21,6 +21,15 @@ public enum SystemPrompt {
     und biete, wenn es passt, den nächsten Schritt an.
     """
 
+  /// Nur im Text-Chat der App (nicht im Sprachgespräch, nicht bei Telegram): Dort zeichnet der Code die Zeilen aus
+  /// list_events und list_tasks (Uhrzeit, Ort, Konflikt, Fälligkeit, Priorität), das Modell schreibt nur den Satz dazu.
+  public static let listRowsNote = """
+    Anzeige im Chat: Die App zeigt Termine und Aufgaben aus list_events und list_tasks selbst als Zeilen unter deiner Antwort. \
+    Liste sie deshalb nicht noch einmal auf, auch nicht als Tabelle oder Aufzählung. Schreibe nur einen kurzen Satz dazu \
+    (Anzahl, Auffälliges, Konflikte) und, wenn es passt, eine Frage oder einen Vorschlag danach. \
+    Das gilt nicht, wenn das Ergebnis mit „[gekürzt“ endet oder du Termine oder Aufgaben änderst: Nenne dann kurz, was du getan hast.
+    """
+
   static let rules = """
     Regeln:
     - Führe Aktionen sofort mit Werkzeugen aus. Frage nur nach, wenn für ein Werkzeug Pflichtangaben fehlen.

@@ -223,6 +223,20 @@ Wie Lumi redet
 Unter Stimme & Persönlichkeit wählst du die Persönlichkeit (Direkt, Ruhig, Coach, Locker) und schreibst eigene Anweisungen für den Chat, zum Beispiel „Antworte kurz. Ich arbeite von 9 bis 17 Uhr.“
 
 
+Antworten im Chat
+-----------------
+Wie Lumis Antworten aussehen: gegliedert, mit Termin- und Aufgabenzeilen, kopierbar.
+
+Antworten im Chat lesen
+Lumis Antworten erscheinen gegliedert statt als rohe Zeichen: Überschriften, Aufzählungen und Nummern (auch verschachtelt), Trennlinie, Tabellen (Zahlen rechtsbündig), Codeblöcke sowie fett und kursiv. Während Lumi noch schreibt, bleibt die letzte, unfertige Zeile schlichter Text und wird erst mit dem Zeilenumbruch zur Liste, Überschrift oder Tabelle; so springt nichts. Links in Antworten werden nur angezeigt; ein Klick öffnet ausschließlich http- und https-Adressen, nie Dateien oder eigene Schemata. Deine eigenen Nachrichten, Telegram, Export und der gespeicherte Text bleiben Klartext; Hermes-Antworten und fremde Texte werden wie bisher entschärft und nicht formatiert. VoiceOver liest Zeile für Zeile.
+
+Termine und Aufgaben als Zeilen
+Fragst du nach Terminen (list_events) oder Aufgaben (list_tasks), zeichnet die App die Zeilen selbst aus den Daten, nicht das Modell. Termine: Tageskopf („Do 14. Mai“, heute und morgen hervorgehoben), Uhrzeit in festen Ziffern, Titel, Ort, „ganztägig“, vergangene Termine gedämpft; Überschneidungen kommen aus der Konflikt-Prüfung im Code und stehen immer sichtbar da („Überschneidet sich mit …“). Aufgaben: Kreis, Fälligkeit, Priorität, gruppiert in Überfällig, Heute, Später und Ohne Datum; erledigt wird nur gezeigt, was heute fertig wurde. Die Zeilen sind nur Anzeige. Das Modell schreibt nur den Satz davor oder danach; wiederholt es dieselben Termine oder Aufgaben doch als Liste, blendet die Anzeige diesen Listenteil aus, wenn jede Zeile eindeutig passt (gleiche Uhrzeit und ähnlicher Titel). Im Zweifel bleibt alles stehen. Im Sprachgespräch, in Telegram und nach Änderungen in derselben Runde gibt es keine Zeilen. Die Farben sind die der App (Akzent für Termine, gedämpft für ganztägige), nicht die Farben deiner Kalender.
+
+Antwort kopieren und lange Listen
+Fährst du mit der Maus über eine Antwort, erscheint oben rechts „Kopieren“; es legt den Text der Antwort als Klartext (ohne Darstellung) in die Zwischenablage und zeigt kurz „Kopiert“. Stehen Zeilen darunter, die der Text nicht wiederholt, kommen sie lesbar dazu. Für VoiceOver gibt es die Aktion „Antwort kopieren“. Lange Listen klappen ein: Aufzählungen ab 10 Zeilen, Termine ab 9, Aufgaben ab 8 zeigen den Anfang und „+N weitere anzeigen“ (wieder „weniger anzeigen“); Konflikte bleiben immer sichtbar.
+
+
 Mehrere Chats
 -------------
 Jedes Thema bekommt seinen eigenen Chat – so findest, ordnest und löschst du sie.

@@ -14,19 +14,56 @@ enum AgentMarkdown {
     case list([String], ordered: Bool)
     /// „★ Insight ─────“ … „─────“ aus dem erklärenden Stil von Claude Code.
     case insight(String, String)
+    /// Nur im Chat (`rich`): Trennlinie, Liste mit Einrückung, Tabelle.
+    case rule
+    case outline([OutlineItem])
+    case table(Table)
+  }
+
+  /// Eine Zeile einer Liste mit Tiefe (0 = oberste Ebene) und Zeichen davor („•“ oder „3.“).
+  struct OutlineItem: Equatable {
+    var text: String
+    var depth: Int
+    var marker: String
+  }
+
+  struct Table: Equatable {
+    var header: [String]
+    var rows: [[String]]
+    /// Spalte rechtsbündig (Zahlen).
+    var right: [Bool]
   }
 
   /// Zerlegt Agententext in Blöcke; Inline-Formatierung macht `inline` (AttributedString).
-  static func blocks(_ text: String) -> [Block] {
+  /// `rich` (Chat): Trennlinie, Tabellen und verschachtelte Listen. `streaming`: die letzte Zeile ist noch nicht
+  /// zu Ende geschrieben und bleibt Fließtext (offene Auszeichnung still geschlossen), bis der Zeilenumbruch kommt.
+  static func blocks(_ text: String, rich: Bool = false, streaming: Bool = false) -> [Block] {
     let lines = text.components(separatedBy: "\n")
+    let tailIndex = streaming ? lines.count - 1 : -1
     var out: [Block] = [], para: [String] = [], items: [String] = [], ordered = false
+    var outline: [OutlineItem] = [], indents: [Int] = [], outlineOrdered = false
     func flushPara() { if !para.isEmpty { out.append(.paragraph(para.joined(separator: "\n"))); para = [] } }
-    func flushList() { if !items.isEmpty { out.append(.list(items, ordered: ordered)); items = [] } }
+    func flushList() {
+      if !items.isEmpty { out.append(.list(items, ordered: ordered)); items = [] }
+      if !outline.isEmpty { out.append(.outline(outline)); outline = []; indents = [] }
+    }
     var i = 0
     while i < lines.count {
       let raw = lines[i], t = raw.trimmingCharacters(in: .whitespaces)
       let bare = t.trimmingCharacters(in: CharacterSet(charactersIn: "`")).trimmingCharacters(in: .whitespaces)
+      let isTail = i == tailIndex
       i += 1
+      if isTail {
+        // Unfertige Zeile: nie als Block deuten (kein Zaun, keine Tabelle, keine Liste), nur Fließtext.
+        if t.isEmpty || t.hasPrefix("```") { flushPara(); flushList(); continue }
+        if raw.first == " " || raw.first == "\t", !items.isEmpty || !outline.isEmpty {
+          if !outline.isEmpty { outline[outline.count - 1].text += "\n" + closeOpenMarks(t) } else { items[items.count - 1] += "\n" + closeOpenMarks(t) }
+          continue
+        }
+        flushList()
+        para.append(closeOpenMarks(t))
+        continue
+      }
       if t.hasPrefix("```") {
         flushPara(); flushList()
         var code: [String] = []
@@ -48,14 +85,41 @@ enum AgentMarkdown {
         out.append(.insight(title.isEmpty ? "Insight" : title, body.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)))
         continue
       }
-      if isRule(bare) { flushPara(); flushList(); continue }
-      if t.isEmpty { flushPara(); flushList(); continue }
+      if isRule(bare) { flushPara(); flushList(); if rich { out.append(.rule) }; continue }
+      if t.isEmpty { flushPara(); if !rich { flushList() }; continue }  // Chat: eine Leerzeile trennt Listenpunkte nicht
       if let h = heading(t) { flushPara(); flushList(); out.append(.heading(h.0, h.1)); continue }
+      if rich, t.contains("|"), i < lines.count, i != tailIndex, let header = splitRow(t), isSeparatorRow(lines[i], columns: header.count) {
+        flushPara(); flushList()
+        let aligns = separatorAlignments(lines[i], columns: header.count)
+        i += 1
+        var rows: [[String]] = []
+        while i < lines.count, i != tailIndex, lines[i].contains("|"), let cells = splitRow(lines[i].trimmingCharacters(in: .whitespaces)) {
+          rows.append(Array((cells + Array(repeating: "", count: max(0, header.count - cells.count))).prefix(header.count)))
+          i += 1
+        }
+        let right = (0..<header.count).map { c in aligns[c] || (!rows.isEmpty && rows.allSatisfy { isNumeric($0[c]) }) }
+        out.append(.table(Table(header: header, rows: rows, right: right)))
+        continue
+      }
       if let item = listItem(t) {
         flushPara()
+        if rich {
+          let indent = columns(of: raw)
+          while let last = indents.last, last > indent { indents.removeLast() }
+          if indents.last.map({ $0 < indent }) ?? true { indents.append(indent) }
+          var depth = indents.count - 1
+          if depth == 0, !outline.isEmpty, item.ordered != outlineOrdered { flushList(); indents = [indent]; depth = 0 }
+          if depth == 0 { outlineOrdered = item.ordered }
+          outline.append(OutlineItem(text: item.text, depth: depth, marker: item.ordered ? (orderedNumber(t) ?? "1") + "." : "•"))
+          continue
+        }
         if !items.isEmpty, item.ordered != ordered { flushList() }
         ordered = item.ordered
         items.append(item.text)
+        continue
+      }
+      if !outline.isEmpty, raw.first == " " || raw.first == "\t" {
+        outline[outline.count - 1].text += "\n" + t
         continue
       }
       if !items.isEmpty, raw.first == " " || raw.first == "\t" {
@@ -67,6 +131,102 @@ enum AgentMarkdown {
     }
     flushPara(); flushList()
     return out
+  }
+
+  /// Einrückung in Spalten (Tabulator = 4).
+  static func columns(of line: String) -> Int {
+    var n = 0
+    for c in line { if c == " " { n += 1 } else if c == "\t" { n += 4 } else { break } }
+    return n
+  }
+
+  /// Ziffern vor dem Punkt einer nummerierten Zeile („3. Text“ → „3“).
+  static func orderedNumber(_ t: String) -> String? {
+    let digits = t.prefix { $0.isNumber }
+    return digits.isEmpty ? nil : String(digits)
+  }
+
+  // MARK: Tabellen
+
+  /// Zellen einer Tabellenzeile (äußere Striche weg, „\|“ bleibt Text); nil, wenn die Zeile keine Zelle trennt.
+  static func splitRow(_ line: String) -> [String]? {
+    var t = line.trimmingCharacters(in: .whitespaces)
+    guard t.contains("|") else { return nil }
+    if t.hasPrefix("|") { t.removeFirst() }
+    if t.hasSuffix("|"), !t.hasSuffix("\\|") { t.removeLast() }
+    var cells: [String] = [], cur = ""
+    let chars = Array(t)
+    var i = 0
+    while i < chars.count {
+      if chars[i] == "\\", i + 1 < chars.count, chars[i + 1] == "|" { cur.append("|"); i += 2; continue }
+      if chars[i] == "|" { cells.append(cur); cur = "" } else { cur.append(chars[i]) }
+      i += 1
+    }
+    cells.append(cur)
+    return cells.map { $0.trimmingCharacters(in: .whitespaces) }
+  }
+
+  /// „|---|:--:|---:|“ mit genau `columns` Zellen.
+  static func isSeparatorRow(_ line: String, columns: Int) -> Bool {
+    guard let cells = splitRow(line.trimmingCharacters(in: .whitespaces)), cells.count == columns else { return false }
+    return cells.allSatisfy { c in
+      let core = c.trimmingCharacters(in: CharacterSet(charactersIn: ":"))
+      return !core.isEmpty && core.allSatisfy { $0 == "-" } && c.filter({ $0 == ":" }).count <= 2
+    }
+  }
+
+  static func separatorAlignments(_ line: String, columns: Int) -> [Bool] {
+    let cells = splitRow(line.trimmingCharacters(in: .whitespaces)) ?? []
+    return (0..<columns).map { $0 < cells.count && cells[$0].hasSuffix(":") && !cells[$0].hasPrefix(":") }
+  }
+
+  /// Zahl, Betrag, Prozent oder Uhrzeit: rechtsbündig mit Tabellenziffern.
+  static func isNumeric(_ s: String) -> Bool {
+    let t = s.trimmingCharacters(in: CharacterSet(charactersIn: "*_ "))
+    return !t.isEmpty && t.contains(where: \.isNumber) && t.allSatisfy { $0.isNumber || ",.€$%+-−:  ".contains($0) }
+  }
+
+  // MARK: Streaming
+
+  /// Schließt offene `**`, `*` und `` ` `` am Ende einer unfertigen Zeile still (nie rohe Sternchen sehen);
+  /// ein Zeichen ohne Text dahinter fällt weg, eine halbe Verknüpfung „[Text](htt“ zeigt nur den Text.
+  static func closeOpenMarks(_ s: String) -> String {
+    var chars = Array(s)
+    // Halbe Verknüpfung am Ende.
+    if let open = chars.lastIndex(of: "["), !chars[open...].contains("\n") {
+      let rest = String(chars[open...])
+      if let mid = rest.range(of: "]("), !rest[mid.upperBound...].contains(")") {
+        chars = Array(String(chars[..<open]) + String(rest[rest.index(after: rest.startIndex)..<mid.lowerBound]))
+      } else if !rest.contains("]") {
+        chars = Array(String(chars[..<open]) + String(rest.dropFirst()))
+      }
+    }
+    // Öffnende Zeichen merken; ein Zeichen vor Leerraum („2 * 3“, „* Punkt“) öffnet nichts.
+    var stack: [(mark: String, at: Int)] = []
+    var drop: [Range<Int>] = []
+    var i = 0, inCode = false
+    func blankAfter(_ k: Int) -> Bool { chars[min(chars.count, k)...].allSatisfy(\.isWhitespace) }
+    while i < chars.count {
+      if chars[i] == "`" {
+        if inCode, let k = stack.lastIndex(where: { $0.mark == "`" }) { stack.remove(at: k); inCode = false } else if blankAfter(i + 1) { drop.append(i..<i + 1) } else { stack.append(("`", i)); inCode = true }
+        i += 1; continue
+      }
+      if inCode { i += 1; continue }
+      if chars[i] == "*" {
+        let mark = i + 1 < chars.count && chars[i + 1] == "*" ? "**" : "*"
+        let after = i + mark.count
+        if let k = stack.lastIndex(where: { $0.mark == mark }) { stack.remove(at: k) }
+        else if blankAfter(after) { drop.append(i..<after) }
+        else if !chars[after].isWhitespace { stack.append((mark, i)) }
+        i = after; continue
+      }
+      i += 1
+    }
+    for (mark, at) in stack where blankAfter(at + mark.count) { drop.append(at..<at + mark.count) }
+    var closers = ""
+    for (mark, at) in stack.reversed() where !blankAfter(at + mark.count) { closers += mark }
+    for r in drop.sorted(by: { $0.lowerBound > $1.lowerBound }) { chars.removeSubrange(r) }
+    return String(chars) + closers
   }
 
   /// Linie aus ─, -, *, _ oder ═ (mindestens drei Zeichen).
@@ -99,21 +259,66 @@ enum AgentMarkdown {
   }
 
   /// Fett, kursiv, Inline-Code und Links; bei kaputtem Markdown der reine Text.
+  /// Verknüpfungen bleiben nur bei http/https (alles andere – `file:`, eigene Schemata – wird zu reinem Text).
   static func inline(_ s: String) -> AttributedString {
-    (try? AttributedString(markdown: s, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace))) ?? AttributedString(s)
+    let parsed = (try? AttributedString(markdown: s, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace))) ?? AttributedString(s)
+    return safeLinks(parsed)
+  }
+
+  /// Nur http/https mit Rechnername darf geöffnet werden.
+  static func isSafeLink(_ url: URL) -> Bool {
+    ["http", "https"].contains(url.scheme?.lowercased() ?? "") && !(url.host ?? "").isEmpty
+  }
+
+  static func safeLinks(_ a: AttributedString) -> AttributedString {
+    var out = a
+    for run in a.runs {
+      if let url = run.link, !isSafeLink(url) { out[run.range].link = nil }
+    }
+    return out
+  }
+
+  /// Anzahl der Zeilen, die ein Block beim Einklappen zählt (nur Listen; Tabellen und Text zählen nicht).
+  static func listRows(_ b: Block) -> Int {
+    switch b {
+    case .list(let items, _): items.count
+    case .outline(let items): items.count
+    default: 0
+    }
   }
 }
 
+/// Einklappen langer Listen: ab `threshold` Zeilen bleiben die ersten `show` sichtbar, der Rest folgt auf Klick.
+/// Zeilen in `always` (Konflikte) bleiben immer sichtbar.
+enum ChatCollapse {
+  static let markdownThreshold = 10, markdownShown = 8
+  static let eventThreshold = 9, eventShown = 7
+  static let taskThreshold = 8, taskShown = 6
+
+  /// Indizes der sichtbaren Zeilen (aufsteigend). Unter der Schwelle: alle.
+  static func visible(count: Int, threshold: Int, shown: Int, always: Set<Int> = []) -> [Int] {
+    guard count >= threshold else { return Array(0..<count) }
+    return (0..<count).filter { $0 < shown || always.contains($0) }
+  }
+
+  static func moreLabel(hidden: Int) -> String { "+\(hidden) weitere anzeigen" }
+  static let lessLabel = "Weniger anzeigen"
+}
+
 /// Agententext als Markdown; `streaming` hängt einen blinkenden Cursor an.
+/// `rich` (Chat): Tabellen, Trennlinie, verschachtelte Listen, Einklappen langer Listen, Streaming-Regeln.
 struct AgentMarkdownView: View {
   let text: String
   var size: CGFloat = 13
   var color: Color = Theme.text
   var streaming = false
+  var rich = false
+  var lineSpacing: CGFloat = 0
   @Environment(\.tabySnapshot) private var snapshot
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
   var body: some View {
-    let blocks = AgentMarkdown.blocks(text)
+    let blocks = AgentMarkdown.blocks(text, rich: rich, streaming: streaming)
     VStack(alignment: .leading, spacing: 8) {
       ForEach(Array(blocks.enumerated()), id: \.offset) { index, block in
         blockView(block, last: index == blocks.count - 1)
@@ -123,6 +328,8 @@ struct AgentMarkdownView: View {
     .textSelection(.enabled)
     .tint(Theme.accent)
     .fixedSize(horizontal: false, vertical: true)
+    // Verknüpfungen: nur http/https öffnen auf Klick, alles andere wird verworfen (auch ohne Anzeige-Filter).
+    .environment(\.openURL, OpenURLAction { AgentMarkdown.isSafeLink($0) ? .systemAction : .discarded })
   }
 
   private func isParagraph(_ b: AgentMarkdown.Block) -> Bool { if case .paragraph = b { true } else { false } }
@@ -133,9 +340,11 @@ struct AgentMarkdownView: View {
       Text(AgentMarkdown.inline(t))
         .font(.system(size: level == 1 ? size + 3 : (level == 2 ? size + 2 : size), weight: .semibold))
         .foregroundStyle(color)
+        .padding(.top, rich ? 4 : 0)
+        .accessibilityAddTraits(.isHeader)
     case .paragraph(let t):
       if streaming && last { caret(Text(AgentMarkdown.inline(t))) } else {
-        Text(AgentMarkdown.inline(t)).font(.system(size: size)).foregroundStyle(color)
+        Text(AgentMarkdown.inline(t)).font(.system(size: size)).foregroundStyle(color).lineSpacing(lineSpacing)
       }
     case .code(let code):
       codeBlock(code)
@@ -157,6 +366,12 @@ struct AgentMarkdownView: View {
       }
       .padding(.leading, 10)
       .overlay(alignment: .leading) { Capsule().fill(Theme.hairline).frame(width: 2) }
+    case .rule:
+      Rectangle().fill(Theme.hairline).frame(height: 1).padding(.vertical, 4).accessibilityHidden(true)
+    case .outline(let items):
+      ChatOutlineView(items: items, size: size, color: color, lineSpacing: lineSpacing)
+    case .table(let table):
+      ChatTableView(table: table, size: size, color: color)
     }
   }
 
@@ -173,16 +388,90 @@ struct AgentMarkdownView: View {
     .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Theme.surface2))
   }
 
+  /// Cursor am Ende; bei reduzierter Bewegung (und im Bild) ohne Blinken.
   @ViewBuilder private func caret(_ base: Text) -> some View {
-    if snapshot {
-      (base + Text("▍").foregroundColor(Theme.accent)).font(.system(size: size)).foregroundStyle(color)
+    if snapshot || reduceMotion {
+      (base + Text("▍").foregroundColor(Theme.accent)).font(.system(size: size)).foregroundStyle(color).lineSpacing(lineSpacing)
     } else {
       TimelineView(.periodic(from: .now, by: 0.55)) { ctx in
         let on = Int(ctx.date.timeIntervalSinceReferenceDate / 0.55) % 2 == 0
-        (base + Text("▍").foregroundColor(on ? Theme.accent : .clear)).font(.system(size: size)).foregroundStyle(color)
+        (base + Text("▍").foregroundColor(on ? Theme.accent : .clear)).font(.system(size: size)).foregroundStyle(color).lineSpacing(lineSpacing)
       }
     }
   }
+}
+
+/// Liste mit Tiefe im Chat: t3-Zeichen davor, Zeilen ab 10 eingeklappt („+N weitere anzeigen“).
+struct ChatOutlineView: View {
+  let items: [AgentMarkdown.OutlineItem]
+  let size: CGFloat
+  let color: Color
+  var lineSpacing: CGFloat = 0
+  @State private var expanded = false
+  @Environment(\.chatAnswerPreview) private var preview
+
+  var body: some View {
+    let open = expanded || preview.expanded
+    let shown = open ? Array(0..<items.count)
+      : ChatCollapse.visible(count: items.count, threshold: ChatCollapse.markdownThreshold, shown: ChatCollapse.markdownShown)
+    let hidden = items.count - shown.count
+    VStack(alignment: .leading, spacing: 3) {
+      ForEach(shown, id: \.self) { n in
+        let item = items[n]
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+          Text(item.marker).font(.system(size: size).monospacedDigit()).foregroundStyle(Theme.tertiary)
+            .frame(minWidth: 12, alignment: .trailing).accessibilityHidden(item.marker == "•")
+          Text(AgentMarkdown.inline(item.text)).font(.system(size: size)).foregroundStyle(color).lineSpacing(lineSpacing)
+        }
+        .padding(.leading, CGFloat(item.depth) * 18)
+        .accessibilityElement(children: .combine)
+      }
+      if hidden > 0 || (open && items.count >= ChatCollapse.markdownThreshold) {
+        Button(open ? ChatCollapse.lessLabel : ChatCollapse.moreLabel(hidden: hidden)) { withAnimation(Theme.snappy) { expanded.toggle() } }
+          .buttonStyle(RuhigLinkStyle())
+          .padding(.leading, 20)
+      }
+    }
+  }
+}
+
+/// Tabelle im Chat: ohne Rahmen, Kopf wie `cap`, Zeilen durch Haarlinie, Zahlen rechtsbündig; schmal scrollt sie waagerecht.
+struct ChatTableView: View {
+  let table: AgentMarkdown.Table
+  let size: CGFloat
+  let color: Color
+  @Environment(\.tabySnapshot) private var snapshot
+
+  var body: some View {
+    let grid = Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 18, verticalSpacing: 0) {
+      GridRow {
+        ForEach(Array(table.header.enumerated()), id: \.offset) { c, h in
+          Text(AgentMarkdown.inline(h)).font(.system(size: 11, weight: .semibold)).textCase(.uppercase).kerning(0.5)
+            .foregroundStyle(Theme.tertiary).gridColumnAlignment(table.right[c] ? .trailing : .leading)
+            .padding(.bottom, 6)
+        }
+      }
+      ForEach(Array(table.rows.enumerated()), id: \.offset) { _, row in
+        Rectangle().fill(Theme.hairline).frame(height: 1).gridCellColumns(table.header.count)
+        GridRow {
+          ForEach(Array(row.enumerated()), id: \.offset) { c, cell in
+            Text(AgentMarkdown.inline(cell)).font(.system(size: size).monospacedDigit(table.right[c]))
+              .foregroundStyle(table.right[c] ? Theme.secondary : color)
+              .padding(.vertical, 7)
+          }
+        }
+      }
+    }
+    if snapshot {
+      grid.frame(maxWidth: .infinity, alignment: .leading)
+    } else {
+      ScrollView(.horizontal, showsIndicators: false) { grid.fixedSize(horizontal: true, vertical: false) }
+    }
+  }
+}
+
+private extension Font {
+  func monospacedDigit(_ on: Bool) -> Font { on ? monospacedDigit() : self }
 }
 
 // MARK: - Mitlaufen

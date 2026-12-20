@@ -10,6 +10,7 @@ struct VaultViewPreview {
   var text: String?
   var appendOpen = false
   var deleteOpen = false
+  var deleteError: String?
 }
 
 /// Ein Ablege-Wunsch, der auf die Bestätigung wartet.
@@ -38,6 +39,9 @@ struct NotesObsidianView: View {
   @State private var appendText = ""
   @State private var pending: PendingSave?
   @State private var deleting = false
+  @State private var deleteBusy = false
+  /// Meldung, wenn „In den Papierkorb“ scheitert: steht in der Notiz-Ansicht, nicht nur als Einblendung.
+  @State private var deleteError: String?
   /// Von Lumi gezeigte Notiz, die nicht im Notizen-Ordner liegt (z. B. im Lumi-Ordner).
   @State private var pinned: VaultEntry?
 
@@ -49,6 +53,7 @@ struct NotesObsidianView: View {
     _text = State(initialValue: preview?.text)
     _appendOpen = State(initialValue: preview?.appendOpen ?? false)
     _deleting = State(initialValue: preview?.deleteOpen ?? false)
+    _deleteError = State(initialValue: preview?.deleteError)
   }
 
   private var narrow: Bool { !detached && ListDetailLayout.isNarrow(pageWidth) }
@@ -68,7 +73,7 @@ struct NotesObsidianView: View {
       .task { await load() }
       .onAppear { applyFocus() }
       .onChange(of: model.focusedVaultPath) { _, _ in applyFocus() }
-      .task(id: sel) { await read(sel); if preview == nil { deleting = false } }
+      .task(id: sel) { await read(sel); if preview == nil { deleting = false; deleteError = nil } }
       .confirmationDialog("In Obsidian ablegen?", isPresented: Binding(get: { pending != nil }, set: { if !$0 { pending = nil } }),
                           titleVisibility: .visible, presenting: pending) { p in
         Button(p.append ? "Anhängen" : "Ablegen") { Task { await run(p) } }
@@ -162,6 +167,7 @@ struct NotesObsidianView: View {
             } else if let text {
               DetailParagraphs(text: VaultMemoryLogic.readingText(text))
             }
+            if let deleteError { Banner(symbol: "exclamationmark.circle.fill", text: "Nicht gelöscht: \(deleteError)", tint: Theme.red) }
             actions(e)
           }
         }
@@ -226,8 +232,16 @@ struct NotesObsidianView: View {
   // MARK: Löschen
 
   private func deleteNote(_ e: VaultEntry) async {
+    guard !deleteBusy else { return }
+    deleteBusy = true
+    defer { deleteBusy = false }
+    deleteError = nil
+    if preview == nil, let err = await ObsidianActions.deleteNote(model, path: e.path, title: VaultMemoryLogic.title(e)) {
+      withAnimation(Theme.spring) { deleting = false; deleteError = err }
+      return
+    }
     deleting = false
-    guard preview == nil, await ObsidianActions.deleteNote(model, path: e.path, title: VaultMemoryLogic.title(e)) else { return }
+    guard preview == nil else { return }
     withAnimation(Theme.spring) { selected = nil; text = nil }
     await load()
   }

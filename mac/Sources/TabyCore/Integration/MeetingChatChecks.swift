@@ -451,13 +451,14 @@ enum MeetingChatChecks {
 
       CheckCase("Bestätigungskarte trägt den Chat des Zugs (Hauptchat = nil)") {
         let rig = try await ConnectionMessagingChecks.rig()
-        _ = await rig.svc.requestConfirmation(name: "delete_task", argumentsJSON: #"{"id":"a"}"#, thread: "chat-x")
-        _ = await rig.svc.requestConfirmation(name: "delete_task", argumentsJSON: #"{"id":"b"}"#)
+        let ids = try ["a", "b", "c"].map { try rig.svc.store.tasks.add(title: $0).id }
+        _ = await rig.svc.requestConfirmation(name: "delete_task", argumentsJSON: #"{"id":"\#(ids[0])"}"#, thread: "chat-x")
+        _ = await rig.svc.requestConfirmation(name: "delete_task", argumentsJSON: #"{"id":"\#(ids[1])"}"#)
         let cards = await rig.svc.state().pendingConfirmations
         try expectEqual(cards.filter { $0.threadId == "chat-x" }.count, 1, "Karte aus chat-x trägt chat-x")
         try expectEqual(cards.filter { $0.threadId == nil }.count, 1, "Karte aus dem Hauptchat: nil")
         await ChatTurnContext.$threadId.withValue("chat-y") {
-          _ = await rig.svc.requestConfirmation(name: "delete_task", argumentsJSON: #"{"id":"c"}"#)
+          _ = await rig.svc.requestConfirmation(name: "delete_task", argumentsJSON: #"{"id":"\#(ids[2])"}"#)
         }
         let after = await rig.svc.state().pendingConfirmations
         try expect(after.contains { $0.threadId == "chat-y" }, "ohne Angabe gilt der Chat des Zugs")

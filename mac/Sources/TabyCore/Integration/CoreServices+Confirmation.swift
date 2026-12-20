@@ -31,6 +31,8 @@ extension CoreServices {
         return ToolJSON.failure(code: "ERROR", error: error.localizedDescription)
       }
     }
+    // Gibt es das Ziel nicht (mehr), entsteht keine Karte: Wiederholt das Modell ein erlaubtes Löschen, sähe der Nutzer sonst dieselbe Frage immer wieder.
+    if let gone = missingTarget(name: name, args: args) { return gone }
     let summary: String
     var mcpPin: MCPPin?
     if ConnectorTools.confirmationRequired.contains(name) {
@@ -128,6 +130,18 @@ extension CoreServices {
     if name == "delete_event" { return "\(what) löschen" }
     let when = start.isEmpty ? "" : " auf \(start.replacingOccurrences(of: "T", with: " "))"
     return "\(what) verschieben\(when)"
+  }
+
+  private func missingTarget(name: String, args: JSONValue) -> JSONValue? {
+    let id = args["id"]?.stringValue ?? ""
+    let exists: Bool
+    switch name {
+    case "delete_task": exists = ((try? store.tasks.get(id)) ?? nil) != nil
+    case "delete_note": exists = ((try? store.notes.get(id)) ?? nil) != nil
+    default: return nil
+    }
+    if exists { return nil }
+    return ToolJSON.failure(code: "NOT_FOUND", error: "Das gibt es nicht mehr (vielleicht schon gelöscht). Nichts zu tun, sag dem Nutzer, dass es erledigt ist.")
   }
 
   private func describeDestructive(name: String, args: JSONValue) -> String {

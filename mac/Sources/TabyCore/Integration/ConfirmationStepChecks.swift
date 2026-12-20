@@ -61,6 +61,23 @@ enum ConfirmationStepChecks {
         try expect(r.svc.pending.isEmpty && r.svc.confirmations.waiters.isEmpty, "nichts bleibt offen")
       },
 
+      CheckCase("Löschen-Schleife: wiederholt das Modell nach „Erlauben“ dasselbe Löschen, gibt es keine zweite Karte, sondern „gibt es nicht mehr“") {
+        let id = AgentLoopChecks.Box("")
+        let call = StubReply.dynamic { StubServer.toolCall("delete_task", JSONValue.object(["id": .string(id.value)]).jsonString()) }
+        let r = try await ConnectionMessagingChecks.rig(model: [call, call, StubServer.text("Die Aufgabe ist weg.")])
+        id.value = try r.svc.store.tasks.add(title: "Altes Angebot").id
+        let model = try expectNotNil(r.model, "Modell-Stub")
+        let turn = startTurn(r.svc, "Lösch das alte Angebot")
+        try await waitFor("Karte") { r.svc.confirmations.waiters.count == 1 }
+        let done = await r.svc.confirmAction(try expectNotNil(r.svc.pending.first, "Karte").confirmation.id)
+        try expect(done.isOk, done.errorMessage ?? "")
+        try await waitFor("Zug zu Ende (sonst wartet eine zweite Karte)") { !r.svc.chatInFlight }
+        try expect(r.svc.pending.isEmpty && r.svc.confirmations.waiters.isEmpty, "keine zweite Karte für eine gelöschte Aufgabe")
+        let msgs = try await turn.value
+        try expect(toolAnswers(model, request: 2).contains("NOT_FOUND"), "Modell erfährt: gibt es nicht mehr: \(toolAnswers(model, request: 2))")
+        try expectEqual(msgs.last?.content, "Die Aufgabe ist weg.")
+      },
+
       CheckCase("Schleife: Ablehnen meldet dem Modell „abgelehnt“, nichts wird gelöscht, die Antwort kommt") {
         let (r, taskId, model) = try await deleteRig("Dann lasse ich sie stehen.")
         let turn = startTurn(r.svc, "Lösch das alte Angebot")

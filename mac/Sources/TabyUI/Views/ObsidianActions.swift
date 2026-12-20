@@ -18,16 +18,17 @@ enum ObsidianActions {
     return await ViewActions.finish(model, nil, success: .itemAdded)
   }
 
-  /// Notiz auf Klick in den Papierkorb legen (nach der Bestätigung). `true`, wenn sie weg ist; „Rückgängig“ zeigt die Leiste.
-  static func deleteNote(_ model: AppModel, path: String, title: String) async -> Bool {
+  /// Notiz auf Klick in den Papierkorb legen (nach der Bestätigung). Gibt die Fehlermeldung zurück (nil = sie ist weg);
+  /// die Ansicht zeigt sie selbst, die Einblendung gibt es zusätzlich. „Rückgängig“ zeigt die Leiste.
+  static func deleteNote(_ model: AppModel, path: String, title: String) async -> String? {
     let r = await model.services.deleteMemoryEntry(path: path)
     if let err = r.errorMessage {
       model.showFlash(TabyNotification(title: "Nicht gelöscht", body: err))
-      return false
+      return err
     }
     model.showFlash(TabyNotification(title: "Im Papierkorb: \(title)", body: "Mit „Rückgängig“ holst du sie zurück."))
     await model.refresh()
-    return true
+    return nil
   }
 
   /// Abgelegte Dateien: Text lesen (außerhalb des Hauptthreads), dann als Notiz mit Dateinamen ohne Endung schreiben.

@@ -175,8 +175,6 @@ public enum MascotMood: String, CaseIterable, Sendable {
 enum MoodRules {
   /// So lange hält eine Reaktion (z. B. "Aufgabe erledigt") die Stimmung.
   static let reactionDuration: Double = 2.6
-  /// Ab so viel Ruhe (ohne Interaktion/Ereignis, Insel zu) wird Lumi schläfrig.
-  static let sleepyAfter: Double = 300
 
   static func mood(for reaction: UIReaction) -> MascotMood? {
     switch reaction {
@@ -196,7 +194,7 @@ enum MoodRules {
       return m
     }
     if flashActive { return .alert }
-    if !islandOpen && idleFor >= sleepyAfter { return .sleepy }
+    // Lumi wird nie schläfrig/grau: idleFor und islandOpen bleiben nur für die Aufrufer.
     return .idle
   }
 }

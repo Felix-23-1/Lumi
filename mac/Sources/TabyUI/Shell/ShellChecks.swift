@@ -625,9 +625,9 @@ enum ShellChecks {
         try expectEqual(d(reaction: .failed("x"), age: 2.7), .idle)
         try expectEqual(d(reaction: .itemDeleted, age: 0.1), .idle)
       },
-      CheckCase("Stimmung: lange Ruhe macht schläfrig (nur zu)") {
-        try expectEqual(d(idle: 301), .sleepy)
-        try expectEqual(d(idle: 301, open: true), .idle)
+      CheckCase("Stimmung: lange Ruhe macht nie schläfrig") {
+        try expectEqual(d(idle: 301), .idle)
+        try expectEqual(d(idle: 99999, open: true), .idle)
         try expectEqual(d(idle: 100), .idle)
       },
       CheckCase("Seitenspalte: Breite 64 + Seite 680 + Ränder = 800, unabhängig von der Notch (vorher 590/622)") {

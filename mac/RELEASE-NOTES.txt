@@ -1,4 +1,4 @@
-Neu: Mehrere Chats mit Verlauf an der Seite (wechseln, umbenennen, für immer löschen, durchsuchen) und Chats oder Dokumente in den Vault sichern.
-Meeting zusammenfassen: Lumi zeigt erst die Vorschläge, legt nur deine Aufgaben an, du kannst per Text umschreiben und einzeln zurücknehmen; die Karte bleibt bis zum Ende und Lumi erinnert dich.
-Drauflosreden: sprechen, Live-Liste, Konflikte nie vorgewählt.
-Lumi hört sich beim Sprechen nicht mehr selbst. Schneller beim Senden und im Vault. Neues Handbuch.
+Neu: Listen und Termine im Chat sind übersichtlich formatiert (Überschriften, Tabellen, Termin- und Aufgabenzeilen, Kopieren).
+Hermes-Chats mit eigener Kennzeichnung, Befehlsliste beim „/“, Hermes-Zeichen und Fehlerzeile mit „Nochmal senden“.
+Licht an der Notch einstellbar (Größe, Helligkeit, Ruhe-Schein), Notizen im Vault löschen, neues Handbuch.
+Lumi wird nie mehr grau/schläfrig. Einstellungen öffnen auf „Allgemein“.

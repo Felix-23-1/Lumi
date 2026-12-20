@@ -496,6 +496,12 @@ public extension TabyServices {
     return (try? core.connectionSecret(HermesAPI.keychainAccount).set(key)) != nil
   }
 
+  /// Dieselbe Regel wie beim Senden (`hermesReady`): gültige, erlaubte Adresse (auch im Nur-lokal-Modus) und Schlüssel.
+  /// Die Oberfläche zeigt „/hermes“ nur dann als bereit, sonst antwortet der Kern mit „nicht eingerichtet“ statt Hermes.
+  func hermesIsReady() async -> Bool {
+    (self as? CoreServices)?.hermesReady ?? false
+  }
+
   func hasHermesKey() async -> Bool {
     guard let core = self as? CoreServices else { return false }
     return core.connectionSecret(HermesAPI.keychainAccount).hasKey()

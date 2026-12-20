@@ -96,6 +96,7 @@ struct ChatView: View {
     return threads.first { $0.id == chat.turnThread }
   }
   private var isHermesChat: Bool { activeThread?.kind == .hermes }
+  /// `hermesKey` = Kern-Regel „Hermes bereit“ (erlaubte Adresse und Schlüssel), nicht nur „Schlüssel da“.
   private var hermesReadyNow: Bool { previewHermesReady ?? (hermesKey && !state.settings.connections.hermesApiURL.trimmingCharacters(in: .whitespaces).isEmpty) }
   private var slashContext: SlashMenuLogic.Context {
     SlashMenuLogic.Context(hermesReady: hermesReadyNow, inHermesChat: isHermesChat, isNewChat: isNewChat,
@@ -212,6 +213,16 @@ struct ChatView: View {
         }
         .padding(.leading, 6).transition(.opacity)
       }
+      // „/hermes “ in einem laufenden Chat (z. B. dem Hauptchat) ist nur ein Auftrag: ein Weg zum eigenen Hermes-Chat, mit demselben Text.
+      if SlashMenuLogic.offersOwnHermesChat(input: chat.input, isNewChat: isNewChat, inHermesChat: isHermesChat, hermesReady: hermesReadyNow) {
+        HStack(spacing: 8) {
+          RuhigDot(kind: .accent)
+          Text(SlashMenuLogic.hermesSingle).font(.system(size: 12)).foregroundStyle(Theme.secondary)
+          Button(SlashMenuLogic.hermesOwnChatButton) { startOwnHermesChat() }
+            .buttonStyle(.plain).font(.system(size: 12, weight: .medium)).foregroundStyle(Theme.accent)
+        }
+        .padding(.leading, 6).transition(.opacity)
+      }
       // Befehlsliste schwebt über der Eingabe statt sie aus dem sichtbaren Bereich zu schieben.
       inputRow
         .overlay(alignment: .bottomLeading) {
@@ -229,7 +240,7 @@ struct ChatView: View {
     .animation(Theme.spring, value: chat.error)
     .animation(Theme.spring, value: chat.step)
     .animation(Theme.spring, value: SlashMenuLogic.announcesHermesChat(input: chat.input, isNewChat: isNewChat, hermesReady: hermesReadyNow))
-    .task(id: state.settings.connections.hermesApiURL) { await refreshHermesKey() }
+    .task(id: state.settings.connections.hermesApiURL + (state.settings.localOnly ? "|lokal" : "")) { await refreshHermesKey() }
     .onChange(of: chat.input.hasPrefix("/")) { _, on in if on { Task { await refreshHermesKey() } } }
     .onChange(of: chat.input) { _, _ in slashSelected = 0 }
     .background(alignment: .bottom) {
@@ -855,8 +866,18 @@ struct ChatView: View {
     }
   }
 
+  /// Der getippte Text zieht in einen neuen Chat um; abgeschickt wird erst dort (der erste Satz „/hermes …“ macht ihn zum Hermes-Chat).
+  private func startOwnHermesChat() {
+    let text = chat.input
+    chat.input = ""
+    Task {
+      await ChatThreadActions.newChat(model: model, chat: chat)
+      chat.input = text; focusTick += 1
+    }
+  }
+
   private func refreshHermesKey() async {
-    let has = await model.services.hasHermesKey()
+    let has = await model.services.hermesIsReady()
     if has != hermesKey { hermesKey = has }
   }
 

@@ -304,6 +304,40 @@ enum HermesChatChecks {
         try expectEqual(s.model.requests.count, 0)
       },
 
+      CheckCase("Hermes-Chat: Ablauf der Oberfläche (Neuer Chat, Streaming-Weg, Standard „Immer fragen“): Hermes-Chat, Karte, nach „An Hermes senden“ antwortet Hermes, nie Lumis Modell") {
+        let s = try await setup(confirm: .manual)
+        let svc = s.r.svc
+        await svc.chatNewThread()
+        let id = svc.chatRuntime.activeThread
+        let sent = try await svc.chatSendStreaming("/hermes prüfe den Server", onPartial: { _ in })
+        try expectEqual(sent.count, 1, "nur die Nachricht des Nutzers, keine Zeile von Lumi")
+        try expectEqual(kind(svc, id), .hermes)
+        try expectEqual(s.model.requests.count, 0)
+        let card = try expectNotNil(svc.pending.first?.confirmation, "Karte")
+        let ok = await svc.confirmAction(card.id)
+        try expect(ok.isOk, ok.errorMessage ?? "")
+        try expectEqual(tasks(s.hermes), ["prüfe den Server"])
+        try expectEqual(s.model.requests.count, 0, "Lumis Modell bleibt still")
+      },
+
+      CheckCase("Hermes-Bereitschaft: die Oberfläche fragt dieselbe Regel wie der Kern (Nur-lokal, öffentliche http-Adresse) – sonst stünde „Hermes“ im Menü, und Lumi antwortete „nicht eingerichtet“") {
+        let s = try await setup(model: [StubServer.text("-")])
+        let svc = s.r.svc
+        let on = await svc.hermesIsReady()
+        try expect(on, "Stub-Server, Schlüssel gesetzt: bereit")
+        // Öffentliche http-Adresse: Schlüssel und Adresse sind da, der Kern lehnt sie ab.
+        _ = await svc.updateSettings(SettingsPatch(connections: ConnectionSettings(hermesApiURL: "http://hermes.example.com:8642", hermesConfirm: .always)), apiKey: nil)
+        let hasKey = await svc.hasHermesKey()
+        try expect(hasKey)
+        let off = await svc.hermesIsReady()
+        try expect(!off, "Adresse nicht erlaubt: nicht bereit")
+        await svc.chatNewThread()
+        let id = svc.chatRuntime.activeThread
+        _ = try await svc.chatSend("/hermes prüfe den Server")
+        try expectEqual(kind(svc, id), .normal, "kein Hermes-Chat ohne Einrichtung")
+        try expectEqual(s.hermes.requests.count, 0)
+      },
+
       CheckCase("Hermes-Chat: „Wenn selbst geschrieben“ fragt im Hermes-Chat nicht; Notaus stoppt vor dem Senden") {
         let s = try await setup(confirm: .selfWritten)
         let svc = s.r.svc

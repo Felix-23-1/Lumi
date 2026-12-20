@@ -14,6 +14,9 @@ struct NotesMemoryView: View {
   @State private var readError: String?
   @State private var expanded: Set<MemorySection> = []
   @State private var deleting = false
+  @State private var deleteBusy = false
+  /// Meldung, wenn „In den Papierkorb“ scheitert: steht in der Notiz-Ansicht, nicht nur als Einblendung.
+  @State private var deleteError: String?
 
   /// Zeilen je Abschnitt, bevor „Alle zeigen“ erscheint.
   private static let shownPerSection = 3
@@ -25,6 +28,7 @@ struct NotesMemoryView: View {
     _selected = State(initialValue: preview?.selectedPath)
     _text = State(initialValue: preview?.text)
     _deleting = State(initialValue: preview?.deleteOpen ?? false)
+    _deleteError = State(initialValue: preview?.deleteError)
   }
 
   private var today: String { NowResolver.today(nowEnv) }
@@ -111,7 +115,7 @@ struct NotesMemoryView: View {
 
   private func reader(_ e: VaultEntry) -> some View {
     VStack(alignment: .leading, spacing: 10) {
-      Button { withAnimation(Theme.spring) { selected = nil; text = nil; deleting = false } } label: {
+      Button { withAnimation(Theme.spring) { selected = nil; text = nil; deleting = false; deleteError = nil } } label: {
         HStack(spacing: 4) {
           Image(systemName: "chevron.left").font(.system(size: 11, weight: .semibold))
           Text("Gedächtnis").font(.system(size: 12, weight: .semibold))
@@ -128,6 +132,7 @@ struct NotesMemoryView: View {
           } else if let text {
             DetailParagraphs(text: VaultMemoryLogic.readingText(text))
           }
+          if let deleteError { Banner(symbol: "exclamationmark.circle.fill", text: "Nicht gelöscht: \(deleteError)", tint: Theme.red) }
           if deleting {
             NoteDeleteConfirm(entry: e, onCancel: { withAnimation(Theme.spring) { deleting = false } },
                               onConfirm: { Task { await delete(e) } })
@@ -149,6 +154,7 @@ struct NotesMemoryView: View {
   }
 
   private func open(_ e: VaultEntry) {
+    deleteError = nil
     withAnimation(Theme.spring) { selected = e.path }
     guard preview == nil else { return }
     Task {
@@ -160,8 +166,16 @@ struct NotesMemoryView: View {
   }
 
   private func delete(_ e: VaultEntry) async {
+    guard !deleteBusy else { return }
+    deleteBusy = true
+    defer { deleteBusy = false }
+    deleteError = nil
+    if preview == nil, let err = await ObsidianActions.deleteNote(model, path: e.path, title: VaultMemoryLogic.title(e)) {
+      withAnimation(Theme.spring) { deleting = false; deleteError = err }
+      return
+    }
     deleting = false
-    guard preview == nil, await ObsidianActions.deleteNote(model, path: e.path, title: VaultMemoryLogic.title(e)) else { return }
+    guard preview == nil else { return }
     withAnimation(Theme.spring) { selected = nil; text = nil }
     await load()
   }

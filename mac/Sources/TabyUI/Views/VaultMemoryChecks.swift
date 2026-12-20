@@ -118,6 +118,13 @@ enum VaultMemoryChecks {
         try expect(error == nil)
         try expectEqual(model.flash?.title, "In Obsidian abgelegt: Ideen.md")
       },
+      CheckCase("Obsidian: scheitert das Löschen, bekommt die Ansicht die Meldung (nicht nur die Einblendung)") {
+        let fake = FakeServices(sample: false)
+        let model = AppModel(services: fake)
+        let error = await ObsidianActions.deleteNote(model, path: "Notes/a.md", title: "A")
+        try expect(error?.isEmpty == false, "Fehlermeldung wird zurückgegeben")
+        try expectEqual(model.flash?.title, "Nicht gelöscht")
+      },
     ]
   }
 
@@ -155,6 +162,18 @@ enum VaultMemoryChecks {
         let (fake, model) = connected()
         let preview = VaultViewPreview(entries: noteEntries, selectedPath: noteEntries[0].path, text: sampleText, deleteOpen: true)
         return wide(NotesView(notes: fake.current.notes, mode: .obsidian, vaultPreview: preview), model)
+      },
+      SnapshotSpec("view-notes-obsidian-delete-error", size: size) {
+        let (fake, model) = connected()
+        let preview = VaultViewPreview(entries: noteEntries, selectedPath: noteEntries[0].path, text: sampleText,
+                                       deleteError: "Die Datei konnte nicht in den Papierkorb gelegt werden.")
+        return wide(NotesView(notes: fake.current.notes, mode: .obsidian, vaultPreview: preview), model)
+      },
+      SnapshotSpec("view-notes-memory-delete-error", size: size) {
+        let (fake, model) = connected()
+        let preview = VaultViewPreview(entries: memoryEntries, selectedPath: memoryEntries[0].path, text: "Keine Termine vor 9:00 vorschlagen.",
+                                       deleteError: "Die Datei konnte nicht in den Papierkorb gelegt werden.")
+        return wide(NotesView(notes: fake.current.notes, mode: .memory, vaultPreview: preview), model)
       },
       SnapshotSpec("view-notes-memory-wide", size: CGSize(width: 680, height: 560)) {
         let (fake, model) = connected()

@@ -115,6 +115,28 @@ enum VaultMemoryChecks {
         let audit = await svc.listAudit(limit: 5)
         try expect(audit.contains { $0.tool == "delete_vault_note" }, "im Protokoll")
       },
+      CheckCase("Löschen im echten Ablauf: Liste laden, Pfad aus der Liste löschen, neu laden – Notizen-Ordner und ganzer Vault, Umlaute, .MD, Unterordner") {
+        let names = ["Notes/Sub Ordner/Größe & Maße (alt).md", "Notes/Über uns.MD", "Notes/Café Ideen.md", "Notes/Sub Ordner/Tief/x.v2.md"]
+        for notesFolder in ["Notes", ""] {
+          let tag = notesFolder.isEmpty ? "ganz" : "ordner"
+          var files: [String: String] = ["Lumi/Erinnerungen/Alt.md": "# Alt"]
+          for n in names { files[n] = "# \(n)" }
+          let (svc, root) = try await rig(files, patch: SettingsPatch(vaultNotesFolder: notesFolder))
+          for scope in [VaultScope.memory, VaultScope.notes] {
+            let listed = await svc.vaultEntries(scope)
+            try expect(!listed.isEmpty, "\(tag) \(scope): Liste nicht leer")
+            for e in listed {
+              let read = await svc.readVaultEntry(path: e.path)
+              try expect(read.isOk, "\(tag) \(e.path): lesbar, \(read.errorMessage ?? "")")
+              let r = await svc.deleteMemoryEntry(path: e.path)
+              try expect(r.isOk, "\(tag) \(e.path): \(r.errorMessage ?? "")")
+              try expect(!exists(root, e.path), "\(tag) \(e.path): weg")
+            }
+            let again = await svc.vaultEntries(scope).map(\.path)
+            try expect(again.isEmpty, "\(tag): nach dem Löschen nicht mehr gelistet: \(again)")
+          }
+        }
+      },
       CheckCase("Vault-Notiz löschen auf Klick: Notizen-Ordner oder ganzer Vault, Papierkorb, Rückgängig, Protokoll; Verbotenes bleibt unberührt") {
         let outside = try AuditVaultChecks.tempVault(["geheim.md": "Geheim", "d/x.md": "X"])
         let tag = UUID().uuidString.prefix(8)

@@ -11,6 +11,17 @@ enum ThemeChecks {
     return [n.redComponent, n.greenComponent, n.blueComponent, n.alphaComponent].map { Int(($0 * 255).rounded()) }
   }
 
+  /// Der Saum liest `store.appState?.settings`; nach dem Speichern muss dort sofort der neue Stand stehen.
+  @MainActor static func lightSettingsReachStore() async throws {
+    let (store, model, _, _) = ShellChecks.makeStore()
+    await model.refresh()
+    try expectEqual(LumiLightTuning(settings: store.appState?.settings), .standard, "Standard vor dem Speichern")
+    _ = await model.services.updateSettings(SettingsPatch(lightRest: true, lightSize: 4, lightBrightness: 5, lightAlertBrightness: 2), apiKey: nil)
+    await model.refresh()
+    try expectEqual(LumiLightTuning(settings: store.appState?.settings),
+                    LumiLightTuning(rest: true, size: 4, brightness: 5, alert: 2), "Insel sieht den neuen Stand")
+  }
+
   /// Alle Farb-Tokens eines Themas mit Namen.
   static func tokens(_ p: ThemePalette) -> [(String, Color)] {
     [("island", p.island), ("surface1", p.surface1), ("surface2", p.surface2), ("surface3", p.surface3),
@@ -62,6 +73,9 @@ enum ThemeChecks {
         s.lightLight = "3F6A3F"
         try expectEqual(LumiLightColor.hex(s.lightLight, dark: false), 0x3F6A3F)
       },
+      CheckCase("Licht: gespeicherte Regler erreichen die Insel ohne Neustart (Speichern → AppModel → IslandStore → Tuning)") {
+        try await lightSettingsReachStore()
+      },
       CheckCase("Licht: Größe und Helligkeit (Stufen, Grenzen, Standard, Ruhe, Hinweise, Deckkraft, Zurücksetzen, Patch)") {
         try expectEqual(LumiLightTuning.sizeFactors, [0.5, 0.75, 1, 1.4, 1.8])
         try expectEqual(LumiLightTuning.brightnessFactors, [0.4, 0.7, 1, 1.35, 1.7])
@@ -86,11 +100,14 @@ enum ThemeChecks {
         try expectEqual(LumiLightTuning(rest: false, brightness: 5).level(.rest), 0, "auch bei hoher Helligkeit")
         try expectEqual(std.lampOpacity(.done, dark: true), 0.30)
         try expectEqual(std.lampOpacity(.rest, dark: false), 0.26 * 0.55)
-        // Ruhe an: sichtbar, 0,35 mal Helligkeitsfaktor.
-        try expectEqual(LumiLightTuning(rest: true).level(.rest), 0.35)
+        // Ruhe an: 0,75 mal Helligkeitsfaktor (vorher 0,35: auf Wallpaper nahezu unsichtbar, Snapshots licht-saum-notch-*).
+        try expectEqual(LumiLightTuning.restShare, 0.75)
+        try expectEqual(LumiLightTuning(rest: true).level(.rest), 0.75)
+        try expect(LumiLightTuning(rest: true).opacity(0.42, .rest) >= 0.3, "Ruhe bei Stufe 3 deutlich sichtbar")
+        try expect(LumiLightTuning(rest: true).level(.rest) < LumiLightState.has.level, "Ruhe bleibt leiser als „hat etwas“")
         try expect(LumiLightTuning(rest: true).opacity(0.55, .rest) > 0, "Ruhe sichtbar")
-        try expectEqual(LumiLightTuning(rest: true, brightness: 5).level(.rest), 0.35 * 1.7)
-        try expectEqual(LumiLightTuning(rest: true, alert: 1).level(.rest), 0.35, "Ruhe folgt Helligkeit, nicht Hinweise")
+        try expectEqual(LumiLightTuning(rest: true, brightness: 5).level(.rest), 0.75 * 1.7)
+        try expectEqual(LumiLightTuning(rest: true, alert: 1).level(.rest), 0.75, "Ruhe folgt Helligkeit, nicht Hinweise")
         // Fehler, Zuhören, „hat etwas“ folgen „Hinweise und Fehler“, die übrigen „Helligkeit“.
         let t = LumiLightTuning(brightness: 5, alert: 1)
         for st in [LumiLightState.error, .listening, .has] { try expectEqual(t.level(st), 0.4, "\(st) folgt alert") }
@@ -281,6 +298,41 @@ enum ThemeChecks {
         .padding(16).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(p.dark ? Color(shellHex: 0x12141D) : Color(shellHex: 0xECEFF5)))
       })
+    }
+    // Echte Lage: geschlossene Notch oben mittig auf dunklem bzw. hellem Hintergrund unter halbtransparenter Menüleiste.
+    let cells: [(String, LumiLightTuning, LumiLightState)] = [
+      ("Ruhe aus", .standard, .rest),
+      ("Ruhe an · Hell. 1", LumiLightTuning(rest: true, brightness: 1), .rest),
+      ("Ruhe an · Hell. 3", LumiLightTuning(rest: true), .rest),
+      ("Ruhe an · Hell. 5", LumiLightTuning(rest: true, brightness: 5), .rest),
+      ("Ruhe an · Größe 1", LumiLightTuning(rest: true, size: 1), .rest),
+      ("Ruhe an · Größe 5", LumiLightTuning(rest: true, size: 5), .rest),
+      ("denken", .standard, .thinking), ("zuhören", .standard, .listening), ("hat etwas", .standard, .has),
+    ]
+    for (p, tag) in [(ThemePalette.ruhig, "dunkel"), (.pfirsich, "hell")] {
+      for (wall, wtag) in [(Color(shellHex: 0x1B2A3A), "dunkles-wallpaper"), (Color(shellHex: 0xD9E2EE), "helles-wallpaper")] {
+        out.append(SnapshotSpec("licht-saum-notch-\(tag)-\(wtag)", size: CGSize(width: 780, height: 330)) {
+          Theme.palette = p
+          var base = TabySettings.defaults
+          ThemePalette.select(p.id, in: &base)
+          let wallDark = wtag.hasPrefix("dunkles")
+          return AnyView(LazyVGrid(columns: Array(repeating: GridItem(.fixed(250), spacing: 8), count: 3), spacing: 8) {
+            ForEach(0..<cells.count, id: \.self) { i in
+              var st = base
+              let t = cells[i].1
+              st.lightRest = t.rest; st.lightSize = t.size; st.lightBrightness = t.brightness; st.lightAlertBrightness = t.alert
+              return ZStack(alignment: .top) {
+                wall
+                Rectangle().fill((wallDark ? Color.black : Color.white).opacity(0.35)).frame(height: 24).frame(maxHeight: .infinity, alignment: .top)
+                LumiSaum(shape: IslandShape(width: 200, height: 32, bottomRadius: 14, ear: 8), state: cells[i].2, settings: st)
+                  .frame(width: 216, height: 32)
+                Text(cells[i].0).font(.system(size: 11)).foregroundStyle(wallDark ? Color.white : Color.black).padding(.top, 70)
+              }
+              .frame(width: 250, height: 100).clipped()
+            }
+          }.padding(8).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading).background(Color.gray))
+        })
+      }
     }
     return out
   }

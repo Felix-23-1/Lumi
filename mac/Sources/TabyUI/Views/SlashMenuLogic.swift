@@ -159,6 +159,15 @@ enum SlashMenuLogic {
   /// Zeile über der Pille beim Tippen von „/hermes “ im neuen Chat (nur wenn Hermes eingerichtet ist).
   static let hermesAnnounce = "Das wird ein Hermes-Chat: Alles, was du hier schreibst, geht an Hermes."
 
+  /// Zeile über der Pille beim Tippen von „/hermes “ in einem Chat, der schon läuft (auch der Hauptchat): hier wäre es nur ein einzelner Auftrag.
+  static let hermesSingle = "In diesem Chat ist „/hermes“ ein einzelner Auftrag. Für einen Chat nur mit Hermes:"
+  static let hermesOwnChatButton = "In neuem Hermes-Chat starten"
+
+  /// Hermes ist bereit, der Text beginnt mit „/hermes “, und der Chat ist weder neu noch schon ein Hermes-Chat.
+  static func offersOwnHermesChat(input: String, isNewChat: Bool, inHermesChat: Bool, hermesReady: Bool) -> Bool {
+    !isNewChat && !inHermesChat && hermesReady && HermesChatRules.announcesHermesChat(input)
+  }
+
   static func announcesHermesChat(input: String, isNewChat: Bool, hermesReady: Bool) -> Bool {
     isNewChat && hermesReady && HermesChatRules.announcesHermesChat(input)
   }

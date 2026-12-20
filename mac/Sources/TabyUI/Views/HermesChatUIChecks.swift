@@ -35,6 +35,14 @@ enum HermesChatUIChecks {
           try expect(!m.entries.contains { $0.symbol == "bird" })
         }
       },
+      CheckCase("Hermes im laufenden Chat (Hauptchat): „/hermes “ bietet den eigenen Hermes-Chat an, im neuen oder Hermes-Chat nicht, ohne Einrichtung nicht") {
+        let f = SlashMenuLogic.offersOwnHermesChat
+        try expect(f("/hermes prüfe", false, false, true), "im laufenden Chat")
+        try expect(!f("/hermes prüfe", true, false, true), "neuer Chat: wird ohnehin Hermes-Chat")
+        try expect(!f("/hermes prüfe", false, true, true), "Hermes-Chat")
+        try expect(!f("/hermes prüfe", false, false, false), "Hermes nicht bereit")
+        try expect(!f("/hermes", false, false, true) && !f("Hallo", false, false, true), "erst mit „/hermes “")
+      },
       CheckCase("Befehlsliste: „/“ öffnet, Leerzeichen oder anderer Anfang schließt; Reihenfolge Hermes, Skills (alphabetisch), Befehle") {
         try expect(SlashMenuLogic.isOpen("/") && SlashMenuLogic.isOpen("/he"))
         try expect(!SlashMenuLogic.isOpen("") && !SlashMenuLogic.isOpen("hallo /") && !SlashMenuLogic.isOpen("/hermes ") && !SlashMenuLogic.isOpen("/a\nb"))

@@ -39,7 +39,7 @@ struct LumiLightTuning: Equatable {
   static let sizeWords = ["schmal", "etwas schmal", "normal", "etwas breit", "breit"]
   static let brightnessWords = ["leise", "etwas leiser", "normal", "etwas kräftiger", "kräftig"]
   /// Ruhe leuchtet mit diesem Anteil des aktiven Werts, wenn der Schalter an ist.
-  static let restShare = 0.35
+  static let restShare = 0.75
   static let standard = LumiLightTuning()
 
   var rest = false
@@ -174,7 +174,8 @@ struct LumiSaum<S: Shape>: View {
   var body: some View {
     let c = lumiLight(settings, state)
     let t = LumiLightTuning(settings: settings)
-    let z = t.sizeFactor
+    // Ruhe: weicheres, weiteres Licht, damit der leise Schein auch auf Wallpaper sichtbar bleibt.
+    let z = t.sizeFactor * (state == .rest ? 1.5 : 1)
     // Zuhören atmet, Denken schimmert leiser; ohne Bewegung fest.
     let pulsing = !reduceMotion && (state == .listening || state == .thinking)
     shape.fill(Color.black)

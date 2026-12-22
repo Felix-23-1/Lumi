@@ -61,7 +61,8 @@ struct IslandView: View {
     let ear = IslandMetrics.earRadius(mode)
     let shape = IslandShape(width: size.width, height: size.height,
                             bottomRadius: IslandMetrics.bottomRadius(mode), ear: ear)
-    let light = LumiLightState.of(mood: store.mood, listening: store.appState?.listening != nil || model.listening,
+    let light = LumiLightState.of(mood: store.mood, listening: store.appState?.listening != nil || model.listening
+                                    || SpeechInterruptLogic.isSpeaking(state: store.appState, voiceSpeaking: VoiceChat.shared.speaking),
                                   focus: store.appState?.focus != nil)
     ZStack(alignment: .top) {
       if mode == .closed || mode == .peek {

@@ -19,8 +19,6 @@ enum SpeechInterruptUIChecks {
       CheckCase("Unterbrechen: Kürzel-Anzeige, Notch-Zeile und Sprech-Zustand") { @MainActor in
         try expectEqual(SpeechInterruptLogic.glyphs("Control+Option+Escape"), "⌃⌥Esc")
         try expectEqual(SpeechInterruptLogic.glyphs("Command+Shift+x"), "⌘⇧X")
-        try expectEqual(SpeechInterruptLogic.notchLine(shortcut: "Control+Option+Escape").text, "Lumi spricht · ⌃⌥Esc")
-        try expectEqual(SpeechInterruptLogic.notchLine(shortcut: "").text, "Lumi spricht", "ohne Kürzel nur der Hinweis")
         try expect(SpeechInterruptLogic.isSpeaking(state: speakingState(true), voiceSpeaking: false), "Kern sagt: spricht")
         try expect(SpeechInterruptLogic.isSpeaking(state: speakingState(false), voiceSpeaking: true), "Gespräch sagt: spricht")
         try expect(!SpeechInterruptLogic.isSpeaking(state: speakingState(false), voiceSpeaking: false), "still")
@@ -74,17 +72,16 @@ enum SpeechInterruptUIChecks {
         try expect(!store.searchOpen, "Palette geschlossen")
         try expectEqual(store.mode, .open, "Insel bleibt")
       },
-      CheckCase("Notch: Lumi spricht ersetzt das Laufband, ohne Sprache steht es wieder") { @MainActor in
+      CheckCase("Notch: Sprechen leuchtet im vorhandenen Zuhör-Licht, kein zusätzlicher Hinweis im Laufband") { @MainActor in
         let fake = FakeServices(sample: true)
         let model = AppModel(services: fake)
         let clock = ManualClock()
         let store = IslandStore(model: model, geometry: .preview, expansion: .memory(), now: { clock.t })
         store.previewState = fake.current
+        let before = store.tickerLines
         store.previewState?.speaking = true
-        let spoken = store.tickerLines
-        try expectEqual(spoken.map(\.text), ["Lumi spricht · ⌃⌥Esc"], "genau diese Zeile")
-        store.previewState?.speaking = false
-        try expect(!store.tickerLines.contains { $0.text.hasPrefix("Lumi spricht") }, "danach weg")
+        try expectEqual(store.tickerLines, before, "Laufband unverändert")
+        try expectEqual(LumiLightState.of(mood: .idle, listening: true, focus: false), .listening)
       },
       CheckCase("Unterbrechen: Hinweiszeile gehört genau zu der abgeschnittenen Antwort") { @MainActor in
         let n = SpeechInterruptNotice.shared
@@ -112,7 +109,6 @@ enum SpeechInterruptUIChecks {
       SnapshotSpec("view-chat-speaking", size: size) { page(speaking: true) },
       SnapshotSpec("view-chat-interrupted", size: size) { page(speaking: false, notice: SpeechInterruptLogic.noticeButton) },
       SnapshotSpec("view-chat-interrupted-voice", size: size) { page(speaking: false, notice: SpeechInterruptLogic.noticeVoice) },
-      ShellSnapshots.island("closed-speaking", height: 120) { s, _ in s.previewState?.speaking = true },
     ]
   }
 }

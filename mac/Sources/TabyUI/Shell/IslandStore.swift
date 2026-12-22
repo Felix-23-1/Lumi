@@ -722,11 +722,7 @@ final class IslandStore: ObservableObject {
     let now = wallClock()
     derivedNow = now
     let join = StatusRules.meetingJoin(state: s, now: now)
-    var lines = StatusRules.tickerLines(state: s, today: localClock().date, now: now, join: join)
-    // Lumi spricht: „Lumi spricht · ⌃⌥Esc“ ersetzt das rollende Laufband (nicht abschaltbar, es ist die Rückmeldung zum Kürzel).
-    if SpeechInterruptLogic.isSpeaking(state: s, voiceSpeaking: VoiceChat.shared.speaking) {
-      lines = [SpeechInterruptLogic.notchLine(shortcut: s?.settings.interruptShortcut ?? "")]
-    }
+    let lines = StatusRules.tickerLines(state: s, today: localClock().date, now: now, join: join)
     let peek = StatusRules.peekActions(state: s, join: join)
     if meetingJoin != join { meetingJoin = join }
     if tickerLines != lines { tickerLines = lines }

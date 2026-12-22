@@ -35,12 +35,6 @@ enum SpeechInterruptLogic {
     }.joined()
   }
 
-  /// Laufband in der geschlossenen Notch, solange Lumi spricht; mit Kürzel, wenn eines eingestellt ist.
-  static func notchLine(shortcut: String) -> TickerLine {
-    TickerLine(kind: .mods, symbol: "waveform",
-               text: shortcut.isEmpty ? "Lumi spricht" : "Lumi spricht · \(glyphs(shortcut))")
-  }
-
   /// Hermes-Text wird nie vorgelesen (Fremdtext, Fernzugriff): stattdessen eine kurze eigene Zeile.
   static func spokenLine(for reply: String) -> String {
     reply.hasPrefix(ChatLogic.hermesPrefix) ? hermesLine : reply

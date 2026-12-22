@@ -9,7 +9,7 @@ Was Lumi ist
 Lumi ist dein Assistent in der Notch deines Macs. Er verwaltet Aufgaben, Notizen, Termine, Mail und Nachrichten, hört dir zu und antwortet. Wichtiges wie die Konflikt-Prüfung bei Terminen, Erinnerungen, Tagesstart und Planung macht Lumi selbst im Programm; das Modell formuliert nur und bedient die Werkzeuge.
 
 Öffnen und schließen
-Fahr mit der Maus an die Notch: Lumi zeigt kurz, was ansteht. Ein Klick öffnet ihn, Esc schließt ihn wieder. Mit Control+Option+Leertaste blendest du Lumi von überall ein und aus.
+Fahr mit der Maus an die Notch: Lumi zeigt kurz, was ansteht. Ein Klick öffnet ihn, Esc schließt ihn wieder; spricht Lumi gerade, stoppt das erste Esc zuerst die Stimme. Mit Control+Option+Leertaste blendest du Lumi von überall ein und aus.
 
 Reiter
 Oben stehen die Reiter, zum Beispiel Heute, Chat, Aufgaben, Notizen, Kalender, Mail und Netzwerk. Mit ⌘1 bis ⌘9 wählst du die sichtbaren Reiter. Was nicht mehr in die Leiste passt oder ausgeblendet ist, liegt im Menü „…“; dort ordnest du die Reiter auch neu an („Reiter anordnen …“). Mail, Nachrichten und Notion erscheinen erst, wenn du sie in den Einstellungen einschaltest.
@@ -214,10 +214,14 @@ Sprachgespräch
 Mit Lumi reden, ohne zu tippen.
 
 Sprachgespräch
-Der Knopf mit den Schallwellen neben dem Mikrofon startet ein Gespräch: Lumi hört zu, schickt nach etwa anderthalb Sekunden Pause ab, antwortet laut und hört dann wieder zu. „Stopp“, „Ende“, „Tschüss“, „Danke, das war’s“ oder „Gespräch beenden“ beendet es. Wie Lumi dabei redet, legst du unter Einstellungen → Stimme & Persönlichkeit im Feld „Gesprächsstil im Sprachgespräch“ fest. Der Standard: kurze gesprochene Sätze, bei Unklarheit eine Rückfrage.
+Der Knopf mit den Schallwellen neben dem Mikrofon startet ein Gespräch: Lumi hört zu, schickt nach etwa anderthalb Sekunden Pause ab, antwortet laut und hört dann wieder zu. „Ende“, „Tschüss“, „Danke, das war’s“ oder „Gespräch beenden“ beendet es; „Stopp“ beendet es nur, wenn Lumi gerade schweigt. Redest du los, während Lumi spricht, hält Lumi an und hört dir zu (siehe „Lumi unterbrechen“). Antworten aus Telegram und von Hermes liest Lumi nie vor. Wie Lumi dabei redet, legst du unter Einstellungen → Stimme & Persönlichkeit im Feld „Gesprächsstil im Sprachgespräch“ fest. Der Standard: kurze gesprochene Sätze, bei Unklarheit eine Rückfrage.
 
 Echo-Schutz im Sprachgespräch
-Lumi hört sich nicht selbst zu: Während Lumi spricht und knapp eine Sekunde danach wird nichts aus dem Mikrofon als Eingabe gesendet, und Text, der Lumis eigenem Satz gleicht, wird verworfen. „Ja“ oder „Nein“ auf eine Rückfrage gilt nur, wenn Lumi gerade schweigt. Zwischenrufe gehen weiter: ein Satz von mindestens drei Wörtern oder ein Haltewort wie „Stopp“, „Halt“ oder „Warte“ unterbricht Lumi. Mit Kopfhörern funktioniert alles wie sonst. Zusätzlich schaltet Lumi die Echo-Unterdrückung des Mac ein; geht das nicht, hört Lumi wie gewohnt zu.
+Lumi hört sich nicht selbst zu: Während Lumi spricht und knapp eine Sekunde danach wird nichts aus dem Mikrofon als Eingabe gesendet, und Text, der Lumis eigenem Satz gleicht, wird verworfen. „Ja“ oder „Nein“ auf eine Rückfrage gilt nur, wenn Lumi gerade schweigt. Zwischenrufe gehen weiter: ein Satz von mindestens drei Wörtern oder ein Haltewort wie „Stopp“, „Halt“ oder „Warte“ unterbricht Lumi; das Haltewort bremst nur Lumi und beendet das Gespräch nicht. Der Schutz arbeitet nur mit Software, ohne Echo-Unterdrückung am Signal. Mit Kopfhörern funktioniert alles wie sonst; über Lautsprecher reagiert das Losreden etwas später, und ein ganzer Satz mit drei Wörtern wird sicherer erkannt als ein einzelnes Wort.
+
+Lumi unterbrechen
+Solange Lumi laut spricht (Antwort im Sprachgespräch, Briefing, Vorlesen, Erklären), zeigt die Eingabe statt des Platzhalters „Lumi spricht“ mit dem Knopf „Unterbrechen“. Stoppen kannst du Lumi auf fünf Wegen: 1. Knopf „Unterbrechen“ in der Eingabe. 2. Esc: das erste Esc stoppt die Stimme, erst ein zweites schließt die Notch. 3. Control+Option+Escape von überall, auch aus einer anderen App; das Kürzel öffnet die Notch nicht (bei geschlossener Notch erscheint kurz „Vorlesen gestoppt“). Du änderst es unter Einstellungen → Tastenkürzel („Lumi unterbrechen“, interruptShortcut). 4. Die Sprechtaste (Control+Option+S) gedrückt halten: Lumi verstummt sofort und dein Diktat beginnt. 5. Im Sprachgespräch einfach losreden (mindestens drei eigene Wörter oder „Stopp“, „Halt“, „Warte“). „Alles anhalten“ (Option+Command+Punkt) schweigt Lumi jetzt auch. Bei geschlossener Notch zeigt das Lumi-Licht an der Notch, dass Lumi spricht. Unterbrochen wird nur die Stimme: der Antworttext im Chat bleibt vollständig, der Rest des Satzes wird nicht nachgeholt, und eine graue Zeile unter der Antwort sagt „Vorlesen unterbrochen“ (oder „Unterbrochen, weil du gesprochen hast“). Im Sprachgespräch hört Lumi danach sofort wieder zu. Rückfragen zum Bestätigen lassen sich durch Losreden nicht abbrechen; „Ja“ und „Nein“ zählen erst, wenn Lumi fertig ist. Telegram- und Hermes-Antworten werden nie vorgelesen; läuft das Gespräch in einem Hermes-Chat, sagt Lumi nur kurz „Hermes hat geantwortet. Du findest es im Chat.“ Außerhalb des Sprachgesprächs gibt es kein offenes Mikrofon, auch nicht zum Unterbrechen.
+Siehe auch: Sprachgespräch, Echo-Schutz im Sprachgespräch, Tastenkürzel, Stimme und Vorlesen einstellen
 
 Wie Lumi redet
 Unter Stimme & Persönlichkeit wählst du die Persönlichkeit (Direkt, Ruhig, Coach, Locker) und schreibst eigene Anweisungen für den Chat, zum Beispiel „Antworte kurz. Ich arbeite von 9 bis 17 Uhr.“
@@ -562,7 +566,7 @@ Persönlichkeit und Vorgaben
 Die Persönlichkeit (direkt, ruhig, Coach oder locker) bestimmt den Ton. „Eigene Anweisungen“ gelten für den Gesprächsstil im Chat, zum Beispiel „Antworte kurz. Ich arbeite von 9 bis 17 Uhr.“ Der „Gesprächsstil im Sprachgespräch“ ist getrennt einstellbar und gilt nur, solange das Sprachgespräch läuft; leer heißt kurze, gesprochene Sätze und bei Unklarheit eine Rückfrage. „Vorgabe fürs Briefing“ gibt dem Modell Stil und ein Muster-Briefing; leer ist die eingebaute Vorgabe, „Eingebaute Vorgabe zum Anpassen laden“ füllt sie als Ausgangspunkt ein.
 
 Stimme und Vorlesen einstellen
-„Lumi spricht“ ist der Hauptschalter für alle Ansagen. Darunter stellst du ein: Briefing am Morgen und Tagesabschluss am Abend vorlesen, Erinnerungen, Termine und doppelte Termine ansagen, die Stimme (Automatisch oder eine installierte Apple-Stimme; schönere laden: Systemeinstellungen → Bedienungshilfen → Gesprochene Inhalte) und für den Vorlesen-Knopf, wie viele Minuten (5 bis 1440) der nächsten Termine vorgelesen werden. „Stopp“ beendet das Sprechen sofort. Der Vorlesen-Knopf in „Heute“ liest die Termine und offenen Aufgaben auch vor, wenn „Lumi spricht“ aus ist. Der Gesprächsstil für das Sprachgespräch steht unter „Persönlichkeit und Vorgaben“.
+„Lumi spricht“ ist der Hauptschalter für alle Ansagen. Darunter stellst du ein: Briefing am Morgen und Tagesabschluss am Abend vorlesen, Erinnerungen, Termine und doppelte Termine ansagen, die Stimme (Automatisch oder eine installierte Apple-Stimme; schönere laden: Systemeinstellungen → Bedienungshilfen → Gesprochene Inhalte) und für den Vorlesen-Knopf, wie viele Minuten (5 bis 1440) der nächsten Termine vorgelesen werden. Der Knopf „Stopp“ neben der Stimmenvorschau beendet das Sprechen sofort; Lumi unterbrechen kannst du jederzeit (siehe „Lumi unterbrechen“). Der Vorlesen-Knopf in „Heute“ liest die Termine und offenen Aufgaben auch vor, wenn „Lumi spricht“ aus ist. Der Gesprächsstil für das Sprachgespräch steht unter „Persönlichkeit und Vorgaben“.
 Siehe auch: Vorlesen
 
 Gedächtnis einstellen
@@ -687,7 +691,7 @@ Die globalen Tastenkombinationen, mit denen du Lumi von überall bedienst. Klick
 Siehe auch: Globale Tastenkürzel
 
 Globale Tastenkürzel
-Notch ein- und ausblenden (Control+Option+Leertaste). Schnellerfassung (Control+Option+N). Markierten Text übernehmen (Control+Option+C). „Merk dir das“ holt den Kontext der vordersten App: Safari-Seite, Mail, Finder-Auswahl oder markierter Text (Control+Option+M). Drauflosreden, gedrückt halten (Control+Option+D). Sprechen, gedrückt halten (Control+Option+S). Gespräch mit Lumi (Control+Option+G). Markierten Text erklären (Control+Option+E). Einkreisen und fragen (Control+Option+K).
+Notch ein- und ausblenden (Control+Option+Leertaste). Schnellerfassung (Control+Option+N). Markierten Text übernehmen (Control+Option+C). „Merk dir das“ holt den Kontext der vordersten App: Safari-Seite, Mail, Finder-Auswahl oder markierter Text (Control+Option+M). Drauflosreden, gedrückt halten (Control+Option+D). Sprechen, gedrückt halten (Control+Option+S). Gespräch mit Lumi (Control+Option+G). Markierten Text erklären (Control+Option+E). Einkreisen und fragen (Control+Option+K). Lumi unterbrechen, stoppt nur die Stimme und öffnet nichts (Control+Option+Escape). Wer die Sprechtaste hält, unterbricht Lumi dabei sofort.
 Siehe auch: Tastenkürzel
 
 
@@ -729,7 +733,7 @@ Element zeigt „Gesperrt“
 Für verschlüsselte Chats fehlt der Sicherheitsschlüssel. Gib ihn unter Verbindungen ein.
 
 Lumi spricht nicht
-Prüfe „Lumi spricht“ und die Stimme unter Stimme & Persönlichkeit. Im Fokus und in Terminen schweigt Lumi absichtlich, nur ausdrücklich gewünschtes Vorlesen und das Sprachgespräch sprechen immer.
+Prüfe „Lumi spricht“ und die Stimme unter Stimme & Persönlichkeit. Im Fokus und in Terminen schweigt Lumi absichtlich, nur ausdrücklich gewünschtes Vorlesen und das Sprachgespräch sprechen immer. Willst du Lumi bremsen, drück den Knopf „Unterbrechen“, Esc oder Control+Option+Escape (siehe „Lumi unterbrechen“).
 
 Ein Dienst macht Probleme
 Einstellungen → Verbindungen zeigt alle Dienste mit Status. Unter Einstellungen → Allgemein gibt die Karte „Diagnose“ Protokoll, Version und Einstellungen ohne Geheimnisse aus (nie Schlüssel oder Nachrichtentexte), zum Beispiel für eine Fehlermeldung.

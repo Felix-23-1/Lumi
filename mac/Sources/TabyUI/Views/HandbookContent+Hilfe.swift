@@ -11,7 +11,7 @@ extension HandbookContent {
       HandbookSection(heading: "Lumi sagt „aktuell“, obwohl es ein Update gibt", body: "Die Update-Adresse steht unter Einstellungen → Updates. GitHub gibt die neue Version bis zu fünf Minuten verzögert aus; dann noch einmal suchen."),
       HandbookSection(heading: "Freigaben fehlen nach einem Update", body: "Schließe die Einrichtung ab („Einrichtung…“ im Menü), damit Lumi sich mit dem lokalen Zertifikat signiert. Dann bleiben Freigaben erhalten."),
       HandbookSection(heading: "Element zeigt „Gesperrt“", body: "Für verschlüsselte Chats fehlt der Sicherheitsschlüssel. Gib ihn unter Verbindungen ein."),
-      HandbookSection(heading: "Lumi spricht nicht", body: "Prüfe „Lumi spricht“ und die Stimme unter Stimme & Persönlichkeit. Im Fokus und in Terminen schweigt Lumi absichtlich, nur ausdrücklich gewünschtes Vorlesen und das Sprachgespräch sprechen immer."),
+      HandbookSection(heading: "Lumi spricht nicht", body: "Prüfe „Lumi spricht“ und die Stimme unter Stimme & Persönlichkeit. Im Fokus und in Terminen schweigt Lumi absichtlich, nur ausdrücklich gewünschtes Vorlesen und das Sprachgespräch sprechen immer. Willst du Lumi bremsen, drück den Knopf „Unterbrechen“, Esc oder Control+Option+Escape (siehe „Lumi unterbrechen“)."),
       HandbookSection(heading: "Ein Dienst macht Probleme", body: "Einstellungen → Verbindungen zeigt alle Dienste mit Status. Unter Einstellungen → Allgemein gibt die Karte „Diagnose“ Protokoll, Version und Einstellungen ohne Geheimnisse aus (nie Schlüssel oder Nachrichtentexte), zum Beispiel für eine Fehlermeldung."),
     ]),
   ]

@@ -74,6 +74,7 @@ public final class FakeServices: TabyServices {
       ChatMessage(role: .user, content: "Was steht heute an?"),
       ChatMessage(role: .assistant, content: "Drei Termine, zwei Aufgaben – und die Steuererklärung ist überfällig."),
     ]
+    current.messageTimes = ["\(today)T08:58", "\(today)T08:59"]
     current.calendarSources = [
       CalendarSourceConfig(id: "local", kind: .local, isDefaultWrite: true),
       CalendarSourceConfig(id: "apple", kind: .apple),
@@ -118,6 +119,22 @@ public final class FakeServices: TabyServices {
   /// Für Vorschauen/Prüfungen: ein Kern-Ereignis auslösen.
   public func emit(_ event: AppEvent) {
     for h in handlers { h(event) }
+  }
+
+  /// Vorschau-Chats mit letztem Satz für die Verlaufsleiste im großen Fenster (Plan X); nur auf Wunsch, damit die Insel-Bilder gleich bleiben.
+  public func fillChatThreadsSample() {
+    let t = { (h: Int, m: Int) in "\(self.today)T\(String(format: "%02d:%02d", h, m))" }
+    current.chatThreads = [
+      ChatThread(id: "main", title: "Hauptchat", kind: .main, createdAt: "\(today)T07:00", updatedAt: t(8, 59), messageCount: 2,
+                 preview: "Drei Termine, zwei Aufgaben – und die Steuererklärung ist überfällig."),
+      ChatThread(id: "c1", title: "Reise nach Lissabon", createdAt: "\(today)T08:10", updatedAt: t(8, 40), messageCount: 6,
+                 preview: "Der Flug um 7:15 passt zu deinem Termin am Montag."),
+      ChatThread(id: "c2", title: "Angebot für Herrn Brandt", createdAt: "\(today)T08:00", updatedAt: t(8, 5), messageCount: 4, savedPath: "Chats/Angebot.md",
+                 preview: "Soll ich dir vorher eine Erinnerung setzen?"),
+      ChatThread(id: "c3", title: "Server prüfen", kind: .hermes, createdAt: "\(today)T07:30", updatedAt: t(7, 45), messageCount: 3,
+                 preview: "Der Server läuft, Speicher bei 71 Prozent."),
+    ]
+    current.activeChatThreadId = "main"
   }
 
   // MARK: - TabyServices

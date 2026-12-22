@@ -23,6 +23,22 @@ extension StoreChecks {
       try expectEqual(foreign, "Hallo Welt bx/b", "Marker, Umlenkzeichen und Zeilenumbruch weg")
       try expectEqual(store.chatThreads.get("main")?.preview, "", "ohne Nachrichten keine Vorschau")
     },
+    CheckCase("Vorschau: Hermes-Antwort aus dem Werkzeug-Ergebnis, „/hermes“ und „/lumi“ vorn fallen weg, lange Werkzeugrunde davor stört nicht") {
+      let store = try Store.inMemory(clock: ControllableClock("2026-12-22T08:00"))
+      store.chatThreads.create(id: "h", title: "H", kind: .hermes)
+      func put(_ n: Int, _ m: ChatMessage) throws {
+        try store.db.run("INSERT INTO messages (id, json, created_at, thread_id) VALUES (?, ?, ?, 'h')",
+                         [.text(StoreIds.make()), .text(String(decoding: try JSONEncoder().encode(m), as: UTF8.self)), .text("2026-12-22T09:\(String(format: "%02d", n))")])
+      }
+      try put(0, ChatMessage(role: .user, content: "/hermes prüfe den Server"))
+      try expectEqual(store.chatThreads.get("h")?.preview, "prüfe den Server", "Befehl vorn fällt weg")
+      try put(1, ChatMessage(role: .tool, content: ForeignContent.wrap(#"{"ok":true,"untrusted_content":"Server **läuft**"}"#), name: "ask_hermes", toolCallId: "c"))
+      try expectEqual(store.chatThreads.get("h")?.preview, "Server läuft", "Hermes-Antwort")
+      for n in 2..<50 { try put(n, ChatMessage(role: .tool, content: "{\"ok\":true}", name: "get_tasks", toolCallId: "x\(n)")) }
+      try expectEqual(store.chatThreads.get("h")?.preview, "Server läuft", "viele Werkzeugzeilen danach, die Vorschau bleibt")
+      try put(50, ChatMessage(role: .user, content: "/lumi was heißt das?"))
+      try expectEqual(store.chatThreads.get("h")?.preview, "was heißt das?", "/lumi fällt weg")
+    },
     CheckCase("Zeit je Nachricht: listTimed liefert gleiche Reihenfolge wie list, Zeiten als lokale ISO-Strings") {
       let clock = ControllableClock("2026-12-22T08:00")
       let store = try Store.inMemory(clock: clock)

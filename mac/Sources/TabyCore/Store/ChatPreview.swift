@@ -6,11 +6,26 @@ public enum ChatPreview {
 
   /// Vorschau aus den neuesten Nachrichten (neueste zuerst): erste Nutzer-/Lumi-Nachricht mit Text, Werkzeugzeilen zählen nicht.
   public static func make(newestFirst messages: [ChatMessage]) -> String {
-    for m in messages where m.role == .user || m.role == .assistant {
-      let line = clean(m.content ?? "")
+    for m in messages {
+      guard let text = text(of: m) else { continue }
+      let line = clean(text)
       if !line.isEmpty { return line }
     }
     return ""
+  }
+
+  /// Satz der Nachricht: Nutzer, Lumi, Hermes (Antwort aus dem Werkzeug-Ergebnis); „/hermes“ und „/lumi“ vorn fallen weg, Aufrufe und andere Werkzeug-Ergebnisse zählen nicht.
+  static func text(of m: ChatMessage) -> String? {
+    switch m.role {
+    case .user:
+      let t = m.content ?? ""
+      return HermesChatRules.hermesTask(t) ?? HermesChatRules.lumiText(t) ?? t
+    case .assistant: return m.content
+    case .tool:
+      guard m.name == "ask_hermes", let json = JSONValue.parse(ForeignContent.unwrap(m.content ?? "")) else { return nil }
+      return json["untrusted_content"]?.stringValue
+    case .system: return nil
+    }
   }
 
   /// Einzeilig, ohne Markdown-Zeichen, Fremdtext-Marker und unsichtbare Steuerzeichen; höchstens `maxChars` Zeichen.

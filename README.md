@@ -1,112 +1,115 @@
 # Lumi
 
-Dein Assistent in der MacBook-Notch: Aufgaben, Notizen, Habits und Termine,
-Tagesplan, Tagesstart und Feierabend, Fokus-Timer, Nachrichten und Mods –
-bedient über einen Chat mit frei wählbarem Modell (OpenRouter) oder
-Apple Intelligence. Native macOS-App in Swift/SwiftUI.
+Your assistant in the MacBook notch: tasks, notes, habits and appointments,
+day planning, day start and wrap-up, focus timer, messages and mods –
+operated through a chat with a freely selectable model (OpenRouter) or
+Apple Intelligence. Native macOS app in Swift/SwiftUI.
 
-## Was Lumi kann
+The app itself is in German. This README is in English; the in-app handbook and the
+[tour](docs/ANLEITUNG.md) are in German.
 
-- **Notch:** geschlossen links Lumi, in der Mitte rollen Wetter, Mod-Texte und
-  ungelesene Nachrichten durch, rechts die Zahl offener Aufgaben. Ein Klick
-  öffnet die Insel mit allen Reitern. Mail und Nachrichten zeigen offene Antworten
-  als Zahl an der Seitenleiste. Zwei Reiter nebeneinander stellst du über den Knopf
-  oben in der Insel ein.
-- **Aufgaben und Fokus:** Dauer, „Jetzt beginnen“ mit automatischem Nachrücken der
-  übrigen Aufgaben, Pause, Stand (Offen / In Bearbeitung / Info fehlt), Kennzeichen,
-  Ansicht-Menü zum Gruppieren und Filtern. Eigene Gruppen legst du in
-  Einstellungen → Notch an, benennst sie und ziehst Reiter hinein.
-- **Notizen:** kleiner Markdown-Editor, Notizen an Aufgaben und Terminen. Zu einem
-  Termin hakst du an, welche Notizen du mitnehmen willst; die Notizliste lässt sich
-  einklappen.
-- **Meetings:** Agenda vorab, lokales Mitschreiben (nur Text, mit Zustimmung aller),
-  Aufgaben-Vorschläge mit Zitat, Zusammenfassung danach.
-- **Erklären:** Text markieren, Ctrl+Option+E, Lumi erklärt und liest vor – oder schreibt per „Antwort entwerfen“ einen Antwortentwurf.
-- **Einkreisen und fragen:** Ctrl+Option+K, Bereich einkreisen, per Sprache fragen („Was ist das?“); Texterkennung nur auf dem Mac (braucht Bildschirmaufnahme-Freigabe).
-- **Umzug:** Einstellungen → Sicherungen → „Alles exportieren“ / „Aus Datei importieren“ bringt Notizen, Aufgaben und Termine auf einen anderen Mac.
-- **Tagesplan, Habits:** Aufgaben mit fester Uhrzeit oder automatisch einplanen.
-- **Kalender und Erinnerungen:** Apple Kalender/Erinnerungen, ICS- und
-  Notion-Kalender; Konflikte prüft Lumi selbst, nicht das Modell. Die Monatsübersicht
-  zeigt wählbar Termine, Aufgaben des Tages, freie Zeit und einzelne Kalender.
-- **Obsidian:** Lumi durchsucht deinen Vault und legt auf Wunsch Notizen dort ab.
-  Mit „Obsidian als Gedächtnis“ speichert Lumi kurze Gesprächs-Zusammenfassungen
-  im Ordner Gespräche.
-- **Notion:** mehrere Quellen (Tickets, To-dos, Weekly) mit Abhaken zurück nach Notion.
-- **Verbindungen:** iMessage, Slack (eigene Slack-App), Element/Matrix
-  (verschlüsselt, Bestätigung per Emoji-Vergleich) und Apple Mail.
-- **Mods:** eigene Skripte und Kurzbefehle sowie eine Bibliothek mit fertigen Mods,
-  z. B. „Wetter in der Notch“ für deinen Wohnort (Einstellungen → Notch → Wohnort).
-- **Updates:** Einstellungen → Updates → „Jetzt aktualisieren“ (siehe unten).
-- Das Briefing funktioniert auch ohne Modell und ohne Netz.
+## What Lumi can do
 
-Eine Tour mit Bildern: **[docs/ANLEITUNG.md](docs/ANLEITUNG.md)**
+- **Notch:** closed, Lumi sits on the left, weather, mod texts and unread messages
+  roll through the middle, and the number of open tasks is on the right. One click
+  opens the island with all tabs. Mail and messages show open replies as a number
+  on the sidebar. Use the button at the top of the island to show two tabs side by side.
+- **Tasks and focus:** duration, "Start now" with automatic moving up of the remaining
+  tasks, breaks, status (Open / In progress / Info missing), flags, and a view menu for
+  grouping and filtering. Create your own groups under Settings → Notch, name them and
+  drag tabs into them.
+- **Notes:** a small Markdown editor, notes attached to tasks and appointments. For an
+  appointment you tick which notes to take along; the note list can be collapsed.
+- **Meetings:** agenda in advance, local note-taking (text only, with everyone's consent),
+  task suggestions with a quote, summary afterwards.
+- **Explain:** select text, press Ctrl+Option+E, and Lumi explains and reads it aloud –
+  or drafts a reply with "Draft answer".
+- **Circle and ask:** Ctrl+Option+K, circle an area, ask by voice ("What is this?");
+  text recognition runs on the Mac only (needs the screen recording permission).
+- **Moving:** Settings → Backups → "Export everything" / "Import from file" moves notes,
+  tasks and appointments to another Mac.
+- **Day plan, habits:** schedule tasks at a fixed time or automatically.
+- **Calendar and reminders:** Apple Calendar/Reminders, ICS and Notion calendars;
+  Lumi checks conflicts itself, not the model. The month view shows, as you choose,
+  appointments, tasks of the day, free time and individual calendars.
+- **Obsidian:** Lumi searches your vault and, on request, saves notes there. With
+  "Obsidian as memory", Lumi stores short conversation summaries in the Conversations folder.
+- **Notion:** several sources (tickets, to-dos, weekly) with checking off back to Notion.
+- **Connections:** iMessage, Slack (your own Slack app), Element/Matrix (encrypted,
+  confirmation by emoji comparison) and Apple Mail.
+- **Mods:** your own scripts and shortcuts plus a library of ready-made mods,
+  e.g. "Weather in the notch" for your home town (Settings → Notch → Home town).
+- **Updates:** Settings → Updates → "Update now" (see below).
+- The briefing also works without a model and without a network.
 
-Telegram auch bei schlafendem Mac: eigener kleiner Server, siehe **[relay/README.md](relay/README.md)**.
+A tour with pictures (German): **[docs/ANLEITUNG.md](docs/ANLEITUNG.md)**
 
-## Herunterladen
+Telegram while the Mac sleeps: a small server of your own, see **[relay/README.md](relay/README.md)**.
 
-**[⬇ Lumi.dmg (aktuelle Version: Build 1500, 20.12.2026)](https://github.com/Felix-23-1/Lumi/raw/main/download/Lumi.dmg)**
+## Download
 
-Dazu: [Lumi einrichten.command](https://github.com/Felix-23-1/Lumi/raw/main/download/Lumi%20einrichten.command)
-(steckt auch in der DMG) und die [Anleitung](download/Anleitung.txt).
+**[⬇ Lumi.dmg (current version: Build 1500, 20.12.2026)](https://github.com/Felix-23-1/Lumi/raw/main/download/Lumi.dmg)**
 
-Kurz:
-1. DMG öffnen, Lumi.app auf „Programme“ ziehen.
-2. Terminal öffnen, `sh ` tippen, „Lumi einrichten.command“ hineinziehen, Enter.
-   Das legt ein eigenes Zertifikat auf deinem Mac an und signiert Lumi damit
-   (kein Apple-Konto, kein Xcode nötig). In der DMG steckt keine fremde Signatur.
-3. Der Einrichtungs-Assistent führt durch Modell, Kalender, Erinnerungen,
-   Sprache und Kurzbefehle.
-4. Spätere Versionen kommen über den Update-Knopf in den Einstellungen.
+Also: [Lumi einrichten.command](https://github.com/Felix-23-1/Lumi/raw/main/download/Lumi%20einrichten.command)
+(also inside the DMG) and the [guide](download/Anleitung.txt) (German).
 
-Voraussetzung: macOS 14 (Sonoma) oder neuer, Apple Silicon oder Intel.
+In short:
+1. Open the DMG and drag Lumi.app to "Programme" (Applications).
+2. Open Terminal, type `sh ` , drag "Lumi einrichten.command" into the window, press Enter.
+   This creates a certificate of your own on your Mac and signs Lumi with it
+   (no Apple account, no Xcode needed). The DMG contains no third-party signature.
+3. The setup assistant walks you through model, calendar, reminders,
+   speech and shortcuts.
+4. Later versions arrive through the update button in the settings.
 
-## Download/Update
+Requirements: macOS 14 (Sonoma) or newer, Apple Silicon or Intel.
 
-Updates kommen automatisch von GitHub; in Lumi unter Einstellungen → Updates.
+## Download / update
 
-Für den Eigentümer: vor dem Veröffentlichen die Neuerungen in `mac/RELEASE-NOTES.txt`
-eintragen (höchstens 600 Zeichen, leer = ohne Notizen) und committen. Dann
-`mac/scripts/publish-dmg.sh` ausführen und `download/` mitcommitten. Die Notizen
-erscheinen im Update-Hinweis; die Signatur deckt sie nicht ab.
+Updates come automatically from GitHub; in Lumi under Settings → Updates.
 
-Element ist in der Download-DMG nicht enthalten (die Matrix-Bibliothek macht
-die App rund 100 MB größer). Wer Element braucht, baut Lumi selbst (siehe unten).
+For the owner: before publishing, enter the news in `mac/RELEASE-NOTES.txt`
+(at most 600 characters, empty = no notes) and commit it. Then run
+`mac/scripts/publish-dmg.sh` and commit `download/` as well. The notes appear
+in the update notice; the signature does not cover them.
 
-## Bauen (nur für den Rechteinhaber)
+Element is not included in the download DMG (the Matrix library makes the app
+about 100 MB larger). If you need Element, build Lumi yourself (see below).
 
-Eigene Builds sind laut [LICENSE](LICENSE) ohne schriftliche Erlaubnis nicht gestattet.
-Die folgenden Schritte sind für die Entwicklung von Lumi selbst.
+## Building (for the rights holder only)
 
-Nur die Command Line Tools sind nötig (`xcode-select --install`).
+Under the [LICENSE](LICENSE), your own builds are not permitted without written permission.
+The steps below are for developing Lumi itself.
+
+Only the Command Line Tools are needed (`xcode-select --install`).
 
 ```bash
 cd mac
-./scripts/verify.sh        # bauen + alle Prüfungen
+./scripts/verify.sh        # build + all checks
 ./scripts/bundle.sh        # build/Lumi.app
-./scripts/personal-dmg.sh  # eigene DMG, mit lokalem Zertifikat signiert
-./scripts/publish-dmg.sh   # Freunde-DMG + version.json nach download/ (dann committen)
+./scripts/personal-dmg.sh  # own DMG, signed with a local certificate
+./scripts/publish-dmg.sh   # friends DMG + version.json into download/ (then commit)
 ```
 
-Mit Element: einmal `./scripts/build-matrix-sdk.sh` (braucht Rust), danach baut
-`bundle.sh` Element automatisch mit ein.
+With Element: run `./scripts/build-matrix-sdk.sh` once (needs Rust); after that
+`bundle.sh` builds Element in automatically.
 
-## Aufbau
+## Structure
 
-- `mac/Sources/TabyCore` – Kern ohne Oberfläche: Speicher (SQLite), Werkzeuge,
-  Modell-Anbindung, Planer, Kalender, Erinnerungen, Notion, Nachrichten, MCP,
-  Mods, Updates.
-- `mac/Sources/TabyUI` – SwiftUI: Notch-Insel, Maskottchen, Ansichten.
-- `mac/Sources/TabyApp` – Start und Verdrahtung.
-- `mac/Sources/TabyChecks` – Prüfprogramm (`swift run TabyChecks`).
-- `docs/` – Entscheidungen, Roadmap, Handtest, Blocker.
+- `mac/Sources/TabyCore` – core without UI: storage (SQLite), tools,
+  model connection, planner, calendar, reminders, Notion, messages, MCP,
+  mods, updates.
+- `mac/Sources/TabyUI` – SwiftUI: notch island, mascot, views.
+- `mac/Sources/TabyApp` – startup and wiring.
+- `mac/Sources/TabyChecks` – check program (`swift run TabyChecks`).
+- `docs/` – decisions, roadmap, hand tests, blockers (mostly German).
 
-Daten bleiben auf dem Mac (`~/Library/Application Support/de.felix.taby`),
-Schlüssel und Tokens im macOS-Schlüsselbund.
+Data stays on the Mac (`~/Library/Application Support/de.felix.taby`),
+keys and tokens in the macOS keychain.
 
-## Lizenz
+## License
 
-Lumi ist **source-available, nicht Open Source**: Der Code darf angesehen werden,
-Kopieren, Umbauen, eigene Builds, Weitergabe und Verkauf sind ohne schriftliche
-Erlaubnis nicht gestattet. Name, Maskottchen, Logo und Sounds sind geschützt.
-Die offizielle App darf privat genutzt werden. Details: [LICENSE](LICENSE).
+Lumi is **source-available, not open source**: the code may be viewed, but copying,
+modifying, your own builds, redistribution and selling are not permitted without written
+permission. Name, mascot, logo and sounds are protected. The official app may be used
+privately. Details: [LICENSE](LICENSE).

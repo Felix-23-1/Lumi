@@ -48,5 +48,5 @@ echo "download/ aktualisiert ($VERSION)"
 # Download-Link in der README nennt die Build-Nummer und das Datum (committen zusammen mit download/).
 README="$(cd .. && pwd)/README.md"
 DAY="$(date '+%d.%m.%Y')"
-perl -pi -e "s/aktuelle Version: Build \\d+, [0-9.]+\\)/aktuelle Version: Build $BUILD, $DAY)/" "$README"
-grep -q "aktuelle Version: Build $BUILD, $DAY" "$README" || echo "Hinweis: Download-Link in README nicht gefunden – bitte Build-Nummer von Hand eintragen." >&2
+perl -pi -e "s/current version: Build \\d+, [0-9.]+\\)/current version: Build $BUILD, $DAY)/" "$README"
+grep -q "current version: Build $BUILD, $DAY" "$README" || echo "Note: download link not found in README – please enter the build number by hand." >&2

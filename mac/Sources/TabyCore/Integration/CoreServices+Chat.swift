@@ -32,6 +32,9 @@ extension CoreServices {
     return try await chatTurn(text, systemNote: lumiNote(text))
   }
 
+  /// Ein Skill, der von Anfang an im Turn geladen ist („/befehl“).
+  enum SkillLoad: Equatable { case own, installed }
+
   /// Chat-Turn mit Bildern aus „Datei in die Notch“ (nie über globalen Zustand; keine Skills).
   func chatSend(_ text: String, images: [EncodedImage]) async throws -> [ChatMessage] {
     try requireNotStopped()
@@ -62,6 +65,7 @@ extension CoreServices {
   func chatTurn(_ text: String, systemNote: String?, toolFilter: ((String) -> Bool)? = nil,
                 images: [EncodedImage] = [], fromTelegram: Bool = false, telegramUnlocked: Bool = false,
                 awaitCards: Bool = false, thread threadOverride: String? = nil, queue: Bool = true,
+                foreignSkillNote: String = "", skillLoaded: SkillLoad? = nil,
                 onPartial: (@MainActor (String) -> Void)? = nil,
                 onStep: (@MainActor (String) -> Void)? = nil) async throws -> [ChatMessage] {
     try requireNotStopped()
@@ -107,6 +111,8 @@ extension CoreServices {
     // Das automatische Vault-Nachschlagen startet sofort und läuft neben Verlauf, Werkzeugliste und Überblick her.
     // Fremder Text in einem Werkzeug-Ergebnis dieses Turns sperrt Skills, Erinnerungen und Ablage ohne Nachfrage.
     let taint = TurnTaint()
+    // Ein Skill per „/befehl“ ist von Anfang an geladen: sein Text ist Fremdtext und färbt den Turn.
+    if let skillLoaded, skillLoaded == .installed { taint.markSkill(installed: true) }
     let vaultLookup = Task { @MainActor [weak self] in await self?.vaultAutoContextWithin(for: text, taint: taint) ?? "" }
     // Verlauf mit Dateinamen (find_files) geht nur an Apple Intelligence, nie an ein Cloud-Modell.
     let stored = (try? store.messages.list(limit: Self.contextLoadLimit, thread: thread)) ?? []
@@ -121,6 +127,9 @@ extension CoreServices {
     let defsByName = Dictionary(offered.map { ($0.name, $0) }, uniquingKeysWith: { a, _ in a })
     let access = s.connections.telegramAccess
     let run: AgentToolExecutor = { [weak self] name, argsJson in
+        // Lumi wählt einen Skill selbst; danach gelten die Regeln des Skill-Turns (Karte für Skill-Änderungen, bei installierten Skills nur Lesen).
+        if name == SkillUse.toolName, let self { return self.useSkillTool(argsJson, taint: taint).jsonString() }
+        if let self, let gated = await self.skillTurnGate(name, argsJson, taint: taint, def: defsByName[name], interactive: interactive) { return gated }
         if name.hasPrefix(MCPToolPolicy.prefix), let self, let route = MCPManager.shared.route(named: name) {
           // Schreibende MCP-Werkzeuge nur nach Bestätigung in der Insel.
           if route.isWrite { return await self.confirmCard(name, argsJson, def: defsByName[name], interactive: interactive) }
@@ -221,6 +230,9 @@ extension CoreServices {
     if interactive { deps.awaitConfirmation = { [weak self] id in await self?.awaitConfirmation(id) ?? "" } }
     deps.conversationNotes = conversationNotesForPrompt()
     deps.skillIndex = skillIndexForPrompt()
+    // Die Skill-Liste gibt es nur, wo `use_skill` auch angeboten wird (nicht bei Telegram, nicht in eingeschränkten Skill-Läufen).
+    if !fromTelegram, toolFilter == nil { deps.modSkillIndex = modSkillIndexForPrompt() }
+    deps.foreignSkillNote = foreignSkillNote
     deps.vaultContext = await vaultLookup.value
     let inner = deps.executeTool
     deps.executeTool = { [weak self] name, argsJson in

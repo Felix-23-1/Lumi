@@ -139,7 +139,8 @@ public final class ModLibrary {
     var state = try readState()
     if oldHash != newHash {
       // Neue Fassung: Freigabe weg, Einstellungen des Nutzers bleiben erhalten.
-      state.mods[m.id] = ModState(settingValues: state.mods[m.id]?.settingValues)
+      state.mods[m.id] = ModState(settingValues: state.mods[m.id]?.settingValues,
+                                  modelMayChoose: state.mods[m.id]?.modelMayChoose)
     }
     try writeState(state)
     return info(try loadMod(m.id), state: state)
@@ -266,12 +267,15 @@ public final class ModLibrary {
 
     // 4. Manifest und Skript prüfen.
     guard let mBytes = try? Data(contentsOf: modDir.appendingPathComponent(Self.manifestFile)),
-          let manifest = try? JSONDecoder().decode(ModManifest.self, from: mBytes) else {
+          var manifest = try? JSONDecoder().decode(ModManifest.self, from: mBytes) else {
       throw ModError.invalid(["mod.json ist kein gültiges Manifest."])
     }
     let problems = ModValidation.validate(manifest)
     if !problems.isEmpty { throw ModError.invalid(problems) }
 
+    // Herkunft setzt nur Lumi, nie die Datei: ein Skill aus einem Paket von außen gilt als installiert.
+    manifest.origin = manifest.kind == .skill ? .installed : nil
+    manifest.source = manifest.kind == .skill ? "Datei · .tabymod" : nil
     var code: String? = nil
     if manifest.kind == .script {
       let entry = manifest.entry ?? Self.defaultEntry
@@ -288,6 +292,18 @@ public final class ModLibrary {
     state.mods[installed.id] = ModState()
     try writeState(state)
     return info(try loadMod(installed.id), state: state)
+  }
+
+  /// Schalter „Lumi darf diesen Skill selbst wählen“; die Freigabe (Hash) bleibt unberührt.
+  public func setModelMayChoose(_ id: String, _ on: Bool) throws -> ModInfo {
+    invalidateCache()
+    let loaded = try loadMod(id)
+    var state = try readState()
+    var s = state.mods[id] ?? ModState()
+    s.modelMayChoose = on
+    state.mods[id] = s
+    try writeState(state)
+    return info(loaded, state: state)
   }
 
   /// Gespeicherte Einstellungswerte eines Mods (leer, wenn keine gesetzt sind).
@@ -319,6 +335,8 @@ public final class ModLibrary {
     var lastError: String?
     /// Vom Nutzer gesetzte Einstellungen (optional, damit alte state.json weiter lesbar bleibt).
     var settingValues: [String: String]?
+    /// Nur Skills: Lumi darf ihn von selbst wählen. Fehlt der Wert (alte Dateien), gilt „an“. Berührt die Freigabe nicht.
+    var modelMayChoose: Bool?
   }
 
   struct StateFile: Codable {
@@ -350,7 +368,8 @@ public final class ModLibrary {
     let s = state.mods[loaded.id] ?? ModState()
     let approved = s.approvedHash != nil && s.approvedHash == loaded.hash
     return ModInfo(manifest: loaded.manifest, enabled: s.enabled, approved: approved, code: loaded.code,
-                   lastRunAt: s.lastRunAt, lastError: s.lastError, settingValues: s.settingValues ?? [:])
+                   lastRunAt: s.lastRunAt, lastError: s.lastError, settingValues: s.settingValues ?? [:],
+                   modelMayChoose: s.modelMayChoose ?? true)
   }
 
   private func dirURL(_ id: String) throws -> URL {

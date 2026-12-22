@@ -16,6 +16,10 @@ extension CoreServices {
       guard (try? mods.isRunnable(id)) == true, let m = try? mods.manifest(id), m.kind == .skill else {
         return JobRunResult(ok: false, output: "Skill nicht freigegeben")
       }
+      // Aufträge laufen ohne Nutzer daneben: installierte Skills (Fremdtext) starten nie von selbst.
+      guard m.origin != .installed else {
+        return JobRunResult(ok: false, output: "Installierte Skills laufen nicht als Auftrag")
+      }
       skill = m
     }
     if limitReached { return JobRunResult(ok: false, output: Self.limitMessage) }

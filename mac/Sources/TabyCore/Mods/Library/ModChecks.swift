@@ -4,7 +4,7 @@ import Foundation
 enum ModChecks {
   @MainActor static var suite: CheckSuite {
     CheckSuite("Mods", LibraryModChecks.cases + ScriptModChecks.cases + CatalogModChecks.cases + ModApiChecks.cases
-      + SkillChecks.cases)
+      + SkillChecks.cases + SkillImportChecks.cases + SkillUseChecks.cases)
   }
 }
 

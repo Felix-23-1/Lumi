@@ -11,6 +11,19 @@ final class TurnTaint: @unchecked Sendable {
   private var flag = false
   var foreign: Bool { lock.lock(); defer { lock.unlock() }; return flag }
   func mark() { lock.lock(); flag = true; lock.unlock() }
+
+  // Ein Skill wurde in diesem Turn geladen (`use_skill` oder „/befehl“): sein Text ist Fremdtext, der Turn gilt als fremd.
+  // Danach braucht jede Änderung an Skills und Mods eine Karte; bei einem installierten Skill ist der Turn zusätzlich
+  // auf die lesende Menge beschränkt (Schreiben nur mit Karte, alles andere gesperrt).
+  private var skillFlag = false
+  private var installedFlag = false
+  var skillLoaded: Bool { lock.lock(); defer { lock.unlock() }; return skillFlag }
+  var installedSkillLoaded: Bool { lock.lock(); defer { lock.unlock() }; return installedFlag }
+  func markSkill(installed: Bool) {
+    lock.lock(); skillFlag = true; flag = true
+    if installed { installedFlag = true }
+    lock.unlock()
+  }
 }
 
 /// Dateiebene des Gedächtnisses; alles hier ist blockierend und läuft über `Blocking.run`.

@@ -93,6 +93,7 @@ extension CoreServices {
     state.saveError = saveError
     state.activeChatThreadId = activeThread
     state.chatDocuments = values.chatDocuments
+    state.messageTimes = values.messageTimes
     state.chatThreads = values.chatThreads.map { var t = $0; t.activity = chatActivity(t.id); return t }
     state.listening = listenSession?.info
     state.speaking = speaker.isSpeaking
@@ -113,6 +114,7 @@ struct StateStoreValues: Sendable {
   var jobs: [Job] = []
   var calendarSources: [CalendarSourceConfig] = []
   var messages: [ChatMessage] = []
+  var messageTimes: [String] = []
   var chatThreads: [ChatThread] = []
   var chatDocuments: [ChatDocument] = []
   var usage = UsageSummary()
@@ -132,7 +134,9 @@ struct StateStoreValues: Sendable {
     v.habits = (try? store.habits.list()) ?? []
     v.jobs = (try? store.jobs.list()) ?? []
     v.calendarSources = (try? store.calendarSources.list()) ?? []
-    v.messages = (try? store.messages.list(limit: CoreServices.historyLimit, thread: thread)) ?? []
+    let timed = (try? store.messages.listTimed(limit: CoreServices.historyLimit, thread: thread)) ?? []
+    v.messages = timed.map(\.message)
+    v.messageTimes = timed.map(\.at)
     v.chatThreads = store.chatThreads.list()
     v.chatDocuments = store.chatDocuments.list(thread: thread)
     v.usage = (try? store.usage.summary(dailyLimit: s.dailyCostLimitUsd, monthlyLimit: s.monthlyCostLimitUsd)) ?? UsageSummary()

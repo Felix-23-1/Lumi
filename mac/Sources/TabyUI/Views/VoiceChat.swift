@@ -15,6 +15,10 @@ final class VoiceChat: ObservableObject {
   private var speakingDone = true { didSet { speaking = !speakingDone } }
   /// Lumi liest gerade vor (die Eingabepille zeigt dann keinen „hört zu“-Ring).
   @Published private(set) var speaking = false
+  /// Der Nutzer hat Lumi eben per Knopf, Esc oder Kürzel unterbrochen (nur während einer Äußerung gültig).
+  private var interruptedByUser = false
+  /// Die Antwort, die gerade vorgelesen wird (für die Zeile „Vorlesen unterbrochen“ unter ihr).
+  private var readingReply: String?
   /// So lange Stille (unveränderter Text), dann gilt der Satz als fertig.
   static let pauseSeconds = 1.5
   static let endWords: Set<String> = ["stopp", "stop", "ende", "tschüss", "danke das wars", "gespräch beenden"]
@@ -54,6 +58,16 @@ final class VoiceChat: ObservableObject {
     }
   }
 
+  /// Knopf, Esc oder Kürzel haben die Stimme gestoppt: Hinweiszeile setzen, Folgesätze (Rückfrage) nicht mehr sprechen.
+  /// Die Erkennung startet danach von selbst neu (`speakAndWatch`), Lumi hört sofort wieder zu.
+  func noteInterrupted(byVoice: Bool) {
+    guard speaking else { return }
+    interruptedByUser = true
+    if let r = readingReply {
+      SpeechInterruptNotice.shared.set(text: r, line: byVoice ? SpeechInterruptLogic.noticeVoice : SpeechInterruptLogic.noticeButton)
+    }
+  }
+
   /// Antwort auf die eben gesprochene Frage: letzte Assistenten-Nachricht nach der letzten Nutzer-Nachricht.
   /// (Nicht über die Anzahl: der Zustand hält nur die letzten 80 Nachrichten.)
   static func reply(after text: String, in messages: [ChatMessage]) -> String? {
@@ -74,7 +88,7 @@ final class VoiceChat: ObservableObject {
     var echo: String?                     // Vorgelesenes, dessen Echo beim Zwischenruf herausfällt
     var question: PendingConfirmation?    // Lumi wartet auf ja oder nein
     while active, !Task.isCancelled {
-      let text: String
+      let heard: String
       switch await listen(model, echoOf: echo) {
       case .stopped:
         return
@@ -85,9 +99,12 @@ final class VoiceChat: ObservableObject {
         await model.services.speakReply(VoiceChatLogic.idleEndLine)
         return
       case .text(let t):
-        text = t
+        heard = t
       }
+      let interruptedBefore = echo != nil
       echo = nil
+      // Nach einem Zwischenruf bremst „Stopp“ nur Lumi; das Gespräch endet erst mit „Ende“, „Tschüss“ …, oder wenn Lumi schwieg.
+      let text = VoiceChatLogic.utterance(heard, afterInterrupt: interruptedBefore)
       if text.isEmpty { continue }
 
       if let q = question {
@@ -108,13 +125,15 @@ final class VoiceChat: ObservableObject {
 
       if Self.isEnd(text) { active = false; return }
       let before = Set((model.state?.pendingConfirmations ?? []).map(\.id))
+      SpeechInterruptNotice.shared.clear()
       chat.ask(text, model)
       await chat.wait()
       guard active, !Task.isCancelled else { return }
 
       if let line = Self.reply(after: text, in: model.state?.messages ?? []) ?? chat.error {
-        echo = await speakAndWatch(line, model)
+        echo = await speakAndWatch(SpeechInterruptLogic.spokenLine(for: line), model, reply: line)
         if echo != nil { continue }   // Zwischenruf: sofort dem Nutzer zuhören
+        if interruptedByUser { continue }   // Knopf/Esc/Kürzel: Rückfrage bleibt als Karte, wird nicht mehr gesprochen
       }
       if let p = VoiceChatLogic.newConfirmation(before: before, after: model.state?.pendingConfirmations ?? []) {
         if VoiceChatLogic.canConfirmByVoice(p, now: Date()) {
@@ -166,8 +185,10 @@ final class VoiceChat: ObservableObject {
 
   /// Liest vor und hört dabei zu. Hält bei einem Zwischenruf an und liefert den Satz, dessen Echo
   /// beim nächsten Zuhören herausfällt; sonst nil (und das Zuhören beginnt sauber neu).
-  private func speakAndWatch(_ text: String, _ model: AppModel, bargeIn: Bool = true) async -> String? {
+  private func speakAndWatch(_ text: String, _ model: AppModel, bargeIn: Bool = true, reply: String? = nil) async -> String? {
     if !model.listening { await model.startListening() }
+    interruptedByUser = false
+    readingReply = reply
     speakingDone = false
     let task = Task { [weak self] in
       await model.services.speakReply(text)
@@ -178,6 +199,7 @@ final class VoiceChat: ObservableObject {
       if bargeIn, VoiceChatLogic.isBargeIn(heard: model.transcript, spoken: text) {
         task.cancel()
         await model.services.stopSpeaking()
+        if let reply { SpeechInterruptNotice.shared.set(text: reply, line: SpeechInterruptLogic.noticeVoice) }
         return text
       }
     }

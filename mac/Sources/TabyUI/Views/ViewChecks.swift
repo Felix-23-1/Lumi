@@ -8,7 +8,7 @@ enum ViewChecks {
   static let today = "2026-10-11"
 
   @MainActor static var suite: CheckSuite {
-    CheckSuite("Views", MicrosoftCardChecks.cases + PrivacyViewChecks.cases + ShowItemViewChecks.cases + logicCases + actionCases + layoutCases + packageOneCases + packageTwoCases + packageThreeCases + onboardingCases + PackageFourChecks.cases + MeetingPrepChecks.cases + ListeningChecks.cases + VoiceChatChecks.cases + MusicChecks.cases + ListenRingChecks.cases + TodayLayoutChecks.cases + TodayTimelineChecks.cases + MailChecks.cases
+    CheckSuite("Views", MicrosoftCardChecks.cases + PrivacyViewChecks.cases + ShowItemViewChecks.cases + logicCases + actionCases + layoutCases + packageOneCases + packageTwoCases + packageThreeCases + onboardingCases + PackageFourChecks.cases + MeetingPrepChecks.cases + ListeningChecks.cases + VoiceChatChecks.cases + SpeechInterruptUIChecks.cases + MusicChecks.cases + ListenRingChecks.cases + TodayLayoutChecks.cases + TodayTimelineChecks.cases + MailChecks.cases
                + NetworkChecks.cases + NetworkProUIChecks.cases + noteCheckboxCases + planPickerCases + planReorderCases
                + taskFolderCases + TaskCategoryChecks.cases + ViewSupportChecks.cases + DrivesChecks.cases + HandbookChecks.cases + AgentBotChecks.cases + AgentChatChecks.cases + TaskNotesChecks.cases + TaskStatusChecks.cases + TagChecks.cases + NoteEditorChecks.cases + NoteFilterChecks.cases + ObsidianChecks.cases + VaultMemoryChecks.cases + ConnectionHubViewChecks.cases + UpdatesPageChecks.cases + InboxActionUIChecks.cases + PostponeNudgeUIChecks.cases
                + NotionAccountViewChecks.cases + ExplainChecks.cases + CircleChecks.cases + NotionStatusMapChecks.cases + NotionSectionChecks.cases + ResearchUIChecks.cases + ThemeChecks.cases + ToolRowChecks.cases + ActivityViewChecks.cases + EmergencyStopChecks.cases + RambleChecks.cases + MeetingChatUIChecks.cases + ChatMarkdownChecks.cases + ChatListChecks.cases)
@@ -1731,7 +1731,7 @@ enum ViewSnapshots {
       + TaskNotesChecks.snapshots + TaskAgentUIChecks.snapshots + TaskStatusChecks.snapshots + TagChecks.snapshots + NoteEditorChecks.snapshots + DrivesChecks.snapshots + HandbookChecks.snapshots + AgentBotChecks.snapshots + NoteFilterChecks.snapshots + TaskCategoryChecks.snapshots + PrivacyViewChecks.snapshots + ShowItemViewChecks.snapshots + ObsidianChecks.snapshots + VaultMemoryChecks.snapshots + ConnectionHubViewChecks.snapshots
       + UpdatesPageChecks.snapshots
       + NotionAccountViewChecks.snapshots + ExplainChecks.snapshots + NotionStatusMapChecks.snapshots + NotionSectionChecks.snapshots
-      + ShareSnapshots.all + MicrosoftSnapshots.all + WindowSnapshots.all + AgentChatPreview.snapshots + ToolRowChecks.snapshots + ActivityViewChecks.snapshots + EmergencyStopChecks.snapshots + RambleChecks.snapshots + MeetingChatUIChecks.snapshots + ChatMarkdownChecks.snapshots + ChatListChecks.snapshots
+      + ShareSnapshots.all + MicrosoftSnapshots.all + WindowSnapshots.all + AgentChatPreview.snapshots + ToolRowChecks.snapshots + ActivityViewChecks.snapshots + EmergencyStopChecks.snapshots + RambleChecks.snapshots + MeetingChatUIChecks.snapshots + ChatMarkdownChecks.snapshots + ChatListChecks.snapshots + SpeechInterruptUIChecks.snapshots
   }
 
   /// Notizen mit Checkboxen: Insel-Ansicht und eigenes Fenster (800 × 600), das die Fläche füllt.

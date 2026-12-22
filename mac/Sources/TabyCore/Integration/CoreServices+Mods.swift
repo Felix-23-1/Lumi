@@ -223,6 +223,10 @@ extension CoreServices {
   }
 
   public func setModEnabled(_ id: String, _ enabled: Bool) async -> ToolResult<ModInfo> {
+    // Einschalten gibt einen Skill frei; bei Notaus bleibt alles zu.
+    if enabled, isEmergencyStopped, ((try? mods.manifest(id)) ?? nil)?.kind == .skill {
+      return .failure(code: "LOCKED", error: ToolRegistry.lockedMessage)
+    }
     do {
       let info = try mods.setEnabled(id, enabled, now: LocalTime.format(clock.now()))
       if !enabled { modIsland[id] = nil }
@@ -254,9 +258,13 @@ extension CoreServices {
         trash = target.path
       }
     }
+    let skill = ((try? mods.manifest(id)) ?? nil).flatMap { $0.kind == .skill ? $0 : nil }
     do {
       try mods.delete(id)
-      if let trash { pushUndo(.deletedMod(id: id, trash: trash), "Mod gelöscht") }
+      if let trash { pushUndo(.deletedMod(id: id, trash: trash), skill == nil ? "Mod gelöscht" : "Skill entfernt") }
+      if let skill {
+        audit(actor: AuditActor.user, tool: "remove_skill", confirmed: true, ok: true, summary: "Skill entfernt: /\(skill.command ?? id)")
+      }
       emit(.stateChanged)
       return .ok(Empty())
     } catch {

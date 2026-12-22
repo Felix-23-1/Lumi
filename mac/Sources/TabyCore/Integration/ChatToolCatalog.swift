@@ -9,6 +9,7 @@ extension CoreServices {
       + CoreServices.timerSearchToolDefs + filesToolDefs() + PrivateListTools.definitions + mcpToolDefs(mcpRoutes)
       + [Self.showItemToolDef, ConversationSearch.toolDef, Self.createDocumentToolDef] + (fromTelegram ? [] : [Self.handToAgentToolDef])
       + vaultToolDefs + vaultMemoryToolDefs + secretToolDefs + connectionToolDefs()
+      + (fromTelegram ? [] : skillUseToolDefs())
   }
 
   /// Namen aller Chat-Werkzeuge mit jedem Schalter an (Mail, Vault, Gedächtnis, Kurzbefehle, Apple Notizen, Webhook,
@@ -31,6 +32,8 @@ extension CoreServices {
       llmModel: TabySettings.appleIntelligenceModel, vaultMemory: true, markdownVaultPath: NSTemporaryDirectory(),
       networkShares: [NetworkShare(id: "s", name: "NAS", url: "smb://nas.local/D", searchFolders: ["D"])],
       mailEnabled: true, mailLocalOnly: false, connections: c))
-    return svc.chatToolDefs(fromTelegram: false, mcpRoutes: []).map(\.name).filter { !$0.hasPrefix("mod_") }
+    // `use_skill` gibt es nur, wenn ein Skill wählbar ist; der Katalog nennt ihn trotzdem (Handbuch).
+    let names = svc.chatToolDefs(fromTelegram: false, mcpRoutes: []).map(\.name).filter { !$0.hasPrefix("mod_") }
+    return names.contains(SkillUse.toolName) ? names : names + [SkillUse.toolName]
   }
 }

@@ -10,6 +10,12 @@ extension CoreServices {
   /// Welche Werkzeuge ein Skill angeboten bekommt: genau seine Liste, sonst nur lesende.
   static func skillToolFilter(_ m: ModManifest) -> (String) -> Bool {
     let allowed = Set(m.tools ?? [])
+    // Installierte Skills: nie der Präfix-Filter (er ließe auch Werkzeuge mit Netz oder aus den Verbindungen durch).
+    // Eine leere Liste heißt hier „keine Werkzeuge“, und nur die enge lesende Menge ist möglich.
+    if m.origin == .installed {
+      let narrow = SkillCreation.allowedTools
+      return { allowed.contains($0) && narrow.contains($0) }
+    }
     if allowed.isEmpty {
       return { name in CoreServices.readOnlyToolPrefixes.contains { name.hasPrefix($0) } }
     }
@@ -18,7 +24,10 @@ extension CoreServices {
 
   /// Zusatz für den Systemprompt: die Anleitung des Skills.
   static func skillNote(_ m: ModManifest) -> String {
-    "Skill „\(m.name)“: \(m.prompt?.trimmedText ?? "")"
+    if m.origin == .installed {
+      return "Skill „\(m.name)“ (installiert). \(SkillUse.installedHeader)\n" + ForeignContent.wrap(m.prompt?.trimmedText ?? "")
+    }
+    return "Skill „\(m.name)“: \(m.prompt?.trimmedText ?? "")"
   }
 
   /// Nachricht des Nutzers im Verlauf: „/<command> <Eingabe>“.
@@ -48,13 +57,19 @@ extension CoreServices {
       throw LlmError(.unknown, "Dieser Skill ist aus oder noch nicht freigegeben.")
     }
     messenger.noteIslandUse()
+    // Ein installierter Skill ist Fremdtext: eigener Abschnitt im Prompt (nie unter „Eigene Anweisungen“) und gefärbter Turn.
+    let installed = m.origin == .installed
+    let note = Self.skillNote(m)
+    let summary = "Skill ausgeführt: /\(m.command ?? m.id)" + (installed ? " (installiert)" : "")
     do {
-      let msgs = try await chatTurn(Self.skillUserText(m, input: input), systemNote: Self.skillNote(m),
-                                    toolFilter: Self.skillToolFilter(m), awaitCards: awaitCards, onPartial: onPartial)
-      audit(actor: AuditActor.skill, tool: id, confirmed: false, ok: true, summary: "Skill ausgeführt")
+      let msgs = try await chatTurn(Self.skillUserText(m, input: input), systemNote: installed ? nil : note,
+                                    toolFilter: Self.skillToolFilter(m), awaitCards: awaitCards,
+                                    foreignSkillNote: installed ? note : "", skillLoaded: installed ? .installed : .own,
+                                    onPartial: onPartial)
+      audit(actor: AuditActor.skill, tool: id, confirmed: false, ok: true, summary: summary)
       return msgs
     } catch {
-      audit(actor: AuditActor.skill, tool: id, confirmed: false, ok: false, summary: "Skill ausgeführt")
+      audit(actor: AuditActor.skill, tool: id, confirmed: false, ok: false, summary: summary)
       throw error
     }
   }
@@ -75,7 +90,7 @@ extension CoreServices {
     var n = 2
     while existing.contains(id) { id = String("\(base)-\(n)".prefix(40)); n += 1 }
     let m = ModManifest(id: id, name: name.trimmedText, description: "Skill „\(name.trimmedText)“ (/\(cmd))",
-                        kind: .skill, prompt: prompt.trimmedText, tools: tools, command: cmd)
+                        kind: .skill, prompt: prompt.trimmedText, tools: tools, command: cmd, origin: .own)
     let problems = ModValidation.validate(m)
     guard problems.isEmpty else {
       return .failure(code: "INVALID_MOD", error: problems.joined(separator: " "))

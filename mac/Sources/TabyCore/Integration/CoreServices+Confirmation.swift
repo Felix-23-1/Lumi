@@ -179,7 +179,7 @@ extension CoreServices {
     case _ where ModRuntime.modId(fromTool: name) != nil:
       return describeModRun(name: name, args: args)
     default:
-      return name
+      return SkillUse.cardSummary(name, args) ?? name
     }
   }
 
@@ -251,6 +251,14 @@ extension CoreServices {
       }
     } else if p.name == "save_vault_note" {
       result = await confirmedVaultNote(p.args)
+    } else if SkillUse.changeTools.contains(p.name) {
+      // Karte nach dem Laden eines Skills: Anlegen läuft jetzt genau wie sonst, nur eben auf Bestätigung.
+      let out = p.name == SkillCreation.tool.name ? createSkillFromChat(p.args.jsonString()) : createModFromChat(p.args.jsonString())
+      raw = out
+      result = out["ok"]?.boolValue == true ? .ok(Empty())
+        : .failure(code: out["code"]?.stringValue ?? "ERROR", error: out["error"]?.stringValue ?? "Nicht möglich.")
+      audit(actor: AuditActor.model, tool: p.name, confirmed: true, ok: result.isOk,
+            summary: p.name == SkillCreation.tool.name ? "Skill angelegt" : "Mod angelegt")
     } else {
       // Anfrage kam vom Modell; der Nutzer hat sie bestätigt.
       let out = await runUndoable(p.name, p.args, ctx: toolContext(actor: .user),

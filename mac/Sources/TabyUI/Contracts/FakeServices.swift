@@ -879,6 +879,51 @@ public final class FakeServices: TabyServices {
     }
   }
 
+  // Plan V: Skill-Import in der Vorschau. Feste Daten für Snapshots; schreibt nichts und liest nichts von der Platte.
+  public func previewSkillImport(_ source: SkillImportSource) async -> ToolResult<SkillImportPreview> {
+    if case .github(let address) = source, address.contains("fehler") {
+      return .failure(code: "RATE_LIMIT", error: "GitHub erlaubt ohne Anmeldung nur etwa 60 Abrufe pro Stunde, das Limit ist erreicht.")
+    }
+    let label: String
+    switch source {
+    case .folder: label = "Ordner · wochenbericht"
+    case .file: label = "Archiv · wochenbericht"
+    case .github: label = "github.com/anthropics/skills · wochenbericht"
+    }
+    let tools = ["get_overview", "list_events", "list_habits", "list_notes", "list_tasks", "search_notes", "show_plan"]
+    return .ok(SkillImportPreview(
+      id: "vorschau-skill", name: "Wochenbericht", command: "wochenbericht",
+      description: "Fasst die Woche in fünf Sätzen zusammen. Nutze ihn, wenn der Nutzer einen Wochenrückblick möchte.",
+      bodyText: "# Wochenbericht\n\n1. Lies die erledigten Aufgaben der Woche.\n2. Nenne die drei wichtigsten Ergebnisse.\n3. Schlage zwei Ziele für die nächste Woche vor.",
+      sourceLabel: label, byteCount: 4_210,
+      ignored: ["allowed-tools (Bash, Read)", "braucht Skripte – hier nur als Text"],
+      skippedFiles: ["scripts/report.py", "references/vorlage.md"],
+      suspicious: ["enthält 1 Internet-Adresse: https://example.org/vorlage"],
+      suggestedTools: tools, allowedTools: tools))
+  }
+
+  public func installImportedSkill(previewId: String, command: String, tools: [String]) async -> ToolResult<ModInfo> {
+    let m = ModManifest(id: "skill-" + command, name: "Wochenbericht", description: "Fasst die Woche in fünf Sätzen zusammen.",
+                        kind: .skill, prompt: "Vorschau", tools: tools, command: command, origin: .installed,
+                        source: "github.com/anthropics/skills · wochenbericht")
+    let info = ModInfo(manifest: m)
+    current.mods.removeAll { $0.manifest.id == m.id }
+    current.mods.append(info)
+    changed()
+    return .ok(info)
+  }
+
+  public func setSkillModelMayChoose(_ id: String, _ on: Bool) async -> ToolResult<ModInfo> {
+    guard let i = current.mods.firstIndex(where: { $0.manifest.id == id }) else {
+      return .failure(code: "NOT_FOUND", error: "Skill nicht gefunden.")
+    }
+    current.mods[i].modelMayChoose = on
+    changed()
+    return .ok(current.mods[i])
+  }
+
+  public func exportSkillAsSkillMd(_ id: String, to folder: String) async -> ToolResult<String> { .ok("\(folder)/\(id)") }
+
   public func installCatalogMod(_ id: String) async -> ToolResult<ModInfo> {
     guard let entry = ModCatalog.entries.first(where: { $0.id == id }) else {
       return .failure(code: "NOT_FOUND", error: "Mod nicht in der Bibliothek.")

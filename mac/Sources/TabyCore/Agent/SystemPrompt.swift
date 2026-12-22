@@ -155,7 +155,8 @@ public enum SystemPrompt {
 
   public static func build(clock: Clock, personality: Personality, customInstructions: String,
                            overview: Overview, memories: [Memory] = [], settings: TabySettings? = nil,
-                           conversationNotes: String = "", skillIndex: String = "", vaultContext: String = "") -> String {
+                           conversationNotes: String = "", skillIndex: String = "", vaultContext: String = "",
+                           modSkillIndex: String = "", foreignSkillNote: String = "") -> String {
     let now = clock.now()
     // Fester Teil zuerst, Datum/Uhrzeit und Überblick zuletzt: so bleibt der Anfang für das Caching des Anbieters gleich.
     var parts = [personalityText(personality)]
@@ -182,6 +183,9 @@ public enum SystemPrompt {
     if vaultConnected, settings?.vaultMemory == true, !skillIndex.isEmpty {
       parts.append("Skills und Erinnerungen (Titel, Wann nutzen, Pfad für read_vault_note):\n" + ForeignContent.wrap(skillIndex))
     }
+    // Skills: Beschreibungen und Anleitungen kommen von außen und stehen darum immer verpackt, nie unter „Eigene Anweisungen“.
+    if !modSkillIndex.isEmpty { parts.append(SkillUse.indexRule + "\n" + ForeignContent.wrap(modSkillIndex)) }
+    if !foreignSkillNote.isEmpty { parts.append(foreignSkillNote) }
     parts.append("Heutiges Datum: \(LocalTime.formatDate(now)). Aktuelle Uhrzeit: \(LocalTime.formatTime(now)).")
     // Termine, Notion-Aufgaben und andere Quellen von außen stehen im Überblick.
     parts.append(overviewHeading + "\n" + ForeignContent.wrap(overviewJSON(overview)))

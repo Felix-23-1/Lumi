@@ -259,6 +259,8 @@ public final class CoreServices: TabyServices {
   /// Paket 8: aktueller Mod-Kurztext für die Insel (im Speicher, mit Ablauf).
   /// Kurztexte je Mod (der neueste Text eines Mods ersetzt seinen alten).
   var modIsland: [String: IslandMessage] = [:]
+  /// Vorschauen von Skill-Importen (nur im Speicher, 15 min, höchstens 3).
+  let skillPreviews = SkillPreviewStore()
   private var hourlyTimer: Task<Void, Never>?
   /// Tag des letzten Chatverlauf-Aufräumens (höchstens einmal pro Tag).
   var chatPrunedDay: String?

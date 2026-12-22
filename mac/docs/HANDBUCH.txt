@@ -112,6 +112,12 @@ Lumi legt deine Aufgaben in die freien Lücken zwischen den Terminen, in Blöcke
 Vorlesen
 Der Vorlesen-Knopf liest die Termine der nächsten Zeit und die offenen Aufgaben vor, auch wenn „Lumi spricht“ ausgeschaltet ist. Wie weit voraus, stellst du unter Stimme & Persönlichkeit ein.
 
+Bereiche und Umschalter
+Unter dem Gruß steht der Umschalter „Alle | Arbeit | Privat | Homelab …“. Ein gewählter Bereich blendet die anderen aus, damit nichts ablenkt; die Zählzeile spricht dann nur von ihm („Bei Arbeit: noch 3 Termine und 3 Aufgaben“). Jedes Segment zeigt Farbpunkt, Name und die offenen Einträge heute (Termine, die noch nicht vorbei sind, plus offene Aufgaben); ein Warnpunkt heißt Konflikt. „Alle“ zeigt den ganzen Tag, bei mindestens zwei Bereichen mit dezentem Streifen und Label an jeder Zeile. Ganz unten nennt „Ausgeblendet: …“ was fehlt, „Alle zeigen“ holt es zurück. Ist ein Bereich leer, bietet Heute „Aufgabe bei … anlegen“ und „Alle zeigen“. Passt nicht alles in die Breite, wandern die hintersten Bereiche in ein Menü „… N“; „Alle“ und der gewählte Bereich bleiben sichtbar. Der Umschalter erscheint, sobald „Bereiche in Heute zeigen“ an ist und mindestens ein Eintrag oder Kalender einem Bereich zugeordnet ist. Bereiche sind die Kategorien (Einstellungen → Aufgaben): Name, Farbe (sechs Plätze), Reihenfolge, hinzufügen und löschen; gelöschte Bereiche werden zu „Ohne Bereich“, Arbeit und Privat bleiben. Kürzel auf der Seite Heute, wenn kein Textfeld den Fokus hat: ⌥← und ⌥→ wechseln den Bereich, ⌥1 bis ⌥9 wählen direkt, ⌥0 = Alle; in der ⌘K-Suche gibt es „Bereich: Arbeit“ usw. Beim Öffnen: „Immer Alle“, „Nach Arbeitszeit“ (in deiner Arbeitszeit „Arbeit“, sonst „Alle“; Standard) oder „Zuletzt gewählt“. Deine Wahl gilt bis zur nächsten Grenze (Mitternacht, Beginn oder Ende der Arbeitszeit). „Fokus-Timer wählt den Bereich“: Beim Start des Fokus springt Heute zum Bereich der Fokus-Aufgabe. Alle Erinnerungen bleiben: Der Umschalter ändert nur die Anzeige; Erinnerungen, Konflikt-Prüfung, Tagesstart, Notch und Chat sehen immer alles. Tippst du auf eine Erinnerung zu einem ausgeblendeten Eintrag, schaltet Heute auf „Alle“.
+
+Konflikte über Bereiche
+Konflikte verschwinden nie durch den Umschalter. In „Alle“ steht je Konflikt eine volle Zeile mit beiden Terminen und ihren Bereichen. Berührt ein Konflikt den gewählten Bereich, steht dort „1 Konflikt mit Privat“ samt Zeit und Titel, und die eigene Zeile nennt den Partner. Ein Konflikt zwischen zwei anderen Bereichen erscheint als leise Zeile „Konflikt in anderen Bereichen“ ohne Titel. „Ansehen“ öffnet den Kalender.
+
 
 Aufgaben
 --------
@@ -153,6 +159,9 @@ Lumi liest Termine aus Apple Kalender und weiteren Quellen, die du unter Einstel
 
 Konflikte
 Beim Anlegen und Verschieben prüft Lumi im Programm, ob sich Termine überschneiden, und nennt Konflikte ausdrücklich. Du entscheidest dann, ob der Termin trotzdem gespeichert wird. Doppelt belegte Zeiten kann Lumi auch ansagen.
+
+Bereich je Kalender
+Jeder Kalender gehört zu einem Bereich (Einstellungen → Kalender, „Kalender → Bereich“): bei Apple je einzelnem Kalender, sonst je Quelle. Microsoft- und Notion-Kalender sind beim Einrichten mit „Arbeit“ vorbelegt, du kannst das jederzeit ändern. Apple- und iCloud-Kalender bleiben ohne Zuordnung „Ohne Bereich“; Lumi rät nie. Einzelne Termine änderst du in Heute über ihr Kontextmenü („Bereich (ganze Serie)“); die Ausnahme gilt für die ganze Serie, „Wie der Kalender“ nimmt sie zurück. Nichts wird in Kalender, Notion oder Microsoft zurückgeschrieben; Einträge verschwundener Kalender stehen als „Nicht mehr vorhanden“.
 
 Meeting-Begleiter
 Vor Terminen bereitet Lumi eine Agenda vor, danach kannst du Stichpunkte festhalten. Vorlauf und Schalter stehen unter Tagesablauf.
@@ -516,7 +525,7 @@ Aufgaben
 Kategorien für Aufgaben und Ordner: eigene Namen, Symbole und Reihenfolge.
 
 Seite Aufgaben
-Kategorien für Aufgaben und Ordner: eigene Namen, Symbole und Reihenfolge. Eingebaut sind Arbeit und Privat. Löschst du eine Kategorie, behalten Aufgaben und Ordner sie als Wert, zählen aber als „ohne Kategorie“. Es gibt eine Höchstzahl an Kategorien. Notion-Zugänge brauchen genau eine Kategorie.
+Kategorien für Aufgaben und Ordner: eigene Namen, Symbole und Reihenfolge. Eingebaut sind Arbeit und Privat. Löschst du eine Kategorie, behalten Aufgaben und Ordner sie als Wert, zählen aber als „ohne Kategorie“. Es gibt eine Höchstzahl an Kategorien. Notion-Zugänge brauchen genau eine Kategorie. Jede Kategorie ist ein Bereich im Umschalter von Heute: Tippe auf den Punkt, um eine von sechs Farben zu wählen; ⌥1 bis ⌥9 wählt den Bereich in Heute direkt. Darunter stehen „Bereiche in Heute zeigen“, „Beim Öffnen“ und „Fokus-Timer wählt den Bereich“.
 Siehe auch: Aufgabe zuordnen und Tags
 
 

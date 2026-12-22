@@ -169,6 +169,8 @@ extension HandbookContent {
     HandbookShortcut(action: "Recherche", keys: ctrlOpt + ["R"], evidence: "Control+Option+R", sectionId: id("Recherche-Agent")),
     HandbookShortcut(action: "Notch schließen", keys: ["Esc"], evidence: "Esc", sectionId: id("Öffnen und schließen")),
     HandbookShortcut(action: "Reiter wählen", keys: ["⌘", "1", "–", "⌘", "9"], evidence: "⌘1 bis ⌘9", sectionId: id("Tastenkürzel")),
+    HandbookShortcut(action: "Bereich in Heute wechseln", keys: ["⌥", "←", "/", "→"], evidence: "⌥← und ⌥→ wechseln den Bereich", sectionId: id("Bereiche und Umschalter")),
+    HandbookShortcut(action: "Bereich in Heute direkt wählen", keys: ["⌥", "1", "–", "⌥", "9"], evidence: "⌥1 bis ⌥9 wählen direkt", sectionId: id("Bereiche und Umschalter")),
     HandbookShortcut(action: "Aufgabe der Erinnerungskarte abhaken", keys: ["⌘", "↩"], evidence: "⌘↩", sectionId: id("Erinnerungen")),
     HandbookShortcut(action: "Einstellungen öffnen", keys: ["⌘", ","], evidence: "(⌘,)", sectionId: id("Öffnen")),
     HandbookShortcut(action: "Notiz sichern", keys: ["⌘", "S"], evidence: "⌘S", sectionId: id("Schreiben")),

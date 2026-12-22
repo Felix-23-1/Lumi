@@ -38,10 +38,21 @@ public struct TaskCategoryDef: Codable, Equatable, Identifiable, Sendable {
   public var name: String
   /// SF-Symbol, z. B. "briefcase.fill".
   public var symbol: String
-  public init(id: String, name: String, symbol: String) { self.id = id; self.name = name; self.symbol = symbol }
+  /// Farbplatz 0…5 (Heute-Umschalter, Plan Y); eingebaut 0 Arbeit, 1 Privat; fehlender Wert beim Dekodieren = 0.
+  public var colorSlot: Int
+  public init(id: String, name: String, symbol: String, colorSlot: Int = 0) {
+    self.id = id; self.name = name; self.symbol = symbol; self.colorSlot = colorSlot
+  }
+  public init(from decoder: Decoder) throws {
+    let c = try decoder.container(keyedBy: CodingKeys.self)
+    id = try c.decode(String.self, forKey: .id)
+    name = try c.decode(String.self, forKey: .name)
+    symbol = try c.decode(String.self, forKey: .symbol)
+    colorSlot = try c.decodeIfPresent(Int.self, forKey: .colorSlot) ?? 0
+  }
   public static let builtIn: [TaskCategoryDef] = [
-    TaskCategoryDef(id: "arbeit", name: "Arbeit", symbol: "briefcase.fill"),
-    TaskCategoryDef(id: "privat", name: "Privat", symbol: "house.fill"),
+    TaskCategoryDef(id: "arbeit", name: "Arbeit", symbol: "briefcase.fill", colorSlot: 0),
+    TaskCategoryDef(id: "privat", name: "Privat", symbol: "house.fill", colorSlot: 1),
   ]
 }
 

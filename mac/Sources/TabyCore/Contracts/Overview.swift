@@ -160,6 +160,14 @@ public struct TabySettings: Codable, Equatable, Sendable {
   public var lightSize: Int
   public var lightBrightness: Int
   public var lightAlertBrightness: Int
+  /// Globales Kürzel „Vorlesen unterbrechen“ (Plan W), Format wie die anderen Kürzel; Standard Control+Option+Escape.
+  public var interruptShortcut: String
+  /// Heute nach Bereichen (Plan Y): Kalender-ID → Kategorie-ID, Ausnahmen je Termin (Termin-ID → Kategorie-ID).
+  public var calendarCategories: [String: String]
+  public var eventCategoryOverrides: [String: String]
+  public var showAreasInToday: Bool
+  public var todayAreaMode: TodayAreaMode
+  public var todayAreaFollowsFocus: Bool
   /// Arbeitszeiten je Wochentag, Index 0 = Montag … 6 = Sonntag: "HH:mm-HH:mm" oder "" (frei).
   /// Standard Mo–Fr 08:00-17:00. Auswertung in `WorkWeek`.
   public var workHours: [String]
@@ -325,6 +333,10 @@ public struct TabySettings: Codable, Equatable, Sendable {
               tabGroupNames: [String] = [],
               lightDark: String = "", lightLight: String = "",
               lightRest: Bool = false, lightSize: Int = 3, lightBrightness: Int = 3, lightAlertBrightness: Int = 3,
+              interruptShortcut: String = "Control+Option+Escape",
+              calendarCategories: [String: String] = [:], eventCategoryOverrides: [String: String] = [:],
+              showAreasInToday: Bool = true, todayAreaMode: TodayAreaMode = .byWorkHours,
+              todayAreaFollowsFocus: Bool = true,
               workHours: [String] = TabySettings.defaultWorkHours,
               taskCategories: [TaskCategoryDef] = TaskCategoryDef.builtIn,
               hiddenTickerKinds: [String] = [],
@@ -413,6 +425,10 @@ public struct TabySettings: Codable, Equatable, Sendable {
     self.lightLight = lightLight
     self.lightRest = lightRest; self.lightSize = lightSize
     self.lightBrightness = lightBrightness; self.lightAlertBrightness = lightAlertBrightness
+    self.interruptShortcut = interruptShortcut
+    self.calendarCategories = calendarCategories; self.eventCategoryOverrides = eventCategoryOverrides
+    self.showAreasInToday = showAreasInToday; self.todayAreaMode = todayAreaMode
+    self.todayAreaFollowsFocus = todayAreaFollowsFocus
     self.workHours = workHours
     self.taskCategories = taskCategories
     self.hiddenTickerKinds = hiddenTickerKinds
@@ -528,6 +544,12 @@ public struct SettingsPatch: Equatable, Sendable {
   public var lightSize: Int?
   public var lightBrightness: Int?
   public var lightAlertBrightness: Int?
+  public var interruptShortcut: String?
+  public var calendarCategories: [String: String]?
+  public var eventCategoryOverrides: [String: String]?
+  public var showAreasInToday: Bool?
+  public var todayAreaMode: TodayAreaMode?
+  public var todayAreaFollowsFocus: Bool?
   public var workHours: [String]?
   public var taskCategories: [TaskCategoryDef]?
   public var hiddenTickerKinds: [String]?
@@ -622,6 +644,9 @@ public struct SettingsPatch: Equatable, Sendable {
               meetingNotes: [String]? = nil, overviewHidden: [String]? = nil, tabGroupNames: [String]? = nil,
               lightDark: String? = nil, lightLight: String? = nil,
               lightRest: Bool? = nil, lightSize: Int? = nil, lightBrightness: Int? = nil, lightAlertBrightness: Int? = nil,
+              interruptShortcut: String? = nil,
+              calendarCategories: [String: String]? = nil, eventCategoryOverrides: [String: String]? = nil,
+              showAreasInToday: Bool? = nil, todayAreaMode: TodayAreaMode? = nil, todayAreaFollowsFocus: Bool? = nil,
               workHours: [String]? = nil,
               taskCategories: [TaskCategoryDef]? = nil,
               hiddenTickerKinds: [String]? = nil,
@@ -708,6 +733,10 @@ public struct SettingsPatch: Equatable, Sendable {
     self.lightLight = lightLight
     self.lightRest = lightRest; self.lightSize = lightSize
     self.lightBrightness = lightBrightness; self.lightAlertBrightness = lightAlertBrightness
+    self.interruptShortcut = interruptShortcut
+    self.calendarCategories = calendarCategories; self.eventCategoryOverrides = eventCategoryOverrides
+    self.showAreasInToday = showAreasInToday; self.todayAreaMode = todayAreaMode
+    self.todayAreaFollowsFocus = todayAreaFollowsFocus
     self.workHours = workHours
     self.taskCategories = taskCategories
     self.hiddenTickerKinds = hiddenTickerKinds
@@ -866,5 +895,15 @@ public enum WorkWeek {
       let days = g.days.count > 2 ? "\(g.days.first!)–\(g.days.last!)" : g.days.joined(separator: ", ")
       return "\(days) \(g.hours)"
     }.joined(separator: ", ")
+  }
+}
+
+/// Vorauswahl des Bereichs im Heute-Umschalter (Plan Y): immer „Alle“, nach Arbeitszeit oder zuletzt gewählt.
+/// Ein unbekannter Rohwert (ältere/neuere Datei) wird zu `.byWorkHours`.
+public enum TodayAreaMode: String, Codable, CaseIterable, Sendable {
+  case alwaysAll, byWorkHours, lastChosen
+  public init(from decoder: Decoder) throws {
+    let raw = try decoder.singleValueContainer().decode(String.self)
+    self = TodayAreaMode(rawValue: raw) ?? .byWorkHours
   }
 }

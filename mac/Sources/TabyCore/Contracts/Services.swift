@@ -21,6 +21,8 @@ public struct AppState: Equatable, Sendable {
   public var chatThreads: [ChatThread] = []
   /// Der Chat, dessen Nachrichten in `messages` stehen.
   public var activeChatThreadId: String = "main"
+  /// Zeitpunkt je Nachricht von `messages` (gleicher Index; lokale zonenlose ISO-Strings; "" = unbekannt). Plan X (Datumstrenner, Uhrzeit).
+  public var messageTimes: [String] = []
   /// Dokumente des aktiven Chats.
   public var chatDocuments: [ChatDocument] = []
   /// Modell-Verbrauch und Limits (Paket 1).
@@ -689,6 +691,14 @@ public protocol TabyServices: AnyObject, MeetingChatServices {
   func modCatalog() async -> [CatalogMod]
   /// Installiert einen Bibliotheks-Mod (ausgeschaltet, muss freigegeben werden).
   func installCatalogMod(_ id: String) async -> ToolResult<ModInfo>
+  /// Plan V: Vorschau eines SKILL.md-Imports (Ordner, Datei oder GitHub). Führt nichts aus, schreibt nichts.
+  func previewSkillImport(_ source: SkillImportSource) async -> ToolResult<SkillImportPreview>
+  /// Installiert genau die Bytes der Vorschau `previewId` als Skill (ausgeschaltet, ungeprüft); Befehl und Werkzeuge wählt der Nutzer.
+  func installImportedSkill(previewId: String, command: String, tools: [String]) async -> ToolResult<ModInfo>
+  /// Skill darf vom Modell gewählt werden (`use_skill`) oder nur per „/befehl“.
+  func setSkillModelMayChoose(_ id: String, _ on: Bool) async -> ToolResult<ModInfo>
+  /// Exportiert einen Skill als Ordner mit SKILL.md in `folder`; liefert den Pfad.
+  func exportSkillAsSkillMd(_ id: String, to folder: String) async -> ToolResult<String>
 
   // Paket 4
   /// Plant offene Aufgaben (überfällig, heute, ohne Datum, dann bald fällig) in die freien Lücken von jetzt bis
@@ -1128,6 +1138,10 @@ public struct ActivityEntry: Codable, Equatable, Identifiable, Sendable {
 }
 
 public extension TabyServices {
+  func previewSkillImport(_ source: SkillImportSource) async -> ToolResult<SkillImportPreview> { .failure(code: "NOT_SUPPORTED", error: "Hier nicht verfügbar.") }
+  func installImportedSkill(previewId: String, command: String, tools: [String]) async -> ToolResult<ModInfo> { .failure(code: "NOT_SUPPORTED", error: "Hier nicht verfügbar.") }
+  func setSkillModelMayChoose(_ id: String, _ on: Bool) async -> ToolResult<ModInfo> { .failure(code: "NOT_SUPPORTED", error: "Hier nicht verfügbar.") }
+  func exportSkillAsSkillMd(_ id: String, to folder: String) async -> ToolResult<String> { .failure(code: "NOT_SUPPORTED", error: "Hier nicht verfügbar.") }
   func chatNewThread() async {}
   func chatSwitch(_ id: String) async -> ToolResult<Empty> { .failure(code: "NOT_SUPPORTED", error: "Hier nicht verfügbar.") }
   func chatRename(_ id: String, title: String) async -> ToolResult<ChatThread> { .failure(code: "NOT_SUPPORTED", error: "Hier nicht verfügbar.") }

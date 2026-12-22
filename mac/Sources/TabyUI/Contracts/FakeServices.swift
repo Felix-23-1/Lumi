@@ -177,6 +177,12 @@ public final class FakeServices: TabyServices {
     if let v = patch.lightDark { s.lightDark = v }
     if let v = patch.lightLight { s.lightLight = v }
     if let v = patch.lightRest { s.lightRest = v }
+    if let v = patch.interruptShortcut { s.interruptShortcut = v }
+    if let v = patch.calendarCategories { s.calendarCategories = v }
+    if let v = patch.eventCategoryOverrides { s.eventCategoryOverrides = v }
+    if let v = patch.showAreasInToday { s.showAreasInToday = v }
+    if let v = patch.todayAreaMode { s.todayAreaMode = v }
+    if let v = patch.todayAreaFollowsFocus { s.todayAreaFollowsFocus = v }
     if let v = patch.lightSize { s.lightSize = v }
     if let v = patch.lightBrightness { s.lightBrightness = v }
     if let v = patch.lightAlertBrightness { s.lightAlertBrightness = v }

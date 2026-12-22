@@ -16,9 +16,13 @@ public struct CalendarEvent: Codable, Equatable, Identifiable, Sendable {
   public var declined: Bool?
   /// Ort aus der Quelle (Raum, Adresse), falls vorhanden.
   public var location: String?
+  /// Kalender innerhalb der Quelle (Apple: Kalender-ID), für die Bereichs-Zuordnung in Heute (Plan Y); nil = unbekannt.
+  public var calendarId: String?
 
   public init(id: String, sourceId: String, title: String, start: String, end: String? = nil, allDay: Bool = false,
-              notes: String? = nil, readOnly: Bool = false, declined: Bool? = nil, location: String? = nil) {
+              notes: String? = nil, readOnly: Bool = false, declined: Bool? = nil, location: String? = nil,
+              calendarId: String? = nil) {
+    self.calendarId = calendarId
     self.id = id; self.sourceId = sourceId; self.title = title; self.start = start; self.end = end
     self.allDay = allDay; self.notes = notes; self.readOnly = readOnly; self.declined = declined; self.location = location
   }

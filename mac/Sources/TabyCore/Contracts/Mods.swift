@@ -9,6 +9,9 @@
 // der Inhalt, muss neu freigegeben werden.
 import Foundation
 
+/// Herkunft eines Skills (Plan V): selbst angelegt oder aus einer SKILL.md installiert (Fremdtext, nie ausgeführt als Code).
+public enum SkillOrigin: String, Codable, Sendable { case own, installed }
+
 public enum ModKind: String, Codable, Sendable {
   case shortcut, script
   /// Skill: Anleitung (`prompt`) + erlaubte Werkzeuge (`tools`), läuft als eingeschränkter Chat-Durchgang.
@@ -122,11 +125,16 @@ public struct ModManifest: Codable, Equatable, Sendable {
   public var tools: [String]?
   /// Nur skill: Chat-Befehl ohne „/“, z. B. "wochenplan".
   public var command: String?
+  /// Nur skill: Herkunft und Quelle (Anzeige, z. B. „github.com/…“); nil in alten Dateien (zählt als `own`).
+  public var origin: SkillOrigin?
+  public var source: String?
 
   public init(id: String, name: String, description: String, version: String = "1.0", author: String? = nil,
               kind: ModKind, shortcutName: String? = nil, entry: String? = nil, tool: ModTool? = nil,
               triggers: [ModTrigger] = [], permissions: [String] = [], schedule: [ModSchedule]? = nil,
-              settings: [ModSetting]? = nil, prompt: String? = nil, tools: [String]? = nil, command: String? = nil) {
+              settings: [ModSetting]? = nil, prompt: String? = nil, tools: [String]? = nil, command: String? = nil,
+              origin: SkillOrigin? = nil, source: String? = nil) {
+    self.origin = origin; self.source = source
     self.id = id; self.name = name; self.description = description; self.version = version
     self.author = author; self.kind = kind; self.shortcutName = shortcutName; self.entry = entry
     self.tool = tool; self.triggers = triggers; self.permissions = permissions
@@ -148,8 +156,13 @@ public struct ModInfo: Codable, Equatable, Identifiable, Sendable {
 
   /// Werte der Mod-Einstellungen (key → Wert); fehlende nehmen `defaultValue`.
   public var settingValues: [String: String]
+  /// Nur skill: Lumi darf diesen Skill von selbst wählen (`use_skill`); sonst läuft er nur per „/befehl“.
+  /// Liegt im Zustand, nicht im Manifest: Umschalten widerruft die Freigabe nicht. Entscheidung des Nutzers (22.12.): Standard an.
+  public var modelMayChoose: Bool
   public init(manifest: ModManifest, enabled: Bool = false, approved: Bool = false, code: String? = nil,
-              lastRunAt: String? = nil, lastError: String? = nil, settingValues: [String: String] = [:]) {
+              lastRunAt: String? = nil, lastError: String? = nil, settingValues: [String: String] = [:],
+              modelMayChoose: Bool = true) {
+    self.modelMayChoose = modelMayChoose
     self.manifest = manifest; self.enabled = enabled; self.approved = approved; self.code = code
     self.lastRunAt = lastRunAt; self.lastError = lastError; self.settingValues = settingValues
   }
@@ -178,5 +191,36 @@ public struct CatalogMod: Equatable, Sendable, Identifiable {
   public var id: String { manifest.id }
   public init(manifest: ModManifest, code: String? = nil) {
     self.manifest = manifest; self.code = code
+  }
+}
+
+/// Woher ein Skill importiert wird (Plan V). Nur auf Klick des Nutzers; GitHub nur https.
+public enum SkillImportSource: Equatable, Sendable {
+  case folder(String), file(String), github(String)
+}
+
+/// Vorschau vor der Installation: der ganze Text, nichts wird ausgeführt.
+public struct SkillImportPreview: Equatable, Sendable, Identifiable {
+  public var id: String
+  public var name: String
+  public var command: String
+  public var description: String
+  public var bodyText: String
+  public var sourceLabel: String
+  public var byteCount: Int
+  /// Frontmatter-Felder, die Lumi ignoriert (z. B. allowed-tools, hooks).
+  public var ignored: [String]
+  /// Dateien im Paket, die nicht übernommen werden (Skripte, Ressourcen).
+  public var skippedFiles: [String]
+  /// Auffällige Stellen im Text (Prompt-Injection-Muster, URLs, Befehle).
+  public var suspicious: [String]
+  public var suggestedTools: [String]
+  public var allowedTools: [String]
+  public init(id: String, name: String, command: String, description: String, bodyText: String, sourceLabel: String,
+              byteCount: Int, ignored: [String] = [], skippedFiles: [String] = [], suspicious: [String] = [],
+              suggestedTools: [String] = [], allowedTools: [String] = []) {
+    self.id = id; self.name = name; self.command = command; self.description = description; self.bodyText = bodyText
+    self.sourceLabel = sourceLabel; self.byteCount = byteCount; self.ignored = ignored; self.skippedFiles = skippedFiles
+    self.suspicious = suspicious; self.suggestedTools = suggestedTools; self.allowedTools = allowedTools
   }
 }

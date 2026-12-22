@@ -18,8 +18,12 @@ public struct ChatThread: Codable, Equatable, Identifiable, Sendable {
   /// Zuletzt gesichert nach (relativ zum Vault).
   public var savedPath: String?
   public var activity: ChatThreadActivity
+  /// Letzter Satz des Chats für die zweite Zeile der Verlaufsleiste (Plan X), ≤ 80 Zeichen, einzeilig; "" = keine.
+  public var preview: String
   public init(id: String, title: String, kind: ChatThreadKind = .normal, meetingKey: String? = nil, createdAt: String,
-              updatedAt: String, messageCount: Int = 0, savedPath: String? = nil, activity: ChatThreadActivity = .idle) {
+              updatedAt: String, messageCount: Int = 0, savedPath: String? = nil, activity: ChatThreadActivity = .idle,
+              preview: String = "") {
+    self.preview = preview
     self.id = id; self.title = title; self.kind = kind; self.meetingKey = meetingKey; self.createdAt = createdAt
     self.updatedAt = updatedAt; self.messageCount = messageCount; self.savedPath = savedPath; self.activity = activity
   }

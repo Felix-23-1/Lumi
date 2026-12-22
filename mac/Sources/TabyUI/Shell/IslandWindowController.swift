@@ -128,6 +128,9 @@ public final class IslandWindowController {
     store.toggle()
   }
 
+  /// Die Insel ist aufgeklappt (nicht geschlossen, nicht nur ein Peek).
+  public var isOpen: Bool { store.mode == .open }
+
   public func open(tab: TabyTab? = nil) {
     store.open(tab: tab)
   }

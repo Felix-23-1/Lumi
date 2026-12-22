@@ -16,12 +16,14 @@ extension SettingsView {
       shortcutField("Drauflosreden (gedrückt halten)", $form.rambleHoldShortcut, defaultValue: "Control+Option+D")
       shortcutField("Sprechen (gedrückt halten)", $form.voiceInputShortcut, defaultValue: "Control+Option+S")
       shortcutField("Gespräch mit Lumi", $form.voiceChatShortcut, defaultValue: "Control+Option+G")
+      shortcutField("Lumi unterbrechen (stoppt nur die Stimme)", $form.interruptShortcut, defaultValue: "Control+Option+Escape")
       shortcutField("Markierten Text erklären", $form.explainShortcut, defaultValue: "Control+Option+E")
       shortcutField("Einkreisen und fragen", $form.circleShortcut, defaultValue: "Control+Option+K")
       // Feste Tasten in Lumi selbst (nicht änderbar).
       SectionHeader(symbol: "keyboard", title: "Tastatur").padding(.top, 8)
       keyRow("Suche und Befehle", ["⌘K"])
       keyRow("Seite wechseln", ["Alt", "↑", "↓"])
+      keyRow("Lumi unterbrechen (spricht sie)", ["Esc"])
       keyRow("Zurück, schließen", ["Esc"])
     }
     .tabyCard()

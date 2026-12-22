@@ -375,6 +375,7 @@ extension CoreServices {
     agentBook.setLocked(true)
     stopRegistry.cancelAll()
     clearChatQueue()  // wartende Nachrichten starten nie; die Oberfläche behält sie als Entwurf
+    speaker.stop()  // auch Lumis Stimme: „Alles anhalten“ schweigt sofort
     let ids = agentBook.runningIds
     for id in ids { agentBook.markStopped(id); agentBook.process(id)?.terminate() }
     let denied = AgentPermissionDecision(behavior: .deny, message: "Lumi wurde angehalten (Notaus).")

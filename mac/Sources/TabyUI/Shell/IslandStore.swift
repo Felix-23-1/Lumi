@@ -301,8 +301,10 @@ final class IslandStore: ObservableObject {
   }
 
   /// Esc in Schichten: erst die Palette, dann die Insel. `false`, wenn nichts zu schließen ist.
+  /// Reihenfolge: Palette, dann Lumis Stimme, dann die Insel (zweites Esc schließt).
   func escape() -> Bool {
     if searchOpen { searchOpen = false; return true }
+    if SpeechInterrupt.stop(model) { return true }
     guard mode != .closed else { return false }
     close()
     return true
@@ -688,6 +690,8 @@ final class IslandStore: ObservableObject {
     withAnimation(.islandResize) { captureHeight = h }
   }
 
+  private var lastSpeechPoll = 0.0
+
   /// Fristen auslösen und Stimmung nachführen (Controller ruft das im Takt: 1 Hz zu, 4 Hz offen).
   func tick() {
     let t = now()
@@ -696,6 +700,8 @@ final class IslandStore: ObservableObject {
       bumpUntil = nil
       withAnimation(.islandClose) { bumped = false }
     }
+    // Lumi spricht: das Ende der Ausgabe kommt als Ereignis, bei geschlossener Insel aber gedrosselt (5 s) – hier höchstens 1×/s nachladen.
+    if appState?.speaking == true, t - lastSpeechPoll >= 1 { lastSpeechPoll = t; Task { await model.refresh() } }
     // Termin beginnt, Musik startet oder Laufband ändert sich ohne neuen Stand: neu berechnen.
     refreshDerived(appState)
     let still = machine.mode == .open && t - lastInteraction >= Self.mascotStillAfter

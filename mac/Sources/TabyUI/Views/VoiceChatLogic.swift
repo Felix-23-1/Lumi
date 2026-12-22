@@ -68,6 +68,23 @@ enum VoiceChatLogic {
 
   static let interruptWords: Set<String> = ["stopp", "stop", "halt", "warte", "moment", "pause", "ruhe"]
 
+  /// Haltewörter am Anfang einer Eingabe nach einem Zwischenruf: „Stopp“ bremst nur Lumi und gehört nicht in die Frage.
+  /// „Stopp“ allein bleibt leer (das Gespräch geht weiter); „Warte, verschieb den Termin“ wird zu „Verschieb den Termin“.
+  static func withoutHold(_ text: String) -> String {
+    var parts = text.split(whereSeparator: { $0.isWhitespace })
+    while let first = parts.first,
+          interruptWords.contains(first.trimmingCharacters(in: .punctuationCharacters).lowercased()) {
+      parts.removeFirst()
+    }
+    return capitalized(parts.joined(separator: " "))
+  }
+
+  /// Was aus einem fertig gehörten Satz wird: direkt nach einem Zwischenruf ohne Haltewort (leer = nichts zu senden,
+  /// das Gespräch geht weiter), sonst unverändert („Stopp“ allein beendet das Gespräch dann wie bisher).
+  static func utterance(_ text: String, afterInterrupt: Bool) -> String {
+    afterInterrupt ? withoutHold(text) : text
+  }
+
   /// Eingabe für den Chat: das Gehörte ohne Echo, mit großem Anfangsbuchstaben.
   static func inputText(heard: String, spoken: String?) -> String {
     guard let spoken else { return capitalized(heard) }

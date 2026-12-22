@@ -252,7 +252,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     guard let settings = model?.state?.settings else { return }
     let wanted = [settings.globalShortcut, settings.quickCaptureShortcut, settings.captureSelectionShortcut,
                   settings.captureContextShortcut, settings.voiceInputShortcut, settings.voiceChatShortcut,
-                  settings.explainShortcut, settings.circleShortcut, settings.rambleHoldShortcut]
+                  settings.explainShortcut, settings.circleShortcut, settings.rambleHoldShortcut, settings.interruptShortcut]
     guard wanted != registeredShortcuts else { return }
     hotKeys.unregisterAll()
     // Was macOS nicht belegen ließ (z. B. schon von einer anderen App vergeben): die Einstellungen zeigen es rot.
@@ -278,6 +278,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
           onRelease: { [weak self] in self?.stopVoice() })
     // Gesprächsmodus von überall: Insel im Chat öffnen (oder das Gespräch beenden).
     claim(settings.voiceChatShortcut) { [weak self] in self?.toggleVoiceChat() }
+    // Lumi unterbrechen: stoppt nur die Stimme, aus jeder App, öffnet die Insel nicht (bei geschlossener Insel kurzer Hinweis).
+    claim(settings.interruptShortcut) { [weak self] in
+      guard let model = self?.model else { return }
+      SpeechInterrupt.stopFromShortcut(model, islandOpen: self?.island?.isOpen == true)
+    }
     // Fest belegt (kein Einstellungsfeld im Vertrag): markierten Text erklären lassen.
     claim(settings.explainShortcut) { [weak self] in self?.explainSelection() }
     // Fest belegt: Bildschirmausschnitt einkreisen und per Stimme dazu fragen.
@@ -425,6 +430,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
   private func startVoice() {
     guard !voiceActive, let model else { return }
     voiceActive = true
+    SpeechInterrupt.stop(model, force: true)  // Wer die Sprechtaste hält, unterbricht Lumi sofort (sonst würde das Echo-Gate das Diktat verwerfen)
     island?.openQuickCapture()
     Task { await model.startListening() }
   }

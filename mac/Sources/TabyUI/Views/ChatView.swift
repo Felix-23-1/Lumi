@@ -30,6 +30,11 @@ struct ChatView: View {
   /// Nur für Snapshots: Fokusring zeigen (FocusState lässt sich dort nicht setzen).
   var previewFocus = false
 
+  /// Graue Zeile „Vorlesen unterbrochen“ unter der abgeschnittenen Antwort.
+  @ObservedObject private var interruptNotice = SpeechInterruptNotice.shared
+  /// Lumi spricht gerade (Vorlesen, Briefing, Gespräch): Die Pille zeigt dann „Unterbrechen“.
+  private var speakingNow: Bool { SpeechInterruptLogic.isSpeaking(state: state, voiceSpeaking: voice.speaking) }
+
   /// Lumi hört gerade zu (Diktat oder Gespräch, nicht beim Vorlesen/Antworten).
   private var listeningNow: Bool {
     model.listening && !(voice.active && (voice.speaking || chat.thinking))
@@ -761,6 +766,9 @@ struct ChatView: View {
         } else {
           ChatAnswerView(text: m.text, rows: m.lists, streaming: m.streaming)
         }
+        if let line = interruptNotice.line(for: m.text), !speakingNow {
+          Text(line).font(.system(size: 12)).foregroundStyle(Theme.tertiary)
+        }
         // „/hermes“ ohne Einrichtung: der Weg dorthin ist ein Knopf (der Chat bleibt ein normaler Chat).
         if m.text == HermesChatRules.notSetUp {
           Button("Hermes einrichten") { SettingsPage.requested = .connections; model.onOpenTab?(.settings) }
@@ -899,7 +907,14 @@ struct ChatView: View {
         }
       }
       ZStack(alignment: .leading) {
-        if chat.input.isEmpty && !(listeningNow && !model.transcript.isEmpty) {
+        if chat.input.isEmpty && speakingNow && !listeningNow {
+          HStack(spacing: 8) {
+            SpeakingBars(still: snapshot)
+            Text(SpeechInterruptLogic.pillText)
+          }
+          .foregroundStyle(Theme.secondary).lineLimit(1).minimumScaleFactor(0.85).allowsHitTesting(false)
+          .accessibilityLabel("Lumi spricht")
+        } else if chat.input.isEmpty && !(listeningNow && !model.transcript.isEmpty) {
           Text(SlashMenuLogic.placeholder(
                  hermesChat: isHermesChat, locked: model.stop.locked, queued: thinkingHere || waitOther != nil, lockedText: StopLogic.chatPlaceholder,
                  other: meetingChat.listOpen(in: activeId) ? "Antworte Lumi … z. B. „Aufgabe 2 lieber Dienstag“"
@@ -921,6 +936,9 @@ struct ChatView: View {
       }
       .font(.system(size: 14))
       .foregroundStyle(Theme.text)
+      if speakingNow {
+        InterruptButton { SpeechInterrupt.stop(model) }.transition(.opacity)
+      }
       // Diktat: Text landet im Eingabefeld, abgeschickt wird erst mit Senden.
       Button {
         Task {
@@ -951,7 +969,7 @@ struct ChatView: View {
         .accessibilityLabel(voice.active ? "Sprachgespräch beenden" : "Sprachgespräch")
       if model.stop.locked {
         Button("Freigeben") { Task { await model.stop.release() } }.buttonStyle(RuhigLinkStyle())
-      } else {
+      } else if !speakingNow {
         Text("⏎")
           .font(.system(size: 10, weight: .semibold)).foregroundStyle(Theme.tertiary)
           .padding(.horizontal, 5)
@@ -972,6 +990,12 @@ struct ChatView: View {
       Capsule().fill(snapshot ? AnyShapeStyle(Theme.palette.island) : AnyShapeStyle(.ultraThinMaterial))
         .overlay(Capsule().fill(Theme.pillFill))
     )
+    .overlay {
+      // Lumi spricht: ein dünner Akzentring (wie im Mockup), solange nichts zuhört.
+      Capsule().strokeBorder(Theme.accent.opacity(0.45), lineWidth: 1)
+        .opacity(speakingNow && !listeningNow ? 1 : 0).allowsHitTesting(false)
+        .animation(Theme.snappy, value: speakingNow)
+    }
     .overlay {
       PillRing(listening: listeningNow, focused: inputFocused || previewFocus,
                level: model.listenLevel, reduceMotion: reduceMotion, snapshot: snapshot)

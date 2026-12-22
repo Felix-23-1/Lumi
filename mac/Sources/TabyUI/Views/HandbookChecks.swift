@@ -119,7 +119,7 @@ enum HandbookChecks {
           try expect(!(c?.subtitle ?? "").isEmpty, "Untertitel \(p.rawValue)")
         }
         let chat = HandbookContent.chapters.filter { $0.id.hasPrefix("chat-") && $0.id != "chat-werkzeuge" }
-        try expectEqual(chat.map(\.sections.count), [5, 3, 3, 10, 7], "Chat-Themen")
+        try expectEqual(chat.map(\.sections.count), [5, 4, 3, 10, 7], "Chat-Themen")
         try expect(chat.allSatisfy { !($0.subtitle ?? "").isEmpty }, "Untertitel Chat")
         try expectEqual(HandbookContent.chapters.first { $0.id == "einstellungen" }?.label, "Überblick")
       },
@@ -168,7 +168,7 @@ enum HandbookChecks {
         // Jedes änderbare globale Kürzel der Einstellungen mit Vorgabe, das das Handbuch nennt, ist in der Tabelle.
         let fields = Set(HandbookContent.shortcuts.compactMap(\.field))
         for f in ["globalShortcut", "quickCaptureShortcut", "captureSelectionShortcut", "captureContextShortcut", "rambleHoldShortcut",
-                  "voiceInputShortcut", "voiceChatShortcut", "explainShortcut", "circleShortcut"] {
+                  "voiceInputShortcut", "voiceChatShortcut", "explainShortcut", "circleShortcut", "interruptShortcut"] {
           try expect(fields.contains(f), "\(f) fehlt in der Tabelle")
         }
         try expectEqual(Set(HandbookContent.shortcuts.map(\.action)).count, HandbookContent.shortcuts.count, "Zeilen eindeutig")

@@ -573,6 +573,7 @@ public final class SettingsRepository: @unchecked Sendable {
     if let v = s["proactiveReminders"]?.boolValue { out.proactiveReminders = v }
     if let v = s["vaultMemory"]?.boolValue { out.vaultMemory = v }
     if let v = s["voiceChatShortcut"]?.stringValue { out.voiceChatShortcut = v }
+    if let v = s["interruptShortcut"]?.stringValue { out.interruptShortcut = v }
     if let v = s["theme"]?.stringValue { out.theme = v }
     if let v = s["insetCard"]?.boolValue { out.insetCard = v }
     if let v = s["lightDark"]?.stringValue { out.lightDark = v }
@@ -738,6 +739,7 @@ public final class SettingsRepository: @unchecked Sendable {
     if let v = patch.proactiveReminders { pairs.append(("proactiveReminders", .bool(v))) }
     if let v = patch.vaultMemory { pairs.append(("vaultMemory", .bool(v))) }
     if let v = patch.voiceChatShortcut { pairs.append(("voiceChatShortcut", .string(v))) }
+    if let v = patch.interruptShortcut { pairs.append(("interruptShortcut", .string(v))) }
     if let v = patch.theme { pairs.append(("theme", .string(v))) }
     if let v = patch.insetCard { pairs.append(("insetCard", .bool(v))) }
     if let v = patch.lightDark { pairs.append(("lightDark", .string(v))) }

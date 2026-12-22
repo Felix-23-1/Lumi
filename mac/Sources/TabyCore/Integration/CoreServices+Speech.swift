@@ -9,7 +9,7 @@ extension CoreServices {
   func say(_ text: String, briefing: Bool) {
     let s = settings
     guard s.voiceEnabled, briefing ? s.voiceBriefings : s.voiceAlerts, speechAllowed() else { return }
-    speaker.speak(text, voice: s.voiceName.isEmpty ? nil : s.voiceName)
+    speakAloud(text, voice: s.voiceName.isEmpty ? nil : s.voiceName)
   }
 
   /// Schweigt im Fokus und während eines Termins; jede Sprachausgabe fragt hier.
@@ -70,7 +70,7 @@ extension CoreServices {
     let text = SpeechText.readAloud(events: events, tasks: ov.overdueTasks + ov.todayTasks,
                                     now: LocalTime.format(now), windowMinutes: window)
     speaker.stop()
-    speaker.speak(text, voice: s.voiceName.isEmpty ? nil : s.voiceName)
+    speakAloud(text, voice: s.voiceName.isEmpty ? nil : s.voiceName)
   }
 
   public func availableVoices() async -> [VoiceInfo] { SystemSpeaker.germanVoices() }
@@ -78,11 +78,38 @@ extension CoreServices {
   public func previewVoice(_ id: String?) async {
     guard speechAllowed() else { return emitSilencedHint() }
     speaker.stop()
-    speaker.speak("Hallo, ich bin Lumi. So klinge ich, wenn ich dir dein Briefing vorlese.",
-                  voice: id ?? (settings.voiceName.isEmpty ? nil : settings.voiceName))
+    speakAloud("Hallo, ich bin Lumi. So klinge ich, wenn ich dir dein Briefing vorlese.",
+               voice: id ?? (settings.voiceName.isEmpty ? nil : settings.voiceName))
   }
 
-  public func stopSpeaking() async { speaker.stop() }
+  /// Eine Stelle für jede Sprachausgabe: spricht und meldet Anfang und Ende als `stateChanged`
+  /// (die Oberfläche zeigt „Lumi spricht“ und den Knopf „Unterbrechen“ nur genau so lange).
+  func speakAloud(_ text: String, voice: String?) {
+    speaker.speak(text, voice: voice)
+    emit(.stateChanged)
+    speechWatch?.cancel()
+    speechWatch = Task { [weak self] in
+      try? await Task.sleep(for: .milliseconds(300))  // der Synthesizer meldet „spricht“ erst einen Moment nach speak()
+      // Höchstens 10 Minuten (wie die Notbremse des Echo-Schutzes), danach gibt die Oberfläche auf.
+      for _ in 0..<2000 where self?.speaker.isSpeaking == true && !Task.isCancelled {
+        try? await Task.sleep(for: .milliseconds(300))
+      }
+      guard !Task.isCancelled else { return }
+      self?.emit(.stateChanged)
+    }
+  }
+
+  /// Unterbrechen: schneidet die Stimme sofort ab. Der Rest wird verworfen, nichts wird nachgeholt (der Chat-Text bleibt).
+  /// Liefert, ob gerade etwas gesprochen wurde; ohne Sprache ist es ein Nichts (idempotent).
+  @discardableResult
+  public func interruptSpeech() -> Bool {
+    let was = speaker.isSpeaking
+    speaker.stop()
+    if was { emit(.stateChanged) }
+    return was
+  }
+
+  public func stopSpeaking() async { interruptSpeech() }
 
   public func setVoiceChat(_ on: Bool) async { voiceChatActive = on }
 
@@ -100,7 +127,7 @@ extension CoreServices {
   public func speakReply(_ text: String) async {
     let s = settings
     speaker.stop()
-    speaker.speak(text, voice: s.voiceName.isEmpty ? nil : s.voiceName)
+    speakAloud(text, voice: s.voiceName.isEmpty ? nil : s.voiceName)
     try? await Task.sleep(for: .milliseconds(300))
     // Höchstens 2 Minuten warten (hängt eine Stimme, hört Lumi trotzdem wieder zu).
     for _ in 0..<600 where speaker.isSpeaking && !Task.isCancelled {
@@ -108,5 +135,5 @@ extension CoreServices {
     }
   }
 
-  public func stopSpeaking() { speaker.stop() }
+  public func stopSpeaking() { interruptSpeech() }
 }

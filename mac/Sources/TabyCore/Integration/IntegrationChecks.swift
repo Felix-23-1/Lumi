@@ -170,7 +170,7 @@ enum IntegrationChecks {
   @MainActor static var suite: CheckSuite {
     CheckSuite("Integration", TaskFolderServiceChecks.cases + TimersUndoSearchChecks.cases + ActivityChecks.cases + SampleDayChecks.cases + SelfSigningChecks.cases + LoadChecks.cases + FilesChecks.cases + HarnessChecks.cases
       + ContactsChecks.cases + DiagnosticsChecks.cases + PowerStateChecks.cases + PrivacyChecks.cases + AuditVaultChecks.cases + VaultWriteChecks.cases + VaultMemoryChecks.cases + VaultSearchChecks.cases + ShowItemChecks.cases + HandToAgentChecks.cases + PruefungAngriffChecks.cases + SharesChecks.cases + ChatThreadChecks.cases + ChatDeleteChecks.cases + ChatSearchChecks.cases + ChatSaveChecks.cases + HermesChatChecks.cases
-      + AssistCoreChecks.cases + ExplainTextChecks.cases + AskTextChecks.cases + NotionStatusSyncChecks.cases + MailReminderChecks.cases + ConnectorChecks.cases + ConnectionMessagingChecks.cases + TelegramReminderChecks.cases + RelayChecks.cases + RelayAssistantChecks.cases + RemoteMCPChecks.cases + EventTriggerChecks.cases + [
+      + AssistCoreChecks.cases + ExplainTextChecks.cases + AskTextChecks.cases + NotionStatusSyncChecks.cases + MailReminderChecks.cases + ConnectorChecks.cases + ConnectionMessagingChecks.cases + TelegramReminderChecks.cases + RelayChecks.cases + RelayAssistantChecks.cases + RemoteMCPChecks.cases + EventTriggerChecks.cases + SpeechInterruptChecks.cases + [
       CheckCase("Mod-Trigger: Eingabe trägt Auslöser, Zeit und ISO-Wochentag") {
         let mon = try expectNotNil(LocalTime.parse("2026-01-05T08:00"), "Mo")  // Montag
         try expectEqual(CoreServices.isoWeekday(mon), 1)

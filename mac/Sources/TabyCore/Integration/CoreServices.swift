@@ -250,6 +250,8 @@ public final class CoreServices: TabyServices {
   var remindersAccessDenied = false
   private var storeChangeObserver: NSObjectProtocol?
   lazy var speaker: Speaking = options.speaker ?? SystemSpeaker()
+  /// Meldet das Ende einer Sprachausgabe (stateChanged), damit die Oberfläche „Lumi spricht“ rechtzeitig wegnimmt.
+  var speechWatch: Task<Void, Never>?
   /// Schon angesagte Konflikt-Paare (jedes nur einmal).
   var announcedConflicts: Set<String> = []
   /// Termin-Stand der letzten Konfliktprüfung (siehe `announceNewConflicts`).

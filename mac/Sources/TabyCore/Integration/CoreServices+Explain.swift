@@ -59,7 +59,7 @@ extension CoreServices {
       return .ok(answer)
     }
     speaker.stop()
-    speaker.speak(answer, voice: settings.voiceName.isEmpty ? nil : settings.voiceName)
+    speakAloud(answer, voice: settings.voiceName.isEmpty ? nil : settings.voiceName)
     return .ok(answer)
   }
 }

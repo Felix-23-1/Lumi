@@ -102,7 +102,7 @@ public final class AppleCalendarProvider: CalendarProvider {
 
   static func makeEvent(identifier: String, sourceId: String, title: String?, start: Date, end: Date?,
                         allDay: Bool, notes: String?, writable: Bool, declined: Bool? = nil,
-                        location: String? = nil) -> CalendarEvent {
+                        location: String? = nil, calendarId: String? = nil) -> CalendarEvent {
     let s = allDay ? LocalTime.formatDate(start) : LocalTime.format(start)
     var e: String?
     if let end {
@@ -114,7 +114,7 @@ public final class AppleCalendarProvider: CalendarProvider {
       // Wiederholungen teilen sich die eventIdentifier → Start anhängen, damit ids eindeutig sind.
       id: "\(identifier)|\(s)", sourceId: sourceId, title: t.isEmpty ? "(ohne Titel)" : t,
       start: s, end: e, allDay: allDay, notes: notes.flatMap { $0.isEmpty ? nil : $0 }, readOnly: !writable,
-      declined: declined, location: location.flatMap { $0.isEmpty ? nil : $0 })
+      declined: declined, location: location.flatMap { $0.isEmpty ? nil : $0 }, calendarId: calendarId)
   }
 
   /// NewEvent → Zeitpunkte für EventKit. Ohne Ende: 1 Stunde (Uhrzeit) bzw. derselbe Tag (ganztägig).
@@ -152,7 +152,8 @@ public final class AppleCalendarProvider: CalendarProvider {
           identifier: ev.eventIdentifier ?? ev.calendarItemIdentifier, sourceId: sourceId, title: ev.title,
           start: ev.startDate, end: ev.endDate, allDay: ev.isAllDay, notes: ev.notes,
           writable: ev.calendar?.allowsContentModifications ?? false,
-          declined: ev.attendees?.first(where: \.isCurrentUser).map { $0.participantStatus == .declined }, location: ev.location)
+          declined: ev.attendees?.first(where: \.isCurrentUser).map { $0.participantStatus == .declined }, location: ev.location,
+          calendarId: ev.calendar?.calendarIdentifier)
       }
     }
       .filter { CalendarSupport.inRange($0, from: from, to: to) }
@@ -163,7 +164,7 @@ public final class AppleCalendarProvider: CalendarProvider {
     let d = try Self.dates(for: e)
     try await ensureAccess()
     let writeCalendarId = writeCalendarId, sourceId = id
-    let identifier: String = try await store.run { store in
+    let (identifier, calendarId): (String, String?) = try await store.run { store in
       let calendar = writeCalendarId.flatMap { store.calendar(withIdentifier: $0) } ?? store.defaultCalendarForNewEvents
       guard let calendar, calendar.allowsContentModifications else {
         throw CalendarError.notWritable(sourceId)
@@ -180,11 +181,12 @@ public final class AppleCalendarProvider: CalendarProvider {
       } catch {
         throw CalendarError.unreachable("Apple Kalender: Termin konnte nicht gespeichert werden (\(error.localizedDescription))")
       }
-      return ev.eventIdentifier ?? ev.calendarItemIdentifier
+      return (ev.eventIdentifier ?? ev.calendarItemIdentifier, calendar.calendarIdentifier)
     }
     return Self.makeEvent(
       identifier: identifier, sourceId: id, title: e.title,
-      start: d.start, end: e.end == nil ? nil : d.end, allDay: d.allDay, notes: e.notes, writable: true)
+      start: d.start, end: e.end == nil ? nil : d.end, allDay: d.allDay, notes: e.notes, writable: true,
+      calendarId: calendarId)
   }
 
   /// Kehrt `makeEvent`s zusammengesetzte id ("eventIdentifier|Start") um.
@@ -228,7 +230,7 @@ public final class AppleCalendarProvider: CalendarProvider {
       }
       return Self.makeEvent(identifier: ev.eventIdentifier ?? ev.calendarItemIdentifier, sourceId: sourceId,
                             title: ev.title, start: ev.startDate, end: ev.endDate, allDay: ev.isAllDay,
-                            notes: ev.notes, writable: true)
+                            notes: ev.notes, writable: true, calendarId: ev.calendar?.calendarIdentifier)
     }
   }
 

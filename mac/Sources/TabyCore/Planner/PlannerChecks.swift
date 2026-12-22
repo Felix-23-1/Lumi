@@ -46,7 +46,7 @@ private struct Harness {
 private func makeHarness(
   _ clock: ControllableClock, tasks: [TabyTask] = [], events: [CalendarEvent] = [], jobs: [Job] = [],
   leadMinutes: Box<Int> = Box(10), dailyState: DailyState? = nil,
-  runner: ((Job) async throws -> JobRunResult)? = nil
+  runner: ((Job) async throws -> JobRunResult)? = nil, settings: TabySettings? = nil
 ) -> Harness {
   let notifier = SinkNotifier()
   let reminders = InMemoryPlannerReminderStore()
@@ -70,7 +70,7 @@ private func makeHarness(
     dailyState: dailyState,
     onDailyStateChange: { saved.value.append($0) },
     // Die Zustandstests laufen an festen Daten (auch Samstag): jeder Tag ist Arbeitstag.
-    workSettings: { var s = TabySettings.defaults; s.workHours = Array(repeating: "08:00-17:00", count: 7); return s }
+    workSettings: { var s = settings ?? TabySettings.defaults; s.workHours = Array(repeating: "08:00-17:00", count: 7); return s }
   )
   return Harness(clock: clock, planner: planner, notifier: notifier, reminders: reminders, jobRuns: jobRuns,
                  runnerCalls: runnerCalls, taskCalls: taskCalls, savedStates: saved)
@@ -610,6 +610,29 @@ enum PlannerChecks {
       }
       try expectEqual(h.notifier.sent.count, 1)
       try expectEqual(try h.reminders.listAll().first?.firedAt, "2026-01-10T09:00")
+    },
+    CheckCase("Bereiche: Erinnerungen feuern unverändert, egal was „Heute nach Bereich“ gewählt oder ausgeblendet hat") {
+      // Der Filter ist nur Anzeige: Planer, Erinnerung und Benachrichtigung kennen keinen Bereich.
+      var areas = TabySettings.defaults
+      areas.taskCategories = TaskCategoryDef.builtIn + [TaskCategoryDef(id: "homelab", name: "Homelab", symbol: "server.rack", colorSlot: 2)]
+      areas.calendarCategories = ["local": "homelab"]
+      areas.showAreasInToday = true
+      areas.todayAreaMode = .alwaysAll
+      var homelabTask = task("t1", "Pi-hole updaten", due: "2026-01-10T09:00")
+      homelabTask.category = TaskCategory(rawValue: "homelab")
+      var results: [[TabyNotification]] = []
+      for settings in [TabySettings.defaults, areas] {
+        let h = makeHarness(ControllableClock("2026-01-10T08:59"), tasks: [homelabTask],
+                            events: [event("e1", "Meeting", start: "2026-01-10T09:30")], settings: settings)
+        await h.planner.tick()
+        h.clock.set(at("2026-01-10T09:00"))
+        await h.planner.tick()
+        h.clock.set(at("2026-01-10T09:20"))
+        await h.planner.tick()
+        results.append(h.notifier.sent)
+      }
+      try expectEqual(results[0].count, 2, "Aufgabe und Termin melden sich")
+      try expectEqual(results[0], results[1], "mit Bereichs-Einstellungen genau dieselben Benachrichtigungen")
     },
     CheckCase("C: Termin-Erinnerung mit Vorlauf aus den Einstellungen") {
       let lead = Box(15)

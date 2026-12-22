@@ -41,6 +41,32 @@ private struct TodayRow<Lead: View, Extra: View>: View {
 }
 
 extension TodayView {
+  // MARK: Bereich (Plan Y): Streifen links und Label rechts nur in „Alle“ mit mindestens zwei Bereichen
+
+  private func slotOf(_ area: String) -> Int? { state.settings.taskCategories.first { $0.id == area }?.colorSlot }
+
+  private func areaId(_ e: CalendarEvent) -> String { TodayAreaLogic.areaId(e, settings: state.settings) }
+  private func areaId(_ t: TabyTask) -> String { TodayAreaLogic.areaId(t, defs: state.settings.taskCategories) }
+
+  /// Streifen am linken Rand der Zeile (ragt wie der Hover-Hintergrund 10 pt über die Textkante).
+  private func striped<V: View>(_ view: V, _ area: String, _ ctx: TodayAreaLogic.Context) -> some View {
+    view.background(alignment: .leading) {
+      if ctx.marks { AreaStripe(slot: slotOf(area)).offset(x: -8) }
+    }
+  }
+
+  /// Textlabel in der Meta („Arbeit“); schmal entfällt es, der Punkt im Umschalter genügt.
+  @ViewBuilder private func areaLabel(_ area: String, _ ctx: TodayAreaLogic.Context) -> some View {
+    if ctx.marks && areaWidth >= 520 {
+      Text(TodayAreaLogic.name(area, defs: state.settings.taskCategories))
+        .font(.system(size: 12)).foregroundStyle(Theme.tertiary).lineLimit(1).fixedSize()
+    }
+  }
+
+  private func spokenArea(_ area: String, _ ctx: TodayAreaLogic.Context) -> String {
+    ctx.marks ? TodayAreaLogic.name(area, defs: state.settings.taskCategories) + ": " : ""
+  }
+
   // MARK: Bausteine
 
   private func timeColumn(_ text: String, tone: Color = Theme.tertiary) -> some View {
@@ -72,34 +98,34 @@ extension TodayView {
 
   // MARK: Überfällig
 
-  func overdueBlock(_ tasks: [TabyTask]) -> some View {
+  func overdueBlock(_ tasks: [TabyTask], _ ctx: TodayAreaLogic.Context) -> some View {
     VStack(alignment: .leading, spacing: 0) {
       quietLine("Überfällig", count: tasks.count, kind: .overdue, label: "\(tasks.count) überfällig", open: $overdueOpen)
       if overdueOpen {
-        ForEach(tasks) { taskRow($0, time: nil, overdue: true).transition(.ruhigFold) }
+        ForEach(tasks) { taskRow($0, time: nil, overdue: true, ctx).transition(.ruhigFold) }
       }
     }
   }
 
   // MARK: Ablauf
 
-  func timelineView(_ tl: TodayTimeline.Model) -> some View {
+  func timelineView(_ tl: TodayTimeline.Model, _ ctx: TodayAreaLogic.Context) -> some View {
     VStack(alignment: .leading, spacing: 0) {
       if !tl.past.isEmpty || tl.pastEvents > 0 {
         quietLine("Vorbei", count: tl.pastEvents, kind: .none, label: "Vorbei · \(tl.pastEvents)", open: $pastOpen)
         if pastOpen {
-          ForEach(tl.past) { entryView($0) }.padding(.bottom, 6)
+          ForEach(tl.past) { entryView($0, ctx) }.padding(.bottom, 6)
         }
       }
-      ForEach(tl.allDay) { allDayRow($0) }
-      ForEach(tl.entries) { entryView($0) }
+      ForEach(tl.allDay) { allDayRow($0, ctx) }
+      ForEach(tl.entries) { entryView($0, ctx) }
     }
   }
 
-  @ViewBuilder private func entryView(_ e: TodayTimeline.Entry) -> some View {
+  @ViewBuilder private func entryView(_ e: TodayTimeline.Entry, _ ctx: TodayAreaLogic.Context) -> some View {
     switch e {
-    case .event(let ev, let rel): eventRow(ev, rel: rel)
-    case .task(let t, let time): taskRow(t, time: time, overdue: false).transition(.ruhigFold)
+    case .event(let ev, let rel): eventRow(ev, rel: rel, ctx)
+    case .task(let t, let time): taskRow(t, time: time, overdue: false, ctx).transition(.ruhigFold)
     case .now(let t): nowLine(t)
     case .workStart(let t): markRow(t, "Arbeitsbeginn")
     case .workEnd(let t): markRow(t, "Feierabend")
@@ -138,32 +164,40 @@ extension TodayView {
 
   // MARK: Termine
 
-  private func allDayRow(_ e: CalendarEvent) -> some View {
-    HStack(spacing: 12) {
+  private func allDayRow(_ e: CalendarEvent, _ ctx: TodayAreaLogic.Context) -> some View {
+    let area = areaId(e)
+    return striped(HStack(spacing: 12) {
       timeColumn("")
       iconColumn { eventDot }
       Text(e.title).font(.system(size: 13)).foregroundStyle(Theme.text).lineLimit(1)
       Spacer(minLength: 8)
       RuhigMeta(text: "ganztägig", tone: Theme.tertiary)
+      areaLabel(area, ctx)
     }
-    .frame(minHeight: 42)
+    .frame(minHeight: 42), area, ctx)
     .accessibilityElement(children: .combine)
+    .accessibilityLabel(spokenArea(area, ctx) + e.title + ", ganztägig")
   }
 
-  private func eventRow(_ e: CalendarEvent, rel: TodayTimeline.Rel) -> some View {
+  private func eventRow(_ e: CalendarEvent, rel: TodayTimeline.Rel, _ ctx: TodayAreaLogic.Context) -> some View {
+    let area = areaId(e)
+    let partner = ctx.partners[e.id].map { "Überschneidet sich mit \($0)" }
     let past = rel == .past
     let meta = TodayTimeline.eventMeta(e, rel: rel, now: now)
     let minutes = TodayTimeline.eventMinutes(e)
     let canRecord = rel == .current || rel == .next
     let clock = TodayLogic.clock(e.start)
-    let label = [clock, e.title, meta, minutes.map(TodayTimeline.duration)].compactMap { $0 }.joined(separator: ", ")
-    return TodayRow(label: label) {
+    let label = spokenArea(area, ctx) + [clock, e.title, meta, partner, minutes.map(TodayTimeline.duration)]
+      .compactMap { $0 }.joined(separator: ", ")
+    return striped(TodayRow(label: label) {
       timeColumn(clock)
       iconColumn { eventDot }
       Text(e.title).font(.system(size: 13)).foregroundStyle(past ? Theme.tertiary : Theme.text).lineLimit(1)
         .layoutPriority(1)
       Spacer(minLength: 8)
       if let meta { RuhigMeta(text: meta, tone: Theme.secondary) }
+      if let partner { RuhigMeta(text: partner, dot: .warn, tone: Theme.secondary) }
+      areaLabel(area, ctx)
     } extra: { f in
       if meta == nil, let minutes {
         Text(TodayTimeline.duration(minutes)).font(.system(size: 12)).foregroundStyle(Theme.tertiary)
@@ -174,19 +208,50 @@ extension TodayView {
           .focused(f, equals: .extra)
           .help("Meeting mitschreiben (Aufnahme als Text, lokal, nach Zustimmung aller)")
       }
-    }
+    }, area, ctx)
     .accessibilityAction(named: "Meeting mitschreiben") { if canRecord { startMeeting(e, listen: true) } }
     .accessibilityAction(named: "Meeting vorbereiten") { startMeeting(e, listen: false) }
     .contextMenu {
       if let minutes { Text("Dauer: \(TodayTimeline.duration(minutes))") }
       Button("Mitschreiben") { startMeeting(e, listen: true) }
       Button("Vorbereiten") { startMeeting(e, listen: false) }
+      areaMenu(e, area)
+    }
+  }
+
+  /// „Bereich: …“ je Termin (Ausnahme, gilt für die ganze Serie); „Wie der Kalender“ nimmt die Ausnahme zurück.
+  @ViewBuilder private func areaMenu(_ e: CalendarEvent, _ current: String) -> some View {
+    let s = state.settings
+    if s.showAreasInToday {
+      Menu("Bereich (ganze Serie)") {
+        ForEach(s.taskCategories) { d in
+          Button { setArea(e, d.id) } label: { Text(current == d.id ? "✓ \(d.name)" : d.name) }
+        }
+        Button { setArea(e, "") } label: { Text(current == TodayAreaLogic.none ? "✓ Ohne Bereich" : "Ohne Bereich") }
+        if s.eventCategoryOverrides[EventCategoryLogic.seriesKey(e.id)] != nil || s.eventCategoryOverrides[e.id] != nil {
+          Divider()
+          Button("Wie der Kalender") { setArea(e, nil) }
+        }
+      }
+    }
+  }
+
+  /// nil nimmt die Ausnahme zurück, "" = bewusst ohne Bereich.
+  private func setArea(_ e: CalendarEvent, _ category: String?) {
+    var map = state.settings.eventCategoryOverrides
+    let key = EventCategoryLogic.seriesKey(e.id)
+    map[e.id] = nil
+    map[key] = category
+    Task {
+      _ = await model.services.updateSettings(SettingsPatch(eventCategoryOverrides: map), apiKey: nil)
+      await model.refresh()
     }
   }
 
   // MARK: Aufgaben
 
-  func taskRow(_ t: TabyTask, time: String?, overdue: Bool) -> some View {
+  func taskRow(_ t: TabyTask, time: String?, overdue: Bool, _ ctx: TodayAreaLogic.Context) -> some View {
+    let area = areaId(t)
     let done = completing.contains(t.id)
     let live = state.focus?.taskId == t.id
     // „seit Fr.“ – kurz, damit der Titel Platz behält.
@@ -195,13 +260,14 @@ extension TodayView {
     let canFocus = !live && !done
     let label = [t.title, time, chip, minutes.map(TodayTimeline.duration), live ? "Fokus läuft" : nil]
       .compactMap { $0 }.joined(separator: ", ")
-    return TodayRow(label: "Aufgabe: " + label) {
+    return striped(TodayRow(label: spokenArea(area, ctx) + "Aufgabe: " + label) {
       timeColumn(time ?? "")
       RuhigRing(checked: done) { complete(t) }
       RuhigStrikeText(text: t.title, struck: done)
         .frame(maxWidth: .infinity, alignment: .leading).layoutPriority(1)
       if live { RuhigMeta(text: "Fokus läuft", dot: .accent, tone: Theme.secondary).fixedSize() }
       if let chip { RuhigMeta(text: chip, dot: .warn, tone: Theme.secondary).fixedSize() }
+      areaLabel(area, ctx)
     } extra: { f in
       if let minutes { Text(TodayTimeline.duration(minutes)).font(.system(size: 12)).foregroundStyle(Theme.tertiary) }
       if canFocus {
@@ -210,7 +276,7 @@ extension TodayView {
           .focused(f, equals: .extra)
           .help("Fokus für diese Aufgabe starten")
       }
-    }
+    }, area, ctx)
     .onKeyPress(.return) { complete(t); return .handled }
     .accessibilityAction { complete(t) }
     .accessibilityAction(named: "Fokus starten") { if canFocus { startFocus(t.id) } }
@@ -222,10 +288,10 @@ extension TodayView {
     }
   }
 
-  func looseBlock(_ tasks: [TabyTask]) -> some View {
+  func looseBlock(_ tasks: [TabyTask], _ ctx: TodayAreaLogic.Context) -> some View {
     VStack(alignment: .leading, spacing: 6) {
       RuhigBand(text: "Ohne Uhrzeit", kind: .none, count: tasks.count)
-      ForEach(tasks) { taskRow($0, time: nil, overdue: false).transition(.ruhigFold) }
+      ForEach(tasks) { taskRow($0, time: nil, overdue: false, ctx).transition(.ruhigFold) }
     }
   }
 

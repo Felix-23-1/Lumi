@@ -70,7 +70,10 @@ enum TodayTimeline {
   /// Tag, den die Seite als erledigt vermerkt, wenn das Briefing zu Ende gehört oder gelesen wurde.
   static func doneDay(now: String) -> String { LocalTime.datePart(now) }
 
-  static func build(overview o: Overview, settings: TabySettings, now: String, briefingDoneOn: String) -> Model {
+  /// `areaName`: ein Bereich ist gewählt (Plan Y); die Zählzeile spricht dann nur von ihm („Bei Arbeit: noch 3 Termine …“).
+  /// Der Filter selbst passiert vorher auf dem Überblick (`TodayAreaLogic.filter`).
+  static func build(overview o: Overview, settings: TabySettings, now: String, briefingDoneOn: String,
+                    areaName: String? = nil) -> Model {
     let today = LocalTime.datePart(now)
     let nowClock = String(now.dropFirst(11).prefix(5))
     let freeHint = FreeDayLogic.offWorkHint(settings: settings, now: now)
@@ -125,12 +128,18 @@ enum TodayTimeline {
 
     return Model(
       lead: TodayLogic.greeting(now: now) + ".",
-      summary: summary(eventsLeft: eventsLeft, openTasks: open.count, untilEnd: untilWorkEnd(hours: hours, now: now),
-                       freeHint: freeHint, empty: isEmpty),
+      summary: areaSummary(summary(eventsLeft: eventsLeft, openTasks: open.count, untilEnd: untilWorkEnd(hours: hours, now: now),
+                                   freeHint: freeHint, empty: isEmpty), area: freeHint == nil ? areaName : nil),
       showsBriefing: showsBriefing(now: now, doneOn: briefingDoneOn),
       allDay: shown.filter(\.allDay),
       overdue: o.overdueTasks, past: past, pastEvents: pastEvents, entries: entries, loose: loose,
       isEmpty: isEmpty, isFreeDay: freeHint != nil)
+  }
+
+  /// „Noch 3 Termine“ → „Bei Arbeit: noch 3 Termine“.
+  static func areaSummary(_ text: String, area: String?) -> String {
+    guard let area else { return text }
+    return "Bei \(area): " + text.prefix(1).lowercased() + text.dropFirst()
   }
 
   /// Restzeit bis Feierabend ("6 Std. 10 Min"); nil nach Feierabend, an freien Tagen oder ohne Arbeitszeit.

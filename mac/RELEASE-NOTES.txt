@@ -1,3 +1,4 @@
+Neu: „Heute nach Bereich“ – Umschalter Alle | Arbeit | Privat | Homelab …, Farbe je Bereich, Kalender einem Bereich zuordnen.
 Neu: Listen und Termine im Chat sind übersichtlich formatiert (Überschriften, Tabellen, Termin- und Aufgabenzeilen, Kopieren).
 Hermes-Chats mit eigener Kennzeichnung, Befehlsliste beim „/“, Hermes-Zeichen und Fehlerzeile mit „Nochmal senden“.
 Licht an der Notch einstellbar (Größe, Helligkeit, Ruhe-Schein), Notizen im Vault löschen, neues Handbuch.

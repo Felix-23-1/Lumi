@@ -282,7 +282,12 @@ final class IslandStore: ObservableObject {
   func skipPeekDwellForPreview() { apply { $0.tick(now: self.now() + IslandTiming().peekDwell) } }
   func mouseLeft() { apply { $0.mouseLeft(now: now()) } }
   func click() { activity(); apply { $0.click(now: now()) } }
-  func open(tab: TabyTab?) { activity(); apply { $0.open(tab: tab, now: now()) } }
+  func open(tab: TabyTab?) {
+    if tab == .today, let s = model.state, let id = machine.flash?.taskId {
+      TodayAreaStore.revealIfHidden(taskId: id, state: s, now: LocalTime.format(wallClock()))
+    }
+    activity(); apply { $0.open(tab: tab, now: now()) }
+  }
   func close() { searchTask?.cancel(); searchOpen = false; contextCard = nil; explain = nil; researchOpen = false; apply { $0.close() } }
 
   private var searchTask: Task<Void, Never>?

@@ -571,8 +571,15 @@ enum TaskCategoryLogic {
     guard defs.count < TaskCategoryRules.maxCount else {
       return "Höchstens \(TaskCategoryRules.maxCount) Kategorien. Lösche erst eine, um eine neue anzulegen."
     }
-    defs.append(TaskCategoryDef(id: newId, name: n, symbol: symbols.contains(symbol) ? symbol : "tag.fill"))
+    defs.append(TaskCategoryDef(id: newId, name: n, symbol: symbols.contains(symbol) ? symbol : "tag.fill",
+                                colorSlot: AreaPalette.nextFreeSlot(used: defs.map(\.colorSlot))))
     return nil
+  }
+
+  /// Farbplatz eines Bereichs ändern (0…5).
+  static func setColor(_ id: String, slot: Int, in defs: inout [TaskCategoryDef]) {
+    guard let i = defs.firstIndex(where: { $0.id == id }) else { return }
+    defs[i].colorSlot = min(5, max(0, slot))
   }
 
   /// Umbenennen: die Kennung bleibt, damit Aufgaben und Ordner zugeordnet bleiben.

@@ -24,11 +24,19 @@ struct TodayView: View {
   @State var listenFirst = false
   @State var error: String?
   @State private var planPicking = false
+  /// Bereichswahl (Plan Y): Oberflächen-Zustand mit Zeitpunkt; der Fokus-Timer setzt sie beim Start.
+  @AppStorage(TodayAreaStore.key) private var storedArea = ""
+  @AppStorage(TodayAreaStore.focusSeenKey) private var focusSeen = ""
+  @State private var paneWidth: CGFloat = TabLayout.contentWidth
+  @State private var areaKeys = TodayAreaKeys()
   /// Nur für Snapshots: fester Stand statt der gespeicherten Einstellung.
   private let snapshotBriefingDone: String?
+  private let snapshotArea: (selection: String, hint: String?, width: CGFloat?)?
 
-  init(state: AppState, briefingDoneOn: String? = nil, overdueOpen: Bool = false, pastOpen: Bool = false) {
+  init(state: AppState, briefingDoneOn: String? = nil, overdueOpen: Bool = false, pastOpen: Bool = false,
+       snapshotArea: (selection: String, hint: String?, width: CGFloat?)? = nil) {
     self.state = state
+    self.snapshotArea = snapshotArea
     snapshotBriefingDone = briefingDoneOn
     _overdueOpen = State(initialValue: overdueOpen)
     _pastOpen = State(initialValue: pastOpen)
@@ -38,8 +46,50 @@ struct TodayView: View {
   var now: String { NowResolver.now(nowEnv) }
   private var today: String { LocalTime.datePart(now) }
   private var briefingDoneOn: String { snapshot ? (snapshotBriefingDone ?? "") : storedBriefingDone }
-  var timeline: TodayTimeline.Model {
-    TodayTimeline.build(overview: overview, settings: state.settings, now: now, briefingDoneOn: briefingDoneOn)
+
+  // MARK: Bereiche (Plan Y)
+
+  private var areaResolved: TodayAreaLogic.Resolved {
+    if snapshot, let a = snapshotArea { return .init(selection: a.selection, origin: .manual, hint: a.hint) }
+    return TodayAreaLogic.resolve(choice: TodayAreaStore.decode(storedArea), settings: state.settings, now: now,
+                                  focusTitle: state.focus.flatMap { $0.phase == .work ? $0.title : nil })
+  }
+  private var areaContext: TodayAreaLogic.Context {
+    TodayAreaLogic.context(overview, settings: state.settings, now: now, selection: areaResolved.selection)
+  }
+  var areaWidth: CGFloat { snapshotArea?.width ?? paneWidth }
+  private func areaName(_ ctx: TodayAreaLogic.Context) -> String? {
+    ctx.selected == TodayAreaLogic.all ? nil : TodayAreaLogic.name(ctx.selected, defs: state.settings.taskCategories)
+  }
+  /// Der Filter ist nur Anzeige: Briefing, Vorschlag, Konflikt-Prüfung und Zähler sehen immer alles (`overview`).
+  private func timeline(_ ctx: TodayAreaLogic.Context) -> TodayTimeline.Model {
+    TodayTimeline.build(overview: TodayAreaLogic.filter(overview, settings: state.settings, selection: ctx.selected),
+                        settings: state.settings, now: now, briefingDoneOn: briefingDoneOn, areaName: areaName(ctx))
+  }
+
+  private func chooseArea(_ id: String) {
+    guard !snapshot else { return }
+    TodayAreaStore.choose(id, now: now)
+  }
+
+  /// Fokus-Timer wählt den Bereich der Fokus-Aufgabe (nur beim Start eines neuen Arbeits-Fokus).
+  private func followFocus() {
+    guard !snapshot, let f = state.focus, f.phase == .work else { return }
+    var area: String?
+    if let id = f.taskId, let t = state.tasks.first(where: { $0.id == id }) {
+      area = TaskCategoryRules.effective(t, folders: state.taskFolders, defs: state.settings.taskCategories,
+                                         notionCategories: state.notionTaskCategories)
+    }
+    if let c = TodayAreaLogic.choiceForFocus(f, area: area, seenId: focusSeen, settings: state.settings, now: now) {
+      storedArea = TodayAreaStore.encode(c)
+    }
+    focusSeen = f.id
+  }
+
+  private func newTask(inArea id: String?) {
+    TasksView.focusInputOnAppear = true
+    TasksView.presetCategory = id.flatMap { $0 == TodayAreaLogic.all || $0 == TodayAreaLogic.none ? nil : $0 }
+    model.onOpenTab?(.tasks)
   }
 
   /// Die Testphase beginnt beim ersten Lesen; der Schlüssel kommt aus dem Schlüsselbund.
@@ -74,7 +124,8 @@ struct TodayView: View {
   }
 
   @ViewBuilder private var mainBody: some View {
-    let tl = timeline
+    let ctx = areaContext
+    let tl = timeline(ctx)
     VStack(alignment: .leading, spacing: 10) {
       HStack(alignment: .firstTextBaseline, spacing: 8) {
         Text(tl.lead)
@@ -111,25 +162,35 @@ struct TodayView: View {
         .lineLimit(1).truncationMode(.tail)
         .frame(maxWidth: .infinity, alignment: .leading)
         .task { await startLicense() }
+      if ctx.barVisible {
+        TodayAreaSwitcher(segments: ctx.segments, selected: ctx.selected, compact: areaWidth < 520, width: areaWidth,
+                          hint: areaResolved.hint, showsMenu: !snapshot, onSelect: chooseArea)
+          .padding(.top, 6)
+      }
       nowPlayingCaption(state.nowPlaying)
       CappedScroll(maxHeight: 290) {
         VStack(alignment: .leading, spacing: 0) {
-          notices
+          notices(ctx)
           if tl.showsBriefing { briefingRow.padding(.top, 14).transition(Theme.rowTransition) }
           if tl.showsBriefing, let p = proposal {
             PlanProposalCard(proposal: p, onChange: { planPicking = true }).padding(.top, 14)
               .transition(Theme.rowTransition)
           }
           if let pick = NextUpLogic.pick(state, now: now) { nextUpRow(pick).padding(.top, 14).transition(Theme.rowTransition) }
-          if !tl.overdue.isEmpty { overdueBlock(tl.overdue).padding(.top, 14) }
+          if !tl.overdue.isEmpty { overdueBlock(tl.overdue, ctx).padding(.top, 14) }
           if let meeting {
             MeetingCardView(meeting: meeting, saved: nil, onSaved: { _ in }, onDone: { self.meeting = nil },
                             listenOpen: listenFirst)
               .id(meeting.id).padding(.top, 14)
           }
-          timelineView(tl).padding(.top, 18)
-          if !tl.loose.isEmpty { looseBlock(tl.loose).padding(.top, 26) }
-          if tl.isEmpty { emptyBlock }
+          timelineView(tl, ctx).padding(.top, 18)
+          if !tl.loose.isEmpty { looseBlock(tl.loose, ctx).padding(.top, 26) }
+          if tl.isEmpty {
+            if ctx.selected != TodayAreaLogic.all, ctx.elsewhere > 0 { areaEmptyBlock(ctx) } else { emptyBlock }
+          }
+          if !ctx.hidden.isEmpty {
+            AreaHiddenLine(hidden: ctx.hidden, onShowAll: { chooseArea(TodayAreaLogic.all) }).padding(.top, 22)
+          }
         }
         .animation(Theme.spring, value: tl)
       }
@@ -138,11 +199,29 @@ struct TodayView: View {
         UndoBanner(label: label).transition(.opacity)
       }
     }
+    .frame(maxWidth: .infinity, alignment: .leading)
+    .background(GeometryReader { Color.clear.preference(key: PaneWidthKey.self, value: $0.size.width) })
+    .onPreferenceChange(PaneWidthKey.self) { if $0 > 0 { paneWidth = $0 } }
+    .onAppear {
+      areaKeys.segments = ctx.segments; areaKeys.selected = ctx.selected; areaKeys.onSelect = chooseArea
+      if !snapshot { areaKeys.install() }
+      followFocus()
+    }
+    .onChange(of: ctx.segments) { _, new in areaKeys.segments = new }
+    .onChange(of: ctx.selected) { _, new in areaKeys.selected = new }
+    .onChange(of: state.focus?.id) { _, _ in followFocus() }
+    .onDisappear { areaKeys.remove() }
+  }
+
+  private func areaEmptyBlock(_ ctx: TodayAreaLogic.Context) -> some View {
+    let def = state.settings.taskCategories.first { $0.id == ctx.selected }
+    return AreaEmptyBlock(name: areaName(ctx) ?? "", symbol: def?.symbol ?? "tray", elsewhere: ctx.elsewhere,
+                          onCreate: { newTask(inArea: ctx.selected) }, onShowAll: { chooseArea(TodayAreaLogic.all) })
   }
 
   // MARK: Hinweise (selten, nur wenn etwas anliegt)
 
-  @ViewBuilder private var notices: some View {
+  @ViewBuilder private func notices(_ ctx: TodayAreaLogic.Context) -> some View {
     let items = VStack(alignment: .leading, spacing: 12) {
       if LicenseRules.showsHint(licenseState, dismissedOn: licenseHintDay, today: today) {
         HStack(spacing: 8) {
@@ -162,9 +241,14 @@ struct TodayView: View {
       if !overview.missed.isEmpty { missedCard.transition(Theme.rowTransition) }
       let chatInbox = ViewSupportLogic.hiddenMessagesInbox(settings: state.settings, inbox: state.inbox)
       if !chatInbox.isEmpty { inboxSection(chatInbox) }
-      if !overview.conflicts.isEmpty {
+      // Mit Bereichen: je Konflikt eine Zeile, die der Filter nie verdeckt (3 Fälle); Konflikte anderer Tage bleiben im Banner.
+      let bannerConflicts = ctx.barVisible ? overview.conflicts.filter { LocalTime.datePart($0.with.start) != today } : overview.conflicts
+      ForEach(ctx.lines) { line in
+        AreaConflictLineView(line: line, defs: state.settings.taskCategories, onOpen: { model.onOpenTab?(.calendar) })
+      }
+      if !bannerConflicts.isEmpty {
         Banner(symbol: "exclamationmark.triangle.fill",
-               text: "Überschneidet sich mit " + overview.conflicts.map { CalendarLogic.describe($0.with, today: today) }
+               text: "Überschneidet sich mit " + bannerConflicts.map { CalendarLogic.describe($0.with, today: today) }
                  .joined(separator: ", "),
                tint: Theme.red)
       }
@@ -182,7 +266,7 @@ struct TodayView: View {
   }
 
   private var hasNotices: Bool {
-    LicenseRules.showsHint(licenseState, dismissedOn: licenseHintDay, today: today) || customTimerOpen
+    !areaContext.lines.isEmpty || LicenseRules.showsHint(licenseState, dismissedOn: licenseHintDay, today: today) || customTimerOpen
       || !state.timers.isEmpty || !state.pendingConfirmations.isEmpty || !state.weeklyGoals.isEmpty
       || !state.birthdaysToday.isEmpty || !overview.missed.isEmpty || !overview.conflicts.isEmpty
       || !DayProposal.fixes(plan: state.plan, events: overview.eventsToday, settings: state.settings, now: now).isEmpty
@@ -271,8 +355,7 @@ struct TodayView: View {
           Button("Meeting mitschreiben") { startMeeting(nil, listen: true) }
         case .newTask:
           Button("Aufgabe anlegen …") {
-            TasksView.focusInputOnAppear = true
-            model.onOpenTab?(.tasks)
+            newTask(inArea: areaContext.selected)
           }
         case .weeklyReview:
           Button("Wochenrückblick") { Task { await model.services.openWeeklyReview() } }
@@ -459,6 +542,11 @@ struct TodayView: View {
     case .job: "clock.arrow.circlepath"
     }
   }
+}
+
+private struct PaneWidthKey: PreferenceKey {
+  static var defaultValue: CGFloat = 0
+  static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = nextValue() }
 }
 
 /// Fälligkeits-Chip in Farbe der Dringlichkeit.

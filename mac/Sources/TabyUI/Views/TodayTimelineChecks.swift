@@ -44,7 +44,7 @@ enum TodayTimelineChecks {
     TodayTimeline.build(overview: o, settings: settings, now: now, briefingDoneOn: done)
   }
 
-  @MainActor static var cases: [CheckCase] { baseCases + nextUpCases }
+  @MainActor static var cases: [CheckCase] { baseCases + nextUpCases + TodayAreaChecks.cases }
 
   @MainActor private static var baseCases: [CheckCase] {
     [
@@ -226,7 +226,7 @@ enum TodayTimelineChecks {
   }
 
   @MainActor static var snapshots: [SnapshotSpec] {
-    proposalSnapshots(.pfirsich) + proposalSnapshots(.ruhig) + [
+    TodayAreaChecks.snapshots + proposalSnapshots(.pfirsich) + proposalSnapshots(.ruhig) + [
       page("view-today-3c-fullday", height: 1000) { $0.current.overview = fullDay },
       page("view-today-3c-open", height: 1100, overdueOpen: true, pastOpen: true) { $0.current.overview = fullDay },
       page("view-today-3c-focus", height: 1000) {

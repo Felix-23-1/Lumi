@@ -12,6 +12,30 @@ enum ListDetailChecks {
         // Filter blendet die gewählte Zeile aus: breit rückt die erste nach.
         try expectEqual(ListDetailLayout.effective(selected: "z", ids: ["a", "b"], narrow: false), "a")
       },
+      CheckCase("Notiz-Editor live: sehr langer Text schiebt die Aktionsleiste nicht aus der Insel") {
+        let fake = FakeServices()
+        fake.current.notes[0].content = (1...200).map { "Zeile \($0): ein längerer Satz, damit die Notiz die Höhe der Insel sprengt." }.joined(separator: "\n")
+        for width in [CGFloat(470), 680] {
+        let root = NotesView(notes: fake.current.notes, expanded: fake.current.notes[0].id, tasks: fake.current.tasks, startEditing: true)
+          .tabyPage().environmentObject(AppModel(services: fake)).tabyNow(MailChecks.now)
+          .environment(\.tabyPageWidth, width).tabyContentCap(420)
+        let host = NSHostingView(rootView: root)
+        let win = NSWindow(contentRect: NSRect(x: 0, y: 0, width: width, height: 420), styleMask: [.borderless], backing: .buffered, defer: false)
+        win.contentView = host
+        host.frame = NSRect(x: 0, y: 0, width: width, height: 420)
+        host.layoutSubtreeIfNeeded()
+        try await Task.sleep(nanoseconds: 300_000_000)
+        host.layoutSubtreeIfNeeded()
+        func find(_ v: NSView) -> NSScrollView? {
+          if let sv = v as? NSScrollView, sv.documentView is NoteMarkdownTextView { return sv }
+          for c in v.subviews { if let r = find(c) { return r } }
+          return nil
+        }
+        guard let sv = find(host) else { try expect(false, "kein Editor gefunden"); return }
+        let f = host.convert(sv.bounds, from: sv)
+        try expect(f.height < 420, "Editor wächst über die Insel hinaus: \(f.height)")
+        }
+      },
       CheckCase("Liste+Detail: 280 pt Liste, 32 Abstand; 470 ist schmal, 680 breit") {
         try expectEqual(ListDetailLayout.listWidth, 280)
         try expectEqual(ListDetailLayout.gap, 32)
@@ -43,6 +67,17 @@ enum ListDetailChecks {
         let id = fake.current.notes.first?.id
         return wide(NotesView(notes: fake.current.notes, expanded: id, tasks: fake.current.tasks, startEditing: true),
                     AppModel(services: fake))
+      },
+      SnapshotSpec("view-notes-wide-editing-long", size: size) {
+        let fake = FakeServices()
+        let long = (1...60).map { "Zeile \($0): ein längerer Satz, damit die Notiz die Höhe der Insel sprengt." }.joined(separator: "\n")
+        fake.current.notes[0].content = long
+        return wide(NotesView(notes: fake.current.notes, expanded: fake.current.notes[0].id, tasks: fake.current.tasks, startEditing: true),
+                    AppModel(services: fake))
+      },
+      SnapshotSpec("view-notes-wide-composing", size: size) {
+        let fake = FakeServices()
+        return wide(NotesView(notes: fake.current.notes, composing: true, tasks: fake.current.tasks), AppModel(services: fake))
       },
       SnapshotSpec("view-messages-wide", size: size) {
         let fake = FakeServices(sample: false)

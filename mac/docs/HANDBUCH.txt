@@ -133,7 +133,7 @@ Notizen
 -------
 
 Schreiben
-Notizen sind Markdown-Text mit Format-Leiste. Mit ⌘⇧C fügst du eine Checkbox ein, mit ⌘S sicherst du. Checkboxen lassen sich auch in der Lese-Ansicht abhaken.
+Notizen sind Markdown-Text mit Format-Leiste. Mit ⌘⇧C fügst du eine Checkbox ein, mit ⌘S oder ⌘↩ sicherst du. Beim Anlegen (Textfeld über „Text hinzufügen“) steht der Knopf „Sichern“ direkt unter dem Feld, in Obsidian „Ablegen“ (⌘↩); beim Bearbeiten bleiben „Abbrechen“ und „Sichern“ am unteren Rand stehen, auch bei sehr langem Text, und nur der Text scrollt. Checkboxen lassen sich auch in der Lese-Ansicht abhaken.
 
 Aufgabe zuordnen und Tags
 Eine Notiz kann zu einer Aufgabe gehören; die Aufgabe zeigt dann ihre Notizen. Kennzeichen (#Tag) verbinden Notizen und Aufgaben.

@@ -144,6 +144,15 @@ struct NotesObsidianView: View {
         TextArea(placeholder: "Inhalt (optional)", text: $newContent, minHeight: 64)
           .frame(maxHeight: 90)
           .transition(.move(edge: .top).combined(with: .opacity))
+        if composing {
+          HStack {
+            Spacer(minLength: 0)
+            Button("Ablegen", action: add).buttonStyle(DetailButtonStyle(kind: .primary))
+              .keyboardShortcut(.return, modifiers: .command)
+              .disabled(newTitle.trimmingCharacters(in: .whitespaces).isEmpty)
+              .help("Notiz in Obsidian ablegen (⌘⏎)")
+          }
+        }
       }
     }
   }

@@ -578,6 +578,19 @@ public final class SettingsRepository: @unchecked Sendable {
     if let v = s["lightDark"]?.stringValue { out.lightDark = v }
     if let v = s["lightLight"]?.stringValue { out.lightLight = v }
     if let v = s["lightRest"]?.boolValue { out.lightRest = v }
+    if let v = s["showAreasInToday"]?.boolValue { out.showAreasInToday = v }
+    if let v = s["todayAreaFollowsFocus"]?.boolValue { out.todayAreaFollowsFocus = v }
+    if let v = s["todayAreaMode"]?.stringValue { out.todayAreaMode = TodayAreaMode(rawValue: v) ?? .byWorkHours }
+    // Zuordnungen als JSON-Objekt; ungültige Einträge fallen beim Laden weg.
+    for (key, empty, limit, set) in [
+      ("calendarCategories", false, EventCategoryLogic.maxCalendarEntries, \TabySettings.calendarCategories),
+      ("eventCategoryOverrides", true, EventCategoryLogic.maxOverrideEntries, \TabySettings.eventCategoryOverrides),
+    ] as [(String, Bool, Int, WritableKeyPath<TabySettings, [String: String]>)] {
+      if case .object(let o)? = s[key] {
+        let raw = o.compactMapValues(\.stringValue)
+        if let clean = EventCategoryLogic.cleaned(raw, allowEmptyValue: empty, limit: limit) { out[keyPath: set] = clean }
+      }
+    }
     for (k, set) in [("lightSize", \TabySettings.lightSize), ("lightBrightness", \TabySettings.lightBrightness), ("lightAlertBrightness", \TabySettings.lightAlertBrightness)] {
       if let v = s[k]?.numberValue { out[keyPath: set] = min(5, max(1, Int(v))) }
     }
@@ -743,6 +756,18 @@ public final class SettingsRepository: @unchecked Sendable {
     if let v = patch.lightDark { pairs.append(("lightDark", .string(v))) }
     if let v = patch.lightLight { pairs.append(("lightLight", .string(v))) }
     if let v = patch.lightRest { pairs.append(("lightRest", .bool(v))) }
+    if let v = patch.showAreasInToday { pairs.append(("showAreasInToday", .bool(v))) }
+    if let v = patch.todayAreaFollowsFocus { pairs.append(("todayAreaFollowsFocus", .bool(v))) }
+    if let v = patch.todayAreaMode { pairs.append(("todayAreaMode", .string(v.rawValue))) }
+    // Zu viele Einträge: der bisherige Wert bleibt erhalten.
+    if let v = patch.calendarCategories,
+       let clean = EventCategoryLogic.cleaned(v, allowEmptyValue: false, limit: EventCategoryLogic.maxCalendarEntries) {
+      pairs.append(("calendarCategories", .object(clean.mapValues { .string($0) })))
+    }
+    if let v = patch.eventCategoryOverrides,
+       let clean = EventCategoryLogic.cleaned(v, allowEmptyValue: true, limit: EventCategoryLogic.maxOverrideEntries) {
+      pairs.append(("eventCategoryOverrides", .object(clean.mapValues { .string($0) })))
+    }
     if let v = patch.lightSize { pairs.append(("lightSize", .number(Double(min(5, max(1, v)))))) }
     if let v = patch.lightBrightness { pairs.append(("lightBrightness", .number(Double(min(5, max(1, v)))))) }
     if let v = patch.lightAlertBrightness { pairs.append(("lightAlertBrightness", .number(Double(min(5, max(1, v)))))) }
@@ -873,7 +898,8 @@ public enum TaskCategoryRules {
       }
       guard symbol.count <= 64 else { throw Problem(reason: "Das Symbol ist länger als 64 Zeichen.") }
       guard seen.insert(def.id).inserted else { throw Problem(reason: "Die Kennung „\(def.id)“ gibt es doppelt.") }
-      cleaned.append(TaskCategoryDef(id: def.id, name: name, symbol: symbol.isEmpty ? "tag.fill" : symbol))
+      cleaned.append(TaskCategoryDef(id: def.id, name: name, symbol: symbol.isEmpty ? "tag.fill" : symbol,
+                                     colorSlot: min(5, max(0, def.colorSlot))))
     }
     var result = TaskCategoryDef.builtIn.map { builtIn in cleaned.first { $0.id == builtIn.id } ?? builtIn }
     result += cleaned.filter { c in !TaskCategoryDef.builtIn.contains { $0.id == c.id } }

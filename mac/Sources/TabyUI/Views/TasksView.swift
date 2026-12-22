@@ -317,6 +317,8 @@ struct TasksView: View {
 
   /// Von „Heute“ gesetzt, bevor der Reiter öffnet: das Eingabefeld für neue Aufgaben bekommt den Fokus.
   @MainActor static var focusInputOnAppear = false
+  /// Von „Heute“ (Plan Y): neue Aufgaben erben den gewählten Bereich; wird beim Öffnen einmal angewendet.
+  @MainActor static var presetCategory: String?
   @State private var focusTick = 0
   /// Tastatur: die mit Pfeiltasten gewählte offene Aufgabe (Enter hakt sie ab).
   @State private var keySelection: String?
@@ -1075,6 +1077,7 @@ struct TasksView: View {
     }
     .onSubmit { add() }
     .onAppear {
+      if let c = Self.presetCategory { Self.presetCategory = nil; newCategory = c }
       guard Self.focusInputOnAppear else { return }
       Self.focusInputOnAppear = false
       focusTick += 1

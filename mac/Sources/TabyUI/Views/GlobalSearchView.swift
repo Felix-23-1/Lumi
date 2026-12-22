@@ -20,7 +20,7 @@ struct GlobalSearchView: View {
 
   var body: some View {
     SearchPanel(query: $query, hits: hits, files: files, chats: chats, appleOn: appleOn, fileNotes: fileNotes,
-                onSummarize: summarize, onOpen: openHit, onClose: onClose, onAction: perform)
+                onSummarize: summarize, onOpen: openHit, onClose: onClose, onAction: perform, areas: (model.state?.settings.taskCategories ?? []))
       .task(id: query) { await runSearch() }
   }
 
@@ -30,6 +30,9 @@ struct GlobalSearchView: View {
     switch action {
     case .page(let tab): model.onOpenTab?(tab)
     case .newTask: model.onOpenTab?(.tasks)
+    case .area(let id):
+      TodayAreaStore.choose(id, now: NowResolver.now(nil))
+      model.onOpenTab?(.today)
     case .focus:
       Task {
         _ = await model.services.startFocus(taskId: nil, minutes: 25)
@@ -105,7 +108,7 @@ enum PaletteLogic {
   }
 
   enum Action {
-    case page(TabyTab), newTask, focus, ask(String), hit(SearchHit), file(FileHit), chat(ChatThreadHit)
+    case page(TabyTab), newTask, focus, area(String), ask(String), hit(SearchHit), file(FileHit), chat(ChatThreadHit)
   }
 
   struct Item: Identifiable {
@@ -169,14 +172,18 @@ enum PaletteLogic {
   }
 
   /// Leere Eingabe: Vorschläge und Seiten. Mit Text: gewertete Treffer (höchstens 8) in Gruppen, zuletzt "Lumi fragen".
-  static func items(query: String, hits: [SearchHit], files: [FileHit], chats: [ChatThreadHit] = []) -> [Item] {
+  static func items(query: String, hits: [SearchHit], files: [FileHit], chats: [ChatThreadHit] = [],
+                    areas: [TaskCategoryDef] = []) -> [Item] {
     let q = query.trimmingCharacters(in: .whitespaces)
     if q.isEmpty {
       return commands.map { var i = $0; i = Item(id: i.id, group: "Vorschläge", symbol: i.symbol, title: i.title, meta: nil, action: i.action); return i }
         + pages.filter { [.tasks, .calendar, .notes, .mail].contains(tab($0)) }
     }
     var all: [Item] = []
-    for c in commands + pages {
+    let areaItems = areas.isEmpty ? [] : ([(TodayAreaLogic.all, "Alle")] + areas.map { ($0.id, $0.name) }).map {
+      Item(id: "area-\($0.0)", group: "Befehle", symbol: "circle.grid.2x2", title: "Bereich: \($0.1)", meta: "Heute", action: .area($0.0))
+    }
+    for c in commands + areaItems + pages {
       if var s = score(title: c.title, query: q) { s += 1; var i = c; i.score = s; all.append(i) }
     }
     for h in hits {
@@ -227,6 +234,8 @@ struct SearchPanel: View {
   let onClose: () -> Void
   /// Befehle, Seiten und "Lumi fragen".
   var onAction: (PaletteLogic.Action) -> Void = { _ in }
+  /// Bereiche für „Bereich: Arbeit“ (Heute umschalten).
+  var areas: [TaskCategoryDef] = []
 
   @State private var selected = 0
   @State private var shown = false
@@ -236,7 +245,7 @@ struct SearchPanel: View {
 
   private static let rowH: CGFloat = 36, headH: CGFloat = 28
 
-  private var items: [PaletteLogic.Item] { PaletteLogic.items(query: query, hits: hits, files: files, chats: chats) }
+  private var items: [PaletteLogic.Item] { PaletteLogic.items(query: query, hits: hits, files: files, chats: chats, areas: areas) }
   private var typed: Bool { !query.trimmingCharacters(in: .whitespaces).isEmpty }
   private var noHits: Bool { typed && items.count == 1 }
 

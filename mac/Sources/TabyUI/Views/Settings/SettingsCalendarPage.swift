@@ -27,6 +27,8 @@ extension SettingsView {
           AppleCalendarPicker(source: s, onChange: { upsert(CalendarSourceDraft(id: s.id, kind: s.kind, config: $0)) })
         }
       }
+      CalendarAreaCard(mapping: $form.calendarCategories, sources: sources, categories: form.taskCategories)
+        .padding(.vertical, 4)
       FieldRow(label: "Hinzufügen") {
         WrapLayout(spacing: 4) {
           ForEach(CalendarSourceKind.allCases, id: \.self) { k in

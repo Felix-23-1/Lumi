@@ -313,6 +313,7 @@ struct SettingsView: View {
       case .agents: agentsSection
       case .tasks:
         TaskCategoriesCard(categories: $form.taskCategories)
+        TodayAreasCard(show: $form.showAreasInToday, mode: $form.todayAreaMode, follows: $form.todayAreaFollowsFocus)
       case .rhythm:
         planningSection
         reminderLeadSection

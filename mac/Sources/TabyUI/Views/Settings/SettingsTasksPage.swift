@@ -11,6 +11,13 @@ struct TaskCategoriesCard: View {
   @State private var renaming: String?
   @State private var renameDraft = ""
   @State private var error: String?
+  /// Bereich, dessen Farbwahl offen ist.
+  @State private var paletteFor: String?
+
+  init(categories: Binding<[TaskCategoryDef]>, paletteOpen: String? = nil) {
+    _categories = categories
+    _paletteFor = State(initialValue: paletteOpen)
+  }
 
   @EnvironmentObject private var model: AppModel
 
@@ -29,7 +36,8 @@ struct TaskCategoriesCard: View {
       SectionHeader(symbol: "tag", title: "Kategorien",
                     info: "Arbeit und Privat bleiben immer vorn und lassen sich nur umbenennen. Eigene Kategorien kannst du "
         + "sortieren, umbenennen und löschen. Aufgaben und Ordner behalten ihre Kategorie, auch wenn sie gelöscht wird; "
-        + "dann zählen sie als ohne Kategorie. Höchstens \(TaskCategoryRules.maxCount) Kategorien.")
+        + "dann zählen sie als ohne Kategorie. Höchstens \(TaskCategoryRules.maxCount) Kategorien. Jede Kategorie ist auch ein Bereich "
+        + "im Umschalter von Heute: Tippe auf den Punkt, um die Farbe zu wählen; ⌥1 bis ⌥9 wählt den Bereich direkt.")
       VStack(alignment: .leading, spacing: 4) {
         ForEach(Array(categories.enumerated()), id: \.element.id) { i, def in
           row(i, def)
@@ -54,9 +62,48 @@ struct TaskCategoriesCard: View {
     .tabyCard()
   }
 
+  /// Farbwahl: sechs feste Plätze; die Farbe steht in Heute immer mit dem Namen des Bereichs.
+  @ViewBuilder private func palette(_ def: TaskCategoryDef) -> some View {
+    HStack(spacing: 6) {
+      ForEach(Array(AreaPalette.slots.enumerated()), id: \.offset) { slot, info in
+        Button {
+          var list = categories
+          TaskCategoryLogic.setColor(def.id, slot: slot, in: &list)
+          categories = list
+          paletteFor = nil
+        } label: {
+          ZStack {
+            Circle().fill(Theme.area(slot)).frame(width: 14, height: 14)
+            if def.colorSlot == slot { Circle().strokeBorder(Theme.text, lineWidth: 1.5).frame(width: 20, height: 20) }
+          }
+          .frame(width: 24, height: 24).contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .help(info.name)
+        .accessibilityLabel("Farbe \(info.name)")
+        .accessibilityAddTraits(def.colorSlot == slot ? .isSelected : [])
+      }
+      Text(AreaPalette.slot(def.colorSlot).name).font(.system(size: 12)).foregroundStyle(Theme.tertiary).padding(.leading, 4)
+    }
+    .padding(.leading, 26)
+  }
+
   @ViewBuilder private func row(_ i: Int, _ def: TaskCategoryDef) -> some View {
     let custom = !builtInIds.contains(def.id)
+    VStack(alignment: .leading, spacing: 4) {
+      rowContent(i, def, custom: custom)
+      if paletteFor == def.id { palette(def) }
+    }
+  }
+
+  @ViewBuilder private func rowContent(_ i: Int, _ def: TaskCategoryDef, custom: Bool) -> some View {
     HStack(spacing: 8) {
+      Button { paletteFor = paletteFor == def.id ? nil : def.id } label: {
+        AreaDot(slot: def.colorSlot, size: 12).frame(width: 18, height: 22).contentShape(Rectangle())
+      }
+      .buttonStyle(.plain)
+      .help("Farbe: \(AreaPalette.slot(def.colorSlot).name)")
+      .accessibilityLabel("Farbe von \(def.name): \(AreaPalette.slot(def.colorSlot).name)")
       Image(systemName: def.symbol).font(.system(size: 12)).foregroundStyle(Theme.secondary).frame(width: 18)
       if renaming == def.id {
         RuhigField(placeholder: "Name", text: $renameDraft, icon: "pencil", showsReturn: false, onSubmit: { rename(def) }) { EmptyView() }
@@ -69,6 +116,8 @@ struct TaskCategoriesCard: View {
           HStack(spacing: 6) {
             Text(def.name).font(.system(size: 12)).foregroundStyle(Theme.text).lineLimit(1)
             Text(def.id).font(.system(size: 10, design: .monospaced)).foregroundStyle(Theme.tertiary).lineLimit(1)
+            if i < 9 { Text("⌥\(i + 1)").font(.system(size: 10, weight: .semibold)).foregroundStyle(Theme.tertiary)
+              .help("Kürzel in Heute: Bereich direkt wählen") }
           }
           // Welche Notion-Zugänge zu dieser Kategorie gehören (nur Anzeige); die Einrichtung liegt unter Verbindungen.
           HStack(spacing: 6) {

@@ -13,7 +13,7 @@ extension HandbookContent {
       HandbookSection(heading: "Fokus", body: "Mit „Ich arbeite daran“ oder im Chat („Starte Fokus“) beginnt eine Fokuszeit. Ist sie um, fragt Lumi, ob die Aufgabe fertig ist oder du noch Zeit brauchst."),
     ]),
     HandbookChapter(id: "notizen", title: "Notizen", symbol: "note.text", sections: [
-      HandbookSection(heading: "Schreiben", body: "Notizen sind Markdown-Text mit Format-Leiste. Mit ⌘⇧C fügst du eine Checkbox ein, mit ⌘S sicherst du. Checkboxen lassen sich auch in der Lese-Ansicht abhaken."),
+      HandbookSection(heading: "Schreiben", body: "Notizen sind Markdown-Text mit Format-Leiste. Mit ⌘⇧C fügst du eine Checkbox ein, mit ⌘S oder ⌘↩ sicherst du. Beim Anlegen (Textfeld über „Text hinzufügen“) steht der Knopf „Sichern“ direkt unter dem Feld, in Obsidian „Ablegen“ (⌘↩); beim Bearbeiten bleiben „Abbrechen“ und „Sichern“ am unteren Rand stehen, auch bei sehr langem Text, und nur der Text scrollt. Checkboxen lassen sich auch in der Lese-Ansicht abhaken."),
       HandbookSection(heading: "Aufgabe zuordnen und Tags", body: "Eine Notiz kann zu einer Aufgabe gehören; die Aufgabe zeigt dann ihre Notizen. Kennzeichen (#Tag) verbinden Notizen und Aufgaben."),
       HandbookSection(heading: "Dokumente anhängen", body: "Im Bearbeiten-Modus hängt die Büroklammer eine oder mehrere Dateien an. Sie erscheinen als Zeile „📎 Name“, ein Klick öffnet die Datei. Lumi speichert nur einen Verweis, keine Kopie: Verschiebst oder löschst du die Datei, lässt sie sich nicht mehr öffnen."),
       HandbookSection(heading: "Obsidian", body: "Ist ein Obsidian-Ordner verbunden, legt „In Obsidian ablegen“ die Notiz dort ab, und Lumi kann Notizen daraus lesen und durchsuchen."),

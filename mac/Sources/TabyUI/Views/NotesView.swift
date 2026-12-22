@@ -235,6 +235,16 @@ struct NotesView: View {
         TextArea(placeholder: "Inhalt (optional)", text: $content, minHeight: 64)
           .frame(maxHeight: detached ? 200 : 90)
           .transition(.move(edge: .top).combined(with: .opacity))
+        // Sichtbarer Speichern-Knopf direkt unter dem Textfeld (⌘⏎), egal wie lang der Text ist.
+        if composing {
+          HStack {
+            Spacer(minLength: 0)
+            Button("Sichern", action: add).buttonStyle(DetailButtonStyle(kind: .primary))
+              .keyboardShortcut(.return, modifiers: .command)
+              .disabled(title.trimmingCharacters(in: .whitespaces).isEmpty)
+              .help("Notiz sichern (⌘⏎)")
+          }
+        }
       }
     }
   }
@@ -369,6 +379,11 @@ struct NoteDetail: View {
           .buttonStyle(DetailButtonStyle(kind: .primary))
           .keyboardShortcut("s", modifiers: .command)
           .disabled(!dirty)
+          .background {
+            // ⌘⏎ sichert ebenfalls, auch mitten im Text.
+            Button("", action: save).keyboardShortcut(.return, modifiers: .command)
+              .disabled(!dirty).opacity(0).allowsHitTesting(false).accessibilityHidden(true)
+          }
       } else {
         Button("Bearbeiten") { editing = true }.buttonStyle(DetailButtonStyle(kind: .secondary))
         moreMenu

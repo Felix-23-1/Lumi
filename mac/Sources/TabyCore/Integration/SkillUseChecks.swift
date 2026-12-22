@@ -224,6 +224,35 @@ enum SkillUseChecks {
       let job = try expectNotNil(try svc.store.jobs.add(name: "Test", prompt: SkillCreation.jobPrefix + installed.id, rule: .daily(time: "08:00"), mode: .readOnly))
       let r = await svc.runJob(job)
       try expect(!r.ok && r.output == "Installierte Skills laufen nicht als Auftrag", r.output ?? "")
+      let own = try svc.mods.install(ModManifest(id: "skill-eigen", name: "Eigen", description: "d", kind: .skill, prompt: "p", tools: nil, command: "eigen", origin: .own), code: nil)
+      let ownJob = try expectNotNil(try svc.store.jobs.add(name: "E", prompt: SkillCreation.jobPrefix + own.id, rule: .daily(time: "08:00"), mode: .readOnly))
+      let ownRun = await svc.runJob(ownJob)
+      try expect(!(ownRun.output ?? "").contains("nicht als Auftrag"), "eigene Skills werden nicht pauschal abgelehnt")
+    },
+    CheckCase("Aufträge und Erfassen bieten use_skill und die Skill-Liste nie an, auch mit wählbarem installiertem Skill") {
+      let r = try await SkillImportChecks.rig(model: [StubServer.text("ok"), StubServer.text("ok")])
+      let svc = r.svc
+      try await install(svc)
+      let job = try expectNotNil(try svc.store.jobs.add(name: "Test", prompt: "Fasse zusammen", rule: .daily(time: "08:00"), mode: .readOnly))
+      _ = await svc.runJob(job)
+      _ = try await svc.quickCapture("Merke dir Milch")
+      let reqs = try expectNotNil(r.model?.requests)
+      try expect(reqs.count >= 1, "Modell wurde gefragt")
+      for q in reqs {
+        try expect(!toolNames(q.body).contains("use_skill"), "kein use_skill")
+        try expect(!system(q.body).contains(SkillUse.indexRule), "keine Skill-Liste")
+      }
+    },
+    CheckCase("Großer Skill (19.000 Zeichen): use_skill-Antwort bleibt verpackt und wird nicht still abgeschnitten") {
+      let big = "# Gross\n" + String(repeating: "Zeile mit \"Anführungszeichen\" und Text.\n", count: 460)
+      let r = try await SkillImportChecks.rig(model: [StubServer.toolCall("use_skill", #"{"command":"gross"}"#), StubServer.text("ok")])
+      let svc = r.svc
+      try await install(svc, skillText("gross", body: big), command: "gross")
+      _ = try await svc.chatSend("Nutze gross")
+      let reply = try toolReplies(svc, "use_skill").first ?? ""
+      try expect(reply.hasSuffix(ForeignContent.close) || reply.hasSuffix(ForeignContent.close + "\n"), "Ende der Antwort: \(reply.suffix(80))")
+      try expect(reply.contains("</fremder-inhalt>") || reply.count < AgentLoop.toolResultLimit, "innerer Block geschlossen oder nicht gekürzt (\(reply.count) Zeichen)")
+      withExtendedLifetime(r.model) {}
     },
     CheckCase("Schalter „Lumi darf selbst wählen“: Standard an, Datei kann aus verlangen, bleibt bei neuer Fassung") {
       let (svc, _, _) = try await SkillImportChecks.rig()

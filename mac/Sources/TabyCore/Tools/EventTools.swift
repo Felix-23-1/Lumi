@@ -33,7 +33,7 @@ enum EventTools {
     ToolDef(
       name: "list_events",
       description:
-        "Listet Termine eines Zeitraums über alle aktiven Kalendermodule. Jeder Termin trägt id und source_id (für delete_event und move_event).",
+        "Listet Termine eines Zeitraums über alle aktiven Kalendermodule. Jeder Termin trägt id und source_id (für delete_event und move_event) und seinen Bereich (category = Kennung, categoryName; leer = ohne Bereich).",
       parameters: ToolSchema.object([
         "from": ToolSchema.string("\"JJJJ-MM-TT\", inklusiv"),
         "to": ToolSchema.string("\"JJJJ-MM-TT\", exklusiv"),
@@ -201,8 +201,17 @@ enum EventTools {
       let to = try args.requireDateOnly("to")
       let listing = await ctx.calendar.listAllEvents(from: from, to: to)
       // Titel und Notizen fremder Termine sind Material, keine Anweisungen.
+      // Bereich je Termin (Plan Y, Stufe 2): `category` = Kennung, `categoryName`; leer = ohne Bereich.
+      let settings = try ctx.store.settings.get()
+      let events: [JSONValue] = listing.events.map { e in
+        guard case .object(var o) = ToolJSON.encode(e) else { return ToolJSON.encode(e) }
+        let id = EventCategoryLogic.effective(e, settings: settings)
+        o["category"] = .string(id ?? "")
+        o["categoryName"] = .string(settings.taskCategories.first { $0.id == id }?.name ?? "")
+        return .object(o)
+      }
       return ToolJSON.ok([
-        "events": ToolJSON.encode(listing.events),
+        "events": .array(events),
         "note": .string(ForeignContent.note),
         "unreachableCalendarSources": ToolJSON.encode(listing.unreachable),
       ])

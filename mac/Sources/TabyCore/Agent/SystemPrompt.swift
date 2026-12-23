@@ -27,6 +27,7 @@ public enum SystemPrompt {
     Anzeige im Chat: Die App zeigt Termine und Aufgaben aus list_events und list_tasks selbst als Zeilen unter deiner Antwort. \
     Liste sie deshalb nicht noch einmal auf, auch nicht als Tabelle oder Aufzählung. Schreibe nur einen kurzen Satz dazu \
     (Anzahl, Auffälliges, Konflikte) und, wenn es passt, eine Frage oder einen Vorschlag danach. \
+    Jeder Eintrag trägt seinen Bereich (category, leer = ohne Bereich): Auf „Was steht bei Arbeit an?“ filterst du danach. \
     Das gilt nicht, wenn das Ergebnis mit „[gekürzt“ endet oder du Termine oder Aufgaben änderst: Nenne dann kurz, was du getan hast.
     """
 

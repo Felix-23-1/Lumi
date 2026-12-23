@@ -647,6 +647,40 @@ enum ToolChecks {
       try same(titles(r["events"]), ["Notion früh", "Im Bereich"])
       try expectCode(await run("list_events", ["from": "2024-03-05"], ctx), "INVALID_ARGS")
     },
+    CheckCase("list_events/list_tasks: Bereich je Eintrag (Kalender, Serie, Ordner), leer = ohne") {
+      let other = BoundaryCalendarProvider(id: "notion:abc", events: [
+        CalendarEvent(id: "n1", sourceId: "notion:abc", title: "Im Notion", start: "2024-03-05T08:00"),
+        CalendarEvent(id: "S1|2024-03-05", sourceId: "notion:abc", title: "Serie", start: "2024-03-05T09:00"),
+      ])
+      let ctx = try makeCtx(extra: [other])
+      let defs = TaskCategoryDef.builtIn + [TaskCategoryDef(id: "homelab", name: "Homelab", symbol: "tag.fill", colorSlot: 2)]
+      _ = try ctx.store.settings.update(SettingsPatch(calendarCategories: ["notion:abc": "arbeit"], eventCategoryOverrides: ["S1": "homelab"], taskCategories: defs))
+      _ = await run("add_event", ["title": "Zuhause", "start": "2024-03-05T10:00"], ctx)
+      let ev = await run("list_events", ["from": "2024-03-05", "to": "2024-03-06"], ctx)["events"]?.arrayValue ?? []
+      func cat(_ title: String) -> (String?, String?) {
+        let e = ev.first { $0["title"]?.stringValue == title }
+        return (e?["category"]?.stringValue, e?["categoryName"]?.stringValue)
+      }
+      try expectEqual(cat("Im Notion").0, "arbeit", "Zuordnung der Quelle")
+      try expectEqual(cat("Im Notion").1, "Arbeit")
+      try expectEqual(cat("Serie").0, "homelab", "Ausnahme der Serie schlägt die Quelle")
+      try expectEqual(cat("Zuhause").0, "", "ohne Zuordnung = leer")
+      try expectEqual(cat("Zuhause").1, "")
+      try expect(ev.first?["id"] != nil && ev.first?["sourceId"] != nil, "Alt-Felder id und source_id bleiben")
+      // Aufgaben: eigene Kategorie, Kategorie des Ordners, ohne; Filter unverändert.
+      let folder = try ctx.store.taskFolders.add(name: "Server", categoryId: "homelab")
+      _ = try ctx.store.tasks.add(title: "Büro", category: TaskCategory(rawValue: "arbeit"))
+      _ = try ctx.store.tasks.add(title: "Im Ordner", folderId: folder.id)
+      _ = try ctx.store.tasks.add(title: "Frei")
+      let tasks = await run("list_tasks", [:], ctx)["tasks"]?.arrayValue ?? []
+      func tcat(_ title: String) -> String? { tasks.first { $0["title"]?.stringValue == title }?["category"]?.stringValue }
+      try expectEqual(tcat("Büro"), "arbeit")
+      try expectEqual(tcat("Im Ordner"), "homelab", "wirksame Kategorie aus dem Ordner")
+      try expectEqual(tcat("Frei"), "", "ohne Bereich = leer")
+      try expectEqual(tasks.first { $0["title"]?.stringValue == "Im Ordner" }?["categoryName"]?.stringValue, "Homelab")
+      let only = await run("list_tasks", ["category": "homelab"], ctx)["tasks"]?.arrayValue ?? []
+      try expectEqual(only.count, 1, "Filter wie bisher")
+    },
     CheckCase("ToolRegistry.addEvent: Vertragstyp für die Oberfläche") {
       let ctx = try makeCtx(actor: .user)
       guard case .ok(let e, _, _) = await ToolRegistry.addEvent(

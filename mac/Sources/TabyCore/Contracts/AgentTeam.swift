@@ -32,3 +32,29 @@ public struct TeamJob: Codable, Equatable, Identifiable, Sendable {
     self.answer = answer; self.question = question; self.updatedAt = updatedAt
   }
 }
+
+/// Eine Auswahl-Option einer Freigabe oder Rückfrage des Dashboards.
+public struct TeamApprovalOption: Codable, Equatable, Identifiable, Sendable {
+  public var id: String
+  public var label: String
+  public init(id: String, label: String) { self.id = id; self.label = label }
+}
+
+/// Offene Freigabe oder Rückfrage im Dashboard (Plan Z2, Stufe 2). Text und Agent sind Fremdtext.
+public struct TeamApproval: Codable, Equatable, Identifiable, Sendable {
+  public var id: String
+  /// Prüfsumme des Dashboards; Entscheidungen gelten nur für genau diese Fassung.
+  public var checksum: String
+  public var text: String
+  public var agent: String
+  /// Rückfrage der Agenten (Lumi kann sie nur ablehnen) statt einer Freigabe zum Versenden.
+  public var isQuestion: Bool
+  /// Enthält Inhalte Dritter: Lumi zeigt sie nur an, entschieden wird im Dashboard.
+  public var thirdParty: Bool
+  public var options: [TeamApprovalOption]
+  public init(id: String, checksum: String, text: String, agent: String = "", isQuestion: Bool = false, thirdParty: Bool = false,
+              options: [TeamApprovalOption] = []) {
+    self.id = id; self.checksum = checksum; self.text = text; self.agent = agent
+    self.isQuestion = isQuestion; self.thirdParty = thirdParty; self.options = options
+  }
+}

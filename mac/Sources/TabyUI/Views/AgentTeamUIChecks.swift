@@ -1,0 +1,153 @@
+// Prüfungen und Bilder für das Agententeam in der Oberfläche: Verbindungszeile, „/team“ im Menü, Aktion und Status an der Aufgabe, Karte.
+import Foundation
+import SwiftUI
+import TabyCore
+
+enum AgentTeamUIChecks {
+  private static let now = "2026-10-11T09:00"
+  private static let url = "http://100.64.0.5:8788/mcp"
+
+  private static func task() -> TabyTask {
+    TabyTask(id: "t1", title: "Rechnungen für Oktober prüfen", notes: "Nur die offenen. Summe am Ende nennen.", due: "2026-10-14", createdAt: "2026-10-01T08:00")
+  }
+
+  @MainActor private static func fake(url: String = url, jobs: [TeamJob] = []) -> FakeServices {
+    let f = FakeServices(sample: false)
+    f.current.tasks = [task(), TabyTask(id: "t2", title: "Zahnarzt anrufen", createdAt: "2026-10-11T08:00")]
+    f.current.settings.connections.agentTeamURL = url
+    f.current.teamJobs = jobs
+    return f
+  }
+
+  private static let answered = TeamJob(
+    id: "A-17", taskId: "t1", text: "Rechnungen für Oktober prüfen", agent: "Nora", status: .done,
+    answer: "Alle 12 offenen Rechnungen geprüft. Summe: 4.380 €. Zwei Rechnungen ohne Bestellnummer.", updatedAt: "2026-10-11T08:52")
+  private static let asking = TeamJob(
+    id: "A-18", taskId: "t1", text: "Rechnungen für Oktober prüfen", status: .waiting,
+    question: "Welche Kasse soll ich nehmen?\nOptionen: Hauptkasse / Reisekasse", updatedAt: "2026-10-11T08:52")
+
+  @MainActor private static func taskPage(_ name: String, jobs: [TeamJob], light: Bool = false) -> SnapshotSpec {
+    SnapshotSpec(name, size: CGSize(width: TabLayout.contentWidth, height: 760)) {
+      Theme.palette = light ? .pfirsich : .ruhig
+      let f = fake(jobs: jobs)
+      let model = AppModel(services: f, preloaded: f.current)
+      return AnyView(TasksView(tasks: f.current.tasks, notes: [], expandedId: "t1")
+        .environmentObject(model).tabyNow(now).environment(\.tabySnapshot, true)
+        .frame(maxHeight: .infinity, alignment: .top).background(Theme.palette.island))
+    }
+  }
+
+  @MainActor static var snapshots: [SnapshotSpec] {
+    [
+      taskPage("view-team-task-action", jobs: []),
+      taskPage("view-team-task-waiting", jobs: [asking]),
+      taskPage("view-team-task-answer-pfirsich", jobs: [answered], light: true),
+      taskPage("view-team-task-answer-ruhig", jobs: [answered]),
+      SnapshotSpec("view-team-task-sheet", size: CGSize(width: TabLayout.contentWidth, height: 300)) {
+        Theme.palette = .ruhig
+        let f = fake()
+        let model = AppModel(services: f, preloaded: f.current)
+        return AnyView(TaskTeamBlock(task: task(), draft: .constant(TaskTeamLogic.draft(for: task())))
+          .padding(20).environmentObject(model).environment(\.tabySnapshot, true)
+          .frame(maxHeight: .infinity, alignment: .top).background(Theme.palette.island))
+      },
+      SnapshotSpec("view-team-confirmation", size: CGSize(width: TabLayout.contentWidth, height: 300)) {
+        Theme.palette = .ruhig
+        let f = fake()
+        let model = AppModel(services: f, preloaded: f.current)
+        let p = PendingConfirmation(id: "c1", tool: "team_send",
+                                    summary: "Auftrag an das Agententeam (http://100.64.0.5:8788/mcp): „Rechnungen für Oktober prüfen\n\nNur die offenen. Summe am Ende nennen.“",
+                                    createdAt: now)
+        return AnyView(ConfirmationCards(pending: [p]).padding(20).environmentObject(model).environment(\.tabySnapshot, true)
+          .frame(maxHeight: .infinity, alignment: .top).background(Theme.palette.island))
+      },
+      SnapshotSpec("settings-connections-agentteam", size: CGSize(width: TabLayout.contentWidth, height: 2300)) {
+        Theme.palette = .ruhig
+        let f = fake()
+        let model = AppModel(services: f)
+        let s = f.current
+        var view = SettingsView(settings: s.settings, sources: s.calendarSources, jobs: s.jobs, page: .connections, privacyState: s,
+                                hubOpen: "agentteam", hubPreview: HermesPreview(testOutput: "Verbunden. Das Dashboard bietet 2 Werkzeuge an."))
+        view.pageHeight = 2280
+        return AnyView(view.tabyPage().frame(maxHeight: .infinity, alignment: .top)
+          .environmentObject(model).tabyNow(ViewChecks.now).environment(\.tabySnapshot, true))
+      },
+    ]
+  }
+
+  @MainActor static var cases: [CheckCase] {
+    [
+      CheckCase("Agententeam (Oberfläche): Zeile in den Verbindungen, an mit Adresse, aus ohne; Kennung eindeutig") {
+        var s = FakeServices(sample: false).current
+        func card() -> ConnectionCard? { ConnectionHubLogic.hub(s).flatMap(\.cards).first { $0.id == "agentteam" } }
+        try expectEqual(card()?.status, .off)
+        try expectEqual(card()?.title, "Agententeam")
+        s.settings.connections.agentTeamURL = url
+        try expectEqual(card()?.status, .connected)
+        try expect(ConnectionHubLogic.hub(s).first { $0.title == "Agenten und Entwickler" }?.cards.contains { $0.id == "agentteam" } == true, "in der Gruppe Agenten")
+        let ids = ConnectionHubLogic.hub(s).flatMap(\.cards).map(\.id)
+        try expectEqual(Set(ids).count, ids.count)
+      },
+
+      CheckCase("Agententeam (Oberfläche): „/team“ steht nur bei aktiver Verbindung im Menü und ist ein Befehl, kein Skill") {
+        let off = SlashMenuLogic.groups(query: "te", SlashMenuLogic.Context(hermesReady: true)).flatMap(\.entries)
+        try expect(!off.contains { $0.command == "/team" }, "ohne Verbindung nicht")
+        let on = SlashMenuLogic.groups(query: "te", SlashMenuLogic.Context(hermesReady: true, teamReady: true)).flatMap(\.entries)
+        let e = try expectNotNil(on.first { $0.command == "/team" }, "mit Verbindung")
+        try expect(e.kind == .command && !e.disabled, "Befehl, nicht ausgegraut")
+        try expect(SlashMenuLogic.groups(query: "", SlashMenuLogic.Context(hermesReady: true, teamReady: true)).flatMap(\.entries).contains { $0.command == "/team" })
+        try expect(SkillsLogic.reserved.contains("team"), "kein Skill darf /team heißen")
+      },
+
+      CheckCase("Agententeam (Oberfläche): Aktion nur bei aktiver Verbindung, Text vorbefüllt, Status und Antwort an der Aufgabe") {
+        let t = task()
+        try expectEqual(TaskTeamLogic.draft(for: t), "Rechnungen für Oktober prüfen\n\nNur die offenen. Summe am Ende nennen.")
+        var plain = t; plain.notes = nil
+        try expectEqual(TaskTeamLogic.draft(for: plain), "Rechnungen für Oktober prüfen")
+        var big = t; big.notes = String(repeating: "x", count: 9000)
+        try expectEqual(TaskTeamLogic.draft(for: big).count, 4000)
+        try expect(!TaskTeamLogic.isActive(FakeServices(sample: false).current), "aus ohne Adresse")
+        try expect(!TaskTeamLogic.isActive(nil))
+        try expect(TaskTeamLogic.isActive(fake().current), "an mit Adresse")
+        let st = fake(jobs: [answered]).current
+        try expectEqual(TaskTeamLogic.job(for: t, in: st)?.id, "A-17")
+        try expectEqual(TaskTeamLogic.job(for: TabyTask(id: "zz", title: "x", createdAt: "2026-10-01T08:00"), in: st)?.id, nil)
+        try expectEqual(TaskTeamLogic.status(answered).text, "Beim Agententeam: erledigt")
+        try expectEqual(TaskTeamLogic.status(asking).text, "Beim Agententeam: wartet")
+        try expectEqual(TaskTeamLogic.status(TeamJob(id: "r", text: "x", status: .rejected)).text, "Beim Agententeam: nicht erledigt")
+        try expectEqual(TaskTeamLogic.status(TeamJob(id: "s", text: "x")).text, "Beim Agententeam: gesendet")
+        try expect(TaskTeamLogic.isOpen(asking) && !TaskTeamLogic.isOpen(answered))
+        try expectEqual(TaskTeamLogic.foreignNote, "Text von außen")
+      },
+
+      CheckCase("Agententeam (Oberfläche): die Aufgabe zeigt Aktion, Status und Antwort; ohne Verbindung nichts") {
+        try await MainActor.run {
+        @MainActor func png(_ f: FakeServices) -> Data? {
+          let model = AppModel(services: f, preloaded: f.current)
+          let v = TasksView(tasks: f.current.tasks, notes: [], expandedId: "t1")
+            .frame(width: 560, height: 520, alignment: .top).background(Theme.palette.window)
+            .environmentObject(model).tabyNow(now).environment(\.tabySnapshot, true)
+          let r = ImageRenderer(content: v); r.scale = 1
+          return r.nsImage?.tiffRepresentation
+        }
+        let off = try expectNotNil(png(fake(url: "")), "Bild ohne Verbindung")
+        let action = try expectNotNil(png(fake()), "Bild mit Verbindung")
+        let answer = try expectNotNil(png(fake(jobs: [answered])), "Bild mit Antwort")
+        let again = try expectNotNil(png(fake()), "Bild stabil")
+        try expect(action == again, "gleiche Eingabe, gleiches Bild")
+        try expect(action != off, "die Aktion erscheint mit Verbindung")
+        try expect(answer != action, "Status und Antwort erscheinen")
+        // Ohne Verbindung bleibt ein alter Auftrag sichtbar (Status), neue Aufträge gibt es dann nicht.
+        try expect(png(fake(url: "", jobs: [answered])) != off, "alter Auftrag bleibt sichtbar")
+        }
+      },
+
+      CheckCase("Agententeam (Oberfläche): Bestätigungskarte nennt das Team und zeigt den vollen Text") {
+        let p = PendingConfirmation(id: "c", tool: "team_send", summary: "Auftrag an das Agententeam (x): „Hallo“", createdAt: now)
+        try expectEqual(ConfirmationCards.title(p), "Auftrag an das Agententeam senden?")
+        try expectEqual(ConfirmationCards.confirmLabel(p), "An das Team senden")
+        try expect(ConfirmationCards.teamNote.contains("fragt Lumi"))
+      },
+    ]
+  }
+}

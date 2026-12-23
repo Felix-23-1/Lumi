@@ -29,6 +29,9 @@ struct ConfirmationCards: View {
           if p.tool == "ask_hermes" {
             Text(Self.hermesNote).font(.system(size: 12)).foregroundStyle(Theme.tertiary).fixedSize(horizontal: false, vertical: true)
           }
+          if p.tool == "team_send" {
+            Text(Self.teamNote).font(.system(size: 12)).foregroundStyle(Theme.tertiary).fixedSize(horizontal: false, vertical: true)
+          }
           if let detail = p.detail, !detail.isEmpty {
             Button {
               if expanded.contains(p.id) { expanded.remove(p.id) } else { expanded.insert(p.id) }
@@ -87,9 +90,13 @@ struct ConfirmationCards: View {
   /// Satz unter der Hermes-Karte: warum gefragt wird.
   static let hermesNote = "Hermes arbeitet mit vollem Zugriff, auch auf dem Terminal. Deshalb fragt Lumi, bevor etwas rausgeht."
 
+  /// Satz unter der Team-Karte: warum gefragt wird.
+  static let teamNote = "Dein Agententeam arbeitet selbstständig weiter. Deshalb fragt Lumi, bevor etwas rausgeht."
+
   /// Wortlaut je Werkzeug: nichts wird ohne Name als „löschen“ angezeigt, unbekannte Werkzeuge bleiben neutral.
   static func title(_ p: PendingConfirmation) -> String {
     if p.tool == "ask_hermes" { return "Auftrag an Hermes senden?" }
+    if p.tool == "team_send" { return "Auftrag an das Agententeam senden?" }
     return switch ConfirmationKind(tool: p.tool) {
     case .delete: "\(ConfirmationKind.noun(p.tool) ?? "Eintrag") löschen?"
     case .create: "\(ConfirmationKind.noun(p.tool) ?? "Eintrag") anlegen?"
@@ -102,6 +109,7 @@ struct ConfirmationCards: View {
 
   static func confirmLabel(_ p: PendingConfirmation) -> String {
     if p.tool == "ask_hermes" { return "An Hermes senden" }
+    if p.tool == "team_send" { return "An das Team senden" }
     return switch ConfirmationKind(tool: p.tool) {
     case .delete: "Löschen"
     case .create: "Anlegen"

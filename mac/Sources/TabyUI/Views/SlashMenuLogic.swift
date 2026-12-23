@@ -63,6 +63,8 @@ enum SlashMenuLogic {
     /// Noch keine Nachricht in diesem Chat (kein Eintrag im Verlauf): „/hermes“ startet hier einen Hermes-Chat.
     var isNewChat = false
     var skills: [Skill] = []
+    /// Agententeam verbunden: „/team“ erscheint in der Liste.
+    var teamReady = false
   }
 
   static let noSettingsHint = "Hermes einrichten"
@@ -72,6 +74,7 @@ enum SlashMenuLogic {
   static let hermesMid = "Einen Auftrag an Hermes schicken. Der Chat bleibt ein Chat mit Lumi"
   static let hermesOff = "Hermes ist noch nicht eingerichtet"
   static let lumiDetail = "Einmal an Lumi, mit dem Verlauf. Bleibt ein Hermes-Chat"
+  static let teamDetail = "Einen Auftrag an dein Agententeam geben; du bestätigst vor dem Senden"
   static let noHitText = "Kein Befehl gefunden"
   static let noHitNote = "Mit ⏎ geht der Text so ab, wie er ist"
 
@@ -98,6 +101,9 @@ enum SlashMenuLogic {
     } else {
       all.append(Group(title: "Hermes", entries: [Entry(kind: .hermes, command: "/hermes", detail: hermesOff, group: "Hermes", symbol: "paperplane",
                                                          disabled: true, hint: noSettingsHint)]))
+    }
+    if c.teamReady {
+      all.append(Group(title: "Agententeam", entries: [Entry(kind: .command, command: "/team", detail: teamDetail, group: "Agententeam", symbol: "person.3")]))
     }
     // Ein Skill namens „hermes“ gilt nur, solange Hermes nicht eingerichtet ist (wie im Kern).
     let skills = c.skills.filter { !($0.command == "hermes" && c.hermesReady) }

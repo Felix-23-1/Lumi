@@ -892,3 +892,54 @@ struct HubTogglePanel: View {
     }
   }
 }
+
+// MARK: - Agententeam
+
+/// Verbindung zum Agententeam-Dashboard: Adresse, Schlüssel, Testen. Aufträge laufen immer über die Bestätigungskarte.
+struct AgentTeamPanel: View {
+  @EnvironmentObject private var model: AppModel
+  @Environment(\.tabySnapshot) private var snapshot
+  @Binding var url: String
+  @State private var note: String?
+  @State private var testing = false
+
+  init(url: Binding<String>, previewNote: String? = nil) {
+    _url = url
+    _note = State(initialValue: previewNote)
+  }
+
+  private var empty: Bool { url.trimmingCharacters(in: .whitespaces).isEmpty }
+
+  var body: some View {
+    PanelFrame {
+      Text("Agententeam").font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.text)
+      Text("Dein Agententeam arbeitet auf einem eigenen Rechner. Lumi gibt ihm Aufträge, aber nur, wenn du jeden Auftrag bestätigst. Antworten des Teams zeigt Lumi als Text von außen: Lumi folgt keinen Anweisungen darin.")
+        .font(.system(size: 12)).foregroundStyle(Theme.secondary).fixedSize(horizontal: false, vertical: true)
+      RuhigField(placeholder: "Adresse, z. B. http://100.64.0.5:8788/mcp", text: $url, icon: "link", showsReturn: false) { EmptyView() }
+      if !empty, let problem = AgentTeamAddress.problem(url) {
+        Text(problem).font(.system(size: 11)).foregroundStyle(Theme.warn).fixedSize(horizontal: false, vertical: true)
+      }
+      ServiceSecretField(placeholder: "Schlüssel des Dashboards",
+                         has: { await model.services.hasTeamKey() },
+                         set: { await model.services.setTeamKey($0) })
+      HStack(spacing: 8) {
+        Button(testing ? "Teste …" : "Testen") {
+          guard !snapshot else { return }
+          testing = true
+          Task {
+            switch await model.services.teamTest() {
+            case .ok(let names): note = "Verbunden. Das Dashboard bietet \(names.count) Werkzeuge an."
+            case .failure(_, let e): note = e
+            }
+            testing = false
+          }
+        }
+        .buttonStyle(PillButtonStyle(kind: .secondary, compact: true)).disabled(testing || empty)
+        Spacer(minLength: 0)
+      }
+      if let note { Text(note).font(.system(size: 12)).foregroundStyle(Theme.secondary).fixedSize(horizontal: false, vertical: true) }
+      Text("Erlaubt sind nur Adressen im eigenen Netz: Tailscale, Heimnetz oder dieser Mac. Adresse leer lassen schaltet das Agententeam aus. Aufträge gibst du an einer Aufgabe mit „An das Agententeam“ oder im Chat mit „/team“.")
+        .font(.system(size: 12)).foregroundStyle(Theme.tertiary).fixedSize(horizontal: false, vertical: true)
+    }
+  }
+}

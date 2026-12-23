@@ -86,6 +86,8 @@ extension SettingsView {
                   viaRelay: $form.connections.hermesViaRelay,
                   relayReady: form.connections.relayEnabled && form.connections.relayAssistant && !form.connections.relayURL.trimmingCharacters(in: .whitespaces).isEmpty,
                   apiURL: $form.connections.hermesApiURL, confirmMode: $form.connections.hermesConfirm, answerForeign: $form.connections.hermesAnswerForeign, onChange: { hermesInfo = $0 })
+    case "agentteam":
+      AgentTeamPanel(url: $form.connections.agentTeamURL, previewNote: hubPreview?.testOutput)
     case "webhooks":
       WebhooksPanel(webhooks: $form.connections.webhooks, incoming: $form.connections.incomingWebhook,
                     tailnet: $form.connections.incomingWebhookTailscale)

@@ -114,6 +114,9 @@ enum ConnectionHubLogic {
               conn.remoteMCPEnabled ? "Über Tailscale freigegeben (anderer Rechner)"
                 : hermes.connected ? "Lumi ist als MCP-Server eingetragen" : hermes.found ? "Gefunden, noch nicht verbunden" : "Nicht gefunden",
               on: hermes.connected || conn.remoteMCPEnabled),
+        panel("agentteam", "Agententeam", "person.3",
+              conn.agentTeamURL.trimmingCharacters(in: .whitespaces).isEmpty ? "Aufträge an dein Agententeam geben" : "Adresse eingetragen, jeder Auftrag mit Bestätigung",
+              on: !conn.agentTeamURL.trimmingCharacters(in: .whitespaces).isEmpty),
         catalog("github"),
         catalog("gitea"),
         catalog("linear"),

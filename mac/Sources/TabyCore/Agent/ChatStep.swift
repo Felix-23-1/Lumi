@@ -43,6 +43,8 @@ public enum ChatStep {
     "get_overview": "Lumi verschafft sich einen Überblick …",
     "find_free_time": "Lumi sucht freie Zeit im Kalender …",
     "ask_hermes": "Lumi fragt Hermes …",
+    "team_send": "Lumi bereitet einen Auftrag ans Agententeam vor …",
+    "team_status": "Lumi sieht beim Agententeam nach …",
     "hand_to_agent": "Lumi übergibt an den Agenten …",
   ]
 }

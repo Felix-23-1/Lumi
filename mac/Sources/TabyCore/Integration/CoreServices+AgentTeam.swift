@@ -298,9 +298,6 @@ public extension TabyServices {
     return core.connectionSecret(AgentTeamRules.keychainAccount).hasKey()
   }
 
-  /// Adressregel für die Oberfläche (nil = erlaubt).
-  func teamAddressProblem(_ url: String) -> String? { AgentTeamRules.problem(url) }
-
   /// Legt die Bestätigungskarte für einen Auftrag ans Agententeam an (sendet nie selbst). Liefert den Satz für den Nutzer.
   func teamPropose(text: String, taskId: String?, agent: String?) async -> ToolResult<String> {
     guard let core = self as? CoreServices else { return .failure(code: "UNAVAILABLE", error: "Hier nicht verfügbar.") }

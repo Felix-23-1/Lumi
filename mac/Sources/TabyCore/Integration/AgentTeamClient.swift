@@ -46,6 +46,11 @@ enum AgentTeamRules {
   }
 }
 
+/// Für die Oberfläche: dieselbe Adressregel wie beim Aufruf (nil = erlaubt).
+public enum AgentTeamAddress {
+  public static func problem(_ url: String) -> String? { AgentTeamRules.problem(url) }
+}
+
 enum AgentTeamError: Error, Equatable {
   case timeout, unreachable, unauthorized, tooLarge
   case status(Int)

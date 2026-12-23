@@ -75,7 +75,8 @@ enum ToolRowLogic {
     "read_vault_note": ("Obsidian-Notiz gelesen", "Obsidian-Notiz lesen"), "find_files": ("Dateien durchsucht", "Dateien durchsuchen"),
     "list_shortcuts": ("Kurzbefehle gelesen", "Kurzbefehle lesen"), "search_apple_notes": ("Apple-Notizen durchsucht", "Apple-Notizen durchsuchen"),
     "list_mail": ("Mails gelesen", "Mails lesen"), "read_mail": ("Mail gelesen", "Mail lesen"), "search_mail": ("Mails durchsucht", "Mails durchsuchen"),
-    "show_item": ("Gefunden", "Etwas heraussuchen"), "hand_to_agent": ("An den Agenten übergeben", "An den Agenten übergeben"), "ask_user": ("Rückfrage gestellt", "Rückfrage stellen"),
+    "show_item": ("Gefunden", "Etwas heraussuchen"), "hand_to_agent": ("An den Agenten übergeben", "An den Agenten übergeben"),
+    "team_status": ("Agententeam angesehen", "Beim Agententeam nachsehen"), "ask_user": ("Rückfrage gestellt", "Rückfrage stellen"),
   ]
 
   /// Lumis Schritte, die sich über den Rückgängig-Stapel zurücknehmen lassen: Anfang der Bezeichnung dort.

@@ -1379,6 +1379,8 @@ struct TaskRow: View {
   }
 
   @State private var hover = false
+  /// Blatt „An das Agententeam“ (nil = zu).
+  @State private var teamDraft: String?
 
   /// Meta rechts (12 t3): Fälligkeit, Priorität, Stand, Notizen, Wiederholung, #Kennzeichen; Punkt für Warnung/Stand.
   private var meta: (text: String, dot: RuhigDot.Kind?) {
@@ -1475,6 +1477,7 @@ struct TaskRow: View {
             .padding(.leading, 34)
           }
           if !task.done && !isNotion { agentLine.padding(.leading, 34) }
+          if !isNotion { TaskTeamBlock(task: task, draft: $teamDraft).padding(.leading, 34) }
           TagEditor(tags: task.tags, known: knownTags, onChange: setTags)
             .padding(.leading, 34)
           TaskNotesDetail(task: task, notes: linkedNotes)
@@ -1548,6 +1551,9 @@ struct TaskRow: View {
   @ViewBuilder private var rowActions: some View {
     if !task.done { Button("Jetzt beginnen") { startFocus() } }
     if !task.done && !isNotion && agentRun?.isRunning != true { Button("Vom Agenten erledigen lassen") { handOver() } }
+    if !task.done && !isNotion && TaskTeamLogic.isActive(model.state) && TaskTeamLogic.job(for: task, in: model.state).map(TaskTeamLogic.isOpen) != true {
+      Button("An das Agententeam") { withAnimation(Theme.spring) { expanded = true }; teamDraft = TaskTeamLogic.draft(for: task) }
+    }
       if !isNotion { Menu("Kategorie") { categoryItems } }
     Menu("In Ordner verschieben") {
       ForEach(folderList) { f in

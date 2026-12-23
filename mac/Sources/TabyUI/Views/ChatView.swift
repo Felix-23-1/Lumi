@@ -118,7 +118,7 @@ struct ChatView: View {
   var hermesReadyNow: Bool { previewHermesReady ?? (hermesKey && !state.settings.connections.hermesApiURL.trimmingCharacters(in: .whitespaces).isEmpty) }
   var slashContext: SlashMenuLogic.Context {
     SlashMenuLogic.Context(hermesReady: hermesReadyNow, inHermesChat: isHermesChat, isNewChat: isNewChat,
-                           skills: SlashMenuLogic.skills(from: state.mods))
+                           skills: SlashMenuLogic.skills(from: state.mods), teamReady: TaskTeamLogic.isActive(state))
   }
   /// Die Befehlsliste: offen, solange das Feld mit „/“ beginnt und kein Leerzeichen folgt (Esc schließt sie).
   var slashMenu: SlashMenuLogic.Menu? {

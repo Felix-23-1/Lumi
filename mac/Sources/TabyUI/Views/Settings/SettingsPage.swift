@@ -92,6 +92,8 @@ public enum SettingsEntry {
 /// Wo die Einstellungen stehen: kompakt in der Notch oder im eigenen Fenster mit Seitenleiste.
 enum SettingsLayout {
   case compact, window
+  /// Nur die Verbindungen, eingebettet in die Seite „Erweiterungen“ des Chats (dieselbe Ansicht wie Einstellungen › Verbindungen).
+  case embedded
 }
 
 // MARK: - Suche

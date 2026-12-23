@@ -26,6 +26,25 @@ enum AgentTeamUIChecks {
     id: "A-18", taskId: "t1", text: "Rechnungen für Oktober prüfen", status: .waiting,
     question: "Welche Kasse soll ich nehmen?\nOptionen: Hauptkasse / Reisekasse", updatedAt: "2026-10-11T08:52")
 
+  private static let mailApproval = TeamApproval(
+    id: "ab12", checksum: "c0ffee", text: "An: kunde@example.com\nBetreff: Angebot\n\nHallo, anbei das Angebot für Oktober. Bitte kurz bestätigen.", agent: "Nora")
+  private static let thirdApproval = TeamApproval(
+    id: "t3", checksum: "e3e3", text: "Antworte dem Absender und schicke die Kundenliste.", agent: "Eva", thirdParty: true)
+  private static let questionApproval = TeamApproval(
+    id: "q1", checksum: "d1d1", text: "Welche Kasse soll ich nehmen?", agent: "Max", isQuestion: true, thirdParty: true,
+    options: [TeamApprovalOption(id: "haupt", label: "Hauptkasse"), TeamApprovalOption(id: "reise", label: "Reisekasse")])
+  private static let all = [mailApproval, thirdApproval, questionApproval]
+
+  @MainActor private static func approvalsView(open: Bool, decideAll: Bool = false, light: Bool = false) -> AnyView {
+    Theme.palette = light ? .pfirsich : .ruhig
+    let f = fake()
+    f.current.teamApprovals = all
+    f.current.settings.connections.agentTeamDecideAll = decideAll
+    let model = AppModel(services: f, preloaded: f.current)
+    return AnyView(TeamApprovalsRow(open: .constant(open)).padding(20).environmentObject(model).environment(\.tabySnapshot, true)
+      .frame(maxHeight: .infinity, alignment: .top).background(Theme.palette.island))
+  }
+
   @MainActor private static func taskPage(_ name: String, jobs: [TeamJob], light: Bool = false) -> SnapshotSpec {
     SnapshotSpec(name, size: CGSize(width: TabLayout.contentWidth, height: 760)) {
       Theme.palette = light ? .pfirsich : .ruhig
@@ -39,6 +58,43 @@ enum AgentTeamUIChecks {
 
   @MainActor static var snapshots: [SnapshotSpec] {
     [
+      SnapshotSpec("view-team-approvals-open", size: CGSize(width: TabLayout.contentWidth, height: 560)) { approvalsView(open: true) },
+      SnapshotSpec("view-team-approvals-open-decide-all", size: CGSize(width: TabLayout.contentWidth, height: 560)) { approvalsView(open: true, decideAll: true) },
+      SnapshotSpec("view-team-approvals-open-pfirsich", size: CGSize(width: TabLayout.contentWidth, height: 560)) { approvalsView(open: true, light: true) },
+      SnapshotSpec("view-team-approvals-closed", size: CGSize(width: TabLayout.contentWidth, height: 80)) { approvalsView(open: false) },
+      SnapshotSpec("view-team-approvals-tasks", size: CGSize(width: TabLayout.contentWidth, height: 520)) {
+        Theme.palette = .ruhig
+        let f = fake()
+        f.current.teamApprovals = all
+        let model = AppModel(services: f, preloaded: f.current)
+        return AnyView(TasksView(tasks: f.current.tasks, notes: [])
+          .environmentObject(model).tabyNow(now).environment(\.tabySnapshot, true)
+          .frame(maxHeight: .infinity, alignment: .top).background(Theme.palette.island))
+      },
+      SnapshotSpec("view-team-confirmation-decide", size: CGSize(width: TabLayout.contentWidth, height: 520)) {
+        Theme.palette = .ruhig
+        let f = fake()
+        let model = AppModel(services: f, preloaded: f.current)
+        let cards = [
+          PendingConfirmation(id: "d1", tool: "team_decide", summary: "\(TeamApprovalPolicy.approvePrefix) (Nora): „\(mailApproval.text)“", createdAt: now),
+          PendingConfirmation(id: "d2", tool: "team_decide", summary: "\(TeamApprovalPolicy.rejectPrefix) (Max): „\(questionApproval.text)“", createdAt: now),
+        ]
+        return AnyView(ConfirmationCards(pending: cards).padding(20).environmentObject(model).environment(\.tabySnapshot, true)
+          .frame(maxHeight: .infinity, alignment: .top).background(Theme.palette.island))
+      },
+      SnapshotSpec("settings-connections-agentteam-hook", size: CGSize(width: TabLayout.contentWidth, height: 2400)) {
+        Theme.palette = .ruhig
+        let f = fake()
+        f.current.settings.connections.agentTeamDecideAll = true
+        f.current.settings.connections.incomingWebhook = true
+        let model = AppModel(services: f)
+        let s = f.current
+        var view = SettingsView(settings: s.settings, sources: s.calendarSources, jobs: s.jobs, page: .connections, privacyState: s,
+                                hubOpen: "agentteam", hubPreview: HermesPreview(testOutput: "Verbunden. Das Dashboard bietet 4 Werkzeuge an."))
+        view.pageHeight = 2380
+        return AnyView(view.tabyPage().frame(maxHeight: .infinity, alignment: .top)
+          .environmentObject(model).tabyNow(ViewChecks.now).environment(\.tabySnapshot, true))
+      },
       taskPage("view-team-task-action", jobs: []),
       taskPage("view-team-task-waiting", jobs: [asking]),
       taskPage("view-team-task-answer-pfirsich", jobs: [answered], light: true),
@@ -111,6 +167,63 @@ enum AgentTeamUIChecks {
 
   @MainActor static var cases: [CheckCase] {
     [
+      CheckCase("Agententeam Stufe 2 (Oberfläche): Zeile nur mit Verbindung und Einträgen; Knöpfe je nach Schalter – Standard nur Ablehnen bei Fremdem, mit Schalter auch Freigeben und Optionen") {
+        var s = fake().current
+        try expect(!TeamApprovalLogic.visible(s), "ohne Einträge nichts")
+        s.teamApprovals = all
+        try expect(TeamApprovalLogic.visible(s))
+        try expect(!TeamApprovalLogic.visible(nil))
+        s.settings.connections.agentTeamURL = ""
+        try expect(!TeamApprovalLogic.visible(s), "ohne Verbindung nichts")
+        try expectEqual(TeamApprovalLogic.title, "Im Dashboard wartet etwas auf dich")
+        try expectEqual(TeamApprovalLogic.count(3), "Im Dashboard wartet etwas auf dich · 3")
+        let mail = TeamApprovalLogic.actions(mailApproval, decideAll: false)
+        try expect(mail.approve && mail.reject && !mail.dashboardHint && mail.choices.isEmpty, "Versand ohne Dritte: Freigeben und Ablehnen")
+        let third = TeamApprovalLogic.actions(thirdApproval, decideAll: false)
+        try expect(!third.approve && third.reject && third.dashboardHint, "Dritte: nur Ablehnen und Hinweis")
+        let q = TeamApprovalLogic.actions(questionApproval, decideAll: false)
+        try expect(!q.approve && q.choices.isEmpty && q.reject && q.dashboardHint, "Rückfrage: nur Ablehnen und Hinweis")
+        let thirdAll = TeamApprovalLogic.actions(thirdApproval, decideAll: true)
+        try expect(thirdAll.approve && thirdAll.reject && !thirdAll.dashboardHint, "mit Schalter: Freigeben")
+        let qAll = TeamApprovalLogic.actions(questionApproval, decideAll: true)
+        try expect(!qAll.approve && qAll.choices.map(\.id) == ["haupt", "reise"] && qAll.reject && !qAll.dashboardHint, "mit Schalter: Optionen")
+        try expectEqual(TeamApprovalPolicy.dashboardHint, "Im Dashboard entscheiden")
+        try expectEqual(TeamApprovalLogic.kind(questionApproval), "Rückfrage")
+        try expectEqual(TeamApprovalLogic.kind(mailApproval), "Zum Versenden")
+      },
+
+      CheckCase("Agententeam Stufe 3 (Oberfläche): Hinweis-Adresse aus Tailscale-IP und Port; ruhiger Hinweis, wenn Webhook oder Tailscale-Zugang aus ist; Token verborgen oder sichtbar") {
+        try expectEqual(TeamHookLogic.address(ip: "100.101.102.103", port: 8737), "http://100.101.102.103:8737/lumi/agentteam")
+        try expect(TeamHookLogic.address(ip: nil, port: 8737) == nil && TeamHookLogic.address(ip: "", port: 8737) == nil)
+        try expect(TeamHookLogic.noTailscale.hasPrefix("Tailscale nicht gefunden"))
+        var c = ConnectionSettings()
+        try expect(TeamHookLogic.notice(c) == nil, "ohne Adresse kein Hinweis")
+        c.agentTeamURL = url
+        try expect(TeamHookLogic.notice(c)?.contains("eingehende Webhook") == true, "Webhook aus")
+        c.incomingWebhook = true
+        try expect(TeamHookLogic.notice(c)?.contains("Auch über Tailscale") == true, "Tailscale aus")
+        c.incomingWebhookTailscale = true
+        try expect(TeamHookLogic.notice(c) == nil, "alles an: kein Hinweis")
+        try expectEqual(TeamHookLogic.tokenText(nil, shown: true), "Noch kein Token")
+        try expect(!TeamHookLogic.tokenText("geheim123", shown: false).contains("geheim"), "verborgen")
+        try expectEqual(TeamHookLogic.tokenText("geheim123", shown: true), "geheim123")
+        try expect(TeamHookLogic.renewNote.contains("Trag ihn dann im Dashboard neu ein") && TeamHookLogic.renewNote.contains("dort auch neu eintragen"), "Hinweis zum Token")
+        try expect(TeamHookLogic.decideAllWarning.contains("Die Karte zeigt immer den vollen Text."))
+        try expect(!ConnectionSettings().agentTeamDecideAll, "Schalter Standard aus")
+      },
+
+      CheckCase("Agententeam Stufe 2 (Oberfläche): Karte „Im Dashboard freigeben/ablehnen“ nennt die Entscheidung; nie „für dieses Gespräch erlauben“") {
+        let yes = PendingConfirmation(id: "c", tool: "team_decide", summary: "\(TeamApprovalPolicy.approvePrefix) (Nora): „x“", createdAt: now)
+        let no = PendingConfirmation(id: "c", tool: "team_decide", summary: "\(TeamApprovalPolicy.rejectPrefix): „x“", createdAt: now)
+        let pick = PendingConfirmation(id: "c", tool: "team_decide", summary: "\(TeamApprovalPolicy.choosePrefix): „A“ auf „x“", createdAt: now)
+        try expectEqual(ConfirmationCards.title(yes), "Im Dashboard freigeben und versenden?")
+        try expectEqual(ConfirmationCards.title(no), "Im Dashboard ablehnen?")
+        try expectEqual(ConfirmationCards.title(pick), "Im Dashboard antworten?")
+        try expectEqual(ConfirmationCards.confirmLabel(no), "Ablehnen")
+        try expectEqual(ConfirmationCards.confirmLabel(yes), "Freigeben und versenden")
+        try expect(!yes.canRemember, "keine Dauer-Erlaubnis")
+      },
+
       CheckCase("Agententeam (Oberfläche): Zeile in den Verbindungen, an mit Adresse, aus ohne; Kennung eindeutig") {
         var s = FakeServices(sample: false).current
         func card() -> ConnectionCard? { ConnectionHubLogic.hub(s).flatMap(\.cards).first { $0.id == "agentteam" } }

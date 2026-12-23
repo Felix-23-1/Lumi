@@ -115,6 +115,7 @@ struct TasksView: View {
   @State private var pickedTime = Date()
   @State private var showDue = false
   @State private var showDone = false
+  @State private var teamOpen = false
   @State private var error: String?
   @State private var completing: Set<String> = []
   /// Kategorie-Kennung aus den Einstellungen; nil = Alle.
@@ -349,6 +350,7 @@ struct TasksView: View {
         viewSeg
         tagLinks
         if let f = model.state?.focus { RunningFocusRow(focus: f) }
+        TeamApprovalsRow(open: $teamOpen)
         if showDue { dueRow.transition(.move(edge: .top).combined(with: .opacity)) }
         filterRows
         if notionView { notionBar.transition(.opacity) }
@@ -357,7 +359,7 @@ struct TasksView: View {
         // Jede zusätzliche Leiste (Ordner, Notion/Eigene, Filter, Rückgängig) macht die Liste kürzer, sonst ragt ihr
         // Ende unten aus der Notch und die letzten Aufgaben sind nicht erreichbar.
         CappedScroll(maxHeight: (showDue ? 194 : 236) - (visibleFolders.isEmpty ? 0 : 32) - (originAccounts.isEmpty ? 0 : 30)
-                       - (undoShown ? 40 : 0) - activeRowHeight - notionBarHeight) {
+                       - (undoShown ? 40 : 0) - activeRowHeight - notionBarHeight - teamRowHeight) {
           ScrollViewReader { proxy in
           VStack(alignment: .leading, spacing: 0) {
             if open.isEmpty && done.isEmpty && notionView && anyFilterActive {
@@ -735,6 +737,10 @@ struct TasksView: View {
   }
 
   /// Höhe der Filter-Zeile für die Begrenzung der Liste (0, wenn keine Filter aktiv sind).
+  /// Platz für die Zeile „Im Dashboard wartet etwas auf dich“ (nur bei offenen Freigaben).
+  private var teamRowHeight: CGFloat {
+    TeamApprovalLogic.visible(model.state) ? (teamOpen ? TeamApprovalLogic.openHeight + TeamApprovalLogic.rowHeight : TeamApprovalLogic.rowHeight) : 0
+  }
   private var activeRowHeight: CGFloat { activeFilters.isEmpty ? 0 : 30 }
 
   private func toggleStatus(_ s: TaskStatus) {

@@ -900,12 +900,27 @@ struct AgentTeamPanel: View {
   @EnvironmentObject private var model: AppModel
   @Environment(\.tabySnapshot) private var snapshot
   @Binding var url: String
+  /// Schalter „Auch Freigaben mit Inhalten Dritter in Lumi entscheiden“ (Standard aus).
+  @Binding var decideAll: Bool
+  /// Für den Hinweis zum eingehenden Webhook (nur lesen).
+  let connections: ConnectionSettings
   @State private var note: String?
   @State private var testing = false
+  @State private var token: String?
+  @State private var tokenShown = false
+  @State private var tokenCopied = false
+  @State private var urlCopied = false
+  @State private var tailscaleIP: String?
 
-  init(url: Binding<String>, previewNote: String? = nil) {
+  init(url: Binding<String>, decideAll: Binding<Bool> = .constant(false), connections: ConnectionSettings = ConnectionSettings(),
+       previewNote: String? = nil, previewIP: String? = nil, previewToken: String? = nil, previewTokenShown: Bool = false) {
     _url = url
+    _decideAll = decideAll
+    self.connections = connections
     _note = State(initialValue: previewNote)
+    _tailscaleIP = State(initialValue: previewIP)
+    _token = State(initialValue: previewToken)
+    _tokenShown = State(initialValue: previewTokenShown)
   }
 
   private var empty: Bool { url.trimmingCharacters(in: .whitespaces).isEmpty }
@@ -940,6 +955,92 @@ struct AgentTeamPanel: View {
       if let note { Text(note).font(.system(size: 12)).foregroundStyle(Theme.secondary).fixedSize(horizontal: false, vertical: true) }
       Text("Erlaubt sind nur Adressen im eigenen Netz: Tailscale, Heimnetz oder dieser Mac. Adresse leer lassen schaltet das Agententeam aus. Aufträge gibst du an einer Aufgabe mit „An das Agententeam“ oder im Chat mit „/team“.")
         .font(.system(size: 12)).foregroundStyle(Theme.tertiary).fixedSize(horizontal: false, vertical: true)
+      if !empty, AgentTeamAddress.problem(url) == nil { approvalsAndHook }
     }
+    .task(id: empty) {
+      guard !snapshot, !empty else { return }
+      if case .ok(let t) = await model.services.teamHookToken(renew: false) { token = t }
+      tailscaleIP = await model.services.remoteMCPStatus()?.ip
+    }
+  }
+
+  /// Freigaben (Schalter) und Hinweis-Adresse mit Token für das Dashboard.
+  @ViewBuilder private var approvalsAndHook: some View {
+    PanelLine()
+    PanelRow(title: "Auch Freigaben mit Inhalten Dritter in Lumi entscheiden", hint: "Aus: Lumi gibt nur Freigaben ohne Text von außen frei; alles andere kannst du nur ablehnen oder im Dashboard entscheiden.") {
+      OnOffChip(isOn: $decideAll)
+    }
+    if decideAll {
+      Text(TeamHookLogic.decideAllWarning).font(.system(size: 12)).foregroundStyle(Theme.warn).fixedSize(horizontal: false, vertical: true)
+    }
+    PanelLine()
+    Text("Hinweis-Adresse für das Dashboard").font(.system(size: 13)).foregroundStyle(Theme.text)
+    Text("Damit Lumi sofort Bescheid weiß, kann das Dashboard bei Neuem anklopfen. Das ist nur ein Hinweis ohne Inhalt; ohne ihn fragt Lumi weiter alle 60 Sekunden.")
+      .font(.system(size: 12)).foregroundStyle(Theme.tertiary).fixedSize(horizontal: false, vertical: true)
+    if let notice = TeamHookLogic.notice(connections) {
+      Text(notice).font(.system(size: 12)).foregroundStyle(Theme.warn).fixedSize(horizontal: false, vertical: true)
+    }
+    if let address = TeamHookLogic.address(ip: tailscaleIP, port: connections.incomingWebhookPort) {
+      Text(address).font(.system(size: 11, design: .monospaced)).foregroundStyle(Theme.secondary)
+        .textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+        .padding(10).frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Theme.surface2))
+      Button(urlCopied ? "Kopiert" : "Adresse kopieren") {
+        NSPasteboard.general.clearContents(); NSPasteboard.general.setString(address, forType: .string); urlCopied = true
+      }
+      .buttonStyle(PillButtonStyle(kind: .secondary, compact: true))
+    } else {
+      Text(TeamHookLogic.noTailscale).font(.system(size: 12)).foregroundStyle(Theme.warn)
+    }
+    Text("Token").font(.system(size: 12, weight: .semibold)).foregroundStyle(Theme.text)
+    Text(TeamHookLogic.tokenText(token, shown: tokenShown)).font(.system(size: 11, design: .monospaced)).foregroundStyle(Theme.secondary)
+      .textSelection(.enabled).lineLimit(2).padding(10).frame(maxWidth: .infinity, alignment: .leading)
+      .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Theme.surface2))
+    HStack(spacing: 8) {
+      Button(tokenShown ? "Verbergen" : "Anzeigen") { tokenShown.toggle() }
+        .buttonStyle(PillButtonStyle(kind: .secondary, compact: true)).disabled(token == nil)
+      Button(tokenCopied ? "Kopiert" : "Kopieren") {
+        guard let token else { return }
+        NSPasteboard.general.clearContents(); NSPasteboard.general.setString(token, forType: .string); tokenCopied = true
+      }
+      .buttonStyle(PillButtonStyle(kind: .secondary, compact: true)).disabled(token == nil)
+      Button("Erneuern") {
+        guard !snapshot else { return }
+        Task { if case .ok(let t) = await model.services.teamHookToken(renew: true) { token = t; tokenCopied = false } }
+      }
+      .buttonStyle(PillButtonStyle(kind: .ghost, compact: true))
+      Spacer(minLength: 0)
+    }
+    Text(TeamHookLogic.renewNote).font(.system(size: 12)).foregroundStyle(Theme.tertiary).fixedSize(horizontal: false, vertical: true)
+  }
+}
+
+/// Texte und Regeln der Hinweis-Adresse (rein, prüfbar).
+enum TeamHookLogic {
+  static let decideAllWarning = "Dann kann Text von außen eine Entscheidung vorbereiten, die du nur noch bestätigst. Die Karte zeigt immer den vollen Text."
+  static let noTailscale = "Tailscale nicht gefunden. Die Adresse steht hier, sobald Tailscale auf diesem Mac verbunden ist."
+  static let renewNote = "Ein neuer Token macht den alten ungültig. Trag ihn dann im Dashboard neu ein. Ändert du die Adresse im Dashboard, musst du den Token dort auch neu eintragen."
+
+  /// Adresse für das Dashboard; nil ohne Tailscale-Adresse.
+  static func address(ip: String?, port: Int) -> String? {
+    guard let ip, !ip.isEmpty else { return nil }
+    return "http://\(ip):\(port)\(IncomingWebhookInfo.teamPath)"
+  }
+
+  /// Der Webhook-Listener muss laufen, sonst kommt der Hinweis nicht an. Lumi schaltet nichts selbst ein.
+  static func notice(_ c: ConnectionSettings) -> String? {
+    if c.agentTeamURL.trimmingCharacters(in: .whitespaces).isEmpty { return nil }
+    if !c.incomingWebhook {
+      return "Der Hinweis kommt nur an, wenn der eingehende Webhook an ist. Schalte ihn unter Verbindungen > Webhooks ein, dazu „Auch über Tailscale“."
+    }
+    if !c.incomingWebhookTailscale {
+      return "Damit das Dashboard Lumi erreicht, schalte unter Verbindungen > Webhooks auch „Auch über Tailscale“ ein."
+    }
+    return nil
+  }
+
+  static func tokenText(_ token: String?, shown: Bool) -> String {
+    guard let token, !token.isEmpty else { return "Noch kein Token" }
+    return shown ? token : String(repeating: "•", count: 24)
   }
 }

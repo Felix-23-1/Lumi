@@ -29,6 +29,9 @@ struct ConfirmationCards: View {
           if p.tool == "ask_hermes" {
             Text(Self.hermesNote).font(.system(size: 12)).foregroundStyle(Theme.tertiary).fixedSize(horizontal: false, vertical: true)
           }
+          if p.tool == "team_decide" {
+            Text(Self.decideNote).font(.system(size: 12)).foregroundStyle(Theme.tertiary).fixedSize(horizontal: false, vertical: true)
+          }
           if p.tool == "team_send" {
             Text(Self.teamNote).font(.system(size: 12)).foregroundStyle(Theme.tertiary).fixedSize(horizontal: false, vertical: true)
           }
@@ -93,10 +96,24 @@ struct ConfirmationCards: View {
   /// Satz unter der Team-Karte: warum gefragt wird.
   static let teamNote = "Dein Agententeam arbeitet selbstständig weiter. Deshalb fragt Lumi, bevor etwas rausgeht."
 
+  /// Satz unter der Entscheidungs-Karte: der Text darunter stammt vom Team.
+  static let decideNote = "Der Text kommt vom Agententeam. Lumi hat nichts entschieden: Erst dein „Bestätigen“ geht ans Dashboard."
+
+  static func decideTitle(_ p: PendingConfirmation) -> String {
+    p.summary.hasPrefix(TeamApprovalPolicy.rejectPrefix) ? "Im Dashboard ablehnen?"
+      : p.summary.hasPrefix(TeamApprovalPolicy.choosePrefix) ? "Im Dashboard antworten?" : "Im Dashboard freigeben und versenden?"
+  }
+
+  static func decideLabel(_ p: PendingConfirmation) -> String {
+    p.summary.hasPrefix(TeamApprovalPolicy.rejectPrefix) ? "Ablehnen"
+      : p.summary.hasPrefix(TeamApprovalPolicy.choosePrefix) ? "Antworten" : "Freigeben und versenden"
+  }
+
   /// Wortlaut je Werkzeug: nichts wird ohne Name als „löschen“ angezeigt, unbekannte Werkzeuge bleiben neutral.
   static func title(_ p: PendingConfirmation) -> String {
     if p.tool == "ask_hermes" { return "Auftrag an Hermes senden?" }
     if p.tool == "team_send" { return "Auftrag an das Agententeam senden?" }
+    if p.tool == "team_decide" { return decideTitle(p) }
     return switch ConfirmationKind(tool: p.tool) {
     case .delete: "\(ConfirmationKind.noun(p.tool) ?? "Eintrag") löschen?"
     case .create: "\(ConfirmationKind.noun(p.tool) ?? "Eintrag") anlegen?"
@@ -110,6 +127,7 @@ struct ConfirmationCards: View {
   static func confirmLabel(_ p: PendingConfirmation) -> String {
     if p.tool == "ask_hermes" { return "An Hermes senden" }
     if p.tool == "team_send" { return "An das Team senden" }
+    if p.tool == "team_decide" { return decideLabel(p) }
     return switch ConfirmationKind(tool: p.tool) {
     case .delete: "Löschen"
     case .create: "Anlegen"

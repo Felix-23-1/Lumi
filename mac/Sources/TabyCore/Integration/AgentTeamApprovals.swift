@@ -264,13 +264,19 @@ extension CoreServices {
 
   // MARK: Hinweis-Webhook
 
-  /// Ein Hinweis vom Dashboard: sofort Rückmeldungen und Freigaben holen (Beschleuniger; das 60-s-Abfragen bleibt). Nie bei Notaus.
-  func teamHookEvent() {
+  /// Ein Hinweis vom Dashboard (Beschleuniger; das 60-s-Abfragen bleibt). „chat“ und „call“ holen nur ihren Teil,
+  /// alles andere Rückmeldungen und Freigaben. Nie bei Notaus.
+  func teamHookEvent(_ art: String = "rueckmeldung") {
     guard !isEmergencyStopped, teamConfigured, teamHookTask == nil else { return }
     teamHookTask = Task { @MainActor [weak self] in
       guard let self else { return }
-      _ = await self.teamRefresh()
-      _ = await self.teamApprovals()
+      switch art {
+      case "chat": _ = await self.teamChatRefresh()
+      case "call": _ = await self.teamCallRefresh()
+      default:
+        _ = await self.teamRefresh()
+        _ = await self.teamApprovals()
+      }
       self.teamHookTask = nil
     }
   }

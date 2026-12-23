@@ -60,3 +60,33 @@ public struct TeamApproval: Codable, Equatable, Identifiable, Sendable {
     self.isQuestion = isQuestion; self.thirdParty = thirdParty; self.options = options; self.dashboardOnly = dashboardOnly
   }
 }
+
+/// Grenzen für Team-Chat und Call (Stufe 4 und 5); die Oberfläche zeigt sie, der Kern setzt sie durch.
+public enum TeamChatLimits {
+  public static let maxChat = 2000
+  public static let maxCall = 500
+}
+
+/// Eine Zeile im Team-Chat oder im Call. Alles außer `id` ist Fremdtext (nur anzeigen, nie ausführen, nie dem Modell geben).
+public struct TeamChatMessage: Codable, Equatable, Identifiable, Sendable {
+  public var id: String
+  /// Absender (Agent oder Mensch), leer wenn unbekannt.
+  public var from: String
+  public var text: String
+  /// Zeit wie vom Dashboard geliefert (meist ISO), leer wenn unbekannt.
+  public var time: String
+  public init(id: String, from: String = "", text: String, time: String = "") {
+    self.id = id; self.from = from; self.text = text; self.time = time
+  }
+}
+
+/// Stand des Calls im Dashboard (Stufe 5). `title` und `lines` sind Fremdtext.
+public struct TeamCallState: Codable, Equatable, Sendable {
+  public var running: Bool
+  public var title: String
+  /// Letzte Zeilen, älteste zuerst (leer, solange kein Call läuft).
+  public var lines: [TeamChatMessage]
+  public init(running: Bool, title: String = "", lines: [TeamChatMessage] = []) {
+    self.running = running; self.title = title; self.lines = lines
+  }
+}

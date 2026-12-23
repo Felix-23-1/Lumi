@@ -243,6 +243,11 @@ public final class CoreServices: TabyServices {
   /// Offene Freigaben des Dashboards (Stufe 2) und der laufende Abruf nach einem Hinweis (Stufe 3).
   var teamApprovalCache: [TeamApproval] = []
   var teamHookTask: Task<Void, Never>?
+  /// Team-Chat und Call (Stufe 4 und 5): zuletzt Gelesenes und die Sendezeiten für die Ratenbegrenzung.
+  var teamChatCache: [TeamChatMessage] = []
+  var teamCallCache: TeamCallState?
+  var teamChatSent: [Date] = []
+  var teamCallSent: Date?
   var remindersDebounce: Task<Void, Never>?
   /// Sicherheits-Takt für den Abgleich mit Apple Erinnerungen (Änderungen auf
   /// Apple-Seite lösen über EKEventStoreChanged sofort einen Abgleich aus).

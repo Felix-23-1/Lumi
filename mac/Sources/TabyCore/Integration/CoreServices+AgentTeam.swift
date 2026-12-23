@@ -140,9 +140,10 @@ extension CoreServices {
   func teamPollTick() async {
     guard !isEmergencyStopped, teamConfigured else { return }
     let open = teamHasOpenJob
-    guard open || !teamApprovalCache.isEmpty else { return }
+    guard open || !teamApprovalCache.isEmpty || teamCallCache?.running == true else { return }
     if open { _ = await teamRefresh() }
     _ = await teamApprovals()
+    if teamCallCache?.running == true { _ = await teamCallRefresh() }
   }
 
   func startTeamLoop() {

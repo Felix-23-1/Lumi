@@ -99,6 +99,8 @@ extension CoreServices {
     state.speaking = speaker.isSpeaking
     state.teamJobs = s.connections.agentTeamURL.trimmedText.isEmpty ? [] : teamJobList()
     state.teamApprovals = s.connections.agentTeamURL.trimmedText.isEmpty ? [] : teamApprovalCache
+    state.teamChat = s.connections.agentTeamURL.trimmedText.isEmpty ? [] : teamChatCache
+    state.teamCall = s.connections.agentTeamURL.trimmedText.isEmpty ? nil : teamCallCache
     return state
   }
 

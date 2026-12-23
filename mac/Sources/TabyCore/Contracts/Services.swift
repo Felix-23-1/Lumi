@@ -71,6 +71,10 @@ public struct AppState: Equatable, Sendable {
   public var teamJobs: [TeamJob] = []
   /// Offene Freigaben und Rückfragen im Dashboard (leer, solange die Verbindung aus ist).
   public var teamApprovals: [TeamApproval] = []
+  /// Team-Chat (Fremdtext), älteste zuerst (leer, solange die Verbindung aus ist).
+  public var teamChat: [TeamChatMessage] = []
+  /// Call im Dashboard; nil = unbekannt oder Verbindung aus.
+  public var teamCall: TeamCallState?
   /// Aufgaben-Ordner, nach Name sortiert.
   public var taskFolders: [TaskFolder]
   /// Laufende Kurzzeitwecker (Notch zeigt den nächsten).
@@ -463,6 +467,14 @@ public protocol TabyServices: AnyObject, MeetingChatServices {
   func teamApprovals() async -> ToolResult<[TeamApproval]>
   /// Entscheidung zu einer Freigabe. Der Aufrufer hat sie vorher bestätigt. Rückfragen nur "nein"; Inhalte Dritter nie hier.
   func teamDecide(id: String, checksum: String, decision: String) async -> ToolResult<Empty>
+  /// Team-Chat (Stufe 4): Nachrichten abholen (aktualisiert `state.teamChat`). Nur Lesen.
+  func teamChatRefresh() async -> ToolResult<[TeamChatMessage]>
+  /// Eine Nachricht ins Team-Chat. Nur als Nutzeraktion in der Ansicht, nie als Modellwerkzeug; Zeichen- und Ratenbegrenzung im Kern.
+  func teamChatSend(text: String) async -> ToolResult<Empty>
+  /// Call (Stufe 5): Stand und letzte Zeilen abholen (aktualisiert `state.teamCall`). Nur Lesen.
+  func teamCallRefresh() async -> ToolResult<TeamCallState>
+  /// Eine Zeile in den Call sprechen (Text, kein Audio). Nur nach „Senden“ des Nutzers, nie vom Modell.
+  func teamCallSpeak(text: String) async -> ToolResult<Empty>
   /// Token für den Hinweis-Webhook des Dashboards (Pfad /lumi/agentteam); `renew` erzeugt einen neuen und macht den alten ungültig.
   func teamHookToken(renew: Bool) async -> ToolResult<String>
   /// Löscht für immer (Nachrichten, Dokumente, Gesprächs-Abschnitte im Vault). `main`: Fehler „MAIN“ → `chatClear`.
@@ -1167,6 +1179,10 @@ public extension TabyServices {
   func teamTest() async -> ToolResult<[String]> { .failure(code: "NOT_SUPPORTED", error: "Hier nicht verfügbar.") }
   func teamApprovals() async -> ToolResult<[TeamApproval]> { .failure(code: "NOT_SUPPORTED", error: "Hier nicht verfügbar.") }
   func teamDecide(id: String, checksum: String, decision: String) async -> ToolResult<Empty> { .failure(code: "NOT_SUPPORTED", error: "Hier nicht verfügbar.") }
+  func teamChatRefresh() async -> ToolResult<[TeamChatMessage]> { .failure(code: "NOT_SUPPORTED", error: "Hier nicht verfügbar.") }
+  func teamChatSend(text: String) async -> ToolResult<Empty> { .failure(code: "NOT_SUPPORTED", error: "Hier nicht verfügbar.") }
+  func teamCallRefresh() async -> ToolResult<TeamCallState> { .failure(code: "NOT_SUPPORTED", error: "Hier nicht verfügbar.") }
+  func teamCallSpeak(text: String) async -> ToolResult<Empty> { .failure(code: "NOT_SUPPORTED", error: "Hier nicht verfügbar.") }
   func teamHookToken(renew: Bool) async -> ToolResult<String> { .failure(code: "NOT_SUPPORTED", error: "Hier nicht verfügbar.") }
   func chatDelete(_ id: String) async -> ToolResult<ChatDeleteReport> { .failure(code: "NOT_SUPPORTED", error: "Hier nicht verfügbar.") }
   func chatDeleteAll() async -> ToolResult<ChatDeleteReport> { .failure(code: "NOT_SUPPORTED", error: "Hier nicht verfügbar.") }

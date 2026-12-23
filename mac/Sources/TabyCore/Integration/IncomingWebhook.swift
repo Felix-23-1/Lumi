@@ -118,7 +118,7 @@ final class IncomingHookHandler: @unchecked Sendable {
   private let token: @Sendable () -> String?
   private let now: @Sendable () -> Date
   private let teamToken: @Sendable () -> String?
-  private let onTeamEvent: @Sendable () async -> Void
+  private let onTeamEvent: @Sendable (String) async -> Void
   private let perform: @Sendable (IncomingHook.Action) async -> Void
   private let lock = NSLock()
   private var stamps: [Date] = []
@@ -126,7 +126,7 @@ final class IncomingHookHandler: @unchecked Sendable {
 
   /// `teamToken` und `onTeamEvent` gehören dem Pfad /lumi/agentteam (eigener Token, löst nur einen Abruf aus).
   init(token: @escaping @Sendable () -> String?, now: @escaping @Sendable () -> Date,
-       teamToken: @escaping @Sendable () -> String? = { nil }, onTeamEvent: @escaping @Sendable () async -> Void = {},
+       teamToken: @escaping @Sendable () -> String? = { nil }, onTeamEvent: @escaping @Sendable (String) async -> Void = { _ in },
        perform: @escaping @Sendable (IncomingHook.Action) async -> Void) {
     self.token = token; self.now = now; self.teamToken = teamToken; self.onTeamEvent = onTeamEvent; self.perform = perform
   }
@@ -145,7 +145,7 @@ final class IncomingHookHandler: @unchecked Sendable {
     guard r.body.count <= AgentTeamHook.maxBody else { return R(status: 413, message: "Zu groß (höchstens 4 KB).") }
     guard allow(), allowTeam() else { return R(status: 429, message: "Zu viele Anfragen.") }
     guard AgentTeamHook.valid(r.body) else { return R(status: 400, message: "Erwartet {\"ereignis\":\"neu\",\"art\":…}.") }
-    await onTeamEvent()
+    await onTeamEvent(JSONValue.parse(String(decoding: r.body, as: UTF8.self))?["art"]?.stringValue ?? "")
     return R(status: 200, message: "")
   }
 
@@ -398,7 +398,7 @@ extension CoreServices {
       token: { (try? secrets(IncomingHook.tokenAccount).get()) ?? nil },
       now: { clock.now() },
       teamToken: { (try? secrets(AgentTeamHook.account).get()) ?? nil },
-      onTeamEvent: { [weak self] in await MainActor.run { self?.teamHookEvent() } },
+      onTeamEvent: { [weak self] art in await MainActor.run { self?.teamHookEvent(art) } },
       perform: { [weak self] a in await MainActor.run { self?.applyIncoming(a) } })
   }
 

@@ -116,6 +116,7 @@ struct TasksView: View {
   @State private var showDue = false
   @State private var showDone = false
   @State private var teamOpen = false
+  @State private var teamChatOpen = false
   @State private var error: String?
   @State private var completing: Set<String> = []
   /// Kategorie-Kennung aus den Einstellungen; nil = Alle.
@@ -351,6 +352,7 @@ struct TasksView: View {
         tagLinks
         if let f = model.state?.focus { RunningFocusRow(focus: f) }
         TeamApprovalsRow(open: $teamOpen)
+        TeamChatRow(open: $teamChatOpen)
         if showDue { dueRow.transition(.move(edge: .top).combined(with: .opacity)) }
         filterRows
         if notionView { notionBar.transition(.opacity) }
@@ -739,7 +741,8 @@ struct TasksView: View {
   /// Höhe der Filter-Zeile für die Begrenzung der Liste (0, wenn keine Filter aktiv sind).
   /// Platz für die Zeile „Im Dashboard wartet etwas auf dich“ (nur bei offenen Freigaben).
   private var teamRowHeight: CGFloat {
-    TeamApprovalLogic.visible(model.state) ? (teamOpen ? TeamApprovalLogic.openHeight + TeamApprovalLogic.rowHeight : TeamApprovalLogic.rowHeight) : 0
+    (TeamApprovalLogic.visible(model.state) ? (teamOpen ? TeamApprovalLogic.openHeight + TeamApprovalLogic.rowHeight : TeamApprovalLogic.rowHeight) : 0)
+      + (TeamChatLogic.visible(model.state) ? (teamChatOpen ? TeamChatLogic.openHeight + TeamChatLogic.rowHeight : TeamChatLogic.rowHeight) : 0)
   }
   private var activeRowHeight: CGFloat { activeFilters.isEmpty ? 0 : 30 }
 

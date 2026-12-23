@@ -902,6 +902,8 @@ struct AgentTeamPanel: View {
   @Binding var url: String
   /// Schalter „Auch Freigaben mit Inhalten Dritter in Lumi entscheiden“ (Standard aus).
   @Binding var decideAll: Bool
+  /// Schalter „Mails ans Agententeam weitergeben“: aus = nur Absender und Betreff, an = auch der Mailtext.
+  @Binding var mailFull: Bool
   /// Für den Hinweis zum eingehenden Webhook (nur lesen).
   let connections: ConnectionSettings
   @State private var note: String?
@@ -912,10 +914,11 @@ struct AgentTeamPanel: View {
   @State private var urlCopied = false
   @State private var tailscaleIP: String?
 
-  init(url: Binding<String>, decideAll: Binding<Bool> = .constant(false), connections: ConnectionSettings = ConnectionSettings(),
+  init(url: Binding<String>, decideAll: Binding<Bool> = .constant(false), mailFull: Binding<Bool> = .constant(false), connections: ConnectionSettings = ConnectionSettings(),
        previewNote: String? = nil, previewIP: String? = nil, previewToken: String? = nil, previewTokenShown: Bool = false) {
     _url = url
     _decideAll = decideAll
+    _mailFull = mailFull
     self.connections = connections
     _note = State(initialValue: previewNote)
     _tailscaleIP = State(initialValue: previewIP)
@@ -972,6 +975,9 @@ struct AgentTeamPanel: View {
     }
     if decideAll {
       Text(TeamHookLogic.decideAllWarning).font(.system(size: 12)).foregroundStyle(Theme.warn).fixedSize(horizontal: false, vertical: true)
+    }
+    PanelRow(title: "Mails ans Agententeam weitergeben", hint: "Aus: Gibst du dem Team eine Mail, sieht es nur Absender und Betreff. An: Auch der Mailtext geht mit. Du siehst den vollen Text immer auf der Karte, bevor etwas rausgeht.") {
+      OnOffChip(isOn: $mailFull)
     }
     PanelLine()
     Text("Hinweis-Adresse für das Dashboard").font(.system(size: 13)).foregroundStyle(Theme.text)

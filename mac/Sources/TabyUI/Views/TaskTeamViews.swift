@@ -29,6 +29,8 @@ enum TaskTeamLogic {
     case .waiting: ("Beim Agententeam: wartet", .warn)
     case .done: ("Beim Agententeam: erledigt", .accent)
     case .rejected: ("Beim Agententeam: nicht erledigt", .warn)
+    case .approved: ("Beim Agententeam: Mail liegt zur Prüfung bereit", .accent)
+    case .failed: ("Beim Agententeam: Senden fehlgeschlagen", .warn)
     }
   }
 

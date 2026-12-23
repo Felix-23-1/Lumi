@@ -56,8 +56,31 @@ enum AgentTeamUIChecks {
     }
   }
 
+  private static let mailJob = TeamJob(
+    id: "12", text: "Antworte Lena", agent: "Nora", status: .approved, updatedAt: "2026-10-12T08:00",
+    draft: TeamMailDraft(to: ["lena@example.com"], subject: "Re: Kino heute?", body: "Hallo Lena,\n\n19 Uhr passt gut. Bis später!", inReplyTo: "m1"))
+
+  @MainActor private static func draftView(approvals: [TeamApproval]) -> AnyView {
+    Theme.palette = .ruhig
+    let f = fake(jobs: [mailJob])
+    f.current.teamApprovals = approvals
+    let model = AppModel(services: f, preloaded: f.current)
+    return AnyView(TeamApprovalsRow(open: .constant(true)).padding(20).environmentObject(model).environment(\.tabySnapshot, true)
+      .frame(maxHeight: .infinity, alignment: .top).background(Theme.palette.island))
+  }
+
   @MainActor static var snapshots: [SnapshotSpec] {
     [
+      SnapshotSpec("view-team-mail-draft", size: CGSize(width: TabLayout.contentWidth, height: 360)) { draftView(approvals: []) },
+      SnapshotSpec("view-team-mail-draft-with-approval", size: CGSize(width: TabLayout.contentWidth, height: 560)) { draftView(approvals: [mailApproval]) },
+      SnapshotSpec("view-team-confirmation-mail-send", size: CGSize(width: TabLayout.contentWidth, height: 360)) {
+        Theme.palette = .ruhig
+        let f = fake()
+        let model = AppModel(services: f, preloaded: f.current)
+        let card = PendingConfirmation(id: "m1", tool: "team_mail_send", summary: "Mail senden (Antwort) an lena@example.com, Betreff „Re: Kino heute?“: „Hallo Lena, 19 Uhr passt gut.“", createdAt: now)
+        return AnyView(ConfirmationCards(pending: [card]).padding(20).environmentObject(model).environment(\.tabySnapshot, true)
+          .frame(maxHeight: .infinity, alignment: .top).background(Theme.palette.island))
+      },
       SnapshotSpec("view-team-approvals-open", size: CGSize(width: TabLayout.contentWidth, height: 560)) { approvalsView(open: true) },
       SnapshotSpec("view-team-approvals-open-decide-all", size: CGSize(width: TabLayout.contentWidth, height: 560)) { approvalsView(open: true, decideAll: true) },
       SnapshotSpec("view-team-approvals-open-pfirsich", size: CGSize(width: TabLayout.contentWidth, height: 560)) { approvalsView(open: true, light: true) },
@@ -167,6 +190,24 @@ enum AgentTeamUIChecks {
 
   @MainActor static var cases: [CheckCase] {
     [
+      CheckCase("Agententeam Mail (Oberfläche): Entwurf macht die Zeile sichtbar, gesendete nicht; Titel, Knopf und Hinweis der Karte") {
+        var s = fake(jobs: [mailJob]).current
+        try expect(TeamApprovalLogic.visible(s), "Entwurf allein reicht")
+        try expectEqual(TeamApprovalLogic.drafts(s).count, 1)
+        s.teamJobs[0].draft?.sent = true
+        try expect(!TeamApprovalLogic.visible(s) && TeamApprovalLogic.drafts(s).isEmpty, "gesendet: weg")
+        try expectEqual(TeamApprovalLogic.headline(approvals: 0, drafts: 1), "Mail vom Agententeam liegt bereit · 1")
+        try expectEqual(TeamApprovalLogic.headline(approvals: 2, drafts: 1), "Im Dashboard wartet etwas auf dich · 3")
+        try expect(TaskTeamLogic.status(mailJob).text.contains("Prüfung"), "Status am Auftrag")
+        var failed = mailJob; failed.status = .failed
+        try expect(TaskTeamLogic.status(failed).text.contains("fehlgeschlagen"))
+        let card = PendingConfirmation(id: "c", tool: "team_mail_send", summary: "Mail senden an x", createdAt: now)
+        try expectEqual(ConfirmationCards.title(card), "Mail vom Agententeam senden?")
+        try expectEqual(ConfirmationCards.confirmLabel(card), "Mail senden")
+        try expect(ConfirmationCards.mailNote.contains("Text von außen"))
+        try expect(!ConnectionSettings().agentTeamMailFull, "Schalter Standard aus")
+      },
+
       CheckCase("Agententeam Stufe 2 (Oberfläche): Zeile nur mit Verbindung und Einträgen; Knöpfe je nach Schalter – Standard nur Ablehnen bei Fremdem, mit Schalter auch Freigeben und Optionen") {
         var s = fake().current
         try expect(!TeamApprovalLogic.visible(s), "ohne Einträge nichts")

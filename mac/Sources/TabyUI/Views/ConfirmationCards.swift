@@ -32,6 +32,9 @@ struct ConfirmationCards: View {
           if p.tool == "team_decide" {
             Text(Self.decideNote).font(.system(size: 12)).foregroundStyle(Theme.tertiary).fixedSize(horizontal: false, vertical: true)
           }
+          if p.tool == "team_mail_send" {
+            Text(Self.mailNote).font(.system(size: 12)).foregroundStyle(Theme.tertiary).fixedSize(horizontal: false, vertical: true)
+          }
           if p.tool == "team_send" {
             Text(Self.teamNote).font(.system(size: 12)).foregroundStyle(Theme.tertiary).fixedSize(horizontal: false, vertical: true)
           }
@@ -97,6 +100,7 @@ struct ConfirmationCards: View {
   static let teamNote = "Dein Agententeam arbeitet selbstständig weiter. Deshalb fragt Lumi, bevor etwas rausgeht."
 
   /// Satz unter der Entscheidungs-Karte: der Text darunter stammt vom Team.
+  static let mailNote = "Der Text kommt vom Agententeam (Text von außen). Erst dein „Mail senden“ schickt die Mail ab."
   static let decideNote = "Der Text kommt vom Agententeam. Lumi hat nichts entschieden: Erst dein „Bestätigen“ geht ans Dashboard."
 
   static func decideTitle(_ p: PendingConfirmation) -> String {
@@ -113,6 +117,7 @@ struct ConfirmationCards: View {
   static func title(_ p: PendingConfirmation) -> String {
     if p.tool == "ask_hermes" { return "Auftrag an Hermes senden?" }
     if p.tool == "team_send" { return "Auftrag an das Agententeam senden?" }
+    if p.tool == "team_mail_send" { return "Mail vom Agententeam senden?" }
     if p.tool == "team_decide" { return decideTitle(p) }
     return switch ConfirmationKind(tool: p.tool) {
     case .delete: "\(ConfirmationKind.noun(p.tool) ?? "Eintrag") löschen?"
@@ -127,6 +132,7 @@ struct ConfirmationCards: View {
   static func confirmLabel(_ p: PendingConfirmation) -> String {
     if p.tool == "ask_hermes" { return "An Hermes senden" }
     if p.tool == "team_send" { return "An das Team senden" }
+    if p.tool == "team_mail_send" { return "Mail senden" }
     if p.tool == "team_decide" { return decideLabel(p) }
     return switch ConfirmationKind(tool: p.tool) {
     case .delete: "Löschen"

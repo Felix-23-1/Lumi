@@ -226,6 +226,11 @@ struct MailView: View {
             .buttonStyle(DetailButtonStyle(kind: .primary))
           Button { makeTask(m) } label: { Text("Als Aufgabe merken") }
             .buttonStyle(DetailButtonStyle(kind: .secondary))
+          if model.state?.settings.connections.agentTeamURL.trimmingCharacters(in: .whitespaces).isEmpty == false {
+            Button { forwardToTeam(m) } label: { Text("An das Agententeam") }
+              .buttonStyle(DetailButtonStyle(kind: .secondary))
+              .help("Legt eine Bestätigungskarte an; ohne den Schalter in den Verbindungen geht nur Absender und Betreff mit")
+          }
           if model.state?.inbox.contains(where: { $0.id == m.id }) == true {
             // Aus dem Eingang „Antwort nötig“: hier als erledigt markieren.
             Button {
@@ -411,6 +416,16 @@ struct MailView: View {
   private func refreshSilently() async {
     let r = await model.services.refreshMail()
     if let o = r.value { local = o }
+  }
+
+  /// Legt die Karte „Auftrag ans Agententeam“ an; gesendet wird erst nach „Bestätigen“ in der Notch.
+  private func forwardToTeam(_ m: MailMessage) {
+    guard !snapshot else { return }
+    Task {
+      let r = await model.services.teamForwardMail(m.id)
+      if case .failure(_, let e) = r { model.react(.failed(e)) }
+      await model.refresh()
+    }
   }
 
   /// Antwort sofort selbst schreiben: Empfänger und Betreff sind vorbelegt; Lumi kann optional vorschreiben.

@@ -5,26 +5,40 @@ import Foundation
 import Security
 
 /// Was Lumi mit einer Freigabe tun darf. Alles andere entscheidet der Nutzer im Dashboard.
+/// Standard (`decideAll` aus): Freigaben ohne Inhalte Dritter freigeben, ablehnen oder (mit Auswahl) beantworten; alles andere nur ablehnen.
+/// Mit `decideAll`: auch Inhalte Dritter und Rückfragen mit Auswahl. Jede Entscheidung läuft über die Karte, nie über das Modell.
 public enum TeamApprovalPolicy {
   /// Anfang der Kartenzeile; die Oberfläche leitet daraus Titel und Knopf ab.
   public static let rejectPrefix = "Ablehnen"
   public static let approvePrefix = "Freigeben und versenden"
+  public static let choosePrefix = "Antworten"
   public static let dashboardHint = "Im Dashboard entscheiden"
 
-  /// Ablehnen („nein“): Rückfragen ohne Auswahl und Freigaben ohne Inhalte Dritter.
-  public static func canReject(_ a: TeamApproval) -> Bool {
-    guard !a.checksum.isEmpty else { return false }
-    return a.isQuestion ? a.options.isEmpty : !a.thirdParty
+  /// Ablehnen („nein“) geht immer, solange die Prüfsumme da ist.
+  public static func canReject(_ a: TeamApproval) -> Bool { !a.checksum.isEmpty }
+
+  /// Freigeben („ja“): nur Versand, ohne Inhalte Dritter (außer `decideAll`); eine Rückfrage nie.
+  public static func canApprove(_ a: TeamApproval, decideAll: Bool = false) -> Bool {
+    !a.isQuestion && !a.checksum.isEmpty && (decideAll || !a.thirdParty)
   }
 
-  /// Freigeben („ja“): nur Versand ohne Inhalte Dritter; eine Rückfrage nie.
-  public static func canApprove(_ a: TeamApproval) -> Bool { !a.isQuestion && !a.thirdParty && !a.checksum.isEmpty }
+  /// Auswahl-Optionen, die Lumi setzen darf (nur ohne Inhalte Dritter, außer `decideAll`).
+  public static func choices(_ a: TeamApproval, decideAll: Bool = false) -> [TeamApprovalOption] {
+    guard !a.checksum.isEmpty, decideAll || !a.thirdParty else { return [] }
+    return a.options.filter { !["ja", "nein", "geändert"].contains($0.id) }
+  }
 
-  static func allowed(_ a: TeamApproval, _ decision: String) -> Bool {
+  /// Lumi bietet überhaupt eine Entscheidung an, die nicht „Ablehnen“ ist.
+  public static func canDecideMore(_ a: TeamApproval, decideAll: Bool = false) -> Bool {
+    canApprove(a, decideAll: decideAll) || !choices(a, decideAll: decideAll).isEmpty
+  }
+
+  static func allowed(_ a: TeamApproval, _ decision: String, decideAll: Bool) -> Bool {
     switch decision {
     case "nein": canReject(a)
-    case "ja": canApprove(a)
-    default: false  // „geändert“ und Auswahl-Optionen nur im Dashboard
+    case "ja": canApprove(a, decideAll: decideAll)
+    case "", "geändert": false  // „geändert“ (mit Text) gibt es nur im Dashboard
+    default: choices(a, decideAll: decideAll).contains { $0.id == decision }
     }
   }
 }
@@ -101,6 +115,13 @@ extension AgentTeamParse {
     return out
   }
 
+  /// Kennungen, die das Dashboard ausdrücklich „nur im Dashboard“ nennt: Lumi entscheidet sie nie, auch nicht mit dem Schalter.
+  static func dashboardOnlyIds(_ text: String) -> Set<String> {
+    guard let v = JSONValue.parse(text) else { return [] }
+    let list = v.arrayValue ?? ["freigaben", "offene_freigaben", "items", "result", "eintraege"].lazy.compactMap { v[$0]?.arrayValue }.first ?? []
+    return Set(list.compactMap { i in (truthy(i["nur_im_dashboard"]) || truthy(i["nurImDashboard"])) ? idString(i["id"]) : nil })
+  }
+
   /// Fehlercode des Dashboards aus {"fehler":"<code>",…}; nil, wenn der Text anders aufgebaut ist.
   static func errorCode(_ text: String) -> String? { JSONValue.parse(text)?["fehler"]?.stringValue }
 }
@@ -116,8 +137,7 @@ enum AgentTeamApprovalRules {
   /// Feste Sätze je Fehlercode des Dashboards; dessen eigener Text wird nie gezeigt.
   static func sentence(_ code: String?) -> String {
     switch code {
-    case "lumi_darf_nicht": "Lumi darf hier nicht freigeben. Das schaltest du im Dashboard ein („Lumi darf freigeben“)."
-    case "nur_dashboard": dashboardOnly
+    case "lumi_darf_nicht", "nur_dashboard": "Das Dashboard erlaubt das nicht. Entscheide dort oder schalte es dort frei."
     case "fehlt": gone
     case "bereits_entschieden": "Das ist schon entschieden worden."
     case "pruefsumme": changed
@@ -140,9 +160,11 @@ extension CoreServices {
     case .failure(let code, let error): return .failure(code: code, error: error)
     }
     do {
-      guard let list = AgentTeamParse.approvals(try await client.tool("offene_freigaben", .object([:]))) else {
+      let text = try await client.tool("offene_freigaben", .object([:]))
+      guard let list = AgentTeamParse.approvals(text) else {
         return .failure(code: "TEAM", error: AgentTeamError.badResponse.message)
       }
+      teamDashboardOnly = AgentTeamParse.dashboardOnlyIds(text)
       if list != teamApprovalCache { teamApprovalCache = list; emit(.stateChanged) }
       return .ok(list)
     } catch let e as AgentTeamError {
@@ -175,8 +197,15 @@ extension CoreServices {
     let id = args["id"]?.stringValue ?? "", sum = args["pruefsumme"]?.stringValue ?? "", decision = args["entscheidung"]?.stringValue ?? ""
     guard let a = teamApproval(id) else { return fail("NOT_FOUND", AgentTeamApprovalRules.gone) }
     guard a.checksum == sum else { return fail("CHANGED", AgentTeamApprovalRules.changed) }
-    guard TeamApprovalPolicy.allowed(a, decision) else { return fail("NOT_ALLOWED", AgentTeamApprovalRules.dashboardOnly) }
+    // „Nur im Dashboard“ gilt auch mit dem Schalter; nur Ablehnen geht.
+    guard TeamApprovalPolicy.allowed(a, decision, decideAll: settings.connections.agentTeamDecideAll && !teamDashboardOnly.contains(a.id)) else {
+      return fail("NOT_ALLOWED", AgentTeamApprovalRules.dashboardOnly)
+    }
     let who = a.agent.isEmpty ? "" : " (\(a.agent))"
+    if decision != "nein", decision != "ja" {
+      let label = a.options.first { $0.id == decision }?.label ?? decision
+      return ("\(TeamApprovalPolicy.choosePrefix)\(who): „\(label)“ auf „\(a.text)“", nil)
+    }
     let verb = decision == "nein" ? TeamApprovalPolicy.rejectPrefix : TeamApprovalPolicy.approvePrefix
     return ("\(verb)\(who): „\(a.text)“", nil)
   }

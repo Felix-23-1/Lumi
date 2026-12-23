@@ -52,9 +52,11 @@ public struct TeamApproval: Codable, Equatable, Identifiable, Sendable {
   /// Enthält Inhalte Dritter: Lumi zeigt sie nur an, entschieden wird im Dashboard.
   public var thirdParty: Bool
   public var options: [TeamApprovalOption]
+  /// Das Dashboard sagt ausdrücklich „nur im Dashboard“ (`nur_im_dashboard`): Lumi zeigt dann keine Entscheiden-Knöpfe außer „Ablehnen“.
+  public var dashboardOnly: Bool
   public init(id: String, checksum: String, text: String, agent: String = "", isQuestion: Bool = false, thirdParty: Bool = false,
-              options: [TeamApprovalOption] = []) {
+              options: [TeamApprovalOption] = [], dashboardOnly: Bool = false) {
     self.id = id; self.checksum = checksum; self.text = text; self.agent = agent
-    self.isQuestion = isQuestion; self.thirdParty = thirdParty; self.options = options
+    self.isQuestion = isQuestion; self.thirdParty = thirdParty; self.options = options; self.dashboardOnly = dashboardOnly
   }
 }

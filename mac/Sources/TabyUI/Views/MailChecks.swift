@@ -7,7 +7,7 @@ enum MailChecks {
   static let now = "2026-10-11T09:00"
 
   @MainActor static var cases: [CheckCase] {
-    logicCases + actionCases + taskFromMessageCases + ListDetailChecks.cases + ChatHistoryChecks.cases + ChatSaveUIChecks.cases + HermesChatUIChecks.cases + MailTaskCardChecks.cases + UndoBannerChecks.cases
+    logicCases + actionCases + taskFromMessageCases + ListDetailChecks.cases + ChatHistoryChecks.cases + ChatWindowChecks.cases + ChatSaveUIChecks.cases + HermesChatUIChecks.cases + MailTaskCardChecks.cases + UndoBannerChecks.cases
   }
 
   // MARK: - Daraus Aufgabe (Mail und Chat)

@@ -118,7 +118,17 @@ enum ChatLogic {
   static func display(_ messages: [ChatMessage], rows: Bool = false, running: Bool = false,
                       pending: [PendingConfirmation] = [], undoLabel: String? = nil,
                       undone: Set<String> = [], hermesChat: Bool = false, now: String? = nil) -> [DisplayMessage] {
+    displaySourced(messages, rows: rows, running: running, pending: pending, undoLabel: undoLabel, undone: undone,
+                   hermesChat: hermesChat, now: now).items
+  }
+
+  /// Wie `display`, dazu je Zeile der Index der Nachricht, aus der sie entstand (-1 = keine, z. B. Zeilen offener Aufrufe); für Zeit und Datumstrenner.
+  static func displaySourced(_ messages: [ChatMessage], rows: Bool = false, running: Bool = false,
+                             pending: [PendingConfirmation] = [], undoLabel: String? = nil,
+                             undone: Set<String> = [], hermesChat: Bool = false, now: String? = nil)
+    -> (items: [DisplayMessage], sources: [Int]) {
     var out: [DisplayMessage] = []
+    var src: [Int] = []
     // Termin-/Aufgabenzeilen je Antwort (nur mit Uhrzeit von außen; ohne `now` keine Zeilen).
     let listRows = now.map { ChatLists.collect(messages, now: $0).byMessage } ?? [:]
     var calls: [String: ToolCall] = [:]
@@ -142,6 +152,8 @@ enum ChatLogic {
     for (index, m) in messages.enumerated() {
       if m.role == .system { continue }
       if m.role != .tool { flushOpen() }
+      while src.count < out.count { src.append(-1) }
+      defer { while src.count < out.count { src.append(index) } }
       if let card = createdSkill(m) {
         out.append(DisplayMessage(id: out.count, role: m.role, text: "Neuer Skill · /\(card.command)", isAction: true, skill: card))
         continue
@@ -189,13 +201,14 @@ enum ChatLogic {
       }
     }
     flushOpen()
+    while src.count < out.count { src.append(-1) }
     if rows {
       let at = out.indices.filter { out[$0].row != nil }
       var found = at.compactMap { out[$0].row }
       ToolRowLogic.applyUndo(&found, undoLabel: undoLabel, undone: undone)
       for (k, i) in at.enumerated() { out[i].row = found[k] }
     }
-    return out
+    return (out, src)
   }
 
   /// Wie `errorToGerman` in Chat.tsx. nil bei Abbruch (dann zeigt der Chat

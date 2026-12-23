@@ -346,6 +346,16 @@ public final class MessagesRepository: @unchecked Sendable {
     return rows.compactMap { try? decoder.decode(ChatMessage.self, from: Data($0.text("json").utf8)) }.reversed()
   }
 
+  /// Wie `list`, dazu der Zeitpunkt je Nachricht (lokaler ISO-String, gleiche Reihenfolge); Plan X.
+  public func listTimed(limit: Int, thread: String = ChatThreadRepository.mainId) throws -> [(at: String, message: ChatMessage)] {
+    let rows = try db.query("SELECT * FROM messages WHERE thread_id = ? ORDER BY created_at DESC, rowid DESC LIMIT ?",
+                            [.text(thread), .of(limit)])
+    let decoder = JSONDecoder()
+    return rows.compactMap { r in
+      (try? decoder.decode(ChatMessage.self, from: Data(r.text("json").utf8))).map { (r.text("created_at"), $0) }
+    }.reversed()
+  }
+
   public func count(thread: String) -> Int {
     Int(((try? db.query("SELECT COUNT(*) AS n FROM messages WHERE thread_id = ?", [.text(thread)])) ?? []).first?.int("n") ?? 0)
   }

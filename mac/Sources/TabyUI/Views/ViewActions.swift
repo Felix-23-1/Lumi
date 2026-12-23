@@ -381,7 +381,7 @@ final class ChatController: ObservableObject {
   }
 
   /// Zuletzt gesendeter Text, für „Nochmal versuchen“.
-  private var lastText: String?
+  var lastText: String?
   var canRetry: Bool { lastText != nil && !thinking }
 
   func retry(_ model: AppModel) {

@@ -37,14 +37,26 @@ public final class ChatThreadRepository: @unchecked Sendable {
   public func list() -> [ChatThread] {
     ensureMain()
     let rows = (try? db.query(Self.columns + " ORDER BY t.updated_at DESC, t.created_at DESC, t.id")) ?? []
-    return rows.map(Self.thread)
+    return rows.map(Self.thread).map(withPreview)
+  }
+
+  /// Letzter Satz des Chats (nur Lesen; Werkzeug-Ergebnisse außer Hermes-Antworten zählen nicht, `ChatPreview` sucht die erste brauchbare).
+  private func withPreview(_ t: ChatThread) -> ChatThread {
+    guard t.messageCount > 0 else { return t }
+    var t = t
+    let rows = (try? db.query("SELECT json FROM messages WHERE thread_id = ? AND (json LIKE '%\"role\":\"user\"%' OR json LIKE '%\"role\":\"assistant\"%' OR json LIKE '%ask_hermes%') ORDER BY created_at DESC, rowid DESC LIMIT 40", [.text(t.id)])) ?? []
+    let decoder = JSONDecoder()
+    t.preview = ChatPreview.make(newestFirst: rows.compactMap { try? decoder.decode(ChatMessage.self, from: Data($0.text("json").utf8)) })
+    return t
   }
 
   public func get(_ id: String) -> ChatThread? {
-    ((try? db.query(Self.columns + " WHERE t.id = ?", [.text(id)])) ?? []).first.map(Self.thread)
+    ((try? db.query(Self.columns + " WHERE t.id = ?", [.text(id)])) ?? []).first.map(Self.thread).map(withPreview)
   }
 
-  public func exists(_ id: String) -> Bool { get(id) != nil }
+  public func exists(_ id: String) -> Bool {
+    !((try? db.query("SELECT 1 FROM chat_threads WHERE id = ?", [.text(id)])) ?? []).isEmpty
+  }
 
   /// Legt einen Chat an, falls es ihn noch nicht gibt. `titleSource` ist `auto`, `model` oder `user`.
   @discardableResult

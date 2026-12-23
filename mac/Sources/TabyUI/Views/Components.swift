@@ -176,6 +176,19 @@ private struct TabyFillHeightKey: EnvironmentKey {
   static let defaultValue = false
 }
 
+private struct TabyReadingWidthKey: EnvironmentKey {
+  static let defaultValue: CGFloat? = nil
+}
+
+extension EnvironmentValues {
+  /// Nur im großen Chat-Fenster gesetzt (Plan X): Breite der Lesespalte. nil = Insel, Agenten und alle anderen Fenster
+  /// (dort bleiben Schrift, Code-Block und Tabellen, wie sie sind).
+  var tabyReadingWidth: CGFloat? {
+    get { self[TabyReadingWidthKey.self] }
+    set { self[TabyReadingWidthKey.self] = newValue }
+  }
+}
+
 /// Abschnittsstil: `.card` (Fläche mit Rahmen, Standard) oder `.plain` (Linie und Abstand, ohne Fläche).
 enum TabyCardStyle { case card, plain }
 

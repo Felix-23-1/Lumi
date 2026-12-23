@@ -19,12 +19,57 @@ struct ChatHistorySidebar: View {
   var full = false
   /// Höhe der Leiste (Insel); nil = so hoch wie der Platz.
   var height: CGFloat?
+  /// Großes Fenster (Plan X): die eine Leiste, 264 breit, zweizeilige Zeilen mit dem letzten Satz, Fuß mit der Aufbewahrung.
+  var rail = false
+  var retentionDays = 30
 
   private var searching: Bool { !ui.query.trimmingCharacters(in: .whitespaces).isEmpty }
   private var sections: [ChatHistoryLogic.Section] { ChatHistoryLogic.sections(threads, now: now) }
   private var mainNew: Bool { ChatHistoryLogic.mainHasNew(threads, active: activeId, seen: ui.seenMain) }
 
   var body: some View {
+    if rail { railBody } else { islandBody }
+  }
+
+  /// Die Leiste im großen Fenster: s1, Haarlinie rechts, Liste scrollt, Fuß bleibt stehen.
+  private var railBody: some View {
+    VStack(spacing: 0) {
+      ListScroll {
+        VStack(alignment: .leading, spacing: 0) {
+          newChatRow
+          searchField.padding(.top, 6)
+          if searching { results } else { list }
+        }
+        .padding(.horizontal, 16)
+        .padding(.top, 8)
+        .padding(.bottom, 16)
+      }
+      railFooter
+    }
+    .frame(width: ChatWindowLogic.railWidth)
+    .frame(maxHeight: .infinity, alignment: .top)
+    .background(Theme.surface1)
+    .overlay(alignment: .trailing) { Rectangle().fill(Theme.hairline).frame(width: 1) }
+    .task(id: ui.query) { await ui.search(model: model) }
+    .accessibilityElement(children: .contain)
+    .accessibilityLabel("Chat-Verlauf")
+  }
+
+  /// Aufbewahrung in einem Satz, dazu „Ändern“ (Einstellungen › Allgemein › Chats).
+  private var railFooter: some View {
+    HStack(spacing: 6) {
+      Image(systemName: "lock").font(.system(size: 11)).foregroundStyle(Theme.tertiary).accessibilityHidden(true)
+      Text(ChatWindowLogic.retentionFooter(days: retentionDays)).font(.system(size: 12)).foregroundStyle(Theme.tertiary).lineLimit(1)
+      Button("Ändern") { SettingsPage.requested = .general; model.onOpenTab?(.settings) }
+        .buttonStyle(RuhigLinkStyle())
+        .accessibilityHint("Öffnet die Einstellungen zur Aufbewahrung")
+      Spacer(minLength: 0)
+    }
+    .padding(.horizontal, 16).padding(.vertical, 10)
+    .overlay(alignment: .top) { Rectangle().fill(Theme.hairline).frame(height: 1) }
+  }
+
+  private var islandBody: some View {
     ListScroll {
       VStack(alignment: .leading, spacing: 0) {
         newChatRow
@@ -63,6 +108,8 @@ struct ChatHistorySidebar: View {
     .buttonStyle(.plain)
     .padding(.horizontal, -10)
     .padding(.top, 4)
+    // Im Fenster trägt die Leiste ⌘N (der „+“ im Kopf gibt es dann nicht oder er hat ihn nicht).
+    .keyboardShortcut(rail ? KeyboardShortcut("n", modifiers: .command) : nil)
     .accessibilityLabel("Neuer Chat")
   }
 
@@ -115,6 +162,7 @@ struct ChatHistorySidebar: View {
     } else {
       ChatHistoryRow(thread: t, current: t.id == activeId, meta: ChatHistoryLogic.meta(t, now: now),
                      newDot: t.kind == .main && mainNew, hover: previewHover == t.id,
+                     twoLine: rail, preview: rail && !model.stop.locked ? t.preview : "",
                      onOpen: { openThread(t.id) }, onMenu: { ui.menu = .init(id: t.id, anchor: $0) })
         .padding(.bottom, 2)
     }
@@ -226,6 +274,9 @@ struct ChatHistoryRow: View {
   /// Neue Nachrichten im Hauptchat, während man woanders ist.
   var newDot = false
   var hover = false
+  /// Großes Fenster: zweite Zeile mit dem letzten Satz (leer = einzeilig); Hermes-Chats mit dem Zeichen statt der Kapsel.
+  var twoLine = false
+  var preview = ""
   let onOpen: () -> Void
   /// Meldet die linke untere Ecke der Zeile in der Chat-Ansicht.
   let onMenu: (CGPoint) -> Void
@@ -237,11 +288,13 @@ struct ChatHistoryRow: View {
 
   var body: some View {
     Button(action: onOpen) {
+      VStack(alignment: .leading, spacing: 1) {
       HStack(spacing: 8) {
         if let dot = meta.dot ?? (newDot ? .accent : nil) { RuhigDot(kind: dot) }
         HStack(spacing: 6) {
+          if twoLine, thread.kind == .hermes { HermesMark(size: 14) }
           Text(thread.title).font(.system(size: 13, weight: current ? .semibold : .regular)).foregroundStyle(Theme.text).lineLimit(1)
-          if thread.savedPath != nil {
+          if thread.savedPath != nil, !twoLine {
             Text("im Vault").font(.system(size: 11)).foregroundStyle(Theme.tertiary).lineLimit(1).layoutPriority(-1)
           }
           if thread.kind == .main {
@@ -249,7 +302,7 @@ struct ChatHistoryRow: View {
           }
         }
         Spacer(minLength: 4)
-        if thread.kind == .hermes { RuhigKbd(key: "Hermes") }
+        if thread.kind == .hermes, !twoLine { RuhigKbd(key: "Hermes") }
         if showMore {
           Image(systemName: "ellipsis").font(.system(size: 12, weight: .semibold)).foregroundStyle(Theme.tertiary)
             .frame(width: 24, height: 24).contentShape(Rectangle())
@@ -259,8 +312,13 @@ struct ChatHistoryRow: View {
           Text(meta.text).font(.system(size: 12)).foregroundStyle(Theme.tertiary).lineLimit(1).fixedSize()
         }
       }
+      if twoLine, !preview.isEmpty || thread.savedPath != nil {
+        Text((thread.savedPath != nil ? "im Vault · " : "") + preview).font(.system(size: 12)).foregroundStyle(Theme.tertiary).lineLimit(1).truncationMode(.tail)
+      }
+      }
       .padding(.horizontal, 10)
-      .frame(minHeight: 34)
+      .padding(.vertical, twoLine ? 7 : 0)
+      .frame(minHeight: twoLine ? 52 : 34, alignment: .leading)
       .contentShape(Rectangle())
     }
     .buttonStyle(ChatRowButtonStyle(current: current, forceHover: hover))
@@ -270,7 +328,7 @@ struct ChatHistoryRow: View {
       .onChange(of: g.frame(in: .named("chatRoot"))) { _, f in frame = f } })
     .overlay { if !snapshot { RightClickCatcher { onMenu(CGPoint(x: frame.minX, y: frame.maxY)) } } }
     .accessibilityElement(children: .ignore)
-    .accessibilityLabel(thread.title + (meta.text.isEmpty ? "" : ", " + meta.text))
+    .accessibilityLabel(thread.title + (meta.text.isEmpty ? "" : ", " + meta.text) + (preview.isEmpty ? "" : ", " + preview))
     .accessibilityAddTraits(current ? [.isButton, .isSelected] : .isButton)
     .accessibilityAction(named: "Menü öffnen") { onMenu(CGPoint(x: frame.minX, y: frame.maxY)) }
   }

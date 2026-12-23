@@ -53,7 +53,10 @@ struct TaskTeamBlock: View {
         if let job {
           let s = TaskTeamLogic.status(job)
           RuhigMeta(text: s.text, dot: s.dot)
-          if !job.question.isEmpty { reply("Rückfrage vom Team", job.question) }
+          if !job.question.isEmpty {
+            reply("Rückfrage vom Team", job.question)
+            Text("Die Rückfrage beantwortest du im Dashboard des Teams.").font(.system(size: 11)).foregroundStyle(Theme.tertiary)
+          }
           if !job.answer.isEmpty { reply("Antwort vom Team", job.answer) }
         }
         if active, !task.done {

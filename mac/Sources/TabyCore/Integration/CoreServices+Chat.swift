@@ -154,6 +154,9 @@ extension CoreServices {
         if let self, let out = self.vaultTool(name, argsJson) { return out.jsonString() }
         if let self, let out = await self.filesTool(name, argsJson) { return out.jsonString() }
         if let self, let out = await self.connectorTool(name, argsJson) { return out.jsonString() }
+        if name.hasPrefix("team_"), fromTelegram {
+          return ToolJSON.failure(code: "NOT_ALLOWED", error: "Das Agententeam ist über Telegram nicht erreichbar.").jsonString()
+        }
         if let self, let out = self.teamTool(name) { return out }
         if let self, MailTools.definitions.contains(where: { $0.name == name }) {
           guard self.mailToolsAllowed else {

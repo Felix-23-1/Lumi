@@ -50,7 +50,8 @@ extension CoreServices {
                           [.text(Self.teamJobsKey), .text(String(decoding: data, as: UTF8.self))])
   }
 
-  var teamHasOpenJob: Bool { teamJobList().contains { $0.status == .sent || $0.status == .waiting } }
+  /// Aufträge ohne Dashboard-ID (`lokal-…`) lassen sich nie zuordnen und halten die Abfrage nicht offen.
+  var teamHasOpenJob: Bool { teamJobList().contains { ($0.status == .sent || $0.status == .waiting) && !$0.id.hasPrefix("lokal-") } }
 
   /// Kurzer Auftrag für Hinweise (erste Zeile, gekürzt).
   static func teamShort(_ text: String) -> String {
@@ -230,21 +231,24 @@ extension CoreServices {
     }
   }
 
-  /// `team_status`: nur lesen. Eigene Angaben getrennt, Texte der Agenten als fremder Inhalt.
+  /// `team_status`: nur lesen. Eigene Angaben (Auftragstext, Stand, Aufgabe) getrennt; alles, was das Dashboard geliefert hat
+  /// (Kennung, Agent, Antwort, Rückfrage), steht im fremden Teil.
   func teamStatusTool() -> JSONValue {
     let jobs = teamJobList()
-    let own: [JSONValue] = jobs.map { j in
-      var o: [String: JSONValue] = ["id": .string(j.id), "status": .string(j.status.rawValue), "auftrag": .string(String(j.text.prefix(300)))]
+    let own: [JSONValue] = jobs.enumerated().map { i, j in
+      var o: [String: JSONValue] = ["nr": .number(Double(i + 1)), "status": .string(j.status.rawValue), "auftrag": .string(String(j.text.prefix(300)))]
       if let t = j.taskId { o["taskId"] = .string(t) }
-      if let a = j.agent { o["agent"] = .string(a) }
       return .object(o)
     }
-    let foreign = jobs.compactMap { j -> String? in
-      let parts = [j.answer.isEmpty ? nil : "Antwort: " + j.answer, j.question.isEmpty ? nil : "Rückfrage: " + j.question].compactMap { $0 }
-      return parts.isEmpty ? nil : "[\(j.id)] " + parts.joined(separator: "\n")
+    let foreign = jobs.enumerated().map { i, j -> String in
+      var parts = ["Auftrag \(i + 1) (Kennung \(String(j.id.prefix(80))))"]
+      if let a = j.agent { parts.append("Agent: " + a) }
+      if !j.answer.isEmpty { parts.append("Antwort: " + j.answer) }
+      if !j.question.isEmpty { parts.append("Rückfrage: " + j.question) }
+      return parts.joined(separator: "\n")
     }.joined(separator: "\n\n")
     var out: [String: JSONValue] = ["jobs": .array(own)]
-    if !foreign.isEmpty { out["untrusted_content"] = .string(foreign); out["note"] = .string(ForeignContent.note) }
+    if !jobs.isEmpty { out["untrusted_content"] = .string(foreign); out["note"] = .string(ForeignContent.note) }
     return ToolJSON.ok(out)
   }
 
@@ -269,7 +273,7 @@ extension CoreServices {
   /// „/team <Text>“: macht die Bestätigungskarte, sendet nie selbst. nil = kein Team-Befehl oder Team nicht eingerichtet (dann geht der Text normal weiter).
   func teamCommand(_ text: String) async -> [ChatMessage]? {
     guard let task = Self.teamCommandText(text) else { return nil }
-    guard teamReady else { return nil }
+    guard teamConfigured else { return nil }
     messenger.noteIslandUse()
     let thread = typedChatThread()
     let user = ChatMessage(role: .user, content: text.trimmedText)
@@ -278,6 +282,9 @@ extension CoreServices {
       ensureThreadRow(thread, firstText: nil)
       appendMessages([user, m], thread: thread); emit(.stateChanged)
       return [user, m]
+    }
+    guard teamReady else {
+      return reply(AgentTeamRules.problem(settings.connections.agentTeamURL) ?? "Für das Agententeam ist kein Schlüssel hinterlegt. Den Schlüssel trägst du unter Einstellungen > Verbindungen > Agententeam ein.")
     }
     guard !task.isEmpty else { return reply("Was soll das Agententeam tun? Schreib den Auftrag hinter /team, z. B. „/team prüfe die Rechnungen“.") }
     let asked = await requestConfirmation(name: "team_send", argumentsJSON: JSONValue.object(["text": .string(task)]).jsonString(), thread: thread)

@@ -8,7 +8,7 @@ extension CoreServices {
     ToolRegistry.definitions + modToolDefs() + [ModRuntime.createModTool, SkillCreation.tool] + mailToolDefs() + connectorToolDefs()
       + CoreServices.timerSearchToolDefs + filesToolDefs() + PrivateListTools.definitions + mcpToolDefs(mcpRoutes)
       + [Self.showItemToolDef, ConversationSearch.toolDef, Self.createDocumentToolDef] + (fromTelegram ? [] : [Self.handToAgentToolDef])
-      + vaultToolDefs + vaultMemoryToolDefs + secretToolDefs + connectionToolDefs()
+      + vaultToolDefs + vaultMemoryToolDefs + secretToolDefs + connectionToolDefs().filter { !(fromTelegram && $0.name.hasPrefix("team_")) }
       + (fromTelegram ? [] : skillUseToolDefs())
   }
 

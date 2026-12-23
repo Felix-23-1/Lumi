@@ -294,7 +294,8 @@ extension CoreServices {
       c.resume(returning: Self.decisionFailure(code: "REJECTED", error: "Der Nutzer hat abgelehnt: \(p.confirmation.summary). Nichts wurde ausgeführt."))
     } else {
       // Im Hermes-Chat steht die Karte selbst da: nur „Nicht gesendet“, kein Satz von Lumi.
-      let text = p.name == "ask_hermes" && isHermesChat(thread) ? "Nicht gesendet." : "Abgelehnt: \(p.confirmation.summary)."
+      let text = p.name == "ask_hermes" && isHermesChat(thread) ? "Nicht gesendet."
+        : p.name == "team_send" ? "Der Auftrag ans Agententeam wurde nicht gesendet." : "Abgelehnt: \(p.confirmation.summary)."
       appendMessages([ChatMessage(role: .assistant, content: text)], thread: thread)
     }
     emit(.stateChanged)

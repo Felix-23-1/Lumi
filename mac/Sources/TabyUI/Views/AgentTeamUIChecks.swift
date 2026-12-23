@@ -51,6 +51,40 @@ enum AgentTeamUIChecks {
           .padding(20).environmentObject(model).environment(\.tabySnapshot, true)
           .frame(maxHeight: .infinity, alignment: .top).background(Theme.palette.island))
       },
+      SnapshotSpec("view-team-block-states", size: CGSize(width: TabLayout.contentWidth, height: 620)) {
+        Theme.palette = .ruhig
+        let f = fake(jobs: [asking])
+        let model = AppModel(services: f, preloaded: f.current)
+        var other = fake(jobs: [answered]); other.current.tasks = f.current.tasks
+        let model2 = AppModel(services: other, preloaded: other.current)
+        var rejected = fake(jobs: [TeamJob(id: "A-19", taskId: "t1", text: "x", status: .rejected, answer: "Dafür fehlt mir der Zugang zur Bank.")])
+        rejected.current.tasks = f.current.tasks
+        let model3 = AppModel(services: rejected, preloaded: rejected.current)
+        return AnyView(VStack(alignment: .leading, spacing: 22) {
+          TaskTeamBlock(task: task(), draft: .constant(nil)).environmentObject(model)
+          TaskTeamBlock(task: task(), draft: .constant(nil)).environmentObject(model2)
+          TaskTeamBlock(task: task(), draft: .constant(nil)).environmentObject(model3)
+        }.padding(20).environment(\.tabySnapshot, true).frame(maxHeight: .infinity, alignment: .top).background(Theme.palette.island))
+      },
+      SnapshotSpec("view-team-confirmation-long", size: CGSize(width: TabLayout.contentWidth, height: 1500)) {
+        Theme.palette = .ruhig
+        let f = fake()
+        let model = AppModel(services: f, preloaded: f.current)
+        let text = String(repeating: "Bitte alle Rechnungen prüfen und die Summe nennen. ", count: 80).trimmingCharacters(in: .whitespaces)
+        let p = PendingConfirmation(id: "c2", tool: "team_send", summary: "Auftrag an das Agententeam (http://100.64.0.5:8788/mcp): „\(text)“", createdAt: now)
+        return AnyView(ConfirmationCards(pending: [p]).padding(20).environmentObject(model).environment(\.tabySnapshot, true)
+          .frame(maxHeight: .infinity, alignment: .top).background(Theme.palette.island))
+      },
+      SnapshotSpec("view-team-slash-menu", size: CGSize(width: 680, height: 470)) {
+        Theme.palette = .ruhig
+        MeetingChatSession.shared.reset()
+        let f = fake()
+        let model = AppModel(services: f, preloaded: f.current)
+        let c = ChatController(); c.input = "/"
+        return AnyView(ChatView(state: f.current, controller: c, history: ChatHistoryUI(), hermesReady: true).tabyPage()
+          .environmentObject(model).tabyNow(ChatHistoryChecks.now).environment(\.tabySnapshot, true)
+          .environment(\.tabyPageWidth, 680).tabyContentCap(470))
+      },
       SnapshotSpec("view-team-confirmation", size: CGSize(width: TabLayout.contentWidth, height: 300)) {
         Theme.palette = .ruhig
         let f = fake()
@@ -147,6 +181,7 @@ enum AgentTeamUIChecks {
         try expectEqual(ConfirmationCards.title(p), "Auftrag an das Agententeam senden?")
         try expectEqual(ConfirmationCards.confirmLabel(p), "An das Team senden")
         try expect(ConfirmationCards.teamNote.contains("fragt Lumi"))
+        try expect(!p.canRemember, "keine Dauer-Erlaubnis")
       },
     ]
   }

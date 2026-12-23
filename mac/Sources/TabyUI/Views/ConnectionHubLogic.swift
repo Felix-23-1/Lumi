@@ -79,6 +79,7 @@ enum ConnectionHubLogic {
     let conn = set.connections
     let hooks = conn.webhooks
     let hooksOn = hooks.filter(\.enabled).count
+    let teamAddress = conn.agentTeamURL.trimmingCharacters(in: .whitespaces)
 
     let messengers = ConnectionLogic.messengerCards(s.messengerAccounts, microsoftSignedIn: microsoftOn)
     var obsidian = ConnectionLogic.obsidianCard(s)
@@ -115,8 +116,9 @@ enum ConnectionHubLogic {
                 : hermes.connected ? "Lumi ist als MCP-Server eingetragen" : hermes.found ? "Gefunden, noch nicht verbunden" : "Nicht gefunden",
               on: hermes.connected || conn.remoteMCPEnabled),
         panel("agentteam", "Agententeam", "person.3",
-              conn.agentTeamURL.trimmingCharacters(in: .whitespaces).isEmpty ? "Aufträge an dein Agententeam geben" : "Adresse eingetragen, jeder Auftrag mit Bestätigung",
-              on: !conn.agentTeamURL.trimmingCharacters(in: .whitespaces).isEmpty),
+              teamAddress.isEmpty ? "Aufträge an dein Agententeam geben"
+                : AgentTeamAddress.problem(teamAddress) != nil ? "Die Adresse ist nicht erlaubt" : "Adresse eingetragen, jeder Auftrag mit Bestätigung",
+              on: !teamAddress.isEmpty, problem: !teamAddress.isEmpty && AgentTeamAddress.problem(teamAddress) != nil),
         catalog("github"),
         catalog("gitea"),
         catalog("linear"),

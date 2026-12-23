@@ -55,6 +55,7 @@ enum AgentTeamError: Error, Equatable {
   case timeout, unreachable, unauthorized, tooLarge
   case status(Int)
   case badResponse
+  /// Der Text des Dashboards wird nie angezeigt (Fremdtext), nur ein fester Satz.
   case rpc(String)
 
   var message: String {
@@ -65,7 +66,7 @@ enum AgentTeamError: Error, Equatable {
     case .tooLarge: "Die Antwort des Agententeams ist zu groß."
     case .status(let s): "Das Agententeam antwortete mit Status \(s)."
     case .badResponse: "Das Agententeam hat keine lesbare Antwort geschickt."
-    case .rpc(let m): "Das Agententeam meldet einen Fehler: " + AgentTeamRules.clean(m, max: 200)
+    case .rpc: "Das Agententeam meldet einen Fehler. Genaueres steht im Dashboard."
     }
   }
 }
@@ -131,7 +132,7 @@ enum AgentTeamParse {
   /// Zahl oder Text als Text; sonst nil.
   static func idString(_ v: JSONValue?) -> String? {
     switch v {
-    case .string(let s)?: let t = s.trimmedText; return t.isEmpty ? nil : t
+    case .string(let s)?: let t = String(s.trimmedText.prefix(80)); return t.isEmpty ? nil : t
     case .number(let n)?: return n == n.rounded() && abs(n) < 1e15 ? String(Int64(n)) : String(n)
     default: return nil
     }

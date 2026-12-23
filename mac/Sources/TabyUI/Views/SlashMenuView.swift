@@ -40,9 +40,14 @@ struct SlashMenuView: View {
         if e.kind == .hermes { HermesMark(size: 16).opacity(e.disabled ? 0.6 : 1).frame(width: 16) }
         else { Image(systemName: e.symbol).font(.system(size: 13)).frame(width: 16)
           .foregroundStyle(e.disabled ? Theme.tertiary : Theme.secondary) }
-        commandText(e).frame(width: 112, alignment: .leading)
+        if let label = e.label {
+          Text(label).font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.text).lineLimit(1).fixedSize()
+        } else {
+          commandText(e).frame(width: 112, alignment: .leading)
+        }
         Text(e.detail).font(.system(size: 12)).foregroundStyle(Theme.tertiary).lineLimit(1).truncationMode(.tail)
         Spacer(minLength: 8)
+        if let meta = e.meta { Text(meta).font(.system(size: 12)).foregroundStyle(Theme.tertiary).lineLimit(1).fixedSize() }
         if let hint = e.hint { Text(hint).font(.system(size: 12)).foregroundStyle(Theme.accent).lineLimit(1).fixedSize() }
       }
       .padding(.horizontal, 10).frame(height: 36)
@@ -52,7 +57,7 @@ struct SlashMenuView: View {
     }
     .buttonStyle(.plain)
     .onHover { if $0 { onHover(i) } }
-    .accessibilityLabel(e.command + ", " + e.detail + (e.hint.map { ", " + $0 } ?? ""))
+    .accessibilityLabel((e.label ?? e.command) + ", " + e.detail + (e.meta.map { ", " + $0 } ?? "") + (e.hint.map { ", " + $0 } ?? ""))
     .accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
   }
 

@@ -25,6 +25,8 @@ struct ChatView: View {
   @State var jumpShown = false
   /// Nur für Bilder: „Nach unten“ zeigen, auch wenn nichts gescrollt ist.
   var previewJump = false
+  /// Nur für Bilder: vorbelegter Zustand der Seite „Erweiterungen“.
+  var extensionsPreview: ExtensionsPreview?
   @State var scrolledTop = false
   @FocusState var inputFocused: Bool
   @Environment(\.tabyPageWidth) var pageWidth
@@ -71,8 +73,9 @@ struct ChatView: View {
 
   init(state: AppState, controller: ChatController? = nil, previewFocus: Bool = false, history: ChatHistoryUI? = nil,
        previewHover: String? = nil, save: ChatSaveUI? = nil, hermesReady: Bool? = nil, slashSelected: Int = 0,
-       railOpen: Bool = false, jump: Bool = false) {
+       railOpen: Bool = false, jump: Bool = false, extensions: ExtensionsPreview? = nil) {
     self.state = state
+    self.extensionsPreview = extensions
     _railOpen = State(initialValue: railOpen)
     self.previewJump = jump
     self.previewHermesReady = hermesReady
@@ -180,6 +183,10 @@ struct ChatView: View {
 
   var islandBody: some View {
     ZStack(alignment: .topLeading) {
+      if chat.extensionsTab != nil {
+        // Seite „Erweiterungen“ statt des Chats; Eingabe und Verlauf bleiben im Controller.
+        ExtensionsPage(state: state, chat: chat, preview: extensionsPreview)
+      } else {
       VStack(alignment: .leading, spacing: 10) {
         header
         if showListOnly {
@@ -197,6 +204,7 @@ struct ChatView: View {
               .environment(\.tabyPageWidth, chatColumnWidth)
           }
         }
+      }
       }
       overlays
     }
@@ -587,9 +595,13 @@ struct ChatView: View {
       Spacer(minLength: 8)
       // Ruhige Meta-Zeile: Modell · Verbindung in t3; bei geöffnetem Verlauf nur noch als Hinweis am Titel (Platz).
       if !showSidebar && !showListOnly {
-        Text("\(ChatLogic.modelLabel(state.settings.llmModel)) · \(badge.text)")
-          .font(.system(size: 12)).foregroundStyle(Theme.tertiary).lineLimit(1)
-          .layoutPriority(-1)
+        // Passt der Text nicht ganz neben die Knöpfe, entfällt er (steht weiter in der Hilfe am Titel) statt auf ein Zeichen zu schrumpfen.
+        ViewThatFits(in: .horizontal) {
+          Text("\(ChatLogic.modelLabel(state.settings.llmModel)) · \(badge.text)")
+            .font(.system(size: 12)).foregroundStyle(Theme.tertiary).lineLimit(1).fixedSize()
+          Color.clear.frame(width: 0, height: 0)
+        }
+        .layoutPriority(-1)
       }
       if thinkingHere {
         Button("Abbrechen") { chat.cancel(model) }
@@ -609,6 +621,11 @@ struct ChatView: View {
         .keyboardShortcut("n", modifiers: .command)
         .help("Neuer Chat (⌘N)")
         .accessibilityLabel("Neuer Chat")
+      Button { chat.open(extensions: .skills) } label: { Image(systemName: "puzzlepiece.extension") }
+        .buttonStyle(RoundIconButtonStyle(size: 28))
+        .help("Erweiterungen")
+        .accessibilityLabel("Erweiterungen")
+        .accessibilityHint("Öffnet Skills, Verbindungen und Mods")
       Button { if let t = activeThread { history.menu = .init(id: t.id, anchor: CGPoint(x: max(0, pageWidth - 290), y: 40)) } } label: { Image(systemName: "ellipsis") }
         .buttonStyle(RoundIconButtonStyle(size: 28))
         .disabled(activeThread == nil)
@@ -803,7 +820,7 @@ struct ChatView: View {
         }
         // „/hermes“ ohne Einrichtung: der Weg dorthin ist ein Knopf (der Chat bleibt ein normaler Chat).
         if m.text == HermesChatRules.notSetUp {
-          Button("Hermes einrichten") { SettingsPage.requested = .connections; model.onOpenTab?(.settings) }
+          Button("Hermes einrichten") { chat.open(extensions: .connections, row: "hermes") }
             .buttonStyle(PillButtonStyle(kind: .primary, compact: true))
         }
       }
@@ -874,7 +891,7 @@ struct ChatView: View {
     switch await model.services.checkHermes() {
     case .notSetUp:
       hermesCheck = nil
-      SettingsPage.requested = .connections; model.onOpenTab?(.settings)
+      chat.open(extensions: .connections, row: "hermes")
     case let r:
       hermesCheck = ChatHermesLogic.checkLine(r).map { .result($0.text, failed: $0.failed) }
     }
@@ -902,7 +919,8 @@ struct ChatView: View {
   func pickSlash(_ e: SlashMenuLogic.Entry) {
     switch SlashMenuLogic.pick(e) {
     case .insert(let text): chat.input = text; focusTick += 1
-    case .openSettings: SettingsPage.requested = .connections; model.onOpenTab?(.settings)
+    case .openSettings: chat.open(extensions: .connections, row: "hermes")
+    case .openExtensions: chat.open(extensions: .skills)
     }
   }
 

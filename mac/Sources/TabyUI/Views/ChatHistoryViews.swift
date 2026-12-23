@@ -22,6 +22,10 @@ struct ChatHistorySidebar: View {
   /// Großes Fenster (Plan X): die eine Leiste, 264 breit, zweizeilige Zeilen mit dem letzten Satz, Fuß mit der Aufbewahrung.
   var rail = false
   var retentionDays = 30
+  /// Fenster: Zeile „Erweiterungen“ unten in der Leiste (Zähler = aktive Skills in t3); nil = ohne Zeile.
+  var onExtensions: (() -> Void)?
+  var extensionsOpen = false
+  var extensionsCount = 0
 
   private var searching: Bool { !ui.query.trimmingCharacters(in: .whitespaces).isEmpty }
   private var sections: [ChatHistoryLogic.Section] { ChatHistoryLogic.sections(threads, now: now) }
@@ -44,6 +48,7 @@ struct ChatHistorySidebar: View {
         .padding(.top, 8)
         .padding(.bottom, 16)
       }
+      if let onExtensions { extensionsRow(onExtensions) }
       railFooter
     }
     .frame(width: ChatWindowLogic.railWidth)
@@ -53,6 +58,30 @@ struct ChatHistorySidebar: View {
     .task(id: ui.query) { await ui.search(model: model) }
     .accessibilityElement(children: .contain)
     .accessibilityLabel("Chat-Verlauf")
+  }
+
+  /// „Erweiterungen · 4“ ganz unten (wie „Anpassen“ in Claudes Seitenleiste). Gewählt: Akzentstrich links.
+  private func extensionsRow(_ action: @escaping () -> Void) -> some View {
+    Button(action: action) {
+      HStack(spacing: 10) {
+        Image(systemName: "puzzlepiece.extension").font(.system(size: 13)).frame(width: 16)
+        Text(ExtensionsLogic.title).font(.system(size: 13, weight: extensionsOpen ? .semibold : .regular))
+        Spacer(minLength: 0)
+        if extensionsCount > 0 { Text("\(extensionsCount)").font(.system(size: 12)).monospacedDigit().foregroundStyle(Theme.tertiary) }
+      }
+      .foregroundStyle(extensionsOpen ? Theme.text : Theme.secondary)
+      .padding(.horizontal, 10)
+      .frame(minHeight: 34)
+      .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(extensionsOpen ? Theme.surface2 : .clear))
+      .overlay(alignment: .leading) { Capsule().fill(Theme.accent).frame(width: 3, height: 16).opacity(extensionsOpen ? 1 : 0).offset(x: -8) }
+      .contentShape(Rectangle())
+    }
+    .buttonStyle(.plain)
+    .padding(.horizontal, 16).padding(.vertical, 4)
+    .overlay(alignment: .top) { Rectangle().fill(Theme.hairline).frame(height: 1) }
+    .accessibilityLabel(ExtensionsLogic.title + (extensionsCount > 0 ? ", \(extensionsCount) aktive Skills" : ""))
+    .accessibilityAddTraits(extensionsOpen ? [.isButton, .isSelected] : .isButton)
+    .accessibilityHint("Öffnet Skills, Verbindungen und Mods")
   }
 
   /// Aufbewahrung in einem Satz, dazu „Ändern“ (Einstellungen › Allgemein › Chats).

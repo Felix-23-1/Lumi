@@ -828,6 +828,7 @@ enum SettingsLogic {
       showAreasInToday: new.showAreasInToday != old.showAreasInToday ? new.showAreasInToday : nil,
       todayAreaMode: new.todayAreaMode != old.todayAreaMode ? new.todayAreaMode : nil,
       todayAreaFollowsFocus: new.todayAreaFollowsFocus != old.todayAreaFollowsFocus ? new.todayAreaFollowsFocus : nil,
+      chatListPreview: new.chatListPreview != old.chatListPreview ? new.chatListPreview : nil,
       workHours: new.workHours != old.workHours ? new.workHours : nil,
       taskCategories: new.taskCategories != old.taskCategories ? new.taskCategories : nil,
       hiddenTickerKinds: new.hiddenTickerKinds != old.hiddenTickerKinds ? new.hiddenTickerKinds : nil,

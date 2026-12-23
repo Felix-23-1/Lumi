@@ -198,6 +198,7 @@ public final class FakeServices: TabyServices {
     if let v = patch.calendarCategories { s.calendarCategories = v }
     if let v = patch.eventCategoryOverrides { s.eventCategoryOverrides = v }
     if let v = patch.showAreasInToday { s.showAreasInToday = v }
+    if let v = patch.chatListPreview { s.chatListPreview = v }
     if let v = patch.todayAreaMode { s.todayAreaMode = v }
     if let v = patch.todayAreaFollowsFocus { s.todayAreaFollowsFocus = v }
     if let v = patch.lightSize { s.lightSize = v }

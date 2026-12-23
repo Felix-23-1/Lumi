@@ -166,6 +166,8 @@ public struct TabySettings: Codable, Equatable, Sendable {
   public var calendarCategories: [String: String]
   public var eventCategoryOverrides: [String: String]
   public var showAreasInToday: Bool
+  /// Letzter Satz je Chat in der Leiste des großen Fensters (aus bei Bildschirmteilen).
+  public var chatListPreview: Bool
   public var todayAreaMode: TodayAreaMode
   public var todayAreaFollowsFocus: Bool
   /// Arbeitszeiten je Wochentag, Index 0 = Montag … 6 = Sonntag: "HH:mm-HH:mm" oder "" (frei).
@@ -336,7 +338,7 @@ public struct TabySettings: Codable, Equatable, Sendable {
               interruptShortcut: String = "Control+Option+Escape",
               calendarCategories: [String: String] = [:], eventCategoryOverrides: [String: String] = [:],
               showAreasInToday: Bool = true, todayAreaMode: TodayAreaMode = .byWorkHours,
-              todayAreaFollowsFocus: Bool = true,
+              todayAreaFollowsFocus: Bool = true, chatListPreview: Bool = true,
               workHours: [String] = TabySettings.defaultWorkHours,
               taskCategories: [TaskCategoryDef] = TaskCategoryDef.builtIn,
               hiddenTickerKinds: [String] = [],
@@ -428,7 +430,7 @@ public struct TabySettings: Codable, Equatable, Sendable {
     self.interruptShortcut = interruptShortcut
     self.calendarCategories = calendarCategories; self.eventCategoryOverrides = eventCategoryOverrides
     self.showAreasInToday = showAreasInToday; self.todayAreaMode = todayAreaMode
-    self.todayAreaFollowsFocus = todayAreaFollowsFocus
+    self.todayAreaFollowsFocus = todayAreaFollowsFocus; self.chatListPreview = chatListPreview
     self.workHours = workHours
     self.taskCategories = taskCategories
     self.hiddenTickerKinds = hiddenTickerKinds
@@ -548,6 +550,7 @@ public struct SettingsPatch: Equatable, Sendable {
   public var calendarCategories: [String: String]?
   public var eventCategoryOverrides: [String: String]?
   public var showAreasInToday: Bool?
+  public var chatListPreview: Bool?
   public var todayAreaMode: TodayAreaMode?
   public var todayAreaFollowsFocus: Bool?
   public var workHours: [String]?
@@ -646,7 +649,7 @@ public struct SettingsPatch: Equatable, Sendable {
               lightRest: Bool? = nil, lightSize: Int? = nil, lightBrightness: Int? = nil, lightAlertBrightness: Int? = nil,
               interruptShortcut: String? = nil,
               calendarCategories: [String: String]? = nil, eventCategoryOverrides: [String: String]? = nil,
-              showAreasInToday: Bool? = nil, todayAreaMode: TodayAreaMode? = nil, todayAreaFollowsFocus: Bool? = nil,
+              showAreasInToday: Bool? = nil, todayAreaMode: TodayAreaMode? = nil, todayAreaFollowsFocus: Bool? = nil, chatListPreview: Bool? = nil,
               workHours: [String]? = nil,
               taskCategories: [TaskCategoryDef]? = nil,
               hiddenTickerKinds: [String]? = nil,
@@ -736,7 +739,7 @@ public struct SettingsPatch: Equatable, Sendable {
     self.interruptShortcut = interruptShortcut
     self.calendarCategories = calendarCategories; self.eventCategoryOverrides = eventCategoryOverrides
     self.showAreasInToday = showAreasInToday; self.todayAreaMode = todayAreaMode
-    self.todayAreaFollowsFocus = todayAreaFollowsFocus
+    self.todayAreaFollowsFocus = todayAreaFollowsFocus; self.chatListPreview = chatListPreview
     self.workHours = workHours
     self.taskCategories = taskCategories
     self.hiddenTickerKinds = hiddenTickerKinds

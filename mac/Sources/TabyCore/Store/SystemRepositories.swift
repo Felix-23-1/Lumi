@@ -591,6 +591,7 @@ public final class SettingsRepository: @unchecked Sendable {
     if let v = s["lightRest"]?.boolValue { out.lightRest = v }
     if let v = s["showAreasInToday"]?.boolValue { out.showAreasInToday = v }
     if let v = s["todayAreaFollowsFocus"]?.boolValue { out.todayAreaFollowsFocus = v }
+    if let v = s["chatListPreview"]?.boolValue { out.chatListPreview = v }
     if let v = s["todayAreaMode"]?.stringValue { out.todayAreaMode = TodayAreaMode(rawValue: v) ?? .byWorkHours }
     // Zuordnungen als JSON-Objekt; ungültige Einträge fallen beim Laden weg.
     for (key, empty, limit, set) in [
@@ -770,6 +771,7 @@ public final class SettingsRepository: @unchecked Sendable {
     if let v = patch.lightRest { pairs.append(("lightRest", .bool(v))) }
     if let v = patch.showAreasInToday { pairs.append(("showAreasInToday", .bool(v))) }
     if let v = patch.todayAreaFollowsFocus { pairs.append(("todayAreaFollowsFocus", .bool(v))) }
+    if let v = patch.chatListPreview { pairs.append(("chatListPreview", .bool(v))) }
     if let v = patch.todayAreaMode { pairs.append(("todayAreaMode", .string(v.rawValue))) }
     // Zu viele Einträge: der bisherige Wert bleibt erhalten.
     if let v = patch.calendarCategories,

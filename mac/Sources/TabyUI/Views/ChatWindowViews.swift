@@ -62,7 +62,7 @@ extension ChatView {
 
   var windowRail: some View {
     ChatHistorySidebar(threads: threads, activeId: activeId, now: nowText, ui: history, previewHover: previewHover,
-                       rail: true, retentionDays: state.settings.chatHistoryDays)
+                       rail: true, retentionDays: state.settings.chatHistoryDays, showPreview: state.settings.chatListPreview)
   }
 
   // MARK: Kopf

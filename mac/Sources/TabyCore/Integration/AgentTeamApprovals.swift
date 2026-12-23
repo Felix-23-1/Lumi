@@ -110,7 +110,8 @@ extension AgentTeamParse {
         id: id, checksum: idString(item["pruefsumme"]) ?? idString(item["checksum"]) ?? "",
         text: cleaned, agent: AgentTeamRules.clean(item["agent"]?.stringValue ?? "", max: 60),
         isQuestion: question, thirdParty: third, options: options,
-        dashboardOnly: truthy(item["nur_im_dashboard"]) || truthy(item["nurImDashboard"])))
+        dashboardOnly: truthy(item["nur_im_dashboard"]) || truthy(item["nurImDashboard"]),
+        job: idString(item["aufgabe"]) ?? idString(item["aufgabe_id"])))
       if out.count >= AgentTeamApprovalRules.maxItems { break }
     }
     return out
@@ -126,10 +127,16 @@ enum AgentTeamApprovalRules {
   static let changed = "Die Freigabe hat sich geändert. Bitte prüfe sie noch einmal."
   static let gone = "Diese Freigabe gibt es nicht mehr."
   static let dashboardOnly = "Das entscheidest du im Dashboard."
+  static let stillOpen = "Die Freigabe ist im Dashboard noch offen. Bitte prüfe sie noch einmal."
   static let waiting = "Die Entscheidung wartet auf deine Bestätigung in der Notch."
 
   /// Feste Sätze je Fehlercode des Dashboards; dessen eigener Text wird nie gezeigt.
   static func sentence(_ code: String?) -> String {
+    knownSentence(code) ?? "Das Dashboard hat die Entscheidung nicht angenommen. Genaueres steht dort."
+  }
+
+  /// Satz für einen bekannten Fehlercode; nil bei unbekanntem oder fehlendem Code.
+  static func knownSentence(_ code: String?) -> String? {
     switch code {
     case "lumi_darf_nicht", "nur_dashboard": "Das Dashboard erlaubt das nicht. Entscheide dort oder schalte es dort frei."
     case "fehlt": gone
@@ -137,7 +144,7 @@ enum AgentTeamApprovalRules {
     case "pruefsumme": changed
     case "not_aus": "Im Dashboard ist alles angehalten. Freigeben geht dort erst nach dem Aufheben."
     case "zu_schnell": "Bitte warte einen Moment und versuche es noch einmal."
-    default: "Das Dashboard hat die Entscheidung nicht angenommen. Genaueres steht dort."
+    default: nil
     }
   }
 }
@@ -218,13 +225,22 @@ extension CoreServices {
     case .ok(let c): client = c
     case .failure(let code, let error): return .failure(code: code, error: error)
     }
+    guard let approval = teamApproval(id) else { return .failure(code: "NOT_FOUND", error: AgentTeamApprovalRules.gone) }
     var out: ToolResult<Empty> = .ok(Empty())
     do {
       let text = try await client.tool("freigabe_entscheiden", .object([
         "id": .string(id), "pruefsumme": .string(sum), "entscheidung": .string(decision)]))
-      let status = JSONValue.parse(text)?["status"]?.stringValue
+      let reply = JSONValue.parse(text)
+      let status = reply?["status"]?.stringValue
       if status == "fehler" || AgentTeamParse.errorCode(text) != nil {
         out = .failure(code: "TEAM", error: AgentTeamApprovalRules.sentence(AgentTeamParse.errorCode(text)))
+      } else if status == "offen" {
+        // Nicht entschieden: mit neuer Prüfsumme hat sich der Eintrag geändert; nie automatisch erneut entscheiden.
+        out = .failure(code: "CHANGED", error: reply?["neue_pruefsumme"] != nil ? AgentTeamApprovalRules.changed : AgentTeamApprovalRules.stillOpen)
+        _ = await teamApprovals()
+      } else if status == "gesendet", let draft = AgentTeamParse.draft(reply?["entwurf"]) {
+        // „gesendet“ heißt hier nur freigegeben: den Entwurf zeigt Lumi zur Prüfung, gesendet wird nur über die Karte.
+        attachTeamDraft(job: approval.job, draft: draft, agent: approval.agent)
       }
     } catch AgentTeamError.rpc(let text) {
       let code = AgentTeamParse.errorCode(text)

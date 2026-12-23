@@ -66,7 +66,8 @@ enum AgentTeamError: Error, Equatable {
     case .tooLarge: "Die Antwort des Agententeams ist zu groß."
     case .status(let s): "Das Agententeam antwortete mit Status \(s)."
     case .badResponse: "Das Agententeam hat keine lesbare Antwort geschickt."
-    case .rpc: "Das Agententeam meldet einen Fehler. Genaueres steht im Dashboard."
+    case .rpc(let text):
+      AgentTeamApprovalRules.knownSentence(AgentTeamParse.errorCode(text)) ?? "Das Agententeam meldet einen Fehler. Genaueres steht im Dashboard."
     }
   }
 }
@@ -126,6 +127,8 @@ struct AgentTeamFeedback: Equatable {
   var agent: String
   var text: String
   var question: String
+  /// Entwurf bei Status „freigegeben“ (nil, wenn keiner oder nicht lesbar).
+  var draft: TeamMailDraft?
 }
 
 enum AgentTeamParse {
@@ -143,6 +146,8 @@ enum AgentTeamParse {
     case "erledigt": .done
     case "abgelehnt": .rejected
     case "wartet": .waiting
+    case "freigegeben": .approved
+    case "fehler": .failed
     default: .sent
     }
   }
@@ -185,8 +190,36 @@ enum AgentTeamParse {
         id: id, job: job, status: status(item["status"]?.stringValue),
         agent: AgentTeamRules.clean(item["agent"]?.stringValue ?? "", max: 60),
         text: AgentTeamRules.clean(item["text"]?.stringValue ?? "", max: AgentTeamRules.maxAnswer),
-        question: AgentTeamRules.clean(question, max: 1500))
+        question: AgentTeamRules.clean(question, max: 1500), draft: draft(item["entwurf"]))
     }
+  }
+
+  /// Gültige Adresse (eine, ohne Leerzeichen und Steuerzeichen); „Name <a@b.de>“ liefert `a@b.de`.
+  static func mailAddress(_ raw: String) -> String? {
+    var a = raw.trimmedText
+    if let l = a.lastIndex(of: "<"), let r = a.lastIndex(of: ">"), l < r { a = String(a[a.index(after: l)..<r]).trimmedText }
+    let parts = a.split(separator: "@", omittingEmptySubsequences: false)
+    guard parts.count == 2, !parts[0].isEmpty, parts[1].contains("."), !a.contains(where: { $0.isWhitespace || $0.isNewline || "<>\",;".contains($0) }),
+          !a.unicodeScalars.contains(where: { CharacterSet.controlCharacters.contains($0) }) else { return nil }
+    return a
+  }
+
+  /// `entwurf` {an, betreff, text, antwort_auf|null}; nil, wenn Empfänger oder Text fehlen oder eine Adresse ungültig ist.
+  static func draft(_ v: JSONValue?) -> TeamMailDraft? {
+    guard let v, case .object = v else { return nil }
+    let rawTo: [String]
+    if let arr = v["an"]?.arrayValue { rawTo = arr.compactMap(\.stringValue) } else {
+      rawTo = (v["an"]?.stringValue ?? "").split(whereSeparator: { ",;".contains($0) }).map(String.init)
+    }
+    let to = rawTo.map(mailAddress)
+    guard !to.isEmpty, !to.contains(where: { $0 == nil }) else { return nil }
+    let body = AgentTeamRules.clean(v["text"]?.stringValue ?? "", max: AgentTeamApprovalRules.maxText)
+    guard !body.isEmpty else { return nil }
+    let subject = AgentTeamRules.clean((v["betreff"]?.stringValue ?? "").replacingOccurrences(of: "\n", with: " "), max: 300)
+    let ref = idString(v["antwort_auf"])
+    let lower = subject.lowercased()
+    let shown = ref != nil && !subject.isEmpty && !lower.hasPrefix("re:") && !lower.hasPrefix("aw:") ? "Re: " + subject : subject
+    return TeamMailDraft(to: to.compactMap { $0 }, subject: shown, body: body, inReplyTo: ref)
   }
 
   /// Werkzeugnamen aus `tools/list`.

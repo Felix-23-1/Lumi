@@ -8,6 +8,24 @@ public enum TeamJobStatus: String, Codable, Sendable, CaseIterable {
   case waiting
   case done
   case rejected
+  /// Das Dashboard hat einen Mail-Entwurf freigegeben („freigegeben“): Lumi zeigt ihn zur Prüfung, gesendet wird erst nach der Karte.
+  case approved
+  /// Das Dashboard meldet „fehler“ (Senden dort fehlgeschlagen); der Grund steht in `answer`.
+  case failed
+}
+
+/// Mail-Entwurf des Agententeams (Fremdtext). Lumi sendet ihn nur nach einer Bestätigungskarte mit vollem Text.
+public struct TeamMailDraft: Codable, Equatable, Sendable {
+  public var to: [String]
+  public var subject: String
+  public var body: String
+  /// Bezug der Antwort (`antwort_auf`), nil = neue Mail.
+  public var inReplyTo: String?
+  /// Schon über den Mailzugang gesendet (Lumi meldet nichts ans Dashboard).
+  public var sent: Bool
+  public init(to: [String], subject: String, body: String, inReplyTo: String? = nil, sent: Bool = false) {
+    self.to = to; self.subject = subject; self.body = body; self.inReplyTo = inReplyTo; self.sent = sent
+  }
 }
 
 /// Ein Auftrag an das Agententeam. `text` ist, was Lumi gesendet hat; `answer` und `question` sind Text der Agenten (fremd).
@@ -26,8 +44,11 @@ public struct TeamJob: Codable, Equatable, Identifiable, Sendable {
   public var question: String
   /// Lokale zonenlose ISO-Zeit der letzten Änderung.
   public var updatedAt: String
+  /// Freigegebener Mail-Entwurf (Status `approved`), nil wenn keiner da ist.
+  public var draft: TeamMailDraft?
   public init(id: String, taskId: String? = nil, text: String, agent: String? = nil, status: TeamJobStatus = .sent,
-              answer: String = "", question: String = "", updatedAt: String = "") {
+              answer: String = "", question: String = "", updatedAt: String = "", draft: TeamMailDraft? = nil) {
+    self.draft = draft
     self.id = id; self.taskId = taskId; self.text = text; self.agent = agent; self.status = status
     self.answer = answer; self.question = question; self.updatedAt = updatedAt
   }
@@ -54,8 +75,11 @@ public struct TeamApproval: Codable, Equatable, Identifiable, Sendable {
   public var options: [TeamApprovalOption]
   /// Das Dashboard sagt ausdrücklich „nur im Dashboard“ (`nur_im_dashboard`): Lumi zeigt dann keine Entscheiden-Knöpfe außer „Ablehnen“.
   public var dashboardOnly: Bool
+  /// Nummer des zugehörigen Auftrags im Dashboard (`aufgabe`), falls genannt.
+  public var job: String?
   public init(id: String, checksum: String, text: String, agent: String = "", isQuestion: Bool = false, thirdParty: Bool = false,
-              options: [TeamApprovalOption] = [], dashboardOnly: Bool = false) {
+              options: [TeamApprovalOption] = [], dashboardOnly: Bool = false, job: String? = nil) {
+    self.job = job
     self.id = id; self.checksum = checksum; self.text = text; self.agent = agent
     self.isQuestion = isQuestion; self.thirdParty = thirdParty; self.options = options; self.dashboardOnly = dashboardOnly
   }

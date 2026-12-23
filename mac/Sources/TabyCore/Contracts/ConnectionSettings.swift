@@ -85,6 +85,8 @@ public struct ConnectionSettings: Codable, Equatable, Sendable {
   /// Lumi darf auch Freigaben und Rückfragen mit Inhalten Dritter entscheiden (jede Entscheidung mit Karte). Standard aus:
   /// Dann entscheidet Lumi nur Freigaben ohne Dritten-Inhalt, der Rest bleibt im Dashboard (Lumi kann dort nur „nein“).
   public var agentTeamDecideAll: Bool
+  /// Mails ans Agententeam weitergeben: aus = nur Absender und Betreff, an = auch der Mailtext. Standard aus.
+  public var agentTeamMailFull: Bool
   /// Apple Notizen lesen/anlegen (AppleScript).
   public var appleNotesEnabled: Bool
   /// Lumi darf im Chat Apple-Kurzbefehle starten (jeder Start mit Bestätigung).
@@ -100,8 +102,8 @@ public struct ConnectionSettings: Codable, Equatable, Sendable {
               remoteMCPWrite: Bool = false, incomingWebhookTailscale: Bool = false, relayAssistant: Bool = false,
               relayAssistantModel: String = "", hermesApiURL: String = "", hermesConfirm: HermesConfirmMode = .manual,
               hermesAnswerForeign: Bool = true, hermesViaRelay: Bool = false, agentTeamURL: String = "",
-              agentTeamDecideAll: Bool = false) {
-    self.agentTeamURL = agentTeamURL; self.agentTeamDecideAll = agentTeamDecideAll
+              agentTeamDecideAll: Bool = false, agentTeamMailFull: Bool = false) {
+    self.agentTeamURL = agentTeamURL; self.agentTeamDecideAll = agentTeamDecideAll; self.agentTeamMailFull = agentTeamMailFull
     self.relayAssistant = relayAssistant; self.relayAssistantModel = relayAssistantModel
     self.hermesApiURL = hermesApiURL; self.hermesConfirm = hermesConfirm; self.hermesAnswerForeign = hermesAnswerForeign
     self.hermesViaRelay = hermesViaRelay
@@ -141,6 +143,7 @@ public struct ConnectionSettings: Codable, Equatable, Sendable {
     hermesViaRelay = v(.hermesViaRelay, d.hermesViaRelay)
     agentTeamURL = v(.agentTeamURL, d.agentTeamURL)
     agentTeamDecideAll = v(.agentTeamDecideAll, d.agentTeamDecideAll)
+    agentTeamMailFull = v(.agentTeamMailFull, d.agentTeamMailFull)
   }
 }
 

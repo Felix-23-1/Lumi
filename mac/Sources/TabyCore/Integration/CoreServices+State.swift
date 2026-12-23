@@ -98,6 +98,7 @@ extension CoreServices {
     state.listening = listenSession?.info
     state.speaking = speaker.isSpeaking
     state.teamJobs = s.connections.agentTeamURL.trimmedText.isEmpty ? [] : teamJobList()
+    state.teamApprovals = s.connections.agentTeamURL.trimmedText.isEmpty ? [] : teamApprovalCache
     return state
   }
 

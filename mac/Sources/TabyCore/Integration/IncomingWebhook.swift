@@ -6,7 +6,11 @@ import Network
 import Security
 
 /// Für die Oberfläche: Pfad des eingehenden Webhooks.
-public enum IncomingWebhookInfo { public static let path = IncomingHook.path }
+public enum IncomingWebhookInfo {
+  public static let path = IncomingHook.path
+  /// Pfad für die Hinweise des Agententeam-Dashboards (eigener Token).
+  public static let teamPath = AgentTeamHook.path
+}
 
 enum IncomingHook {
   static let path = "/lumi/hook"
@@ -113,24 +117,52 @@ enum IncomingHook {
 final class IncomingHookHandler: @unchecked Sendable {
   private let token: @Sendable () -> String?
   private let now: @Sendable () -> Date
+  private let teamToken: @Sendable () -> String?
+  private let onTeamEvent: @Sendable () async -> Void
   private let perform: @Sendable (IncomingHook.Action) async -> Void
   private let lock = NSLock()
   private var stamps: [Date] = []
+  private var lastTeam: Date?
 
+  /// `teamToken` und `onTeamEvent` gehören dem Pfad /lumi/agentteam (eigener Token, löst nur einen Abruf aus).
   init(token: @escaping @Sendable () -> String?, now: @escaping @Sendable () -> Date,
+       teamToken: @escaping @Sendable () -> String? = { nil }, onTeamEvent: @escaping @Sendable () async -> Void = {},
        perform: @escaping @Sendable (IncomingHook.Action) async -> Void) {
-    self.token = token; self.now = now; self.perform = perform
+    self.token = token; self.now = now; self.teamToken = teamToken; self.onTeamEvent = onTeamEvent; self.perform = perform
+  }
+
+  private func authorized(_ r: IncomingHook.Request, _ expected: String?) -> Bool {
+    let given = r.headers["authorization"] ?? ""
+    guard given.hasPrefix("Bearer "), let expected, !expected.isEmpty else { return false }
+    return IncomingHook.sameToken(String(given.dropFirst(7)), expected)
+  }
+
+  /// Hinweis des Agententeam-Dashboards: nur {"ereignis":"neu","art":…}, kein Inhalt; löst höchstens einen Abruf aus.
+  private func handleTeam(_ r: IncomingHook.Request) async -> IncomingHook.Response {
+    typealias R = IncomingHook.Response
+    guard r.method == "POST" else { return R(status: 405, message: "Nur POST.") }
+    guard authorized(r, teamToken()) else { return R(status: 401, message: "Token fehlt oder falsch.") }
+    guard r.body.count <= AgentTeamHook.maxBody else { return R(status: 413, message: "Zu groß (höchstens 4 KB).") }
+    guard allow(), allowTeam() else { return R(status: 429, message: "Zu viele Anfragen.") }
+    guard AgentTeamHook.valid(r.body) else { return R(status: 400, message: "Erwartet {\"ereignis\":\"neu\",\"art\":…}.") }
+    await onTeamEvent()
+    return R(status: 200, message: "")
+  }
+
+  private func allowTeam() -> Bool {
+    lock.lock(); defer { lock.unlock() }
+    let t = now()
+    if let last = lastTeam, t.timeIntervalSince(last) < AgentTeamHook.minGap { return false }
+    lastTeam = t
+    return true
   }
 
   func handle(_ r: IncomingHook.Request) async -> IncomingHook.Response {
     typealias R = IncomingHook.Response
+    if r.target == AgentTeamHook.path { return await handleTeam(r) }
     guard r.target == IncomingHook.path else { return R(status: 404, message: "Nicht gefunden.") }
     guard r.method == "POST" else { return R(status: 405, message: "Nur POST.") }
-    let given = r.headers["authorization"] ?? ""
-    guard given.hasPrefix("Bearer "), let expected = token(), !expected.isEmpty,
-          IncomingHook.sameToken(String(given.dropFirst(7)), expected) else {
-      return R(status: 401, message: "Token fehlt oder falsch.")
-    }
+    guard authorized(r, token()) else { return R(status: 401, message: "Token fehlt oder falsch.") }
     guard r.body.count <= IncomingHook.maxBody else { return R(status: 413, message: "Zu groß (höchstens 64 KB).") }
     guard allow() else { return R(status: 429, message: "Zu viele Anfragen (höchstens 30 pro Minute).") }
     guard let action = IncomingHook.action(from: r.body) else {
@@ -166,7 +198,9 @@ struct HTTPReply: Equatable {
 
   /// Antwort des eingehenden Webhooks: {"ok","message"}.
   init(_ r: IncomingHook.Response) {
-    self = .json(r.status, .object(["ok": .bool(r.status == 200), "message": .string(r.message)]))
+    var o: [String: JSONValue] = ["ok": .bool(r.status == 200)]
+    if !r.message.isEmpty { o["message"] = .string(r.message) }
+    self = .json(r.status, .object(o))
   }
 
   var reason: String {
@@ -363,6 +397,8 @@ extension CoreServices {
     return IncomingHookHandler(
       token: { (try? secrets(IncomingHook.tokenAccount).get()) ?? nil },
       now: { clock.now() },
+      teamToken: { (try? secrets(AgentTeamHook.account).get()) ?? nil },
+      onTeamEvent: { [weak self] in await MainActor.run { self?.teamHookEvent() } },
       perform: { [weak self] a in await MainActor.run { self?.applyIncoming(a) } })
   }
 

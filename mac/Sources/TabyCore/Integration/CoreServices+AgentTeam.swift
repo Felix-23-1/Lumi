@@ -22,7 +22,7 @@ extension CoreServices {
   /// Eingerichtet: erlaubte Adresse und Schlüssel.
   var teamReady: Bool { teamURL != nil && connectionSecret(AgentTeamRules.keychainAccount).hasKey() }
 
-  private func teamClient() -> ToolResult<AgentTeamClient> {
+  func teamClient() -> ToolResult<AgentTeamClient> {
     let raw = settings.connections.agentTeamURL.trimmedText
     guard !raw.isEmpty else { return .failure(code: "NOT_ALLOWED", error: AgentTeamRules.notSetUp) }
     if let why = AgentTeamRules.problem(raw) { return .failure(code: "BAD_ADDRESS", error: why) }
@@ -136,10 +136,13 @@ extension CoreServices {
     }
   }
 
-  /// Ein Takt der Abfrage: nur mit gesetzter Adresse, Schlüssel und einem offenen Auftrag, nie bei Notaus.
+  /// Ein Takt der Abfrage: nur mit gesetzter Adresse und einem offenen Auftrag oder einer bekannten Freigabe, nie bei Notaus.
   func teamPollTick() async {
-    guard !isEmergencyStopped, teamConfigured, teamHasOpenJob else { return }
-    _ = await teamRefresh()
+    guard !isEmergencyStopped, teamConfigured else { return }
+    let open = teamHasOpenJob
+    guard open || !teamApprovalCache.isEmpty else { return }
+    if open { _ = await teamRefresh() }
+    _ = await teamApprovals()
   }
 
   func startTeamLoop() {
@@ -247,13 +250,24 @@ extension CoreServices {
       if !j.question.isEmpty { parts.append("Rückfrage: " + j.question) }
       return parts.joined(separator: "\n")
     }.joined(separator: "\n\n")
-    var out: [String: JSONValue] = ["jobs": .array(own)]
-    if !jobs.isEmpty { out["untrusted_content"] = .string(foreign); out["note"] = .string(ForeignContent.note) }
+    // Offene Freigaben nur zum Lesen: ohne Prüfsumme, das Modell kann sie nicht entscheiden.
+    let waiting = teamApprovalCache.enumerated().map { i, a -> String in
+      var parts = ["Freigabe \(i + 1) (\(a.isQuestion ? "Rückfrage" : "Versand"))"]
+      if !a.agent.isEmpty { parts.append("Agent: " + a.agent) }
+      parts.append("Text: " + String(a.text.prefix(600)))
+      return parts.joined(separator: "\n")
+    }.joined(separator: "\n\n")
+    let all = [foreign, waiting].filter { !$0.isEmpty }.joined(separator: "\n\n")
+    var out: [String: JSONValue] = ["jobs": .array(own), "offene_freigaben": .number(Double(teamApprovalCache.count))]
+    if !all.isEmpty { out["untrusted_content"] = .string(all); out["note"] = .string(ForeignContent.note) }
+    if !teamApprovalCache.isEmpty { out["hinweis"] = .string("Freigaben entscheidet nur der Nutzer, nicht Lumi.") }
     return ToolJSON.ok(out)
   }
 
   /// Aufruf aus dem Chat: nur `team_status` (lesend) wird hier ohne Karte beantwortet.
   func teamTool(_ name: String) -> String? {
+    // Freigaben entscheidet der Nutzer über die Oberfläche; das Modell hat dafür kein Werkzeug.
+    if name == "team_decide" { return ToolJSON.failure(code: "NOT_ALLOWED", error: "Freigaben entscheidet nur der Nutzer.").jsonString() }
     guard name == "team_status" else { return nil }
     guard teamReady else { return ToolJSON.failure(code: "NOT_ALLOWED", error: AgentTeamRules.notSetUp).jsonString() }
     let json = teamStatusTool().jsonString()

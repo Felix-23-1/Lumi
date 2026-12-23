@@ -46,6 +46,11 @@ extension CoreServices {
     } else if name.hasPrefix(MCPToolPolicy.prefix), let route = MCPManager.shared.route(named: name) {
       summary = mcpConfirmationSummary(route, argumentsJSON: args)
       mcpPin = MCPPin(route)
+    } else if name == "team_decide" {
+      let pre = teamDecideConfirmation(args)
+      guard let text = pre.summary else { return pre.failure ?? ToolJSON.failure(code: "ERROR", error: "Nicht möglich.") }
+      summary = text
+      if case .object(var o) = args { o["confirmed_url"] = .string(settings.connections.agentTeamURL.trimmedText); args = .object(o) }
     } else if ConnectionTools.names.contains(name) {
       let pre = connectionConfirmation(name: name, args: args)
       guard let text = pre.summary else { return pre.failure ?? ToolJSON.failure(code: "ERROR", error: "Nicht möglich.") }
@@ -246,6 +251,8 @@ extension CoreServices {
       } else {
         result = .failure(code: "MCP_CHANGED", error: "Werkzeug hat sich geändert – bitte erneut anfordern")
       }
+    } else if p.name == "team_decide" {
+      result = await confirmedTeamDecide(p.args)
     } else if ConnectionTools.names.contains(p.name) {
       result = await confirmedConnectionTool(p.name, p.args)
     } else if let modId = ModRuntime.modId(fromTool: p.name) {
@@ -275,7 +282,8 @@ extension CoreServices {
     // Wartet die Schleife darauf, endet der Zug hier: das Modell wiederholt die Antwort nicht und erfindet keine Erklärung dazu.
     if hermesDone { raw = .object(["ok": true, "end_turn": true, "summary": "Hermes hat geantwortet. Die Antwort steht dem Nutzer schon im Chat."]) }
     if !hermesDone && !silent {
-      let done = p.name == "team_send" ? "Auftrag ans Agententeam gesendet." : "Erledigt: \(p.confirmation.summary)."
+      let done = p.name == "team_send" ? "Auftrag ans Agententeam gesendet."
+        : p.name == "team_decide" ? "Entscheidung ans Agententeam gesendet." : "Erledigt: \(p.confirmation.summary)."
       let text = result.isOk ? done : "Nicht möglich: \(result.errorMessage ?? p.confirmation.summary)"
       appendMessages([ChatMessage(role: .assistant, content: text)], thread: turnThread)
     }
@@ -295,7 +303,8 @@ extension CoreServices {
     } else {
       // Im Hermes-Chat steht die Karte selbst da: nur „Nicht gesendet“, kein Satz von Lumi.
       let text = p.name == "ask_hermes" && isHermesChat(thread) ? "Nicht gesendet."
-        : p.name == "team_send" ? "Der Auftrag ans Agententeam wurde nicht gesendet." : "Abgelehnt: \(p.confirmation.summary)."
+        : p.name == "team_send" ? "Der Auftrag ans Agententeam wurde nicht gesendet."
+        : p.name == "team_decide" ? "Die Entscheidung wurde nicht gesendet." : "Abgelehnt: \(p.confirmation.summary)."
       appendMessages([ChatMessage(role: .assistant, content: text)], thread: thread)
     }
     emit(.stateChanged)

@@ -240,6 +240,9 @@ public final class CoreServices: TabyServices {
   private var remindersLoop: Task<Void, Never>?
   /// Agententeam: Abfrage der Rückmeldungen, solange ein Auftrag offen ist.
   var teamLoop: Task<Void, Never>?
+  /// Offene Freigaben des Dashboards (Stufe 2) und der laufende Abruf nach einem Hinweis (Stufe 3).
+  var teamApprovalCache: [TeamApproval] = []
+  var teamHookTask: Task<Void, Never>?
   var remindersDebounce: Task<Void, Never>?
   /// Sicherheits-Takt für den Abgleich mit Apple Erinnerungen (Änderungen auf
   /// Apple-Seite lösen über EKEventStoreChanged sofort einen Abgleich aus).

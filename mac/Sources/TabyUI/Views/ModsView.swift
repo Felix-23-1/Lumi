@@ -70,15 +70,21 @@ enum ModsLogic {
 
 struct ModsView: View {
   let state: AppState
+  /// In „Erweiterungen › Mods“: ohne Skills (die haben ihren Reiter), ohne eigenen Scrollbereich und ohne eigene Rückgängig-Leiste.
+  var embedded = false
+  /// Eingebettet: „Skill ohne Code anlegen“ öffnet das Formular im Reiter Skills.
+  var onNewSkill: (() -> Void)? = nil
   @EnvironmentObject private var model: AppModel
   @State private var adding = false
   @State private var addingSkill = false
+  @StateObject private var skillForm = SkillsPageModel(mode: .new)
   @State private var message: (ok: Bool, text: String)?
   @State private var reviewing: String?
   @State private var catalog: [CatalogMod] = []
   @State private var showLibrary = false
 
-  private var activeCount: Int { state.mods.filter { ModsLogic.status($0) == .active }.count }
+  /// Die Mods dieser Ansicht: eingebettet ohne Skills.
+  private var mods: [ModInfo] { embedded ? state.mods.filter { $0.manifest.kind != .skill } : state.mods }
 
   var body: some View {
     VStack(alignment: .leading, spacing: 18) {
@@ -90,7 +96,9 @@ struct ModsView: View {
         Menu {
           Button("Aus Kurzbefehl …") { withAnimation(Theme.ease(0.32)) { adding.toggle() } }
           Button("Mod importieren …") { importMod() }
-          Button("Skill ohne Code anlegen") { withAnimation(Theme.ease(0.32)) { addingSkill.toggle() } }
+          Button("Skill ohne Code anlegen") {
+            if let onNewSkill { onNewSkill() } else { withAnimation(Theme.ease(0.32)) { addingSkill.toggle() } }
+          }
         } label: {
           Label("Hinzufügen", systemImage: "plus")
         }
@@ -103,18 +111,18 @@ struct ModsView: View {
         Banner(symbol: m.ok ? "checkmark.circle.fill" : "exclamationmark.circle.fill", text: m.text,
                tint: m.ok ? Theme.accent : Theme.warn)
       }
-      CappedScroll(maxHeight: 300) {
+      scrolled {
         VStack(alignment: .leading, spacing: 22) {
           if adding { AddShortcutModForm { done in withAnimation(Theme.ease(0.32)) { adding = !done } } }
-          if addingSkill { AddSkillForm { done in withAnimation(Theme.ease(0.32)) { addingSkill = !done } } }
-          if state.mods.isEmpty && !adding && !addingSkill {
+          if addingSkill { NewSkillForm(skills: skillForm, mods: state.mods, stopped: model.stop.locked) }
+          if mods.isEmpty && !adding && !addingSkill {
             EmptyState(symbol: "puzzlepiece.extension", title: "Noch keine Mods",
                        subtitle: "Füge einen Mod aus einem Kurzbefehl hinzu oder sag im Chat: „Bau mir einen Mod, der…“")
           }
-          if !state.mods.isEmpty {
+          if !mods.isEmpty {
             VStack(alignment: .leading, spacing: 0) {
-              RuhigCap(text: "Installiert", count: state.mods.count).padding(.bottom, 6)
-              ForEach(ModsLogic.sorted(state.mods)) { m in
+              RuhigCap(text: "Installiert", count: mods.count).padding(.bottom, 6)
+              ForEach(ModsLogic.sorted(mods)) { m in
                 ModCard(mod: m, reviewing: reviewing == m.id,
                         onReview: { withAnimation(Theme.ease(0.32)) { reviewing = reviewing == m.id ? nil : m.id } },
                         onMessage: showMessage)
@@ -123,7 +131,7 @@ struct ModsView: View {
             }
           }
           if !catalog.isEmpty {
-            if showLibrary || state.mods.isEmpty { librarySection }
+            if showLibrary || mods.isEmpty { librarySection }
             else {
               Button("Bibliothek durchsuchen") { withAnimation(Theme.ease(0.32)) { showLibrary = true } }
                 .buttonStyle(PillButtonStyle(kind: .secondary))
@@ -136,12 +144,22 @@ struct ModsView: View {
       }
     }
     .calm(Theme.ease(0.32), value: state.mods)
-    .task { catalog = await model.services.modCatalog() }
+    .task { let all = await model.services.modCatalog(); catalog = embedded ? all.filter { $0.manifest.kind != .skill } : all }
+    .onChange(of: skillForm.mode) { _, m in
+      guard m == .list else { return }
+      withAnimation(Theme.ease(0.32)) { addingSkill = false }
+      if let t = skillForm.toast { showMessage(t.ok, t.text); skillForm.toast = nil }
+    }
     .safeAreaInset(edge: .bottom) {
-      if let label = model.undoBannerLabel, ViewSupportLogic.undoVisible(label) {
+      if !embedded, let label = model.undoBannerLabel, ViewSupportLogic.undoVisible(label) {
         UndoBanner(label: label).transition(.opacity)
       }
     }
+  }
+
+  /// Mit eigenem Scrollbereich in der Schiene; eingebettet scrollt die Seite.
+  @ViewBuilder private func scrolled<C: View>(@ViewBuilder _ content: @escaping () -> C) -> some View {
+    if embedded { content() } else { CappedScroll(maxHeight: 300) { content() } }
   }
 
   /// Fertige Mods zum Hinzufügen; erscheinen installiert in der Liste darüber (ausgeschaltet).
@@ -420,8 +438,10 @@ private struct ModSettingsFields: View {
   }
 }
 
-private struct MiniToggle: View {
+/// Schalter ("sw"): Kapsel 34 × 20, an = Akzent. `label` ist die Beschriftung für die Sprachausgabe.
+struct MiniToggle: View {
   let isOn: Bool
+  var label: String? = nil
   let onChange: (Bool) -> Void
   var body: some View {
     Button { onChange(!isOn) } label: {
@@ -433,68 +453,14 @@ private struct MiniToggle: View {
         .calm(Theme.ease(0.32), value: isOn)
     }
     .buttonStyle(.plain)
-    .help(isOn ? "Ausschalten" : "Prüfen & einschalten")
-    .accessibilityLabel(isOn ? "Ausschalten" : "Prüfen und einschalten")
+    .help(label ?? (isOn ? "Ausschalten" : "Prüfen & einschalten"))
+    .accessibilityLabel(label ?? (isOn ? "Ausschalten" : "Prüfen und einschalten"))
+    .accessibilityValue(label == nil ? "" : (isOn ? "an" : "aus"))
+    .accessibilityAddTraits(.isButton)
   }
 }
 
 /// Neuer Kurzbefehl-Mod: Kurzbefehl wählen, Beschreibung, wann er läuft.
-private struct AddSkillForm: View {
-  let onDone: (Bool) -> Void
-  @EnvironmentObject private var model: AppModel
-  @State private var name = ""
-  @State private var command = ""
-  @State private var prompt = ""
-  @State private var tools: Set<String> = []
-  @State private var error: String?
-
-  /// Werkzeuge aus der Registry (Chat-Werkzeuge und Mail/Kontakte); der Skill bekommt nur die angehakten.
-  private static let toolNames: [String] =
-    (ToolRegistry.definitions + MailTools.definitions + ContactTools.defs).map(\.name).sorted()
-
-  private var canAdd: Bool {
-    !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !command.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-  }
-
-  var body: some View {
-    VStack(alignment: .leading, spacing: 8) {
-      RuhigCap(text: "Skill ohne Code")
-      RuhigField(placeholder: "Name (z. B. „Wochenplanung“)", text: $name, icon: "pencil", showsReturn: false) { EmptyView() }
-      RuhigField(placeholder: "Befehl im Chat ohne „/“ (z. B. „wochenplan“)", text: $command, icon: "pencil", showsReturn: false) { EmptyView() }
-      NoteTextEditor(text: $prompt)
-      Text("Werkzeuge, die der Skill nutzen darf (ohne Auswahl: nur lesende)")
-        .font(.system(size: 12)).foregroundStyle(Theme.tertiary)
-      CappedScroll(maxHeight: 96) {
-        WrapLayout(spacing: 4) {
-          ForEach(Self.toolNames, id: \.self) { t in
-            ChoiceChip(text: t, selected: tools.contains(t)) {
-              if tools.contains(t) { tools.remove(t) } else { tools.insert(t) }
-            }
-          }
-        }
-      }
-      if let error { Text(error).font(.system(size: 12)).foregroundStyle(Theme.warn) }
-      HStack {
-        Spacer()
-        Button("Abbrechen") { onDone(true) }.buttonStyle(PillButtonStyle(kind: .secondary, compact: true))
-        Button("Hinzufügen") { add() }
-          .buttonStyle(PillButtonStyle(kind: .primary, compact: true))
-          .disabled(!canAdd)
-      }
-    }
-  }
-
-  private func add() {
-    Task {
-      let r = await model.services.createSkillMod(
-        name: name.trimmingCharacters(in: .whitespacesAndNewlines), command: command.trimmingCharacters(in: .whitespacesAndNewlines), prompt: prompt,
-        tools: Self.toolNames.filter { tools.contains($0) })
-      await model.refresh()
-      if case .failure(_, let e) = r { error = e } else { model.react(.itemAdded); onDone(true) }
-    }
-  }
-}
-
 private struct AddShortcutModForm: View {
   let onDone: (Bool) -> Void
   @EnvironmentObject private var model: AppModel

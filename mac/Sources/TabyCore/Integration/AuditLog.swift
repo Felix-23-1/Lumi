@@ -35,7 +35,7 @@ enum AuditSummary {
     "add_event": "Termin angelegt", "start_timer": "Timer gestellt", "cancel_timer": "Timer abgebrochen",
     "start_focus": "Fokus gestartet", "stop_focus": "Fokus beendet",
     "remember_fact": "Fakt gemerkt", "forget_fact": "Fakt vergessen",
-    "send_message": "Nachricht gesendet", "send_mail": "Mail gesendet", "draft_reply": "Mail-Entwurf geöffnet",
+    "send_message": "Nachricht gesendet", "send_mail": "Mail gesendet", "team_mail_send": "Mail vom Agententeam gesendet", "draft_reply": "Mail-Entwurf geöffnet",
     "mark_inbox_done": "Eingang erledigt", "cancel_job": "Auftrag abgebrochen",
     "add_trigger": "Auslöser angelegt", "job_event_run": "Auftrag ausgelöst",
     "move_event": "Termin verschoben", "delete_event": "Termin gelöscht",

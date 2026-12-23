@@ -51,6 +51,10 @@ extension CoreServices {
       guard let text = pre.summary else { return pre.failure ?? ToolJSON.failure(code: "ERROR", error: "Nicht möglich.") }
       summary = text
       if case .object(var o) = args { o["confirmed_url"] = .string(settings.connections.agentTeamURL.trimmedText); args = .object(o) }
+    } else if name == "team_mail_send" {
+      let pre = teamMailConfirmation(args)
+      guard let text = pre.summary else { return pre.failure ?? ToolJSON.failure(code: "ERROR", error: "Nicht möglich.") }
+      summary = text
     } else if ConnectionTools.names.contains(name) {
       let pre = connectionConfirmation(name: name, args: args)
       guard let text = pre.summary else { return pre.failure ?? ToolJSON.failure(code: "ERROR", error: "Nicht möglich.") }
@@ -253,6 +257,8 @@ extension CoreServices {
       }
     } else if p.name == "team_decide" {
       result = await confirmedTeamDecide(p.args)
+    } else if p.name == "team_mail_send" {
+      result = await confirmedTeamMailSend(p.args)
     } else if ConnectionTools.names.contains(p.name) {
       result = await confirmedConnectionTool(p.name, p.args)
     } else if let modId = ModRuntime.modId(fromTool: p.name) {
@@ -283,7 +289,8 @@ extension CoreServices {
     if hermesDone { raw = .object(["ok": true, "end_turn": true, "summary": "Hermes hat geantwortet. Die Antwort steht dem Nutzer schon im Chat."]) }
     if !hermesDone && !silent {
       let done = p.name == "team_send" ? "Auftrag ans Agententeam gesendet."
-        : p.name == "team_decide" ? "Entscheidung ans Agententeam gesendet." : "Erledigt: \(p.confirmation.summary)."
+        : p.name == "team_decide" ? (teamJobList().contains { $0.draft?.sent == false } ? "Entscheidung ans Agententeam gesendet. Der Mail-Entwurf liegt zur Prüfung bereit." : "Entscheidung ans Agententeam gesendet.")
+        : p.name == "team_mail_send" ? "Mail gesendet." : "Erledigt: \(p.confirmation.summary)."
       let text = result.isOk ? done : "Nicht möglich: \(result.errorMessage ?? p.confirmation.summary)"
       appendMessages([ChatMessage(role: .assistant, content: text)], thread: turnThread)
     }
@@ -304,7 +311,8 @@ extension CoreServices {
       // Im Hermes-Chat steht die Karte selbst da: nur „Nicht gesendet“, kein Satz von Lumi.
       let text = p.name == "ask_hermes" && isHermesChat(thread) ? "Nicht gesendet."
         : p.name == "team_send" ? "Der Auftrag ans Agententeam wurde nicht gesendet."
-        : p.name == "team_decide" ? "Die Entscheidung wurde nicht gesendet." : "Abgelehnt: \(p.confirmation.summary)."
+        : p.name == "team_decide" ? "Die Entscheidung wurde nicht gesendet."
+        : p.name == "team_mail_send" ? "Die Mail wurde nicht gesendet." : "Abgelehnt: \(p.confirmation.summary)."
       appendMessages([ChatMessage(role: .assistant, content: text)], thread: thread)
     }
     emit(.stateChanged)

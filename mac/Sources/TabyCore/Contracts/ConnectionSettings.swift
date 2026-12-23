@@ -82,6 +82,9 @@ public struct ConnectionSettings: Codable, Equatable, Sendable {
   /// Agententeam-Dashboard (MCP über HTTP, z. B. "http://100.x.y.z:8788/mcp"). Leer = aus. Schlüssel nur im Schlüsselbund
   /// (`agentteam-key`). Jeder Auftrag wird bestätigt; Antworten der Agenten sind fremder Text.
   public var agentTeamURL: String
+  /// Lumi darf auch Freigaben und Rückfragen mit Inhalten Dritter entscheiden (jede Entscheidung mit Karte). Standard aus:
+  /// Dann entscheidet Lumi nur Freigaben ohne Dritten-Inhalt, der Rest bleibt im Dashboard (Lumi kann dort nur „nein“).
+  public var agentTeamDecideAll: Bool
   /// Apple Notizen lesen/anlegen (AppleScript).
   public var appleNotesEnabled: Bool
   /// Lumi darf im Chat Apple-Kurzbefehle starten (jeder Start mit Bestätigung).
@@ -96,8 +99,9 @@ public struct ConnectionSettings: Codable, Equatable, Sendable {
               relayEnabled: Bool = false, relayURL: String = "", remoteMCPEnabled: Bool = false, remoteMCPPort: Int = 8741,
               remoteMCPWrite: Bool = false, incomingWebhookTailscale: Bool = false, relayAssistant: Bool = false,
               relayAssistantModel: String = "", hermesApiURL: String = "", hermesConfirm: HermesConfirmMode = .manual,
-              hermesAnswerForeign: Bool = true, hermesViaRelay: Bool = false, agentTeamURL: String = "") {
-    self.agentTeamURL = agentTeamURL
+              hermesAnswerForeign: Bool = true, hermesViaRelay: Bool = false, agentTeamURL: String = "",
+              agentTeamDecideAll: Bool = false) {
+    self.agentTeamURL = agentTeamURL; self.agentTeamDecideAll = agentTeamDecideAll
     self.relayAssistant = relayAssistant; self.relayAssistantModel = relayAssistantModel
     self.hermesApiURL = hermesApiURL; self.hermesConfirm = hermesConfirm; self.hermesAnswerForeign = hermesAnswerForeign
     self.hermesViaRelay = hermesViaRelay
@@ -136,6 +140,7 @@ public struct ConnectionSettings: Codable, Equatable, Sendable {
     hermesAnswerForeign = v(.hermesAnswerForeign, d.hermesAnswerForeign)
     hermesViaRelay = v(.hermesViaRelay, d.hermesViaRelay)
     agentTeamURL = v(.agentTeamURL, d.agentTeamURL)
+    agentTeamDecideAll = v(.agentTeamDecideAll, d.agentTeamDecideAll)
   }
 }
 

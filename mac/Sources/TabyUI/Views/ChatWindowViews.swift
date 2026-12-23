@@ -51,6 +51,7 @@ extension ChatView {
       .coordinateSpace(name: "chatRoot")
       .environment(\.tabyPageWidth, reading)
       .environment(\.tabyReadingWidth, reading)
+      .environment(\.chatAreaDefs, state.settings.taskCategories)
       .animation(Theme.spring, value: mode == .fixed)
       .animation(Theme.snappy, value: railOpen)
       .onChange(of: mode) { _, m in if m != .overlay { railOpen = false } }

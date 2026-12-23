@@ -48,10 +48,10 @@ extension TodayView {
   private func areaId(_ e: CalendarEvent) -> String { TodayAreaLogic.areaId(e, settings: state.settings) }
   private func areaId(_ t: TabyTask) -> String { TodayAreaLogic.areaId(t, defs: state.settings.taskCategories) }
 
-  /// Streifen am linken Rand der Zeile (ragt wie der Hover-Hintergrund 10 pt über die Textkante).
+  /// Streifen am linken Rand der Zeile; die Zeile rückt dafür um 8 pt ein (nur in „Alle“ mit mindestens zwei Bereichen).
   private func striped<V: View>(_ view: V, _ area: String, _ ctx: TodayAreaLogic.Context) -> some View {
-    view.background(alignment: .leading) {
-      if ctx.marks { AreaStripe(slot: slotOf(area)).offset(x: -8) }
+    view.padding(.leading, ctx.marks ? 8 : 0).background(alignment: .leading) {
+      if ctx.marks { AreaStripe(slot: slotOf(area)) }
     }
   }
 

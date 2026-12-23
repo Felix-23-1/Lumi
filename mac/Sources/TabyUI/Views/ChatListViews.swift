@@ -20,6 +20,34 @@ extension EnvironmentValues {
   }
 }
 
+private struct ChatAreaDefsKey: EnvironmentKey { static let defaultValue: [TaskCategoryDef] = [] }
+
+extension EnvironmentValues {
+  /// Bereiche (Farbplätze) für Streifen und Label der Chat-Zeilen (Plan Y).
+  var chatAreaDefs: [TaskCategoryDef] {
+    get { self[ChatAreaDefsKey.self] }
+    set { self[ChatAreaDefsKey.self] = newValue }
+  }
+}
+
+/// Streifen links (nur Zeilen mit Bereich) und Textlabel rechts; schmal steht der Name in der Metazeile. Farbe nie allein.
+private struct ChatAreaMark: ViewModifier {
+  let area: ChatLists.Area?
+  @Environment(\.chatAreaDefs) private var defs
+
+  func body(content: Content) -> some View {
+    if let area {
+      content
+        .padding(.leading, 8)
+        .background(alignment: .leading) { AreaStripe(slot: defs.first { $0.id == area.id }?.colorSlot).padding(.vertical, -4) }
+    } else { content }
+  }
+}
+
+extension View {
+  fileprivate func chatAreaMark(_ area: ChatLists.Area?) -> some View { modifier(ChatAreaMark(area: area)) }
+}
+
 /// Eine Antwort von Lumi: Satz davor, Zeilen, Satz danach; Kopieren (Klartext) beim Darüberfahren und per VoiceOver-Aktion.
 struct ChatAnswerView: View {
   let text: String
@@ -96,6 +124,11 @@ struct ChatRowsView: View {
   }
 }
 
+/// Bereichsname in der Zeile (wie in Heute: 12 pt, `tertiary`).
+private func areaLabel(_ a: ChatLists.Area) -> some View {
+  Text(a.name).font(.system(size: 12)).foregroundStyle(Theme.tertiary).lineLimit(1).fixedSize().padding(.top, 1)
+}
+
 // MARK: - Termine
 
 struct ChatEventsView: View {
@@ -157,11 +190,14 @@ struct ChatEventsView: View {
         Text(e.title).font(.system(size: 13, weight: e.conflict ? .semibold : .regular))
           .foregroundStyle(e.past ? Theme.tertiary : Theme.text)
           .fixedSize(horizontal: false, vertical: true)
-        if !e.meta.isEmpty { Text(e.meta).font(.system(size: 12)).foregroundStyle(Theme.tertiary).fixedSize(horizontal: false, vertical: true) }
+        let meta = narrow ? [e.meta, e.area?.name ?? ""].filter { !$0.isEmpty }.joined(separator: " · ") : e.meta
+        if !meta.isEmpty { Text(meta).font(.system(size: 12)).foregroundStyle(Theme.tertiary).fixedSize(horizontal: false, vertical: true) }
         if let n = e.conflictNote { Text(n).font(.system(size: 12, weight: .semibold)).foregroundStyle(Theme.warn).fixedSize(horizontal: false, vertical: true) }
       }
       Spacer(minLength: 0)
+      if !narrow, let a = e.area { areaLabel(a) }
     }
+    .chatAreaMark(e.area)
     .padding(.vertical, 6)
     .frame(minHeight: 38, alignment: .top)
     .accessibilityElement(children: .ignore)
@@ -208,7 +244,7 @@ struct ChatTasksView: View {
 
   private func taskRow(_ t: ChatLists.Task) -> some View {
     // Schmal rutscht die Priorität in die Metazeile.
-    let meta = narrow && !t.priority.isEmpty ? [t.meta, t.priority].filter { !$0.isEmpty }.joined(separator: " · ") : t.meta
+    let meta = narrow ? [t.meta, t.priority, t.area?.name ?? ""].filter { !$0.isEmpty }.joined(separator: " · ") : t.meta
     return HStack(alignment: .top, spacing: 10) {
       checkCircle(t.done).padding(.top, 2)
       VStack(alignment: .leading, spacing: 0) {
@@ -220,11 +256,13 @@ struct ChatTasksView: View {
         }
       }
       Spacer(minLength: 0)
+      if !narrow, let a = t.area { areaLabel(a) }
       if !narrow, !t.priority.isEmpty {
         Text(t.priority).font(.system(size: 12, weight: t.high ? .semibold : .regular))
           .foregroundStyle(t.high ? Theme.text : Theme.tertiary).lineLimit(1).padding(.top, 1)
       }
     }
+    .chatAreaMark(t.area)
     .padding(.vertical, 7)
     .frame(minHeight: 38, alignment: .top)
     .accessibilityElement(children: .ignore)

@@ -130,7 +130,7 @@ enum TaskTools {
               "at": ToolSchema.string("Zeitpunkt \"JJJJ-MM-TTTHH:mm\" (lokal, mit Uhrzeit, in der Zukunft)"),
             ], required: ["text", "at"])),
     ToolDef(name: "list_tasks",
-            description: "Listet Aufgaben (mit Ordnername, falls zugeordnet), höchstens \(listTasksDefaultLimit) je Aufruf. Das Ergebnis nennt `total` und `more`; mit `offset` holst du die nächsten.",
+            description: "Listet Aufgaben (mit Ordnername und Bereich: category/categoryName, leer = ohne Bereich), höchstens \(listTasksDefaultLimit) je Aufruf. Das Ergebnis nennt `total` und `more`; mit `offset` holst du die nächsten.",
             parameters: ToolSchema.object([
               "category": ToolSchema.string("Nur Aufgaben dieser Kategorie (Kennung, optional)"),
               "limit": .object(["type": "integer", "description": .string("Wie viele Aufgaben (1-\(listTasksMaxLimit), Standard \(listTasksDefaultLimit))")]),
@@ -209,10 +209,10 @@ enum TaskTools {
         guard case .object(var o) = ToolJSON.encode(task) else { return ToolJSON.encode(task) }
         o.removeValue(forKey: "folderId")  // Ordner-ID ist intern; das Modell nutzt den Namen
         if let fid = task.folderId, let name = names[fid] { o["folder"] = .string(name) }
-        // Notion-Aufgaben: die Kategorie ist die ihres Zugangs, nicht die gespeicherte.
-        if notionCategories[task.id] != nil {
-          o["category"] = effective(task).map { JSONValue.string($0) }
-        }
+        // Bereich je Aufgabe (Plan Y, Stufe 2): wirksame Kategorie (eigene, Ordner oder Notion-Zugang); leer = ohne Bereich.
+        let cat = effective(task)
+        o["category"] = .string(cat ?? "")
+        o["categoryName"] = .string(defs.first { $0.id == cat }?.name ?? "")
         return .object(o)
       }
       let more = max(0, matching.count - offset - shown.count)

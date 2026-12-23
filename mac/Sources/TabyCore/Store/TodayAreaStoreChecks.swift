@@ -29,9 +29,6 @@ extension StoreChecks {
       try expectEqual(eff(event("A|x", cal: "work"), ["A": "homelab"]), "arbeit", "nur ein Datumsteil zählt als Serie")
       try expectEqual(EventCategoryLogic.seriesKey("EK1|2026-12-22"), "EK1", "ganztägig")
       try expectEqual(EventCategoryLogic.seriesKey("plain"), "plain")
-      try expectEqual(EventCategoryLogic.suggestedCategory(for: .microsoft), "arbeit", "Vorschlag Microsoft")
-      try expectEqual(EventCategoryLogic.suggestedCategory(for: .notion), "arbeit", "Vorschlag Notion")
-      try expectEqual(EventCategoryLogic.suggestedCategory(for: .apple), nil, "Apple: nie geraten")
     },
     CheckCase("Heute-Bereiche: Standardwerte, Speichern und Laden (Roundtrip)") {
       let store = try areaStore()

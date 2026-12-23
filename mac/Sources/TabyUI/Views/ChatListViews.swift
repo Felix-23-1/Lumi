@@ -25,14 +25,17 @@ struct ChatAnswerView: View {
   let text: String
   var rows: ChatLists.Rows?
   var streaming = false
+  /// Uhrzeit der Antwort („14:58“): nur im großen Fenster, beim Darüberfahren links von „Kopieren“.
+  var time: String?
   @State private var hover = false
   @State private var copied = false
   @Environment(\.chatAnswerPreview) private var preview
+  @Environment(\.tabyReadingWidth) private var readingWidth
 
   var body: some View {
     // Wiederholt die Antwort die Zeilen als Liste, blendet die Ansicht nur diesen Teil aus (Text und Kopie bleiben).
     let parts = rows.map { ChatLists.layout(text, rows: $0) } ?? (lead: text, rest: "")
-    VStack(alignment: .leading, spacing: 8) {
+    VStack(alignment: .leading, spacing: readingWidth != nil ? 10 : 8) {
       if preview.raw { Text(text).font(.system(size: 13)).foregroundStyle(Theme.text).lineSpacing(2).fixedSize(horizontal: false, vertical: true) }
       if !preview.raw, !parts.lead.isEmpty { markdown(parts.lead, streaming: streaming && parts.rest.isEmpty) }
       if !preview.raw, let rows, !rows.isEmpty { ChatRowsView(rows: rows, expanded: preview.expanded) }
@@ -46,21 +49,26 @@ struct ChatAnswerView: View {
     .padding(.vertical, hoverOn ? -6 : 0)
     .overlay(alignment: .topTrailing) {
       if hoverOn {
-        Button(copied ? "Kopiert" : "Kopieren", action: copy)
-          .buttonStyle(RuhigLinkStyle(muted: copied))
-          .padding(.top, -2).padding(.trailing, -6)
-          .transition(.opacity)
-          .accessibilityHidden(true)
+        HStack(spacing: 4) {
+          if let time { Text(time).font(.system(size: 12)).foregroundStyle(Theme.tertiary).monospacedDigit() }
+          Button(copied ? "Kopiert" : "Kopieren", action: copy)
+            .buttonStyle(RuhigLinkStyle(muted: copied))
+        }
+        .padding(.top, -2).padding(.trailing, -6)
+        .transition(.opacity)
+        .accessibilityHidden(true)
       }
     }
     .onHover { h in withAnimation(Theme.snappy) { hover = h } }
     .accessibilityAction(named: "Antwort kopieren") { copy() }
+    .accessibilityHint(time.map { "Gesendet um \($0)" } ?? "")
   }
 
   private var hoverOn: Bool { (hover || preview.hover) && !streaming }
 
   private func markdown(_ t: String, streaming: Bool) -> some View {
-    AgentMarkdownView(text: t, streaming: streaming, rich: true, lineSpacing: 2)
+    // Großes Fenster: 14/22 statt 13/20 (Plan X, Entscheidung des Nutzers).
+    AgentMarkdownView(text: t, size: readingWidth != nil ? 14 : 13, streaming: streaming, rich: true, lineSpacing: readingWidth != nil ? 4.5 : 2)
   }
 
   private func copy() {

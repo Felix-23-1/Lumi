@@ -34,6 +34,24 @@ enum AgentMarkdown {
     var right: [Bool]
   }
 
+  /// Sprache hinter dem öffnenden Zaun je Code-Block, in der Reihenfolge der Blöcke ("" ohne Angabe; nur Buchstaben, Ziffern, + # -, höchstens 12).
+  /// Spiegelt die Zaun-Regel von `blocks` (bei `streaming` zählt die unfertige letzte Zeile nicht).
+  static func fenceLanguages(_ text: String, streaming: Bool = false) -> [String] {
+    let lines = text.components(separatedBy: "\n")
+    var out: [String] = []
+    var inCode = false
+    for (i, raw) in lines.enumerated() {
+      if streaming && i == lines.count - 1 { break }
+      let t = raw.trimmingCharacters(in: .whitespaces)
+      guard t.hasPrefix("```") else { continue }
+      if inCode { inCode = false; continue }
+      inCode = true
+      let lang = String(t.dropFirst(3)).trimmingCharacters(in: .whitespaces)
+      out.append(String(lang.filter { $0.isLetter || $0.isNumber || "+#-".contains($0) }.prefix(12)))
+    }
+    return out
+  }
+
   /// Zerlegt Agententext in Blöcke; Inline-Formatierung macht `inline` (AttributedString).
   /// `rich` (Chat): Trennlinie, Tabellen und verschachtelte Listen. `streaming`: die letzte Zeile ist noch nicht
   /// zu Ende geschrieben und bleibt Fließtext (offene Auszeichnung still geschlossen), bis der Zeilenumbruch kommt.
@@ -316,12 +334,20 @@ struct AgentMarkdownView: View {
   var lineSpacing: CGFloat = 0
   @Environment(\.tabySnapshot) private var snapshot
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
+  /// Großes Chat-Fenster: Code-Block mit Kopfzeile (Sprache, Kopieren), Kommentarzeilen in t3.
+  @Environment(\.tabyReadingWidth) private var readingWidth
+  @State private var copiedCode: Int?
 
   var body: some View {
     let blocks = AgentMarkdown.blocks(text, rich: rich, streaming: streaming)
-    VStack(alignment: .leading, spacing: 8) {
+    let langs = readingWidth != nil ? AgentMarkdown.fenceLanguages(text, streaming: streaming) : []
+    // Nummer des Code-Blocks je Block (für Sprache und „Kopiert“).
+    let codeNumbers: [Int] = blocks.reduce(into: (list: [Int](), n: 0)) { acc, b in
+      if case .code = b { acc.list.append(acc.n); acc.n += 1 } else { acc.list.append(-1) }
+    }.list
+    VStack(alignment: .leading, spacing: readingWidth != nil ? 10 : 8) {
       ForEach(Array(blocks.enumerated()), id: \.offset) { index, block in
-        blockView(block, last: index == blocks.count - 1)
+        blockView(block, last: index == blocks.count - 1, codeNumber: codeNumbers[index], language: langs.indices.contains(codeNumbers[index]) ? langs[codeNumbers[index]] : "")
       }
       if streaming, !(blocks.last.map(isParagraph) ?? false) { caret(Text("")) }
     }
@@ -334,7 +360,7 @@ struct AgentMarkdownView: View {
 
   private func isParagraph(_ b: AgentMarkdown.Block) -> Bool { if case .paragraph = b { true } else { false } }
 
-  @ViewBuilder private func blockView(_ block: AgentMarkdown.Block, last: Bool) -> some View {
+  @ViewBuilder private func blockView(_ block: AgentMarkdown.Block, last: Bool, codeNumber: Int = -1, language: String = "") -> some View {
     switch block {
     case .heading(let level, let t):
       Text(AgentMarkdown.inline(t))
@@ -347,7 +373,7 @@ struct AgentMarkdownView: View {
         Text(AgentMarkdown.inline(t)).font(.system(size: size)).foregroundStyle(color).lineSpacing(lineSpacing)
       }
     case .code(let code):
-      codeBlock(code)
+      if readingWidth != nil { windowCodeBlock(code, number: codeNumber, language: language) } else { codeBlock(code) }
     case .list(let items, let ordered):
       VStack(alignment: .leading, spacing: 4) {
         ForEach(Array(items.enumerated()), id: \.offset) { n, item in
@@ -386,6 +412,48 @@ struct AgentMarkdownView: View {
       }
     }
     .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Theme.surface2))
+  }
+
+  /// Code im großen Chat-Fenster: s2, Radius 8, Kopfzeile mit Sprache (`cap`) und „Kopieren“ (`link`), Mono 12/19, Kommentarzeilen t3.
+  @ViewBuilder private func windowCodeBlock(_ code: String, number: Int, language: String) -> some View {
+    let lines = code.components(separatedBy: "\n")
+    let body = VStack(alignment: .leading, spacing: 0) {
+      ForEach(Array(lines.enumerated()), id: \.offset) { _, l in
+        let comment = l.trimmingCharacters(in: .whitespaces).hasPrefix("//") || l.trimmingCharacters(in: .whitespaces).hasPrefix("#")
+        Text(l.isEmpty ? " " : l).font(.system(size: 12, design: .monospaced)).lineSpacing(0)
+          .frame(height: 19, alignment: .leading)
+          .foregroundStyle(comment ? Theme.tertiary : color)
+      }
+    }
+    .padding(.horizontal, 12).padding(.bottom, 10)
+    VStack(alignment: .leading, spacing: 0) {
+      HStack {
+        Text(language.isEmpty ? "Code" : language).font(.system(size: 11, weight: .semibold)).textCase(.uppercase).kerning(0.5)
+          .foregroundStyle(Theme.tertiary)
+        Spacer(minLength: 8)
+        if !streaming {
+          Button(copiedCode == number ? "Kopiert" : "Kopieren") { copyCode(code, number: number) }
+            .buttonStyle(RuhigLinkStyle(muted: copiedCode == number))
+        }
+      }
+      .padding(.leading, 12).padding(.trailing, 6).padding(.top, 6).padding(.bottom, 2)
+      if snapshot { body.frame(maxWidth: .infinity, alignment: .leading) }
+      else { ScrollView(.horizontal, showsIndicators: false) { body.fixedSize(horizontal: true, vertical: false) }.frame(maxWidth: .infinity, alignment: .leading) }
+    }
+    .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Theme.surface2))
+    .accessibilityElement(children: .contain)
+    .accessibilityAction(named: "Code kopieren") { copyCode(code, number: number) }
+  }
+
+  private func copyCode(_ code: String, number: Int) {
+    let pb = NSPasteboard.general
+    pb.clearContents()
+    pb.setString(code, forType: .string)
+    withAnimation(Theme.snappy) { copiedCode = number }
+    Task { @MainActor in
+      try? await Task.sleep(nanoseconds: 1_600_000_000)
+      withAnimation(Theme.snappy) { if copiedCode == number { copiedCode = nil } }
+    }
   }
 
   /// Cursor am Ende; bei reduzierter Bewegung (und im Bild) ohne Blinken.

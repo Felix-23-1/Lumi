@@ -7,36 +7,43 @@ import TabyCore
 
 struct ChatView: View {
   let state: AppState
-  @EnvironmentObject private var model: AppModel
-  @StateObject private var chat: ChatController
-  @ObservedObject private var voice = VoiceChat.shared
+  @EnvironmentObject var model: AppModel
+  @StateObject var chat: ChatController
+  @ObservedObject var voice = VoiceChat.shared
   /// „Meeting zusammenfassen“: Lumi fragt hier, was Aufgaben sind (Karte unter dem Verlauf).
-  @ObservedObject private var meetingChat = MeetingChatSession.shared
+  @ObservedObject var meetingChat = MeetingChatSession.shared
   /// Verlaufsleiste: Suche, Menü, Umbenennen, Löschen (Bauplan O, Paket 5).
-  @ObservedObject private var history: ChatHistoryUI
+  @ObservedObject var history: ChatHistoryUI
   /// In den Vault sichern, Ordnerwahl, Konfliktfrage, Toast (Bauplan O, Pakete 6 und 7).
-  @ObservedObject private var saveUI: ChatSaveUI
-  @State private var expandedDocs: Set<String> = []
-  @State private var focusTick = 0
-  @State private var showMore = false
-  @FocusState private var inputFocused: Bool
-  @Environment(\.tabyPageWidth) private var pageWidth
-  @Environment(\.tabyNow) private var nowEnv
-  @Environment(\.tabySnapshot) private var snapshot
-  @Environment(\.islandIdleStill) private var idleStill
-  @Environment(\.accessibilityReduceMotion) private var reduceMotion
-  @Environment(\.lumiHandoff) private var lumiHandoff
-  @Environment(\.tabyDetached) private var detached
+  @ObservedObject var saveUI: ChatSaveUI
+  @State var expandedDocs: Set<String> = []
+  @State var focusTick = 0
+  @State var showMore = false
+  /// Großes Fenster (Plan X): Leiste als Überlagerung offen, Abstand zum Ende des Verlaufs (für „Nach unten“), Verlauf unter den Kopf gescrollt.
+  @State var railOpen = false
+  @State var jumpDistance: CGFloat = 0
+  @State var jumpShown = false
+  /// Nur für Bilder: „Nach unten“ zeigen, auch wenn nichts gescrollt ist.
+  var previewJump = false
+  @State var scrolledTop = false
+  @FocusState var inputFocused: Bool
+  @Environment(\.tabyPageWidth) var pageWidth
+  @Environment(\.tabyNow) var nowEnv
+  @Environment(\.tabySnapshot) var snapshot
+  @Environment(\.islandIdleStill) var idleStill
+  @Environment(\.accessibilityReduceMotion) var reduceMotion
+  @Environment(\.lumiHandoff) var lumiHandoff
+  @Environment(\.tabyDetached) var detached
   /// Nur für Snapshots: Fokusring zeigen (FocusState lässt sich dort nicht setzen).
   var previewFocus = false
 
   /// Graue Zeile „Vorlesen unterbrochen“ unter der abgeschnittenen Antwort.
-  @ObservedObject private var interruptNotice = SpeechInterruptNotice.shared
+  @ObservedObject var interruptNotice = SpeechInterruptNotice.shared
   /// Lumi spricht gerade (Vorlesen, Briefing, Gespräch): Die Pille zeigt dann „Unterbrechen“.
-  private var speakingNow: Bool { SpeechInterruptLogic.isSpeaking(state: state, voiceSpeaking: voice.speaking) }
+  var speakingNow: Bool { SpeechInterruptLogic.isSpeaking(state: state, voiceSpeaking: voice.speaking) }
 
   /// Lumi hört gerade zu (Diktat oder Gespräch, nicht beim Vorlesen/Antworten).
-  private var listeningNow: Bool {
+  var listeningNow: Bool {
     model.listening && !(voice.active && (voice.speaking || chat.thinking))
   }
 
@@ -45,8 +52,8 @@ struct ChatView: View {
     snapshot || (idleStill && !thinking && !listening)
   }
   /// Eigenes Fenster: der Verlauf füllt die Höhe statt der Insel-Deckelung.
-  @Environment(\.tabyFillHeight) private var fillHeight
-  @Environment(\.tabyContentCap) private var contentCap
+  @Environment(\.tabyFillHeight) var fillHeight
+  @Environment(\.tabyContentCap) var contentCap
 
   /// Nur für Snapshots: Zeile, die überfahren aussieht.
   var previewHover: String?
@@ -55,16 +62,19 @@ struct ChatView: View {
   /// Nur für Snapshots: Hermes eingerichtet (sonst aus Adresse und Schlüsselbund) und gewählter Eintrag der Befehlsliste.
   var previewHermesReady: Bool?
   var previewSlashSelected = 0
-  @State private var hermesKey = false
+  @State var hermesKey = false
   /// Ergebnis von „Verbindung prüfen“ unter der Fehlerzeile (nur Anzeige).
-  @State private var hermesCheck: HermesCheckShown?
-  @State private var slashSelected = 0
+  @State var hermesCheck: HermesCheckShown?
+  @State var slashSelected = 0
   /// Eingabe, bei der die Befehlsliste mit Esc geschlossen wurde (Text bleibt); weiteres Tippen öffnet sie wieder.
-  @State private var slashDismissed: String?
+  @State var slashDismissed: String?
 
   init(state: AppState, controller: ChatController? = nil, previewFocus: Bool = false, history: ChatHistoryUI? = nil,
-       previewHover: String? = nil, save: ChatSaveUI? = nil, hermesReady: Bool? = nil, slashSelected: Int = 0) {
+       previewHover: String? = nil, save: ChatSaveUI? = nil, hermesReady: Bool? = nil, slashSelected: Int = 0,
+       railOpen: Bool = false, jump: Bool = false) {
     self.state = state
+    _railOpen = State(initialValue: railOpen)
+    self.previewJump = jump
     self.previewHermesReady = hermesReady
     self.previewSlashSelected = slashSelected
     self.previewFocus = previewFocus
@@ -76,43 +86,43 @@ struct ChatView: View {
 
   // MARK: Chats (Bauplan O, Paket 5)
 
-  private var nowText: String { NowResolver.now(nowEnv) }
-  private var threads: [ChatThread] { state.chatThreads }
-  private var activeId: String { state.activeChatThreadId }
-  private var activeThread: ChatThread? { threads.first { $0.id == activeId } }
+  var nowText: String { NowResolver.now(nowEnv) }
+  var threads: [ChatThread] { state.chatThreads }
+  var activeId: String { state.activeChatThreadId }
+  var activeThread: ChatThread? { threads.first { $0.id == activeId } }
   /// Der aktive Chat hat noch keine Zeile: er entsteht mit der ersten Nachricht.
-  private var isNewChat: Bool { activeThread == nil }
-  private var noModel: Bool { ChatLogic.modelLabel(state.settings.llmModel) == "Kein Modell" }
-  private var inline: Bool { ChatHistoryLogic.isInline(pageWidth: pageWidth, detached: detached) }
-  private var sidebarOn: Bool { state.settings.chatHistorySidebar }
+  var isNewChat: Bool { activeThread == nil }
+  var noModel: Bool { ChatLogic.modelLabel(state.settings.llmModel) == "Kein Modell" }
+  var inline: Bool { ChatHistoryLogic.isInline(pageWidth: pageWidth, detached: detached) }
+  var sidebarOn: Bool { state.settings.chatHistorySidebar }
   /// Breit: Leiste neben dem Chat. Schmal: die Liste steht statt des Chats (Zurück über den Chat-Knopf).
-  private var showSidebar: Bool { sidebarOn && inline }
-  private var showListOnly: Bool { sidebarOn && !inline && history.narrowListOpen }
+  var showSidebar: Bool { sidebarOn && inline }
+  var showListOnly: Bool { sidebarOn && !inline && history.narrowListOpen }
   /// Gehört die laufende Anzeige (Antwort, Tipp-Punkte, Fehler) zu diesem Chat?
-  private var ownsRun: Bool { chat.owns(activeId) }
-  private var thinkingHere: Bool { chat.thinking && ownsRun }
+  var ownsRun: Bool { chat.owns(activeId) }
+  var thinkingHere: Bool { chat.thinking && ownsRun }
   /// Die Meeting-Sitzung steht nur im Chat zu ihrem Meeting; Wegwechseln lässt sie stehen („wartet auf dich“).
-  private var meetingHere: Bool { meetingChat.shows(in: activeId) }
-  private var waitingHere: [ChatController.Waiting] { chat.waiting.filter { $0.thread == activeId } }
+  var meetingHere: Bool { meetingChat.shows(in: activeId) }
+  var waitingHere: [ChatController.Waiting] { chat.waiting.filter { $0.thread == activeId } }
   /// Der Chat, in dem Lumi rechnet, während dieser wartet.
-  private var waitOther: ChatThread? {
+  var waitOther: ChatThread? {
     if let t = ChatHistoryLogic.busyElsewhere(threads, active: activeId) { return t }
     guard chat.thinking, !ownsRun, !waitingHere.isEmpty else { return nil }
     return threads.first { $0.id == chat.turnThread }
   }
-  private var isHermesChat: Bool { activeThread?.kind == .hermes }
+  var isHermesChat: Bool { activeThread?.kind == .hermes }
   /// `hermesKey` = Kern-Regel „Hermes bereit“ (erlaubte Adresse und Schlüssel), nicht nur „Schlüssel da“.
-  private var hermesReadyNow: Bool { previewHermesReady ?? (hermesKey && !state.settings.connections.hermesApiURL.trimmingCharacters(in: .whitespaces).isEmpty) }
-  private var slashContext: SlashMenuLogic.Context {
+  var hermesReadyNow: Bool { previewHermesReady ?? (hermesKey && !state.settings.connections.hermesApiURL.trimmingCharacters(in: .whitespaces).isEmpty) }
+  var slashContext: SlashMenuLogic.Context {
     SlashMenuLogic.Context(hermesReady: hermesReadyNow, inHermesChat: isHermesChat, isNewChat: isNewChat,
                            skills: SlashMenuLogic.skills(from: state.mods))
   }
   /// Die Befehlsliste: offen, solange das Feld mit „/“ beginnt und kein Leerzeichen folgt (Esc schließt sie).
-  private var slashMenu: SlashMenuLogic.Menu? {
+  var slashMenu: SlashMenuLogic.Menu? {
     guard slashDismissed != chat.input else { return nil }
     return SlashMenuLogic.menu(input: chat.input, slashContext, selected: snapshot ? previewSlashSelected : slashSelected)
   }
-  private var chatColumnWidth: CGFloat { showSidebar && !detached ? ChatHistoryLogic.chatWidth(pageWidth: pageWidth) : pageWidth }
+  var chatColumnWidth: CGFloat { showSidebar && !detached ? ChatHistoryLogic.chatWidth(pageWidth: pageWidth) : pageWidth }
 
   /// Beispiele im leeren Chat. Ein Tipp füllt nur das Eingabefeld und setzt den Cursor hinein; abgeschickt wird vom Nutzer.
   static let examplePrompts = [
@@ -127,15 +137,19 @@ struct ChatView: View {
     "Neue Aufgabe: Angebot schreiben morgen 10 Uhr",
   ]
 
-  private static let bottomId = "chat-bottom"
-  private static let meetingId = "chat-meeting"
+  static let bottomId = "chat-bottom"
+  static let meetingId = "chat-meeting"
 
   /// Karten, die in diesem Chat entstanden sind (ohne Chat = Hauptchat).
-  private var pendingHere: [PendingConfirmation] { ConfirmationCards.visible(state.pendingConfirmations, in: activeId) }
+  var pendingHere: [PendingConfirmation] { ConfirmationCards.visible(state.pendingConfirmations, in: activeId) }
 
-  private var display: [DisplayMessage] {
-    var d = ChatLogic.display(state.messages, rows: true, running: thinkingHere, pending: pendingHere,
-                              undoLabel: state.undoLabel, undone: chat.undone, hermesChat: isHermesChat, now: nowText)
+  var display: [DisplayMessage] { displayFull.items }
+
+  /// Die Zeilen des Verlaufs und je Zeile die Nachricht, aus der sie kam (-1 = nicht aus dem Verlauf: laufende Antwort, wartende Nachricht).
+  var displayFull: (items: [DisplayMessage], sources: [Int]) {
+    let base = ChatLogic.displaySourced(state.messages, rows: true, running: thinkingHere, pending: pendingHere,
+                                        undoLabel: state.undoLabel, undone: chat.undone, hermesChat: isHermesChat, now: nowText)
+    var d = base.items
     // Zeilen einer Runde, deren Antwort noch nicht fertig ist: hängen an der streamenden Antwort (oder stehen allein, wenn nichts mehr kommt).
     let trailing = isHermesChat ? nil : ChatLists.collect(state.messages, now: nowText).trailing
     if ownsRun, let p = chat.pendingUserText {
@@ -156,10 +170,15 @@ struct ChatView: View {
     for w in waitingHere { d.append(DisplayMessage(id: d.count, role: .user, text: w.text)) }
     if ownsRun { for n in chat.notices { d.append(DisplayMessage(id: d.count, role: .assistant, text: n, isAction: true)) } }
     if ownsRun, let q = chat.queued { d.append(DisplayMessage(id: d.count, role: .user, text: q, queued: true)) }
-    return d
+    return (d, base.sources + Array(repeating: -1, count: d.count - base.sources.count))
   }
 
   var body: some View {
+    // Großes Fenster: eigenes Gerüst (eine Leiste, Lesespalte, Dock); die Insel bleibt, wie sie ist.
+    if detached { windowBody } else { islandBody }
+  }
+
+  var islandBody: some View {
     ZStack(alignment: .topLeading) {
       VStack(alignment: .leading, spacing: 10) {
         header
@@ -189,45 +208,15 @@ struct ChatView: View {
   }
 
   /// Höhe des Chat-Bereichs unter dem Kopf (Insel: Deckel der Insel; eigenes Fenster: so viel wie da ist).
-  private var columnHeight: CGFloat? { fillHeight ? nil : max(200, contentCap - 2 * Theme.pad - 48) }
+  var columnHeight: CGFloat? { fillHeight ? nil : max(200, contentCap - 2 * Theme.pad - 48) }
 
-  private var chatColumn: some View {
+  var chatColumn: some View {
     VStack(alignment: .leading, spacing: 10) {
       history_
-      if let label = model.undoBannerLabel, ViewSupportLogic.undoVisible(label) {
-        UndoBanner(label: label).transition(.opacity)
-      }
-      if !pendingHere.isEmpty { ConfirmationCards(pending: pendingHere) }
-      if chat.consentRetry != nil, ownsRun { consentCard }
-      if state.settings.localOnly && !state.appleIntelligenceAvailable { localOnlyCard }
-      if model.droppedFiles.contains(where: ImageEncoder.isImage) { imageStrip }
-      if !model.droppedFiles.isEmpty { fileCard }
+      cardsItems
       // Die Eingabepille sitzt unten auf der Seite; die Nachrichten scrollen darüber.
       if !fillHeight { Spacer(minLength: 0) }
-      if let other = waitOther {
-        ChatWaitLine(text: ChatHistoryLogic.waitLine(other),
-                     onCancelThere: chat.thinking ? { chat.cancel(model) } : nil,
-                     onGo: { Task { await ChatThreadActions.switchTo(other.id, model: model) } })
-          .transition(.opacity)
-      }
-      // Hinweis beim Tippen von „/hermes “ im neuen Chat: was gleich passiert.
-      if SlashMenuLogic.announcesHermesChat(input: chat.input, isNewChat: isNewChat, hermesReady: hermesReadyNow) {
-        HStack(spacing: 8) {
-          RuhigDot(kind: .accent)
-          Text(SlashMenuLogic.hermesAnnounce).font(.system(size: 12)).foregroundStyle(Theme.secondary)
-        }
-        .padding(.leading, 6).transition(.opacity)
-      }
-      // „/hermes “ in einem laufenden Chat (z. B. dem Hauptchat) ist nur ein Auftrag: ein Weg zum eigenen Hermes-Chat, mit demselben Text.
-      if SlashMenuLogic.offersOwnHermesChat(input: chat.input, isNewChat: isNewChat, inHermesChat: isHermesChat, hermesReady: hermesReadyNow) {
-        HStack(spacing: 8) {
-          RuhigDot(kind: .accent)
-          Text(SlashMenuLogic.hermesSingle).font(.system(size: 12)).foregroundStyle(Theme.secondary)
-          Button(SlashMenuLogic.hermesOwnChatButton) { startOwnHermesChat() }
-            .buttonStyle(.plain).font(.system(size: 12, weight: .medium)).foregroundStyle(Theme.accent)
-        }
-        .padding(.leading, 6).transition(.opacity)
-      }
+      noticeItems
       // Befehlsliste schwebt über der Eingabe statt sie aus dem sichtbaren Bereich zu schieben.
       inputRow
         .overlay(alignment: .bottomLeading) {
@@ -253,9 +242,49 @@ struct ChatView: View {
     }
   }
 
+  /// Karten zwischen Verlauf und Eingabe: Rückgängig, Rückfragen, Einwilligung, Nur-lokal, Bilder, Dateien (Insel und Fenster).
+  @ViewBuilder var cardsItems: some View {
+      if let label = model.undoBannerLabel, ViewSupportLogic.undoVisible(label) {
+        UndoBanner(label: label).transition(.opacity)
+      }
+      if !pendingHere.isEmpty { ConfirmationCards(pending: pendingHere) }
+      if chat.consentRetry != nil, ownsRun { consentCard }
+      if state.settings.localOnly && !state.appleIntelligenceAvailable { localOnlyCard }
+      if model.droppedFiles.contains(where: ImageEncoder.isImage) { imageStrip }
+      if !model.droppedFiles.isEmpty { fileCard }
+  }
+
+  /// Hinweise direkt über der Eingabe: Wartezeile, „/hermes“-Hinweise (Insel und Fenster).
+  @ViewBuilder var noticeItems: some View {
+      if let other = waitOther {
+        ChatWaitLine(text: ChatHistoryLogic.waitLine(other),
+                     onCancelThere: chat.thinking ? { chat.cancel(model) } : nil,
+                     onGo: { Task { await ChatThreadActions.switchTo(other.id, model: model) } })
+          .transition(.opacity)
+      }
+      // Hinweis beim Tippen von „/hermes “ im neuen Chat: was gleich passiert.
+      if SlashMenuLogic.announcesHermesChat(input: chat.input, isNewChat: isNewChat, hermesReady: hermesReadyNow) {
+        HStack(spacing: 8) {
+          RuhigDot(kind: .accent)
+          Text(SlashMenuLogic.hermesAnnounce).font(.system(size: 12)).foregroundStyle(Theme.secondary)
+        }
+        .padding(.leading, 6).transition(.opacity)
+      }
+      // „/hermes “ in einem laufenden Chat (z. B. dem Hauptchat) ist nur ein Auftrag: ein Weg zum eigenen Hermes-Chat, mit demselben Text.
+      if SlashMenuLogic.offersOwnHermesChat(input: chat.input, isNewChat: isNewChat, inHermesChat: isHermesChat, hermesReady: hermesReadyNow) {
+        HStack(spacing: 8) {
+          RuhigDot(kind: .accent)
+          Text(SlashMenuLogic.hermesSingle).font(.system(size: 12)).foregroundStyle(Theme.secondary)
+          Button(SlashMenuLogic.hermesOwnChatButton) { startOwnHermesChat() }
+            .buttonStyle(.plain).font(.system(size: 12, weight: .medium)).foregroundStyle(Theme.accent)
+        }
+        .padding(.leading, 6).transition(.opacity)
+      }
+  }
+
   // MARK: Menü und Dialoge
 
-  @ViewBuilder private var overlays: some View {
+  @ViewBuilder var overlays: some View {
     if let m = history.menu, let t = threads.first(where: { $0.id == m.id }) {
       ChatScrim { history.menu = nil }.opacity(0.01)
       StopLockReader(center: model.stop) { locked in
@@ -331,7 +360,7 @@ struct ChatView: View {
     }
   }
 
-  private func deleteText(_ req: ChatDeleteRequest) -> ChatHistoryLogic.DeleteText {
+  func deleteText(_ req: ChatDeleteRequest) -> ChatHistoryLogic.DeleteText {
     let vaultOn = !state.settings.markdownVaultPath.isEmpty
     switch req {
     case .one(let t): return ChatHistoryLogic.deleteText(t, backupDays: state.settings.backupRetentionDays, vaultOn: vaultOn)
@@ -340,7 +369,7 @@ struct ChatView: View {
     }
   }
 
-  private func pickMenu(_ kind: ChatMenuPalette.Item.Kind, _ t: ChatThread) {
+  func pickMenu(_ kind: ChatMenuPalette.Item.Kind, _ t: ChatThread) {
     switch kind {
     case .rename: history.startRename(t)
     case .continueNormal: Task { await history.continueNormal(t, model: model) }
@@ -360,7 +389,7 @@ struct ChatView: View {
     }
   }
 
-  private func folderTitle(_ target: ChatSaveUI.Target) -> String {
+  func folderTitle(_ target: ChatSaveUI.Target) -> String {
     switch target {
     case .chat: return "„\(ChatHistoryLogic.shortTitle(saveUI.request?.title ?? "", limit: 40))“"
     case .document(let id): return "„\(ChatHistoryLogic.shortTitle(state.chatDocuments.first { $0.id == id }?.title ?? "Dokument", limit: 40))“"
@@ -368,15 +397,15 @@ struct ChatView: View {
     }
   }
 
-  private func openToast(_ t: ChatSaveUI.Toast) {
+  func openToast(_ t: ChatSaveUI.Toast) {
     if let p = t.path { ChatSaveUI.openFile(p) }
     else if let id = t.noteId { model.show(ShowTarget(kind: .note, id: id, title: "Notiz")) }
   }
 
-  private var vaultAbsolute: (String) -> String { { ChatSaveLogic.absolute(vault: state.settings.markdownVaultPath, relative: $0) } }
+  var vaultAbsolute: (String) -> String { { ChatSaveLogic.absolute(vault: state.settings.markdownVaultPath, relative: $0) } }
 
   /// Fehler im Verlauf, dort wo die Antwort käme: ein Satz in Lumis Worten, Nochmal versuchen, Einstellungen, Schließen.
-  private func errorLine(_ err: String) -> some View {
+  func errorLine(_ err: String) -> some View {
     VStack(alignment: .leading, spacing: 8) {
       HStack(alignment: .firstTextBaseline, spacing: 8) {
         Text(err)
@@ -407,7 +436,7 @@ struct ChatView: View {
   }
 
   /// Ohne Modell: Apple Intelligence mit einem Klick (wenn der Mac es kann) oder ein Modell wählen. Beides ändert nur Einstellungen, nichts sonst.
-  @ViewBuilder private var noModelButtons: some View {
+  @ViewBuilder var noModelButtons: some View {
     HStack(spacing: 10) {
       if state.appleIntelligenceAvailable {
         Button("Apple Intelligence nutzen") {
@@ -428,7 +457,7 @@ struct ChatView: View {
   }
 
   /// Einwilligung für das Cloud-Modell: vor dem ersten Senden fragen, der Text wartet.
-  private var consentCard: some View {
+  var consentCard: some View {
     let host = PrivacyLogic.host(state.settings.llmBaseUrl)
     let target = LlmProviders.preset(forBaseUrl: state.settings.llmBaseUrl).map { "\($0.name) (\(host))" } ?? host
     return VStack(alignment: .leading, spacing: 8) {
@@ -446,16 +475,19 @@ struct ChatView: View {
     .transition(.move(edge: .bottom).combined(with: .opacity))
   }
 
-  /// Kleine Vorschau der Bilder über dem Eingabefeld; × nimmt ein Bild wieder heraus.
-  private var imageStrip: some View {
+  /// Kleine Vorschau der Bilder über dem Eingabefeld (Fenster: 52 pt); × nimmt ein Bild wieder heraus.
+  var thumb: CGFloat { detached ? 52 : 48 }
+
+  var imageStrip: some View {
     HStack(spacing: 8) {
       ForEach(model.droppedFiles.filter(ImageEncoder.isImage), id: \.self) { path in
         ZStack(alignment: .topTrailing) {
           if let img = NSImage(contentsOfFile: path) {
-            Image(nsImage: img).resizable().scaledToFill().frame(width: 48, height: 48)
+            Image(nsImage: img).resizable().scaledToFill().frame(width: thumb, height: thumb)
               .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
           } else {
-            RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Theme.capsule).frame(width: 48, height: 48)
+            RoundedRectangle(cornerRadius: 8, style: .continuous).fill(detached ? Theme.surface3 : Theme.capsule).frame(width: thumb, height: thumb)
+              .overlay { if detached { Image(systemName: "photo").font(.system(size: 18)).foregroundStyle(Theme.tertiary) } }
           }
           Button { Self.discardPasted([path]); model.droppedFiles.removeAll { $0 == path } } label: { Image(systemName: "xmark") }
             .buttonStyle(RoundIconButtonStyle(size: 18))
@@ -469,7 +501,7 @@ struct ChatView: View {
   }
 
   /// Abgelegte Dateien: Lumi fragt, was damit passieren soll. Eigene Bitte geht über das Eingabefeld.
-  private var fileCard: some View {
+  var fileCard: some View {
     let names = model.droppedFiles.map { ($0 as NSString).lastPathComponent }.joined(separator: ", ")
     let events = Array((state.overview.eventsToday + state.overview.eventsUpcoming).prefix(8))
     return VStack(alignment: .leading, spacing: 8) {
@@ -520,7 +552,7 @@ struct ChatView: View {
   }
 
   /// Nur-lokal ohne Apple Intelligence: Lumi kann nicht antworten, der Knopf führt zum Datenschutz.
-  private var localOnlyCard: some View {
+  var localOnlyCard: some View {
     VStack(alignment: .leading, spacing: 6) {
       Text("Nur-lokal-Modus – kein Modell verfügbar")
         .font(.system(size: 12, weight: .medium)).foregroundStyle(Theme.text)
@@ -535,7 +567,7 @@ struct ChatView: View {
 
   /// Kopf des Chats: Name und Zeile darunter links; rechts Abbrechen, Anhalten und die drei stillen Knöpfe (Verlauf ⌘⇧H,
   /// Neuer Chat ⌘N, „…“ zu diesem Chat).
-  private var header: some View {
+  var header: some View {
     let badge = ChatLogic.connectionBadge(model: state.settings.llmModel, baseUrl: state.settings.llmBaseUrl,
                                           localOnly: state.settings.localOnly)
     let title = ChatHistoryLogic.headerTitle(activeThread, isNew: isNewChat)
@@ -586,12 +618,12 @@ struct ChatView: View {
   }
 
   /// Breit: Leiste ein/aus (gemerkt in den Einstellungen). Schmal: die Liste öffnet an Stelle des Chats.
-  private func toggleSidebar() {
+  func toggleSidebar() {
     if inline { Task { await ChatThreadActions.setSidebar(!sidebarOn, model: model) } }
     else { history.narrowListOpen.toggle() }
   }
 
-  private var history_: some View {
+  var history_: some View {
     ScrollViewReader { proxy in
       CappedScroll(maxHeight: 252) {
         VStack(alignment: .leading, spacing: 8) {
@@ -676,13 +708,13 @@ struct ChatView: View {
   }
 
   /// Vorschlag als Chip: ein Tipp setzt den Text ins Eingabefeld, abgeschickt wird vom Nutzer.
-  private func exampleRow(_ prompt: String) -> some View {
+  func exampleRow(_ prompt: String) -> some View {
     Button { chat.input = prompt; focusTick += 1 } label: { Text(prompt) }
       .buttonStyle(PillButtonStyle(kind: .secondary, compact: true))
       .accessibilityHint("Setzt den Text ins Eingabefeld")
   }
 
-  private func scrollToEnd(_ proxy: ScrollViewProxy, animated: Bool = true) {
+  func scrollToEnd(_ proxy: ScrollViewProxy, animated: Bool = true) {
     // Immer der Anker unter der letzten Zeile – auch beim Streamen, wo es keine Tipp-Punkte gibt.
     if animated {
       withAnimation(Theme.spring) { proxy.scrollTo(Self.bottomId, anchor: .bottom) }
@@ -691,7 +723,7 @@ struct ChatView: View {
     }
   }
 
-  @ViewBuilder private func bubble(_ m: DisplayMessage, index: Int = -1, all: [DisplayMessage] = []) -> some View {
+  @ViewBuilder func bubble(_ m: DisplayMessage, index: Int = -1, all: [DisplayMessage] = []) -> some View {
     if let line = ChatHermesLogic.failureLine(in: all, at: index, hermesChat: isHermesChat) {
       hermesFailure(line, actions: ChatHermesLogic.showActions(in: all, at: index, busy: thinkingHere, cardsWaiting: !pendingHere.isEmpty))
     } else if m.queued {
@@ -780,7 +812,7 @@ struct ChatView: View {
   }
 
   /// Karte zu einem Dokument aus dem Chat; gibt es das Dokument nicht mehr, steht nur die leise Zeile.
-  @ViewBuilder private func documentCard(_ id: String) -> some View {
+  @ViewBuilder func documentCard(_ id: String) -> some View {
     if let doc = state.chatDocuments.first(where: { $0.id == id }) {
       StopLockReader(center: model.stop) { locked in
         ChatDocumentCard(doc: doc, state: ChatSaveLogic.state(vaultPath: state.settings.markdownVaultPath, locked: locked),
@@ -808,7 +840,7 @@ struct ChatView: View {
   }
 
   /// Hermes-Fehler (Mockup 6c): der Satz als Werkzeugzeile in Warnfarbe, darunter „Nachricht bleibt erhalten.“ mit zwei stillen Links.
-  private func hermesFailure(_ line: String, actions: Bool) -> some View {
+  func hermesFailure(_ line: String, actions: Bool) -> some View {
     VStack(alignment: .leading, spacing: 2) {
       HStack(spacing: 6) {
         Image(systemName: "xmark.circle").font(.system(size: 10, weight: .semibold)).frame(width: 18)
@@ -837,7 +869,7 @@ struct ChatView: View {
     .padding(.leading, 2)
   }
 
-  private func checkHermesConnection() async {
+  func checkHermesConnection() async {
     hermesCheck = .checking
     switch await model.services.checkHermes() {
     case .notSetUp:
@@ -849,7 +881,7 @@ struct ChatView: View {
   }
 
   /// Hinweisblock oben im frischen Hermes-Chat (Leiste wie bei Notaus); scrollt mit weg und wird nicht gespeichert.
-  private var hermesBanner: some View {
+  var hermesBanner: some View {
     HStack(alignment: .top, spacing: 10) {
       HermesMark(size: 22)
       VStack(alignment: .leading, spacing: 4) {
@@ -867,7 +899,7 @@ struct ChatView: View {
   }
 
   /// Auswahl in der Befehlsliste: einfügen (nie senden) oder, ohne Hermes-Einrichtung, die Einstellungen öffnen.
-  private func pickSlash(_ e: SlashMenuLogic.Entry) {
+  func pickSlash(_ e: SlashMenuLogic.Entry) {
     switch SlashMenuLogic.pick(e) {
     case .insert(let text): chat.input = text; focusTick += 1
     case .openSettings: SettingsPage.requested = .connections; model.onOpenTab?(.settings)
@@ -875,7 +907,7 @@ struct ChatView: View {
   }
 
   /// Der getippte Text zieht in einen neuen Chat um; abgeschickt wird erst dort (der erste Satz „/hermes …“ macht ihn zum Hermes-Chat).
-  private func startOwnHermesChat() {
+  func startOwnHermesChat() {
     let text = chat.input
     chat.input = ""
     Task {
@@ -884,13 +916,13 @@ struct ChatView: View {
     }
   }
 
-  private func refreshHermesKey() async {
+  func refreshHermesKey() async {
     let has = await model.services.hermesIsReady()
     if has != hermesKey { hermesKey = has }
   }
 
   /// Eingabe als Pille (Spec 7): 54 hoch, Kugel 32, Platzhalter, ⏎-Kapsel, Diktat, Gespräch und runder Senden-Knopf (28).
-  private var inputRow: some View {
+  var inputRow: some View {
     HStack(spacing: 10) {
       // Live figure (gaze, breathing, "denkt" while answering) instead of the static orb, per spec section 7.
       if isHermesChat {
@@ -939,6 +971,14 @@ struct ChatView: View {
       if speakingNow {
         InterruptButton { SpeechInterrupt.stop(model) }.transition(.opacity)
       }
+      // Großes Fenster: Büroklammer öffnet den Dateidialog (Bilder und Dateien, gleiche Grenzen wie Ziehen und Einfügen).
+      if detached {
+        Button { attachFiles() } label: { Image(systemName: "paperclip") }
+          .buttonStyle(RoundIconButtonStyle(size: 26, tint: Theme.secondary))
+          .disabled(model.stop.locked)
+          .help("Datei oder Bild anhängen")
+          .accessibilityLabel("Datei oder Bild anhängen")
+      }
       // Diktat: Text landet im Eingabefeld, abgeschickt wird erst mit Senden.
       Button {
         Task {
@@ -969,7 +1009,7 @@ struct ChatView: View {
         .accessibilityLabel(voice.active ? "Sprachgespräch beenden" : "Sprachgespräch")
       if model.stop.locked {
         Button("Freigeben") { Task { await model.stop.release() } }.buttonStyle(RuhigLinkStyle())
-      } else if !speakingNow {
+      } else if !speakingNow && (!detached || !chat.input.isEmpty) {
         Text("⏎")
           .font(.system(size: 10, weight: .semibold)).foregroundStyle(Theme.tertiary)
           .padding(.horizontal, 5)
@@ -1016,7 +1056,7 @@ struct ChatView: View {
 
   /// Tasten der Befehlsliste, solange sie offen ist: ↑ ↓ wählen, ⏎ und Tab einfügen, Esc schließt (der Text bleibt).
   /// Ohne Liste (oder ohne Treffer) bleibt ⏎ das Senden.
-  private func slashKey(_ press: KeyPress) -> KeyPress.Result {
+  func slashKey(_ press: KeyPress) -> KeyPress.Result {
     guard let menu = slashMenu, !menu.noHit else {
       if press.key == .escape, slashMenu != nil { slashDismissed = chat.input; return .handled }
       return .ignored
@@ -1034,7 +1074,7 @@ struct ChatView: View {
   }
 
   /// Nur eigene eingefügte Bilder im Temp-Ordner löschen, nie andere Dateien.
-  private static func discardPasted(_ paths: [String]) {
+  static func discardPasted(_ paths: [String]) {
     let prefix = NSTemporaryDirectory() + "lumi-paste-"
     paths.filter { $0.hasPrefix(prefix) }.forEach { try? FileManager.default.removeItem(atPath: $0) }
   }
@@ -1042,7 +1082,7 @@ struct ChatView: View {
 
 /// ⌘V mit einem Bild in der Zwischenablage (ohne Text): speichert es kurz im Temp-Ordner und meldet den Pfad.
 /// Text einfügen bleibt unberührt.
-private struct ImagePasteCatcher: NSViewRepresentable {
+struct ImagePasteCatcher: NSViewRepresentable {
   let onImage: (String) -> Void
 
   final class Coordinator { var monitor: Any? }

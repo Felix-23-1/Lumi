@@ -1,6 +1,6 @@
-Neu: Agententeam (optional, standardmäßig aus). Lumi gibt Aufträge an dein Dashboard und holt die Antworten ab. Einrichten unter Verbindungen.
+Neu: Agententeam (optional, standardmäßig aus): Aufträge, Freigaben, Team-Chat und Call, Mail-Entwürfe sendet Lumi erst nach deiner Bestätigung.
 Neu: Erweiterungen mit Skills, Verbindungen und Mods. Skills sind zuerst aus.
 Neu: „Heute nach Bereich“ mit Umschalter und Farbe je Bereich.
-Neu: Chat im großen Fenster mit Chat-Leiste, Vorschau und Büroklammer für Bilder und Dateien.
+Neu: Chat im großen Fenster mit Chat-Leiste, Vorschau und Büroklammer.
 Licht: Im offenen Fenster ist kein Licht mehr. „Schein im offenen Fenster“ schaltet es ein.
 Tags in Notizen lassen sich entfernen.

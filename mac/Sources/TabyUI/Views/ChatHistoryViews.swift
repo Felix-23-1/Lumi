@@ -294,7 +294,7 @@ struct ChatHistoryRow: View {
         HStack(spacing: 6) {
           if twoLine, thread.kind == .hermes { HermesMark(size: 14) }
           Text(thread.title).font(.system(size: 13, weight: current ? .semibold : .regular)).foregroundStyle(Theme.text).lineLimit(1)
-          if thread.savedPath != nil {
+          if thread.savedPath != nil, !twoLine {
             Text("im Vault").font(.system(size: 11)).foregroundStyle(Theme.tertiary).lineLimit(1).layoutPriority(-1)
           }
           if thread.kind == .main {
@@ -312,8 +312,8 @@ struct ChatHistoryRow: View {
           Text(meta.text).font(.system(size: 12)).foregroundStyle(Theme.tertiary).lineLimit(1).fixedSize()
         }
       }
-      if twoLine, !preview.isEmpty {
-        Text(preview).font(.system(size: 12)).foregroundStyle(Theme.tertiary).lineLimit(1).truncationMode(.tail)
+      if twoLine, !preview.isEmpty || thread.savedPath != nil {
+        Text((thread.savedPath != nil ? "im Vault · " : "") + preview).font(.system(size: 12)).foregroundStyle(Theme.tertiary).lineLimit(1).truncationMode(.tail)
       }
       }
       .padding(.horizontal, 10)

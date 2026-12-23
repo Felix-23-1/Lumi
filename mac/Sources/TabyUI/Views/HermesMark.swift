@@ -35,7 +35,8 @@ public struct HermesMark: View {
   public init(size: CGFloat = 22) { self.size = size }
 
   public var body: some View {
-    Circle().fill(Theme.palette.island)
+    // Die Figur ist weiß: auf hellen Themen braucht sie eine dunkle Scheibe, sonst verschwindet sie.
+    Circle().fill(Theme.palette.dark ? Theme.palette.island : Theme.palette.ink)
       .frame(width: size, height: size)
       .overlay {
         if let img = Self.image {

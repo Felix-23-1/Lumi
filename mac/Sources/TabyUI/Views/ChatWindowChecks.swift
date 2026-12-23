@@ -136,7 +136,7 @@ enum ChatWindowChecks {
 
   // MARK: Bilder
 
-  enum Scene: String, CaseIterable { case empty, run, hermes, error, confirm, slash, attach, nomodel, jump, rail }
+  enum Scene: String, CaseIterable { case empty, run, history, hermes, error, confirm, slash, attach, nomodel, jump, rail }
 
   static let sizes: [(tag: String, size: CGSize)] = [("1100", CGSize(width: 1100, height: 720)), ("980", CGSize(width: 980, height: 680)),
                                                      ("schmal", CGSize(width: 700, height: 560)), ("min", CGSize(width: 640, height: 480))]
@@ -191,10 +191,19 @@ enum ChatWindowChecks {
       if scene == .nomodel { f.current.settings.llmModel = ""; f.current.settings.hasApiKey = false }
       if scene == .slash { c.input = "/" }
       if scene == .attach { c.input = "Fass die Datei zusammen" }
+    case .history:
+      f.current.messages = [ChatMessage(role: .user, content: "Was hat sich seit gestern Abend geändert?"),
+                            ChatMessage(role: .assistant, content: "Nichts Dringendes. Zwei neue Termine, eine Aufgabe ist jetzt überfällig."),
+                            ChatMessage(role: .user, content: "Schau noch einmal in Kalender und Aufgaben."),
+                            ChatListChecks.asks(ChatListChecks.call("c1", "list_events"), ChatListChecks.call("c2", "list_tasks")),
+                            ChatListChecks.answer("c1", "list_events", ForeignContent.wrap(ChatListChecks.eventsJSON([]))),
+                            ChatListChecks.answer("c2", "list_tasks", ForeignContent.wrap(ChatListChecks.tasksJSON([]))),
+                            ChatMessage(role: .assistant, content: "Heute ist nichts mehr offen. Morgen steht nur das Standup an.")]
+      f.current.messageTimes = ["2026-05-13T22:10", "2026-05-13T22:10", "2026-05-14T09:41", "2026-05-14T09:41", "2026-05-14T09:41", "2026-05-14T09:41", "2026-05-14T09:42"]
     case .run, .rail, .jump, .error, .confirm:
       f.current.messages = runMessages(); f.current.messageTimes = runTimes
       f.current.chatThreads[0].messageCount = 7; f.current.chatThreads[0].preview = "Soll ich den Zahnarzt verschieben?"
-      if scene == .error { c = ChatController(error: ChatLogic.errorText(.network)) }
+      if scene == .error { c = ChatController(error: ChatLogic.errorText(.network)); c.lastText = "Gib mir einen Überblick über die Woche." }
       if scene == .jump { c = ChatController(thinking: true, partialText: "Ich schaue noch einmal in den Kalender und") }
       if scene == .confirm {
         f.current.pendingConfirmations = [PendingConfirmation(id: "k1", tool: "delete_task", summary: "Aufgabe „Steuererklärung abschicken“ löschen",
@@ -234,6 +243,7 @@ enum ChatWindowChecks {
         // Szenen, die erst bei schmaler Breite etwas zeigen, nur dort; die Überlagerung gibt es nur unter 880 pt.
         if scene == .rail && s.size.width >= 880 { continue }
         if s.tag == "min" && ![.run, .rail, .empty].contains(scene) { continue }
+        if scene == .history && s.tag != "980" { continue }
         // Hell zuerst, dunkel zuletzt: die Palette ist global und muss danach wieder „Ruhig“ sein.
         for light in [true, false] {
           out.append(SnapshotSpec("window-chat-\(scene.rawValue)-\(s.tag)-\(light ? "hell" : "dunkel")", size: s.size) {

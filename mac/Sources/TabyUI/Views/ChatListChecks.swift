@@ -44,6 +44,26 @@ enum ChatListChecks {
 
   static func eventsJSON(_ events: [CalendarEvent]) -> String { toolJSON(["ok": true, "events": ToolJSON.encode(events)]) }
   static func tasksJSON(_ tasks: [TabyTask]) -> String { toolJSON(["ok": true, "tasks": ToolJSON.encode(tasks), "total": .number(Double(tasks.count)), "more": .number(0)]) }
+  /// Bereiche wie im Werkzeugergebnis (`category`/`categoryName`); id "" = ohne Bereich.
+  static let areaDefs = TaskCategoryDef.builtIn + [TaskCategoryDef(id: "homelab", name: "Homelab", symbol: "tag.fill", colorSlot: 2)]
+  static func withAreas(_ items: JSONValue, _ area: [String: String]) -> JSONValue {
+    guard case .array(let list) = items else { return items }
+    return .array(list.map { item in
+      guard case .object(var o) = item, let id = o["id"]?.stringValue, let cat = area[id] else { return item }
+      o["category"] = .string(cat)
+      o["categoryName"] = .string(areaDefs.first { $0.id == cat }?.name ?? "")
+      return .object(o)
+    })
+  }
+  static func eventsAreaJSON(_ events: [CalendarEvent], _ area: [String: String]) -> String {
+    toolJSON(["ok": true, "events": withAreas(ToolJSON.encode(events), area)])
+  }
+  static func tasksAreaJSON(_ tasks: [TabyTask], _ area: [String: String]) -> String {
+    toolJSON(["ok": true, "tasks": withAreas(ToolJSON.encode(tasks), area), "total": .number(Double(tasks.count)), "more": .number(0)])
+  }
+  static let weekAreas = ["e1": "arbeit", "e2": "arbeit", "e3": "privat", "e4": "arbeit", "e5": "arbeit", "e6": "homelab"]
+  static let taskAreas = ["t1": "privat", "t2": "arbeit", "t3": "", "t5": "homelab"]
+
   static func toolJSON(_ o: [String: JSONValue]) -> String { ChatMarkdownChecks.toolJSON(o) }
 
   static func call(_ id: String, _ name: String) -> ToolCall { ToolRowChecks.call(id, name) }
@@ -78,7 +98,29 @@ enum ChatListChecks {
 
   // MARK: Prüfungen
 
-  @MainActor static var cases: [CheckCase] { eventCases + taskCases + dedupeCases + copyCases }
+  @MainActor static var cases: [CheckCase] { eventCases + taskCases + dedupeCases + copyCases + areaCases }
+
+  @MainActor static var areaCases: [CheckCase] {
+    [
+      CheckCase("Chat-Zeilen: Bereich nur bei mindestens zwei Bereichen im Ergebnis, aus dem Werkzeugergebnis, Chat-Filter gibt es nicht") {
+        let r = ChatLists.collect(round(eventsAreaJSON(week, weekAreas), reply: "Text"), now: now).byMessage[3]
+        let events = r?.days.flatMap(\.events) ?? []
+        try expectEqual(events.map { $0.area?.name ?? "-" }, ["Arbeit", "Arbeit", "Privat", "Arbeit", "Arbeit", "Homelab"], "alle Bereiche sichtbar, kein Heute-Filter")
+        try expect(events[0].spoken.hasPrefix("Arbeit: "), "Screenreader nennt den Bereich")
+        // Ein einziger Bereich: kein Label.
+        let one = ChatLists.collect(round(eventsAreaJSON(week, ["e1": "arbeit", "e2": "arbeit"]), reply: "Text"), now: now).byMessage[3]
+        try expect(one?.days.flatMap(\.events).allSatisfy { $0.area == nil } == true, "ein Bereich = kein Label")
+        // „Ohne Bereich“ zählt als zweiter Wert; Termine und Aufgaben der Runde zusammen gezählt.
+        let none = ChatLists.collect(round(eventsAreaJSON(week, ["e1": "arbeit", "e2": ""]), reply: "Text"), now: now).byMessage[3]
+        try expectEqual(none?.days.flatMap(\.events).prefix(2).map { $0.area?.name ?? "-" }, ["Arbeit", "Ohne Bereich"])
+        // Ältere Ergebnisse ohne `category`: keine Marke, nichts bricht.
+        try expect(ChatLists.collect(round(eventsJSON(week), reply: "Text"), now: now).byMessage[3]?.days.flatMap(\.events).allSatisfy { $0.area == nil } == true)
+        let t = ChatLists.collect(round(tasksAreaJSON(openTasks, taskAreas), tool: "list_tasks", reply: "Text"), now: now).byMessage[3]
+        let names = Dictionary(uniqueKeysWithValues: (t?.groups.flatMap(\.tasks) ?? []).map { ($0.id, $0.area?.name ?? "-") })
+        try expectEqual(names["t1"], "Privat"); try expectEqual(names["t3"], "Ohne Bereich"); try expectEqual(names["t5"], "Homelab")
+      },
+    ]
+  }
 
   @MainActor static var eventCases: [CheckCase] {
     [
@@ -306,6 +348,12 @@ enum ChatListChecks {
                             width: width, preview: preview, light: light)
   }
 
+  @MainActor static func areaChat(light: Bool, width: CGFloat = 680) -> AnyView {
+    AnyView(ChatMarkdownChecks.chat(round(eventsAreaJSON(week, weekAreas), reply: "Diese Woche 6 Termine aus drei Bereichen.")
+      .enumerated().map { $0.offset == 0 ? ChatMessage(role: .user, content: "Was steht an?") : $0.element }, width: width, light: light)
+      .environment(\.chatAreaDefs, areaDefs).environment(\.tabyPageWidth, width))
+  }
+
   static var month: [CalendarEvent] {
     week.prefix(3) + [
       ev("m4", "Retro", "2026-05-14T11:30", "2026-05-14T12:00"), ev("m5", "Mittagessen mit Lena", "2026-05-14T13:00", "2026-05-14T14:00", location: "Café Nord"),
@@ -321,6 +369,19 @@ enum ChatListChecks {
       SnapshotSpec("chat-list-2-termine-dunkel", size: CGSize(width: 680, height: 560)) { weekChat() },
       SnapshotSpec("chat-list-2z-im-chat-termine", size: CGSize(width: 680, height: 760)) {
         ChatMarkdownChecks.inChatView(round(eventsJSON(week), reply: weekReply).enumerated().map { $0.offset == 0 ? ChatMessage(role: .user, content: "Was steht diese Woche an?") : $0.element })
+      },
+      SnapshotSpec("chat-list-12a-bereiche-dunkel", size: CGSize(width: 680, height: 560)) {
+        areaChat(light: false)
+      },
+      SnapshotSpec("chat-list-12b-bereiche-hell", size: CGSize(width: 680, height: 560)) {
+        areaChat(light: true)
+      },
+      SnapshotSpec("chat-list-12c-bereiche-schmal", size: CGSize(width: 360, height: 640)) {
+        areaChat(light: false, width: 360)
+      },
+      SnapshotSpec("chat-list-12d-bereiche-aufgaben", size: CGSize(width: 680, height: 460)) {
+        AnyView(ChatMarkdownChecks.chat(round(tasksAreaJSON(openTasks, taskAreas), tool: "list_tasks", reply: "Fünf offene Aufgaben aus drei Bereichen.")
+          .enumerated().map { $0.offset == 0 ? ChatMessage(role: .user, content: "Was ist offen?") : $0.element }).environment(\.chatAreaDefs, areaDefs))
       },
       SnapshotSpec("chat-list-3-termine-hell", size: CGSize(width: 680, height: 560)) {
         weekChat("Heute 4 Termine, 1 Konflikt. Morgen 2, einer ganztägig.", light: true, question: "Termine heute und morgen?")

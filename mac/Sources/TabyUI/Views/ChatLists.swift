@@ -23,6 +23,14 @@ enum ChatLists {
     var conflictNote: String?
     /// Satz für VoiceOver.
     var spoken: String
+    /// Bereich (Plan Y), nur gesetzt, wenn das Ergebnis mindestens zwei Bereiche enthält.
+    var area: Area?
+  }
+
+  /// Bereich eines Eintrags aus dem Werkzeugergebnis (`category`/`categoryName`); id "" = ohne Bereich.
+  struct Area: Equatable {
+    var id: String
+    var name: String
   }
 
   struct Day: Equatable {
@@ -44,6 +52,7 @@ enum ChatLists {
     var high: Bool
     var done: Bool
     var spoken: String
+    var area: Area?
   }
 
   enum GroupKind: Equatable { case overdue, today, later, noDate }
@@ -76,10 +85,12 @@ enum ChatLists {
   static func collect(_ messages: [ChatMessage], now: String) -> (byMessage: [Int: Rows], trailing: Rows?) {
     guard messages.contains(where: { $0.role == .tool && ($0.name == "list_events" || $0.name == "list_tasks") }) else { return ([:], nil) }
     var events: [CalendarEvent] = [], tasks: [TabyTask] = [], wrote = false
+    var areas: [String: Area] = [:]
     var attached: [Int: Rows] = [:]
     func take() -> Rows? {
-      defer { events = []; tasks = [] }
-      let rows = Rows(days: days(events, now: now), groups: groups(tasks, now: now))
+      defer { events = []; tasks = []; areas = [:] }
+      var rows = Rows(days: days(events, now: now), groups: groups(tasks, now: now))
+      applyAreas(&rows, areas)
       return wrote || rows.isEmpty ? nil : rows
     }
     for (index, m) in messages.enumerated() {
@@ -92,8 +103,8 @@ enum ChatLists {
         if hasText, (m.toolCalls ?? []).isEmpty, let rows = take() { attached[index] = rows }
       case .tool:
         if let name = m.name, writeTools.contains(name) { wrote = true }
-        if m.name == "list_events" { events += decodeEvents(m.content) }
-        if m.name == "list_tasks" { tasks += decodeTasks(m.content) }
+        if m.name == "list_events" { events += decodeEvents(m.content); areas.merge(decodeAreas(m.content, list: "events")) { _, new in new } }
+        if m.name == "list_tasks" { tasks += decodeTasks(m.content); areas.merge(decodeAreas(m.content, list: "tasks")) { _, new in new } }
       default: break
       }
     }
@@ -110,6 +121,40 @@ enum ChatLists {
     guard let json = JSONValue.parse(ForeignContent.unwrap(content ?? "")), json["ok"]?.boolValue == true,
           case .array(let items)? = json["tasks"] else { return [] }
     return items.compactMap { ToolJSON.decode(TabyTask.self, from: $0) }
+  }
+
+  // MARK: Bereiche (Plan Y, Stufe 2)
+
+  /// Bereich je Eintrag aus `category`/`categoryName` des Werkzeugergebnisses (dort aus `EventCategoryLogic.effective` bzw.
+  /// `TaskCategoryRules.effective`, dieselbe Wahrheit wie in Heute). Schlüssel wie `Event.id` (Termine) bzw. `Task.id`.
+  /// Einträge ohne `category` (ältere Verläufe) fehlen: kein Label.
+  static func decodeAreas(_ content: String?, list: String) -> [String: Area] {
+    guard let json = JSONValue.parse(ForeignContent.unwrap(content ?? "")), json["ok"]?.boolValue == true,
+          case .array(let items)? = json[list] else { return [:] }
+    var out: [String: Area] = [:]
+    for item in items {
+      guard let cat = item["category"]?.stringValue else { continue }
+      let name = cat.isEmpty ? "Ohne Bereich" : (item["categoryName"]?.stringValue).flatMap { $0.isEmpty ? nil : $0 } ?? cat
+      if list == "events", let e = ToolJSON.decode(CalendarEvent.self, from: item) { out[key(e)] = Area(id: cat, name: name) }
+      if list == "tasks", let t = ToolJSON.decode(TabyTask.self, from: item) { out[t.id] = Area(id: cat, name: name) }
+    }
+    return out
+  }
+
+  /// Streifen und Label nur, wenn mindestens zwei verschiedene Bereiche im Ergebnis stehen (ein Bereich = kein Label).
+  static func applyAreas(_ rows: inout Rows, _ areas: [String: Area]) {
+    let used = Set(rows.days.flatMap(\.events).compactMap { areas[$0.id]?.id } + rows.groups.flatMap(\.tasks).compactMap { areas[$0.id]?.id })
+    guard used.count >= 2 else { return }
+    for d in rows.days.indices { for i in rows.days[d].events.indices {
+      guard let a = areas[rows.days[d].events[i].id] else { continue }
+      rows.days[d].events[i].area = a
+      rows.days[d].events[i].spoken = a.name + ": " + rows.days[d].events[i].spoken
+    } }
+    for g in rows.groups.indices { for i in rows.groups[g].tasks.indices {
+      guard let a = areas[rows.groups[g].tasks[i].id] else { continue }
+      rows.groups[g].tasks[i].area = a
+      rows.groups[g].tasks[i].spoken = a.name + ": " + rows.groups[g].tasks[i].spoken
+    } }
   }
 
   // MARK: Termine

@@ -195,6 +195,7 @@ struct ChatView: View {
             }
             chatColumn
               .environment(\.tabyPageWidth, chatColumnWidth)
+              .environment(\.chatAreaDefs, state.settings.taskCategories)
           }
         }
       }

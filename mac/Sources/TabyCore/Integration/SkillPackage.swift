@@ -18,7 +18,7 @@ enum SkillLimits {
   static let maxDescriptionChars = 1_024
   static let maxNameChars = 80
   static let maxCommandChars = 30
-  static let reservedCommands: Set<String> = ["hermes", "lumi", "recherche"]
+  static let reservedCommands: Set<String> = ["hermes", "lumi", "recherche", "team"]
 }
 
 struct SkillPackage: Equatable {

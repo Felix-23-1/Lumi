@@ -27,6 +27,7 @@ extension CoreServices {
     c.telegramEnabled = true
     c.telegramAllowedChats = ["1"]
     c.hermesApiURL = "http://127.0.0.1:8642"
+    c.agentTeamURL = "http://127.0.0.1:8788/mcp"
     c.webhooks = [WebhookConfig(id: "w", name: "Webhook", url: "https://example.org/hook")]
     _ = try svc.store.settings.update(SettingsPatch(
       llmModel: TabySettings.appleIntelligenceModel, vaultMemory: true, markdownVaultPath: NSTemporaryDirectory(),

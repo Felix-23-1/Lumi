@@ -238,6 +238,8 @@ public final class CoreServices: TabyServices {
   /// Notifier für Mods (System + Insel), gesetzt in init.
   var modNotifier: Notifier = SinkNotifier()
   private var remindersLoop: Task<Void, Never>?
+  /// Agententeam: Abfrage der Rückmeldungen, solange ein Auftrag offen ist.
+  var teamLoop: Task<Void, Never>?
   var remindersDebounce: Task<Void, Never>?
   /// Sicherheits-Takt für den Abgleich mit Apple Erinnerungen (Änderungen auf
   /// Apple-Seite lösen über EKEventStoreChanged sofort einen Abgleich aus).
@@ -535,6 +537,8 @@ public final class CoreServices: TabyServices {
       messenger.start(interval: interval)
     }
 
+    if options.plannerInterval != nil { startTeamLoop() }
+
     if options.plannerInterval != nil {
       remindersLoop = Task { @MainActor [weak self] in
         while !Task.isCancelled {
@@ -551,6 +555,7 @@ public final class CoreServices: TabyServices {
     for o in shareObservers { NSWorkspace.shared.notificationCenter.removeObserver(o) }
     options.secretClipboard.clearOnShutdown()  // offener Geheimnis-Fund verschwindet mit Lumi
     remindersLoop?.cancel()
+    teamLoop?.cancel()
     clearTeamsPresenceAtExit()
     messenger.stop()
     hourlyTimer?.cancel()

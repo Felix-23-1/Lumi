@@ -168,7 +168,7 @@ enum SkillsLogic {
 
   /// Befehle, die Lumi selbst braucht (wie im Kern) und die eingebauten Chat-Befehle.
   static var reserved: Set<String> {
-    Set(["hermes", "lumi", "recherche"] + SlashMenuLogic.commands.map { String($0.command.dropFirst()) })
+    Set(["hermes", "lumi", "recherche", "team"] + SlashMenuLogic.commands.map { String($0.command.dropFirst()) })
   }
 
   /// Befehl aus dem Namen: Kleinbuchstaben, Umlaute ausgeschrieben, nur a–z, 0–9 und „-“, höchstens 30 Zeichen.

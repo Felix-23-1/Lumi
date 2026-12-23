@@ -31,7 +31,7 @@ enum RemoteMCP {
   static let deniedNames: Set<String> = [
     "find_secret", "find_files", "read_vault_note", "search_vault", "save_vault_note", "run_shortcut", "list_shortcuts",
     "call_webhook", "send_telegram", "send_message", "send_mail", "draft_mail", "create_mod", "create_skill",
-    "schedule_job", "add_trigger", "cancel_job", "forget_fact", "web_fetch",
+    "schedule_job", "add_trigger", "cancel_job", "forget_fact", "web_fetch", "team_send", "team_status",
   ]
   static let deniedPrefixes = ["delete_", "archive_", "trash_", "mod_", "run_", "set_", "forget_", "summar"]
   static let deniedParts = ["secret", "file", "shortcut", "webhook", "telegram", "script", "pin", "setting", "password"]

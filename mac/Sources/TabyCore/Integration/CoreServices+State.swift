@@ -97,6 +97,7 @@ extension CoreServices {
     state.chatThreads = values.chatThreads.map { var t = $0; t.activity = chatActivity(t.id); return t }
     state.listening = listenSession?.info
     state.speaking = speaker.isSpeaking
+    state.teamJobs = s.connections.agentTeamURL.trimmedText.isEmpty ? [] : teamJobList()
     return state
   }
 

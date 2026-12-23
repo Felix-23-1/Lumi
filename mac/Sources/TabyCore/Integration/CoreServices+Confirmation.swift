@@ -59,6 +59,10 @@ extension CoreServices {
         o["confirmed_url"] = .string(settings.connections.hermesApiURL.trimmedText)
         args = .object(o)
       }
+      if name == "team_send", case .object(var o) = args {
+        o["confirmed_url"] = .string(settings.connections.agentTeamURL.trimmedText)
+        args = .object(o)
+      }
     } else if name == HandToAgent.name {
       summary = handToAgentSummary(args)
     } else if name == "delete_event" || name == "move_event" {
@@ -271,7 +275,8 @@ extension CoreServices {
     // Wartet die Schleife darauf, endet der Zug hier: das Modell wiederholt die Antwort nicht und erfindet keine Erklärung dazu.
     if hermesDone { raw = .object(["ok": true, "end_turn": true, "summary": "Hermes hat geantwortet. Die Antwort steht dem Nutzer schon im Chat."]) }
     if !hermesDone && !silent {
-      let text = result.isOk ? "Erledigt: \(p.confirmation.summary)." : "Nicht möglich: \(result.errorMessage ?? p.confirmation.summary)"
+      let done = p.name == "team_send" ? "Auftrag ans Agententeam gesendet." : "Erledigt: \(p.confirmation.summary)."
+      let text = result.isOk ? done : "Nicht möglich: \(result.errorMessage ?? p.confirmation.summary)"
       appendMessages([ChatMessage(role: .assistant, content: text)], thread: turnThread)
     }
     return (result, raw)

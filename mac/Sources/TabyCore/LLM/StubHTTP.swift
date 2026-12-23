@@ -35,8 +35,9 @@ final class StubServer: @unchecked Sendable {
 
   /// Pro Anfrage der nächste Eintrag; danach wird der letzte wiederholt
   /// (wie der TS-Mock, so lässt sich eine Endlosschleife simulieren).
-  init(_ script: [StubReply]) {
-    host = "stub-\(UUID().uuidString.lowercased()).test"
+  /// `suffix`: z. B. "local" für Ziele, die nur im eigenen Netz erlaubt sind.
+  init(_ script: [StubReply], suffix: String = "test") {
+    host = "stub-\(UUID().uuidString.lowercased()).\(suffix)"
     self.script = script
     StubURLProtocol.register(self)
   }

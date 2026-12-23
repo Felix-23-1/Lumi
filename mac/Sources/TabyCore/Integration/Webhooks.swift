@@ -3,7 +3,7 @@
 import Foundation
 
 enum ConnectionTools {
-  static let names: Set<String> = ["call_webhook", "send_telegram", "ask_hermes"]
+  static let names: Set<String> = ["call_webhook", "send_telegram", "ask_hermes", "team_send"]
 }
 
 /// Aufträge an Hermes (Nous Research) über dessen OpenAI-kompatiblen API-Server (`hermes gateway`, Port 8642).
@@ -100,7 +100,7 @@ enum WebhookRules {
 }
 
 /// Folgt keinen Weiterleitungen: Das Geheimnis geht nur an das eingetragene Ziel.
-private final class NoRedirect: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
+final class NoRedirect: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
   func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
                   newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
     completionHandler(nil)
@@ -362,7 +362,7 @@ extension CoreServices {
         parameters: ToolSchema.object(["task": ToolSchema.string("Der Auftrag an Hermes in klaren Worten")],
                                       required: ["task"])))
     }
-    return defs
+    return defs + teamToolDefs()
   }
 
   /// Prüft die Anfrage vor der Karte und liefert den Text der Bestätigung (Ziel und Daten sichtbar).
@@ -380,6 +380,7 @@ extension CoreServices {
       let size = ByteCountFormatter.string(fromByteCount: Int64(text.utf8.count), countStyle: .file)
       return ("Webhook „\(hook.name)“ aufrufen: POST \(WebhookRules.displayTarget(hook.url)) mit \(shown) (\(size))", nil)
     }
+    if name == "team_send" { return teamConfirmation(args) }
     if name == "ask_hermes" {
       guard hermesReady, let url = HermesAPI.endpoint(settings.connections.hermesApiURL) else {
         return fail("NOT_ALLOWED", "Hermes ist nicht eingerichtet (Adresse und Schlüssel unter Verbindungen).")
@@ -402,6 +403,7 @@ extension CoreServices {
   /// Nach der Bestätigung durch den Nutzer in der Insel.
   func confirmedConnectionTool(_ name: String, _ args: JSONValue) async -> ToolResult<Empty> {
     if name == "ask_hermes" { return await confirmedHermes(args) }
+    if name == "team_send" { return await confirmedTeamSend(args) }
     if name == "send_telegram" {
       let chat = args["chat"]?.stringValue?.trimmedText ?? ""
       guard telegramReady, settings.connections.telegramAllowedChats.contains(chat) else {

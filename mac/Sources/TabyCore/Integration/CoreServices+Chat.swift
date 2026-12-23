@@ -27,6 +27,7 @@ extension CoreServices {
   public func chatSend(_ text: String) async throws -> [ChatMessage] {
     try requireNotStopped()
     if let msgs = await hermesCommand(text, onPartial: nil) { return msgs }
+    if let msgs = await teamCommand(text) { return msgs }
     if let call = skillCall(text) { return try await runSkill(call.id, input: call.input, onPartial: nil) }
     messenger.noteIslandUse()
     return try await chatTurn(text, systemNote: lumiNote(text))
@@ -50,6 +51,7 @@ extension CoreServices {
                                 onStep: @escaping @MainActor (String) -> Void) async throws -> [ChatMessage] {
     try requireNotStopped()
     if let msgs = await hermesCommand(text, onPartial: onPartial) { return msgs }
+    if let msgs = await teamCommand(text) { return msgs }
     if let call = skillCall(text) { return try await runSkill(call.id, input: call.input, onPartial: onPartial, awaitCards: true) }
     messenger.noteIslandUse()
     return try await chatTurn(text, systemNote: lumiNote(text), awaitCards: true, onPartial: onPartial, onStep: onStep)
@@ -152,6 +154,7 @@ extension CoreServices {
         if let self, let out = self.vaultTool(name, argsJson) { return out.jsonString() }
         if let self, let out = await self.filesTool(name, argsJson) { return out.jsonString() }
         if let self, let out = await self.connectorTool(name, argsJson) { return out.jsonString() }
+        if let self, let out = self.teamTool(name) { return out }
         if let self, MailTools.definitions.contains(where: { $0.name == name }) {
           guard self.mailToolsAllowed else {
             return JSONValue.object(["ok": false, "code": "MAIL_OFF",

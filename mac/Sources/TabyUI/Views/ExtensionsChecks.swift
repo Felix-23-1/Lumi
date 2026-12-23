@@ -392,7 +392,7 @@ enum ExtensionsChecks {
         await m.install(services: svc, mods: state.mods, refresh: {})
         try await aexpectEqual(await svc.state().mods.count, state.mods.count + 1)
       },
-      CheckCase("Skills: selbst angelegt ist gleich an; Schalter „Lumi darf selbst wählen“; Sichern als SKILL.md; Entfernen mit Rückgängig") {
+      CheckCase("Skills: selbst angelegt startet aus; Schalter „Lumi darf selbst wählen“; Sichern als SKILL.md; Entfernen mit Rückgängig") {
         ExtGitHubStub.reset()
         let svc = try await rig()
         let m = SkillsPageModel(mode: .new)
@@ -400,10 +400,10 @@ enum ExtensionsChecks {
         try expectEqual(m.ownCommand, "mails-zusammenfassen")
         await m.create(services: svc, mods: [], refresh: {})
         let own = try await aexpectNotNil(await svc.state().mods.first { $0.manifest.command == "mails-zusammenfassen" }, m.formError ?? "")
-        try expect(own.enabled && own.approved, "selbst angelegt: gleich an")
+        try expect(!own.enabled, "selbst angelegt: startet aus")
         try expectEqual(own.manifest.origin, .own)
         try expect(own.manifest.prompt?.contains("Wann nutzen: Wenn ich eine Kurzfassung will") == true)
-        try expect(m.mode == .list && m.toast?.text.contains("an") == true)
+        try expect(m.mode == .list && m.toast?.text.contains("noch aus") == true)
         // Schalter
         await m.setModelMayChoose(own.id, false, services: svc, refresh: {})
         try await aexpectEqual((await svc.state().mods.first { $0.id == own.id })?.modelMayChoose, false)

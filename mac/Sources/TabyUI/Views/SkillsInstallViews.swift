@@ -254,10 +254,15 @@ struct SkillPreviewView: View {
       }
       VStack(alignment: .leading, spacing: 4) {
         RuhigCap(text: "Ganzer Text der Anleitung")
-        Text(preview.bodyText).font(.system(size: 12, design: .monospaced)).foregroundStyle(Theme.secondary)
-          .textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
-          .padding(.leading, 10)
-          .overlay(alignment: .leading) { Rectangle().fill(Theme.surface3).frame(width: 2) }
+        // Der lange Text scrollt für sich, damit „Installieren“ ohne Scrollen der Seite sichtbar bleibt.
+        ScrollView(.vertical) {
+          Text(preview.bodyText).font(.system(size: 12, design: .monospaced)).foregroundStyle(Theme.secondary)
+            .textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .frame(maxHeight: 200)
+        .padding(.leading, 10)
+        .overlay(alignment: .leading) { Rectangle().fill(Theme.surface3).frame(width: 2) }
       }
       ForEach(preview.suspicious, id: \.self) { s in
         RuhigMeta(text: "Auffällig: " + s, dot: .warn, tone: Theme.secondary, lines: 4)

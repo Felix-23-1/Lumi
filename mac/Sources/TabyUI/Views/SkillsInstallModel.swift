@@ -228,16 +228,11 @@ final class SkillsPageModel: ObservableObject {
     let r = await services.createSkillMod(name: name.trimmingCharacters(in: .whitespaces), command: cmd, prompt: prompt,
                                           tools: chosenOwnTools.sorted())
     switch r {
-    case .ok(let info):
-      // Selbst geschrieben: gleich an (Plan E7).
-      let on = await services.setModEnabled(info.id, true)
+    case .ok:
+      // Auch selbst Geschriebenes startet aus; der Nutzer schaltet es in der Liste ein.
       busy = false
       resetNew(); mode = .list
-      if case .failure(_, let e) = on {
-        toast = Toast(text: "Skill angelegt: /\(cmd) – noch aus (\(SkillErrors.looksRaw(e) ? "Einschalten klappte nicht" : e))", ok: false)
-      } else {
-        toast = Toast(text: "Skill angelegt: /\(cmd) – an")
-      }
+      toast = Toast(text: "Skill angelegt: /\(cmd) – noch aus. Du schaltest ihn in der Liste ein.")
       await refresh()
     case .failure(let code, let error):
       busy = false

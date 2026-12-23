@@ -314,7 +314,7 @@ Reiter Skills: oben „Deine Skills“ mit Name, Befehl („/wochenplan“), Her
 Siehe auch: Seite Erweiterungen, Skill installieren
 
 Skill anlegen
-Skills > „Neu“: Name, „Wann nutzen“ und die Schritte in eigenen Worten. Der Befehl entsteht aus dem Namen („Mails zusammenfassen“ wird „/mails-zusammenfassen“); ist er belegt oder reserviert (hermes, lumi, recherche), steht der Grund direkt am Feld. Optional wählst du lesende Werkzeuge. „Anlegen“ schaltet den Skill gleich ein, weil du ihn selbst geschrieben hast; ein Hinweis bestätigt es.
+Skills > „Neu“: Name, „Wann nutzen“ und die Schritte in eigenen Worten. Der Befehl entsteht aus dem Namen („Mails zusammenfassen“ wird „/mails-zusammenfassen“); ist er belegt oder reserviert (hermes, lumi, recherche), steht der Grund direkt am Feld. Optional wählst du lesende Werkzeuge. „Anlegen“ speichert den Skill, er ist danach noch aus; du schaltest ihn in der Liste ein.
 Siehe auch: Skills im Chat
 
 Skill installieren

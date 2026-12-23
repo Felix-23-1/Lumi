@@ -1731,7 +1731,7 @@ enum ViewSnapshots {
       + TaskNotesChecks.snapshots + TaskAgentUIChecks.snapshots + TaskStatusChecks.snapshots + TagChecks.snapshots + NoteEditorChecks.snapshots + DrivesChecks.snapshots + HandbookChecks.snapshots + AgentBotChecks.snapshots + NoteFilterChecks.snapshots + TaskCategoryChecks.snapshots + PrivacyViewChecks.snapshots + ShowItemViewChecks.snapshots + ObsidianChecks.snapshots + VaultMemoryChecks.snapshots + ConnectionHubViewChecks.snapshots
       + UpdatesPageChecks.snapshots
       + NotionAccountViewChecks.snapshots + ExplainChecks.snapshots + NotionStatusMapChecks.snapshots + NotionSectionChecks.snapshots
-      + ShareSnapshots.all + MicrosoftSnapshots.all + WindowSnapshots.all + ChatWindowChecks.snapshots + AgentChatPreview.snapshots + ToolRowChecks.snapshots + ActivityViewChecks.snapshots + EmergencyStopChecks.snapshots + RambleChecks.snapshots + MeetingChatUIChecks.snapshots + ChatMarkdownChecks.snapshots + ChatListChecks.snapshots + SpeechInterruptUIChecks.snapshots
+      + ShareSnapshots.all + MicrosoftSnapshots.all + WindowSnapshots.all + ChatWindowChecks.snapshots + ExtensionsSnapshots.snapshots + AgentChatPreview.snapshots + ToolRowChecks.snapshots + ActivityViewChecks.snapshots + EmergencyStopChecks.snapshots + RambleChecks.snapshots + MeetingChatUIChecks.snapshots + ChatMarkdownChecks.snapshots + ChatListChecks.snapshots + SpeechInterruptUIChecks.snapshots
   }
 
   /// Notizen mit Checkboxen: Insel-Ansicht und eigenes Fenster (800 × 600), das die Fläche füllt.

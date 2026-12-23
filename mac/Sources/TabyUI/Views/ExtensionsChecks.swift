@@ -483,6 +483,37 @@ enum ExtensionsChecks {
         try expect(end.connections.shortcutsInChat && end.connections.appleNotesEnabled && end.connections.telegramEnabled, "alle drei Änderungen bleiben")
         try expect(end.mcpServers.contains { $0.id == "srv1" })
       },
+      CheckCase("R8: dieselbe Liste an zwei Orten – beide hinzugefügten Server bleiben, ein Löschen nimmt nur den eigenen mit") {
+        ExtGitHubStub.reset()
+        let svc = try await rig()
+        let s0 = await svc.state().settings
+        var aForm = s0, aBase = s0
+        var bForm = s0, bBase = s0
+        // A und B fügen gleichzeitig je einen Server hinzu; A speichert zuerst.
+        aForm.mcpServers.append(MCPServerConfig(id: "srvA", name: "A", command: "/usr/bin/true"))
+        bForm.mcpServers.append(MCPServerConfig(id: "srvB", name: "B", command: "/usr/bin/true"))
+        let pA = SettingsDraftSync.patch(base: aBase, target: aForm)
+        let afterA = await svc.updateSettings(pA, apiKey: nil)
+        aBase = SettingsDraftSync.saved(base: aBase, updated: afterA, patch: pA)
+        let ext = SettingsDraftSync.external(form: bForm, base: bBase, new: afterA, pending: true)
+        bForm = ext.form; bBase = ext.base
+        let pB = SettingsDraftSync.patch(base: bBase, target: bForm)
+        let afterB = await svc.updateSettings(pB, apiKey: nil)
+        bBase = SettingsDraftSync.saved(base: bBase, updated: afterB, patch: pB)
+        let ids = afterB.mcpServers.map(\.id)
+        try expect(ids.contains("srvA") && ids.contains("srvB"), "beide Server müssen da sein, sind aber: \(ids)")
+        // A löscht seinen Server, während B (offen) nur etwas anderes ändert: B bringt den gelöschten nicht zurück.
+        var a2 = afterB; a2.mcpServers.removeAll { $0.id == "srvA" }
+        let pDel = SettingsDraftSync.patch(base: afterB, target: a2)
+        let afterDel = await svc.updateSettings(pDel, apiKey: nil)
+        var b2 = bForm; b2.connections.shortcutsInChat = true
+        let e2 = SettingsDraftSync.external(form: b2, base: bBase, new: afterDel, pending: true)
+        let pB2 = SettingsDraftSync.patch(base: e2.base, target: e2.form)
+        let end = await svc.updateSettings(pB2, apiKey: nil)
+        let endIds = end.mcpServers.map(\.id)
+        try expect(!endIds.contains("srvA") && endIds.contains("srvB"), "A bleibt gelöscht, B bleibt: \(endIds)")
+        try expect(end.connections.shortcutsInChat)
+      },
       CheckCase("Verbindungen: die Hub-Zeilen sind dieselben, und jede Einrichtung lässt sich im neuen Ort öffnen") {
         try await MainActor.run {
         let f = FakeServices(sample: false)

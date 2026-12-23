@@ -79,6 +79,9 @@ public struct ConnectionSettings: Codable, Equatable, Sendable {
   /// Hermes fragt Lumi über das Relay: bei wachem Mac weitergereicht, sonst aus der Kopie („Lumi unterwegs“).
   /// Schreiben (Aufgaben anlegen) nur mit `remoteMCPWrite`.
   public var hermesViaRelay: Bool
+  /// Agententeam-Dashboard (MCP über HTTP, z. B. "http://100.x.y.z:8788/mcp"). Leer = aus. Schlüssel nur im Schlüsselbund
+  /// (`agentteam-key`). Jeder Auftrag wird bestätigt; Antworten der Agenten sind fremder Text.
+  public var agentTeamURL: String
   /// Apple Notizen lesen/anlegen (AppleScript).
   public var appleNotesEnabled: Bool
   /// Lumi darf im Chat Apple-Kurzbefehle starten (jeder Start mit Bestätigung).
@@ -93,7 +96,8 @@ public struct ConnectionSettings: Codable, Equatable, Sendable {
               relayEnabled: Bool = false, relayURL: String = "", remoteMCPEnabled: Bool = false, remoteMCPPort: Int = 8741,
               remoteMCPWrite: Bool = false, incomingWebhookTailscale: Bool = false, relayAssistant: Bool = false,
               relayAssistantModel: String = "", hermesApiURL: String = "", hermesConfirm: HermesConfirmMode = .manual,
-              hermesAnswerForeign: Bool = true, hermesViaRelay: Bool = false) {
+              hermesAnswerForeign: Bool = true, hermesViaRelay: Bool = false, agentTeamURL: String = "") {
+    self.agentTeamURL = agentTeamURL
     self.relayAssistant = relayAssistant; self.relayAssistantModel = relayAssistantModel
     self.hermesApiURL = hermesApiURL; self.hermesConfirm = hermesConfirm; self.hermesAnswerForeign = hermesAnswerForeign
     self.hermesViaRelay = hermesViaRelay
@@ -131,6 +135,7 @@ public struct ConnectionSettings: Codable, Equatable, Sendable {
     hermesConfirm = v(.hermesConfirm, d.hermesConfirm)
     hermesAnswerForeign = v(.hermesAnswerForeign, d.hermesAnswerForeign)
     hermesViaRelay = v(.hermesViaRelay, d.hermesViaRelay)
+    agentTeamURL = v(.agentTeamURL, d.agentTeamURL)
   }
 }
 

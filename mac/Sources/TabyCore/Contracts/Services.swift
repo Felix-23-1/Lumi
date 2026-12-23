@@ -67,6 +67,8 @@ public struct AppState: Equatable, Sendable {
   public var islandMessage: IslandMessage?
   /// Alle gültigen Mod-Kurztexte (einer je Mod, neuester zuerst) für das Durchrollen in der geschlossenen Notch.
   public var islandMessages: [IslandMessage]
+  /// Aufträge an das Agententeam, neueste zuerst (leer, solange die Verbindung aus ist).
+  public var teamJobs: [TeamJob] = []
   /// Aufgaben-Ordner, nach Name sortiert.
   public var taskFolders: [TaskFolder]
   /// Laufende Kurzzeitwecker (Notch zeigt den nächsten).
@@ -449,6 +451,12 @@ public protocol TabyServices: AnyObject, MeetingChatServices {
   func chatRename(_ id: String, title: String) async -> ToolResult<ChatThread>
   /// Macht einen Hermes-Chat wieder zu einem normalen Chat (Plan S1, Ausweg); `on` true = Hermes-Chat, false = normaler Chat.
   func chatSetHermes(_ id: String, on: Bool) async -> ToolResult<ChatThread>
+  /// Agententeam (Plan Z2): Auftrag an das Dashboard. Der Aufrufer hat ihn vorher bestätigt (Karte). `taskId` verknüpft die Lumi-Aufgabe.
+  func teamSend(text: String, taskId: String?, agent: String?) async -> ToolResult<TeamJob>
+  /// Rückmeldungen jetzt abholen und `state.teamJobs` aktualisieren.
+  func teamRefresh() async -> ToolResult<[TeamJob]>
+  /// Verbindung prüfen (Adresse und Schlüssel); liefert die Namen der Werkzeuge des Dashboards.
+  func teamTest() async -> ToolResult<[String]>
   /// Löscht für immer (Nachrichten, Dokumente, Gesprächs-Abschnitte im Vault). `main`: Fehler „MAIN“ → `chatClear`.
   func chatDelete(_ id: String) async -> ToolResult<ChatDeleteReport>
   func chatDeleteAll() async -> ToolResult<ChatDeleteReport>
@@ -1146,6 +1154,9 @@ public extension TabyServices {
   func chatSwitch(_ id: String) async -> ToolResult<Empty> { .failure(code: "NOT_SUPPORTED", error: "Hier nicht verfügbar.") }
   func chatRename(_ id: String, title: String) async -> ToolResult<ChatThread> { .failure(code: "NOT_SUPPORTED", error: "Hier nicht verfügbar.") }
   func chatSetHermes(_ id: String, on: Bool) async -> ToolResult<ChatThread> { .failure(code: "NOT_SUPPORTED", error: "Hier nicht verfügbar.") }
+  func teamSend(text: String, taskId: String?, agent: String?) async -> ToolResult<TeamJob> { .failure(code: "NOT_SUPPORTED", error: "Hier nicht verfügbar.") }
+  func teamRefresh() async -> ToolResult<[TeamJob]> { .failure(code: "NOT_SUPPORTED", error: "Hier nicht verfügbar.") }
+  func teamTest() async -> ToolResult<[String]> { .failure(code: "NOT_SUPPORTED", error: "Hier nicht verfügbar.") }
   func chatDelete(_ id: String) async -> ToolResult<ChatDeleteReport> { .failure(code: "NOT_SUPPORTED", error: "Hier nicht verfügbar.") }
   func chatDeleteAll() async -> ToolResult<ChatDeleteReport> { .failure(code: "NOT_SUPPORTED", error: "Hier nicht verfügbar.") }
   func chatSearchThreads(_ query: String, limit: Int) async -> [ChatThreadHit] { [] }

@@ -19,12 +19,12 @@ public enum TeamApprovalPolicy {
 
   /// Freigeben („ja“): nur Versand, ohne Inhalte Dritter (außer `decideAll`); eine Rückfrage nie.
   public static func canApprove(_ a: TeamApproval, decideAll: Bool = false) -> Bool {
-    !a.isQuestion && !a.checksum.isEmpty && (decideAll || !a.thirdParty)
+    !a.isQuestion && !a.checksum.isEmpty && !a.dashboardOnly && (decideAll || !a.thirdParty)
   }
 
   /// Auswahl-Optionen, die Lumi setzen darf (nur ohne Inhalte Dritter, außer `decideAll`).
   public static func choices(_ a: TeamApproval, decideAll: Bool = false) -> [TeamApprovalOption] {
-    guard !a.checksum.isEmpty, decideAll || !a.thirdParty else { return [] }
+    guard !a.checksum.isEmpty, !a.dashboardOnly, decideAll || !a.thirdParty else { return [] }
     return a.options.filter { !["ja", "nein", "geändert"].contains($0.id) }
   }
 
@@ -109,17 +109,11 @@ extension AgentTeamParse {
       out.append(TeamApproval(
         id: id, checksum: idString(item["pruefsumme"]) ?? idString(item["checksum"]) ?? "",
         text: cleaned, agent: AgentTeamRules.clean(item["agent"]?.stringValue ?? "", max: 60),
-        isQuestion: question, thirdParty: third, options: options))
+        isQuestion: question, thirdParty: third, options: options,
+        dashboardOnly: truthy(item["nur_im_dashboard"]) || truthy(item["nurImDashboard"])))
       if out.count >= AgentTeamApprovalRules.maxItems { break }
     }
     return out
-  }
-
-  /// Kennungen, die das Dashboard ausdrücklich „nur im Dashboard“ nennt: Lumi entscheidet sie nie, auch nicht mit dem Schalter.
-  static func dashboardOnlyIds(_ text: String) -> Set<String> {
-    guard let v = JSONValue.parse(text) else { return [] }
-    let list = v.arrayValue ?? ["freigaben", "offene_freigaben", "items", "result", "eintraege"].lazy.compactMap { v[$0]?.arrayValue }.first ?? []
-    return Set(list.compactMap { i in (truthy(i["nur_im_dashboard"]) || truthy(i["nurImDashboard"])) ? idString(i["id"]) : nil })
   }
 
   /// Fehlercode des Dashboards aus {"fehler":"<code>",…}; nil, wenn der Text anders aufgebaut ist.
@@ -164,7 +158,6 @@ extension CoreServices {
       guard let list = AgentTeamParse.approvals(text) else {
         return .failure(code: "TEAM", error: AgentTeamError.badResponse.message)
       }
-      teamDashboardOnly = AgentTeamParse.dashboardOnlyIds(text)
       if list != teamApprovalCache { teamApprovalCache = list; emit(.stateChanged) }
       return .ok(list)
     } catch let e as AgentTeamError {
@@ -197,8 +190,8 @@ extension CoreServices {
     let id = args["id"]?.stringValue ?? "", sum = args["pruefsumme"]?.stringValue ?? "", decision = args["entscheidung"]?.stringValue ?? ""
     guard let a = teamApproval(id) else { return fail("NOT_FOUND", AgentTeamApprovalRules.gone) }
     guard a.checksum == sum else { return fail("CHANGED", AgentTeamApprovalRules.changed) }
-    // „Nur im Dashboard“ gilt auch mit dem Schalter; nur Ablehnen geht.
-    guard TeamApprovalPolicy.allowed(a, decision, decideAll: settings.connections.agentTeamDecideAll && !teamDashboardOnly.contains(a.id)) else {
+    // „Nur im Dashboard“ (a.dashboardOnly) gilt auch mit dem Schalter; nur Ablehnen geht.
+    guard TeamApprovalPolicy.allowed(a, decision, decideAll: settings.connections.agentTeamDecideAll) else {
       return fail("NOT_ALLOWED", AgentTeamApprovalRules.dashboardOnly)
     }
     let who = a.agent.isEmpty ? "" : " (\(a.agent))"

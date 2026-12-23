@@ -50,6 +50,7 @@ enum AgentTeamApprovalChecks {
         try expectEqual(a[1].agent, "", "Agent null")
         try expect(a[2].isQuestion && a[2].options.isEmpty, "Budget-Rückfrage ohne Optionen")
         try expect(a[3].thirdParty && !a[3].isQuestion, "Aktion mit Inhalten Dritter")
+        try expect(!a[0].dashboardOnly && !a[3].dashboardOnly && a[1].dashboardOnly && a[2].dashboardOnly, "dashboardOnly aus nur_im_dashboard")
         // andere Schreibweisen, Wrapper, Zahlen-Ids, checksum, fehlende Felder, kein Absturz
         let alt = try expectNotNil(AgentTeamParse.approvals(#"{"freigaben":[{"id":7,"checksum":"ff","text":"x","inhalteDritter":true},{"id":8,"text":"y\u0007z"},42,"x",{"text":"ohne id"}]}"#))
         try expectEqual(alt.map(\.id), ["7", "8"])
@@ -254,6 +255,12 @@ enum AgentTeamApprovalChecks {
         let yes = await r2.svc.teamDecide(id: "n2", checksum: "n2n2", decision: "ja")
         try expectEqual(yes.errorMessage, AgentTeamApprovalRules.waiting, "ohne nur_im_dashboard und mit Schalter: Karte")
         try expectEqual(r2.team.requests.count, 1, "nichts gesendet")
+        let st2 = await r2.svc.state()
+        try expect(st2.teamApprovals.first { $0.id == "n1" }?.dashboardOnly == true && st2.teamApprovals.first { $0.id == "n2" }?.dashboardOnly == false)
+        let dOnly = TeamApproval(id: "a", checksum: "s", text: "x", thirdParty: true, dashboardOnly: true)
+        try expect(!TeamApprovalPolicy.canApprove(dOnly, decideAll: true) && TeamApprovalPolicy.canReject(dOnly), "dashboardOnly: nur Ablehnen")
+        let dOnlyOpt = TeamApproval(id: "a", checksum: "s", text: "x", isQuestion: true, thirdParty: true, options: [TeamApprovalOption(id: "o", label: "O")], dashboardOnly: true)
+        try expect(TeamApprovalPolicy.choices(dOnlyOpt, decideAll: true).isEmpty, "dashboardOnly: keine Option")
       },
 
       CheckCase("Agententeam Stufe 2: Fehler des Dashboards werden feste deutsche Sätze (nie Dashboard-Text); Prüfsumme geändert holt einmal neu und entscheidet nie automatisch erneut") {

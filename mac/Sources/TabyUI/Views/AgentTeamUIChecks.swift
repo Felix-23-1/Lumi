@@ -176,6 +176,7 @@ enum AgentTeamUIChecks {
         s.settings.connections.agentTeamURL = ""
         try expect(!TeamApprovalLogic.visible(s), "ohne Verbindung nichts")
         try expectEqual(TeamApprovalLogic.title, "Im Dashboard wartet etwas auf dich")
+        try expectEqual(TeamApprovalLogic.unscrolled, 3)
         try expectEqual(TeamApprovalLogic.count(3), "Im Dashboard wartet etwas auf dich · 3")
         let mail = TeamApprovalLogic.actions(mailApproval, decideAll: false)
         try expect(mail.approve && mail.reject && !mail.dashboardHint && mail.choices.isEmpty, "Versand ohne Dritte: Freigeben und Ablehnen")
@@ -185,6 +186,9 @@ enum AgentTeamUIChecks {
         try expect(!q.approve && q.choices.isEmpty && q.reject && q.dashboardHint, "Rückfrage: nur Ablehnen und Hinweis")
         let thirdAll = TeamApprovalLogic.actions(thirdApproval, decideAll: true)
         try expect(thirdAll.approve && thirdAll.reject && !thirdAll.dashboardHint, "mit Schalter: Freigeben")
+        let only = TeamApproval(id: "n", checksum: "s", text: "x", thirdParty: true, dashboardOnly: true)
+        let onlyAll = TeamApprovalLogic.actions(only, decideAll: true)
+        try expect(!onlyAll.approve && onlyAll.choices.isEmpty && onlyAll.reject && onlyAll.dashboardHint, "nur im Dashboard: auch mit Schalter nur Ablehnen")
         let qAll = TeamApprovalLogic.actions(questionApproval, decideAll: true)
         try expect(!qAll.approve && qAll.choices.map(\.id) == ["haupt", "reise"] && qAll.reject && !qAll.dashboardHint, "mit Schalter: Optionen")
         try expectEqual(TeamApprovalPolicy.dashboardHint, "Im Dashboard entscheiden")

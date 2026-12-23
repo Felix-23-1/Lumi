@@ -242,8 +242,6 @@ public final class CoreServices: TabyServices {
   var teamLoop: Task<Void, Never>?
   /// Offene Freigaben des Dashboards (Stufe 2) und der laufende Abruf nach einem Hinweis (Stufe 3).
   var teamApprovalCache: [TeamApproval] = []
-  /// Freigaben, die das Dashboard ausdrücklich nur im Dashboard entscheiden lässt.
-  var teamDashboardOnly: Set<String> = []
   var teamHookTask: Task<Void, Never>?
   var remindersDebounce: Task<Void, Never>?
   /// Sicherheits-Takt für den Abgleich mit Apple Erinnerungen (Änderungen auf

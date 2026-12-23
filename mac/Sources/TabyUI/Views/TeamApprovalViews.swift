@@ -32,7 +32,8 @@ enum TeamApprovalLogic {
 
   /// Höhe der zugeklappten Zeile, damit die Aufgabenliste darunter Platz behält.
   static let rowHeight: CGFloat = 26
-  static let openHeight: CGFloat = 190
+  static let openHeight: CGFloat = 360
+  static let unscrolled = 3
 }
 
 struct TeamApprovalsRow: View {
@@ -62,8 +63,13 @@ struct TeamApprovalsRow: View {
         .buttonStyle(.plain)
         .accessibilityLabel(TeamApprovalLogic.count(approvals.count))
         if open {
-          CappedScroll(maxHeight: TeamApprovalLogic.openHeight) {
+          // Bis zu 3 Einträge stehen ohne Scrollen da; mehr scrollt.
+          if approvals.count <= TeamApprovalLogic.unscrolled {
             VStack(alignment: .leading, spacing: 14) { ForEach(approvals) { entry($0) } }
+          } else {
+            CappedScroll(maxHeight: TeamApprovalLogic.openHeight) {
+              VStack(alignment: .leading, spacing: 14) { ForEach(approvals) { entry($0) } }
+            }
           }
           if let note { Text(note).font(.system(size: 12)).foregroundStyle(Theme.secondary).fixedSize(horizontal: false, vertical: true) }
         }

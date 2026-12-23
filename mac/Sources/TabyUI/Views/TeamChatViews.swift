@@ -14,9 +14,9 @@ enum TeamChatLogic {
   static let lockedNote = "Alles ist angehalten. Senden ist gesperrt."
   static let send = "Senden"
   static let rowHeight: CGFloat = 26
-  static let openHeight: CGFloat = 330
+  static let openHeight: CGFloat = 400
   static let shownChat = 8
-  static let shownCall = 5
+  static let shownCall = 4
 
   /// Die Verbindung ist aktiv: eine Adresse ist eingetragen.
   static func visible(_ state: AppState?) -> Bool {

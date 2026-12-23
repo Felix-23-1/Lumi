@@ -47,9 +47,4 @@ public enum EventCategoryLogic {
     }
     return out
   }
-
-  /// Vorschlag bei der Einrichtung einer neuen Quelle: Microsoft 365 und Notion → Arbeit (sichtbar, änderbar). Sonst nil.
-  public static func suggestedCategory(for kind: CalendarSourceKind) -> String? {
-    kind == .microsoft || kind == .notion ? "arbeit" : nil
-  }
 }

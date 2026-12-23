@@ -28,6 +28,8 @@ struct SettingsView: View {
   @State var error: String?
   @State var health: [String: HealthResult] = [:]
   @State var addKind: CalendarSourceKind?
+  /// Antwort auf „Bereich?“ beim Hinzufügen (leer = ohne Bereich, nichts vorbelegt).
+  @State var addArea = ""
   @State var icsUrl = ""
   @State var imapPassword = ""
   @State var imapHasPassword = false

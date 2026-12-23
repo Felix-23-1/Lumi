@@ -33,17 +33,6 @@ extension CoreServices {
     return out
   }
 
-  /// Neue Microsoft-/Notion-Quelle: „Arbeit“ als sichtbarer, änderbarer Vorschlag für „Heute nach Bereich“ (Plan Y).
-  /// Nur Vorbelegung: eine schon gesetzte Zuordnung bleibt, nichts wird gelöscht.
-  func suggestArea(for kind: CalendarSourceKind, sourceId: String) {
-    guard let category = EventCategoryLogic.suggestedCategory(for: kind),
-          let settings = try? store.settings.get(), settings.calendarCategories[sourceId] == nil,
-          settings.taskCategories.contains(where: { $0.id == category }) else { return }
-    var map = settings.calendarCategories
-    map[sourceId] = category
-    _ = try? store.settings.update(SettingsPatch(calendarCategories: map))
-  }
-
   public func upsertCalendarSource(_ draft: CalendarSourceDraft) async -> ToolResult<CalendarSourceConfig> {
     var draft = draft
     let token = draft.config?[Self.tokenKey]?.stringValue
@@ -59,7 +48,6 @@ extension CoreServices {
           return .failure(code: "KEYCHAIN", error: "Token konnte nicht im Schlüsselbund gespeichert werden.")
         }
       }
-      if draft.id == nil { suggestArea(for: source.kind, sourceId: source.id) }
       rebuildCalendar()
       changed()
       return .ok(publicSource(source))

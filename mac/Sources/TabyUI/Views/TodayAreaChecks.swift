@@ -107,14 +107,16 @@ enum TodayAreaChecks {
         }
         try expect(!titles.contains("Zahnarzt Dr. Weber") && titles.contains("Design-Review"), "nur Arbeit")
       },
-      CheckCase("Bereiche: iCloud-Termin ohne Zuordnung ist „ohne Bereich“, nur Microsoft und Notion schlagen „Arbeit“ vor") {
+      CheckCase("Bereiche: iCloud-Termin ohne Zuordnung ist „ohne Bereich“, beim Einrichten wird gefragt, nichts vorbelegt") {
         let icloud = ev("i1", "Familienessen", "18:00", "19:00", src: "apple", cal: "family")
         var s = settings
         s.calendarCategories = [:]
         try expectEqual(TodayAreaLogic.areaId(icloud, settings: s), "_none", "kein Raten, auch nicht „Arbeit“")
-        try expectEqual(EventCategoryLogic.suggestedCategory(for: .apple), nil)
-        try expectEqual(EventCategoryLogic.suggestedCategory(for: .microsoft), "arbeit")
-        try expectEqual(EventCategoryLogic.suggestedCategory(for: .notion), "arbeit")
+        // Beim Einrichten wird gefragt (Y3); ohne Antwort bleibt der Kalender ohne Bereich.
+        try expectEqual(CalendarAreaLogic.answered(nil, sourceId: "microsoft", in: [:], defs: TaskCategoryDef.builtIn), [:])
+        try expectEqual(CalendarAreaLogic.answered("arbeit", sourceId: "notion:1", in: ["x": "privat"], defs: TaskCategoryDef.builtIn),
+                        ["x": "privat", "notion:1": "arbeit"], "Antwort setzt den richtigen Kalender")
+        try expectEqual(CalendarAreaLogic.answered("gibtsnicht", sourceId: "apple", in: [:], defs: TaskCategoryDef.builtIn), [:])
       },
       CheckCase("Bereiche: Konflikt-Einteilung – jeder Fall ergibt eine Zeile, nichts verschwindet") {
         func kinds(_ sel: String) -> [TodayAreaLogic.ConflictLine.Kind] { ctx(sel).lines.map(\.kind) }

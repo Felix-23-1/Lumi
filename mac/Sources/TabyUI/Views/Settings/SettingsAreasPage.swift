@@ -30,6 +30,14 @@ enum CalendarAreaLogic {
     return out
   }
 
+  /// Antwort der Frage beim Einrichten (Y3): nil oder unbekannter Bereich = keine Zuordnung, sonst gilt sie für die ganze neue Quelle.
+  static func answered(_ area: String?, sourceId: String, in mapping: [String: String], defs: [TaskCategoryDef]) -> [String: String] {
+    guard let area, defs.contains(where: { $0.id == area }) else { return mapping }
+    var m = mapping
+    m[sourceId] = area
+    return m
+  }
+
   /// Bereich einer Zeile (Kalender, sonst Quelle); nil = ohne.
   static func area(of key: String, in mapping: [String: String]) -> String? {
     if let v = mapping[key] { return v }
@@ -113,7 +121,7 @@ struct CalendarAreaCard: View {
     VStack(alignment: .leading, spacing: 6) {
       SectionHeader(symbol: "square.stack.3d.up", title: "Kalender → Bereich",
                     info: "Jeder Kalender gehört zu einem Bereich. Einzelne Termine änderst du in Heute über ··· (gilt dann für die ganze Serie). "
-        + "Microsoft- und Notion-Kalender sind beim Einrichten mit „Arbeit“ vorbelegt; du kannst das jederzeit ändern. Nichts wird in den Kalender zurückgeschrieben.")
+        + "Beim Hinzufügen fragt Lumi nach dem Bereich; ohne Antwort bleibt der Kalender ohne Bereich. Du kannst das jederzeit ändern. Nichts wird in den Kalender zurückgeschrieben.")
       ForEach(rows) { r in row(r, rows) }
       ForEach(CalendarAreaLogic.orphans(mapping, rows: rows, sources: sources), id: \.self) { key in
         HStack(spacing: 8) {

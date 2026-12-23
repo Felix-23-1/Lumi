@@ -90,6 +90,14 @@ extension SettingsView {
           InputCapsule(placeholder: "Ende-Feld (optional)", text: $notionEndField)
         }
       }
+      if k == .apple || k == .microsoft || k == .notion {
+        FieldRow(label: "Bereich", info: "Zu welchem Bereich gehört dieser Kalender? Ohne Antwort bleibt er ohne Bereich; später änderst du das unter „Kalender → Bereich“.") {
+          WrapLayout(spacing: 4) {
+            ChoiceChip(text: TodayAreaLogic.noneName, selected: addArea.isEmpty) { addArea = "" }
+            ForEach(form.taskCategories) { c in ChoiceChip(text: c.name, selected: addArea == c.id) { addArea = c.id } }
+          }
+        }
+      }
       HStack {
         Spacer()
         Button("\(k.germanName) hinzufügen") { addSource(k) }
@@ -169,6 +177,14 @@ extension SettingsView {
         model.react(.failed(e))
         return
       }
+      if case .ok(let created) = r {
+        let map = CalendarAreaLogic.answered(addArea.isEmpty ? nil : addArea, sourceId: created.id, in: form.calendarCategories, defs: form.taskCategories)
+        if map != form.calendarCategories {
+          form.calendarCategories = map
+          _ = await model.services.updateSettings(SettingsPatch(calendarCategories: map), apiKey: nil)
+        }
+      }
+      addArea = ""
       icsUrl = ""; notionToken = ""; notionDatabaseId = ""
       caldavUrl = ""; caldavUser = ""; caldavPassword = ""; caldavTest = nil
       addKind = nil

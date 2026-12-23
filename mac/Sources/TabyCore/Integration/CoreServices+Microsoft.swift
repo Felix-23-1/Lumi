@@ -42,7 +42,6 @@ extension CoreServices {
       if !hasOutlook {
         try store.calendarSources.add(kind: .microsoft, enabled: true, isDefaultWrite: false,
                                       id: Self.microsoftCalendarId)
-        suggestArea(for: .microsoft, sourceId: Self.microsoftCalendarId)
       }
     } catch {
       return .failure(code: "ERROR", error: "Die Anmeldung hat geklappt, Lumi konnte sie aber nicht speichern.")

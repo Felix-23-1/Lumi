@@ -101,6 +101,24 @@ enum ChatWindowChecks {
         try expectEqual(L.retentionFooter(days: 0), "Chats bleiben gespeichert")
         try expectEqual(L.retentionFooter(days: -1), "Chats werden beim Beenden gelöscht")
       },
+      CheckCase("Chat-Fenster: Vorschau-Schalter — Beschriftung, Standard an, Leiste und Einstellungen schreiben dasselbe Feld") {
+        typealias L = ChatWindowLogic
+        try expectEqual(L.previewToggleTitle(on: true), "Vorschau ausblenden")
+        try expectEqual(L.previewToggleTitle(on: false), "Vorschau zeigen")
+        let f = FakeServices(sample: true, today: "2026-05-14")
+        try expect(f.current.settings.chatListPreview, "Standard: an")
+        // Einstellungen: Formular ändert das Feld → Diff ist genau dieses Feld.
+        var form = f.current.settings
+        form.chatListPreview = false
+        let fromForm = SettingsLogic.patch(from: f.current.settings, to: form)
+        try expectEqual(fromForm.chatListPreview, false)
+        try expect(fromForm.chatHistoryDays == nil && fromForm.chatHistorySidebar == nil, "nur dieses Feld")
+        // Leiste: derselbe Patch, gleiche Funktion, gleiche Wirkung.
+        let saved = await f.updateSettings(SettingsPatch(chatListPreview: false), apiKey: nil)
+        try expect(!saved.chatListPreview, "gespeichert")
+        let back = await f.updateSettings(SettingsPatch(chatListPreview: !saved.chatListPreview), apiKey: nil)
+        try expect(back.chatListPreview, "Umschalten zurück")
+      },
       CheckCase("Chat-Fenster: Kontextzeile aus Zahlen, ohne Zahlen nur der zweite Satz; alle sechs Beispiele in zwei Gruppen") {
         typealias L = ChatWindowLogic
         let tail = "Frag mich etwas – oder gib mir etwas zu erledigen."
@@ -136,7 +154,7 @@ enum ChatWindowChecks {
 
   // MARK: Bilder
 
-  enum Scene: String, CaseIterable { case empty, run, history, hermes, error, confirm, slash, attach, nomodel, jump, rail }
+  enum Scene: String, CaseIterable { case empty, run, history, hermes, error, confirm, slash, attach, nomodel, jump, rail, nopreview }
 
   static let sizes: [(tag: String, size: CGSize)] = [("1100", CGSize(width: 1100, height: 720)), ("980", CGSize(width: 980, height: 680)),
                                                      ("schmal", CGSize(width: 700, height: 560)), ("min", CGSize(width: 640, height: 480))]
@@ -200,7 +218,7 @@ enum ChatWindowChecks {
                             ChatListChecks.answer("c2", "list_tasks", ForeignContent.wrap(ChatListChecks.tasksJSON([]))),
                             ChatMessage(role: .assistant, content: "Heute ist nichts mehr offen. Morgen steht nur das Standup an.")]
       f.current.messageTimes = ["2026-05-13T22:10", "2026-05-13T22:10", "2026-05-14T09:41", "2026-05-14T09:41", "2026-05-14T09:41", "2026-05-14T09:41", "2026-05-14T09:42"]
-    case .run, .rail, .jump, .error, .confirm:
+    case .run, .rail, .jump, .error, .confirm, .nopreview:
       f.current.messages = runMessages(); f.current.messageTimes = runTimes
       f.current.chatThreads[0].messageCount = 7; f.current.chatThreads[0].preview = "Soll ich den Zahnarzt verschieben?"
       if scene == .error { c = ChatController(error: ChatLogic.errorText(.network)); c.lastText = "Gib mir einen Überblick über die Woche." }
@@ -215,6 +233,7 @@ enum ChatWindowChecks {
       f.current.messageTimes = ["2026-05-14T09:30", "2026-05-14T09:30", "2026-05-14T09:31", "2026-05-14T09:31"].prefix(f.current.messages.count).map { $0 }
       c = ChatController(thinking: true, turnThread: "c3")
     }
+    if scene == .nopreview { f.current.settings.chatListPreview = false }
     return (f, c)
   }
 
@@ -243,7 +262,7 @@ enum ChatWindowChecks {
         // Szenen, die erst bei schmaler Breite etwas zeigen, nur dort; die Überlagerung gibt es nur unter 880 pt.
         if scene == .rail && s.size.width >= 880 { continue }
         if s.tag == "min" && ![.run, .rail, .empty].contains(scene) { continue }
-        if scene == .history && s.tag != "980" { continue }
+        if (scene == .history || scene == .nopreview) && s.tag != "980" { continue }
         // Hell zuerst, dunkel zuletzt: die Palette ist global und muss danach wieder „Ruhig“ sein.
         for light in [true, false] {
           out.append(SnapshotSpec("window-chat-\(scene.rawValue)-\(s.tag)-\(light ? "hell" : "dunkel")", size: s.size) {

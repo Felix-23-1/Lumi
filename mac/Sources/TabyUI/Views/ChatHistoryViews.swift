@@ -22,6 +22,8 @@ struct ChatHistorySidebar: View {
   /// Großes Fenster (Plan X): die eine Leiste, 264 breit, zweizeilige Zeilen mit dem letzten Satz, Fuß mit der Aufbewahrung.
   var rail = false
   var retentionDays = 30
+  /// Einstellung „Letzten Satz zeigen“ (`chatListPreview`); aus = nur Titel und Zeit.
+  var showPreview = true
 
   private var searching: Bool { !ui.query.trimmingCharacters(in: .whitespaces).isEmpty }
   private var sections: [ChatHistoryLogic.Section] { ChatHistoryLogic.sections(threads, now: now) }
@@ -57,15 +59,26 @@ struct ChatHistorySidebar: View {
 
   /// Aufbewahrung in einem Satz, dazu „Ändern“ (Einstellungen › Allgemein › Chats).
   private var railFooter: some View {
-    HStack(spacing: 6) {
-      Image(systemName: "lock").font(.system(size: 11)).foregroundStyle(Theme.tertiary).accessibilityHidden(true)
-      Text(ChatWindowLogic.retentionFooter(days: retentionDays)).font(.system(size: 12)).foregroundStyle(Theme.tertiary).lineLimit(1)
-      Button("Ändern") { SettingsPage.requested = .general; model.onOpenTab?(.settings) }
-        .buttonStyle(RuhigLinkStyle())
-        .accessibilityHint("Öffnet die Einstellungen zur Aufbewahrung")
-      Spacer(minLength: 0)
+    VStack(alignment: .leading, spacing: 2) {
+      HStack(spacing: 6) {
+        Image(systemName: "lock").font(.system(size: 11)).foregroundStyle(Theme.tertiary).accessibilityHidden(true)
+        Text(ChatWindowLogic.retentionFooter(days: retentionDays)).font(.system(size: 12)).foregroundStyle(Theme.tertiary).lineLimit(1)
+        Button("Ändern") { SettingsPage.requested = .general; model.onOpenTab?(.settings) }
+          .buttonStyle(RuhigLinkStyle())
+          .accessibilityHint("Öffnet die Einstellungen zur Aufbewahrung")
+        Spacer(minLength: 0)
+      }
+      // Dasselbe Feld wie Einstellungen › Allgemein › Chats, gespeichert über dieselbe Patch-Funktion.
+      Button(ChatWindowLogic.previewToggleTitle(on: showPreview)) {
+        Task { _ = await model.services.updateSettings(SettingsPatch(chatListPreview: !showPreview), apiKey: nil); await model.refresh() }
+      }
+      .buttonStyle(RuhigLinkStyle())
+      .padding(.leading, 17)
+      .accessibilityLabel(ChatWindowLogic.previewToggleTitle(on: showPreview))
+      .accessibilityHint(ChatWindowLogic.previewToggleHint(on: showPreview))
     }
     .padding(.horizontal, 16).padding(.vertical, 10)
+    .frame(maxWidth: .infinity, alignment: .leading)
     .overlay(alignment: .top) { Rectangle().fill(Theme.hairline).frame(height: 1) }
   }
 
@@ -162,7 +175,7 @@ struct ChatHistorySidebar: View {
     } else {
       ChatHistoryRow(thread: t, current: t.id == activeId, meta: ChatHistoryLogic.meta(t, now: now),
                      newDot: t.kind == .main && mainNew, hover: previewHover == t.id,
-                     twoLine: rail, preview: rail && !model.stop.locked ? t.preview : "",
+                     twoLine: rail && showPreview, rail: rail, preview: rail && showPreview && !model.stop.locked ? t.preview : "",
                      onOpen: { openThread(t.id) }, onMenu: { ui.menu = .init(id: t.id, anchor: $0) })
         .padding(.bottom, 2)
     }
@@ -276,6 +289,8 @@ struct ChatHistoryRow: View {
   var hover = false
   /// Großes Fenster: zweite Zeile mit dem letzten Satz (leer = einzeilig); Hermes-Chats mit dem Zeichen statt der Kapsel.
   var twoLine = false
+  /// Großes Fenster ohne Vorschau: einzeilig, aber mit dem Hermes-Zeichen.
+  var rail = false
   var preview = ""
   let onOpen: () -> Void
   /// Meldet die linke untere Ecke der Zeile in der Chat-Ansicht.
@@ -284,6 +299,8 @@ struct ChatHistoryRow: View {
   @State private var over = false
   @State private var frame: CGRect = .zero
 
+  /// Zweizeilig, wenn eine Vorschau da ist oder „im Vault“ unter dem Titel steht (Leiste im Fenster).
+  private var twoSized: Bool { rail && (twoLine || thread.savedPath != nil) }
   private var showMore: Bool { over || hover }
 
   var body: some View {
@@ -292,9 +309,9 @@ struct ChatHistoryRow: View {
       HStack(spacing: 8) {
         if let dot = meta.dot ?? (newDot ? .accent : nil) { RuhigDot(kind: dot) }
         HStack(spacing: 6) {
-          if twoLine, thread.kind == .hermes { HermesMark(size: 14) }
+          if rail, thread.kind == .hermes { HermesMark(size: 14) }
           Text(thread.title).font(.system(size: 13, weight: current ? .semibold : .regular)).foregroundStyle(Theme.text).lineLimit(1)
-          if thread.savedPath != nil, !twoLine {
+          if thread.savedPath != nil, !rail {
             Text("im Vault").font(.system(size: 11)).foregroundStyle(Theme.tertiary).lineLimit(1).layoutPriority(-1)
           }
           if thread.kind == .main {
@@ -302,7 +319,7 @@ struct ChatHistoryRow: View {
           }
         }
         Spacer(minLength: 4)
-        if thread.kind == .hermes, !twoLine { RuhigKbd(key: "Hermes") }
+        if thread.kind == .hermes, !rail { RuhigKbd(key: "Hermes") }
         if showMore {
           Image(systemName: "ellipsis").font(.system(size: 12, weight: .semibold)).foregroundStyle(Theme.tertiary)
             .frame(width: 24, height: 24).contentShape(Rectangle())
@@ -312,13 +329,13 @@ struct ChatHistoryRow: View {
           Text(meta.text).font(.system(size: 12)).foregroundStyle(Theme.tertiary).lineLimit(1).fixedSize()
         }
       }
-      if twoLine, !preview.isEmpty || thread.savedPath != nil {
+      if rail, !preview.isEmpty || thread.savedPath != nil {
         Text((thread.savedPath != nil ? "im Vault · " : "") + preview).font(.system(size: 12)).foregroundStyle(Theme.tertiary).lineLimit(1).truncationMode(.tail)
       }
       }
       .padding(.horizontal, 10)
-      .padding(.vertical, twoLine ? 7 : 0)
-      .frame(minHeight: twoLine ? 52 : 34, alignment: .leading)
+      .padding(.vertical, twoSized ? 7 : 0)
+      .frame(minHeight: twoSized ? 52 : 34, alignment: .leading)
       .contentShape(Rectangle())
     }
     .buttonStyle(ChatRowButtonStyle(current: current, forceHover: hover))

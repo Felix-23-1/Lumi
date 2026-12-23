@@ -72,6 +72,18 @@ extension StoreChecks {
       s = try store.settings.update(SettingsPatch(lightSize: 9, lightBrightness: 0, lightAlertBrightness: -3))
       try p2Equal([s.lightSize, s.lightBrightness, s.lightAlertBrightness], [5, 1, 1], "begrenzt")
     },
+    CheckCase("Chat-Leiste: Vorschau-Schalter Standard an, speichern und laden, Teil-Patch ändert nur sein Feld") {
+      let (store, _) = try p2Store()
+      var s = try store.settings.get()
+      try p2Equal(s.chatListPreview, true)
+      s = try store.settings.update(SettingsPatch(chatListPreview: false))
+      try p2Equal(s.chatListPreview, false)
+      try p2Equal(try store.settings.get().chatListPreview, false, "gelesen")
+      s = try store.settings.update(SettingsPatch(lightRest: true))
+      try p2Equal(s.chatListPreview, false, "bleibt")
+      s = try store.settings.update(SettingsPatch(chatListPreview: true))
+      try p2Equal(s.chatListPreview, true)
+    },
     CheckCase("Paket 2 Einstellungen: ungültige Uhrzeit lässt den alten Wert") {
       let (store, _) = try p2Store()
       _ = try store.settings.update(SettingsPatch(dayEndTime: "21:15"))

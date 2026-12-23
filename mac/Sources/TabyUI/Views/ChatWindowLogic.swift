@@ -146,6 +146,11 @@ enum ChatWindowLogic {
   // MARK: - Fuß der Leiste
 
   /// Aufbewahrung in einem Satz; `days` wie `chatHistoryDays` (-1 aus, 0 immer).
+  static func previewToggleTitle(on: Bool) -> String { on ? "Vorschau ausblenden" : "Vorschau zeigen" }
+  static func previewToggleHint(on: Bool) -> String {
+    on ? "Blendet den letzten Satz je Chat in der Leiste aus" : "Zeigt den letzten Satz je Chat in der Leiste"
+  }
+
   static func retentionFooter(days: Int) -> String {
     switch days {
     case ..<0: return "Chats werden beim Beenden gelöscht"

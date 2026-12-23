@@ -157,6 +157,8 @@ public struct TabySettings: Codable, Equatable, Sendable {
   public var lightLight: String
   /// Lichtsaum (Plan U): in Ruhe leise leuchten, Größe und Helligkeit je 1–5 (3 = Standard), Helligkeit für Fehler/Zuhören/Hinweise.
   public var lightRest: Bool
+  /// Schein im offenen Fenster (Lichtkegel von der Notch ins Panel). Standard aus: Innen kein Licht, der Saum außen bleibt.
+  public var lightInside: Bool
   public var lightSize: Int
   public var lightBrightness: Int
   public var lightAlertBrightness: Int
@@ -334,7 +336,7 @@ public struct TabySettings: Codable, Equatable, Sendable {
               overviewHidden: [String] = ["doneTasks"],
               tabGroupNames: [String] = [],
               lightDark: String = "", lightLight: String = "",
-              lightRest: Bool = false, lightSize: Int = 3, lightBrightness: Int = 3, lightAlertBrightness: Int = 3,
+              lightRest: Bool = false, lightInside: Bool = false, lightSize: Int = 3, lightBrightness: Int = 3, lightAlertBrightness: Int = 3,
               interruptShortcut: String = "Control+Option+Escape",
               calendarCategories: [String: String] = [:], eventCategoryOverrides: [String: String] = [:],
               showAreasInToday: Bool = true, todayAreaMode: TodayAreaMode = .byWorkHours,
@@ -425,7 +427,7 @@ public struct TabySettings: Codable, Equatable, Sendable {
     self.tabGroupNames = tabGroupNames
     self.lightDark = lightDark
     self.lightLight = lightLight
-    self.lightRest = lightRest; self.lightSize = lightSize
+    self.lightRest = lightRest; self.lightInside = lightInside; self.lightSize = lightSize
     self.lightBrightness = lightBrightness; self.lightAlertBrightness = lightAlertBrightness
     self.interruptShortcut = interruptShortcut
     self.calendarCategories = calendarCategories; self.eventCategoryOverrides = eventCategoryOverrides
@@ -543,6 +545,7 @@ public struct SettingsPatch: Equatable, Sendable {
   public var lightDark: String?
   public var lightLight: String?
   public var lightRest: Bool?
+  public var lightInside: Bool?
   public var lightSize: Int?
   public var lightBrightness: Int?
   public var lightAlertBrightness: Int?
@@ -646,7 +649,7 @@ public struct SettingsPatch: Equatable, Sendable {
               hiddenTabs: [String]? = nil, twoPanes: Bool? = nil, autoSplit: Bool? = nil, tabPairs: [String]? = nil,
               meetingNotes: [String]? = nil, overviewHidden: [String]? = nil, tabGroupNames: [String]? = nil,
               lightDark: String? = nil, lightLight: String? = nil,
-              lightRest: Bool? = nil, lightSize: Int? = nil, lightBrightness: Int? = nil, lightAlertBrightness: Int? = nil,
+              lightRest: Bool? = nil, lightInside: Bool? = nil, lightSize: Int? = nil, lightBrightness: Int? = nil, lightAlertBrightness: Int? = nil,
               interruptShortcut: String? = nil,
               calendarCategories: [String: String]? = nil, eventCategoryOverrides: [String: String]? = nil,
               showAreasInToday: Bool? = nil, todayAreaMode: TodayAreaMode? = nil, todayAreaFollowsFocus: Bool? = nil, chatListPreview: Bool? = nil,
@@ -734,7 +737,7 @@ public struct SettingsPatch: Equatable, Sendable {
     self.tabGroupNames = tabGroupNames
     self.lightDark = lightDark
     self.lightLight = lightLight
-    self.lightRest = lightRest; self.lightSize = lightSize
+    self.lightRest = lightRest; self.lightInside = lightInside; self.lightSize = lightSize
     self.lightBrightness = lightBrightness; self.lightAlertBrightness = lightAlertBrightness
     self.interruptShortcut = interruptShortcut
     self.calendarCategories = calendarCategories; self.eventCategoryOverrides = eventCategoryOverrides

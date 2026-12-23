@@ -589,6 +589,7 @@ public final class SettingsRepository: @unchecked Sendable {
     if let v = s["lightDark"]?.stringValue { out.lightDark = v }
     if let v = s["lightLight"]?.stringValue { out.lightLight = v }
     if let v = s["lightRest"]?.boolValue { out.lightRest = v }
+    if let v = s["lightInside"]?.boolValue { out.lightInside = v }
     if let v = s["showAreasInToday"]?.boolValue { out.showAreasInToday = v }
     if let v = s["todayAreaFollowsFocus"]?.boolValue { out.todayAreaFollowsFocus = v }
     if let v = s["chatListPreview"]?.boolValue { out.chatListPreview = v }
@@ -769,6 +770,7 @@ public final class SettingsRepository: @unchecked Sendable {
     if let v = patch.lightDark { pairs.append(("lightDark", .string(v))) }
     if let v = patch.lightLight { pairs.append(("lightLight", .string(v))) }
     if let v = patch.lightRest { pairs.append(("lightRest", .bool(v))) }
+    if let v = patch.lightInside { pairs.append(("lightInside", .bool(v))) }
     if let v = patch.showAreasInToday { pairs.append(("showAreasInToday", .bool(v))) }
     if let v = patch.todayAreaFollowsFocus { pairs.append(("todayAreaFollowsFocus", .bool(v))) }
     if let v = patch.chatListPreview { pairs.append(("chatListPreview", .bool(v))) }

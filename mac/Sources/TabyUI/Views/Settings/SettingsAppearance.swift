@@ -64,6 +64,9 @@ extension SettingsView {
       PillToggle(title: "In Ruhe leise leuchten", isOn: Binding(get: { form.lightRest }, set: { v in
         form.lightRest = v; saveLight()
       }), info: "Aus: In Ruhe zeigt die geschlossene Notch keinen Saum. An: Der Saum bleibt auch in Ruhe leise sichtbar und folgt „Helligkeit“.")
+      PillToggle(title: "Schein im offenen Fenster", isOn: Binding(get: { form.lightInside }, set: { v in
+        form.lightInside = v; saveLight()
+      }), info: "Aus: Im geöffneten Lumi ist kein Licht. Der Saum außen an der Notch bleibt und lässt sich oben einstellen. An: Von der Notch fällt ein weicher Lichtkegel ins Fenster.")
       HStack {
         Spacer(minLength: 0)
         Button("Zurücksetzen") {

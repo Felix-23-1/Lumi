@@ -819,6 +819,7 @@ enum SettingsLogic {
       lightDark: new.lightDark != old.lightDark ? new.lightDark : nil,
       lightLight: new.lightLight != old.lightLight ? new.lightLight : nil,
       lightRest: new.lightRest != old.lightRest ? new.lightRest : nil,
+      lightInside: new.lightInside != old.lightInside ? new.lightInside : nil,
       lightSize: new.lightSize != old.lightSize ? new.lightSize : nil,
       lightBrightness: new.lightBrightness != old.lightBrightness ? new.lightBrightness : nil,
       lightAlertBrightness: new.lightAlertBrightness != old.lightAlertBrightness ? new.lightAlertBrightness : nil,

@@ -93,7 +93,7 @@ struct LumiLightTuning: Equatable {
 
   /// Schalter und Regler auf Standard; die Farben bleiben.
   static func reset(_ s: inout TabySettings) {
-    s.lightRest = false; s.lightSize = 3; s.lightBrightness = 3; s.lightAlertBrightness = 3
+    s.lightRest = false; s.lightInside = false; s.lightSize = 3; s.lightBrightness = 3; s.lightAlertBrightness = 3
   }
 }
 

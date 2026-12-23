@@ -103,7 +103,7 @@ struct IslandView: View {
         if store.dropTargeted { DropOverlay().transition(.opacity) }
       }
       .overlay(alignment: .top) {
-        if mode == .open { LumiLamp(state: light, settings: store.appState?.settings).padding(.top, store.geometry.notchHeight) }
+        if mode == .open, store.appState?.settings.lightInside == true { LumiLamp(state: light, settings: store.appState?.settings).padding(.top, store.geometry.notchHeight) }
       }
       .overlay { if mode == .open { PaletteOverlay(store: store) } }
       .clipShape(shape)

@@ -110,7 +110,7 @@ enum HandbookChecks {
           try expectEqual(now, c.sections.map(\.id), "Reihenfolge \(c.id)")
         }
       },
-      CheckCase("Handbuch-Gliederung: 15 Einstellungsseiten und 5 Chat-Themen mit Untertitel, Seite beginnt mit ihrem Seiten-Abschnitt") {
+      CheckCase("Handbuch-Gliederung: 15 Einstellungsseiten und 6 Chat-Themen mit Untertitel, Seite beginnt mit ihrem Seiten-Abschnitt") {
         for p in SettingsPage.allCases {
           let c = HandbookContent.chapters.first { $0.id == "seite-\(p.rawValue)" }
           try expect(c != nil, "Kapitel für Seite \(p.rawValue)")
@@ -119,7 +119,7 @@ enum HandbookChecks {
           try expect(!(c?.subtitle ?? "").isEmpty, "Untertitel \(p.rawValue)")
         }
         let chat = HandbookContent.chapters.filter { $0.id.hasPrefix("chat-") && $0.id != "chat-werkzeuge" }
-        try expectEqual(chat.map(\.sections.count), [5, 4, 3, 14, 7], "Chat-Themen")
+        try expectEqual(chat.map(\.sections.count), [5, 4, 3, 14, 5, 7], "Chat-Themen")
         try expect(chat.allSatisfy { !($0.subtitle ?? "").isEmpty }, "Untertitel Chat")
         try expectEqual(HandbookContent.chapters.first { $0.id == "einstellungen" }?.label, "Überblick")
       },

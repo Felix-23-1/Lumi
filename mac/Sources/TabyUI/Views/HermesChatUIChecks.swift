@@ -48,7 +48,7 @@ enum HermesChatUIChecks {
         try expect(!SlashMenuLogic.isOpen("") && !SlashMenuLogic.isOpen("hallo /") && !SlashMenuLogic.isOpen("/hermes ") && !SlashMenuLogic.isOpen("/a\nb"))
         let m = try expectNotNil(SlashMenuLogic.menu(input: "/", ctx(new: true)))
         try expectEqual(m.groups.map(\.title), ["Hermes", "Skills", "Befehle"])
-        try expectEqual(commands(m), ["/hermes", "/abschluss", "/meeting", "/wochenplan", "/recherche"])
+        try expectEqual(commands(m), ["/hermes", "/abschluss", "/meeting", "/wochenplan", "/erweiterungen", "/recherche"], "Erweiterungen verwalten schließt die Skills-Gruppe")
         try expectEqual(m.selected, 0, "der erste Eintrag ist vorgewählt")
         try expectEqual(m.entries[0].detail, SlashMenuLogic.hermesNew, "im neuen Chat: Hermes-Chat starten")
         try expectEqual(m.entries[1].detail, skills[2].manifest.description, "Beschreibung aus dem Manifest")
@@ -95,10 +95,10 @@ enum HermesChatUIChecks {
         try expectEqual(h.command, "/hermes")
         try expect(h.disabled)
         try expectEqual(h.detail, "Hermes ist noch nicht eingerichtet")
-        try expectEqual(h.hint, "In Einstellungen einrichten")
+        try expectEqual(h.hint, "Hermes einrichten")
         try expectEqual(m.selected, 0, "vorgewählt, damit ⏎ gleich zur Einrichtung führt")
         try expectEqual(SlashMenuLogic.pick(h), .openSettings)
-        try expectEqual(m.footer.keys.map(\.label), ["wählen", "Einstellungen öffnen", "schließen"])
+        try expectEqual(m.footer.keys.map(\.label), ["wählen", "einrichten", "schließen"])
         try expectEqual(m.groups.map(\.title), ["Hermes", "Skills", "Befehle"], "Skills und Befehle laufen normal")
         let s = m.entries[1]
         try expectEqual(SlashMenuLogic.pick(s), .insert("/abschluss "), "Skill: Befehl samt Leerzeichen, gesendet wird nie")
@@ -123,7 +123,7 @@ enum HermesChatUIChecks {
         try expectEqual(SlashMenuLogic.move(4, by: 1, count: 5), 4)
         try expectEqual(SlashMenuLogic.move(1, by: 1, count: 5), 2)
         try expectEqual(SlashMenuLogic.move(3, by: 1, count: 0), 0)
-        try expectEqual(SlashMenuLogic.menu(input: "/", ctx(new: true), selected: 99)?.selected, 4)
+        try expectEqual(SlashMenuLogic.menu(input: "/", ctx(new: true), selected: 99)?.selected, 5)
         try expectEqual(SlashMenuLogic.oneLine("Erste Zeile.\nZweite Zeile."), "Erste Zeile.")
       },
 

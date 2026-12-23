@@ -29,8 +29,16 @@ extension ChatView {
         HStack(alignment: .top, spacing: 0) {
           if mode == .fixed { windowRail }
           VStack(spacing: 0) {
-            windowHeader(mode: mode, rootWidth: w)
-            windowMain(reading: reading)
+            if chat.extensionsTab != nil {
+              // Seite „Erweiterungen“ statt Kopf und Chat; die Leiste bleibt, der Chat dahinter unverändert.
+              ExtensionsPage(state: state, chat: chat, preview: extensionsPreview)
+                .padding(.horizontal, mode == .overlay ? 20 : ChatWindowLogic.sideMargin)
+                .padding(.top, 10)
+                .frame(maxHeight: .infinity, alignment: .top)
+            } else {
+              windowHeader(mode: mode, rootWidth: w)
+              windowMain(reading: reading)
+            }
           }
           .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
@@ -63,7 +71,9 @@ extension ChatView {
 
   var windowRail: some View {
     ChatHistorySidebar(threads: threads, activeId: activeId, now: nowText, ui: history, previewHover: previewHover,
-                       rail: true, retentionDays: state.settings.chatHistoryDays, showPreview: state.settings.chatListPreview)
+                       rail: true, retentionDays: state.settings.chatHistoryDays, showPreview: state.settings.chatListPreview,
+                       onExtensions: { chat.open(extensions: .skills) }, extensionsOpen: chat.extensionsTab != nil,
+                       extensionsCount: ExtensionsLogic.activeSkillCount(state.mods))
   }
 
   // MARK: Kopf
@@ -108,6 +118,11 @@ extension ChatView {
           .help("Neuer Chat (⌘N)")
           .accessibilityLabel("Neuer Chat")
       }
+      Button { chat.open(extensions: .skills) } label: { Image(systemName: "puzzlepiece.extension") }
+        .buttonStyle(RoundIconButtonStyle(size: 28))
+        .help("Erweiterungen")
+        .accessibilityLabel("Erweiterungen")
+        .accessibilityHint("Öffnet Skills, Verbindungen und Mods")
       Button { if let t = activeThread { history.menu = .init(id: t.id, anchor: CGPoint(x: max(0, rootWidth - 290), y: 44)) } } label: { Image(systemName: "ellipsis") }
         .buttonStyle(RoundIconButtonStyle(size: 28))
         .disabled(activeThread == nil)
@@ -341,7 +356,7 @@ extension ChatView {
           Text(line).font(.system(size: 12)).foregroundStyle(Theme.tertiary)
         }
         if m.text == HermesChatRules.notSetUp {
-          Button("Hermes einrichten") { SettingsPage.requested = .connections; model.onOpenTab?(.settings) }
+          Button("Hermes einrichten") { chat.open(extensions: .connections, row: "hermes") }
             .buttonStyle(PillButtonStyle(kind: .primary, compact: true))
         }
       }

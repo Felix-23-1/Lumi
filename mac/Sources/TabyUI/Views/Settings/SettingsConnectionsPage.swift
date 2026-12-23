@@ -18,7 +18,7 @@ extension SettingsView {
       ForEach(groups) { group in
         hubTitle(group.title)
         ForEach(group.cards) { card in
-          ConnectionRow(card: card, onOpen: { p in withAnimation(Theme.spring) { page = p } },
+          ConnectionRow(card: card, onOpen: { p in openFromHub(card.id, p) },
                         onObsidian: { chooseVaultFolder() }, flat: true,
                         onPanel: { id in withAnimation(Theme.spring) { hubOpen = hubOpen == id ? nil : id } })
           if hubOpen == card.id {
@@ -34,6 +34,23 @@ extension SettingsView {
       let d = HermesConnector.detect()
       hermesInfo = HermesInfo(found: d.found, connected: HermesConnector.status(configPath: d.configPath).connected)
     }
+  }
+
+  /// Eine Zeile will eine andere Seite öffnen. In den Einstellungen wechselt die Seite. Eingebettet (Erweiterungen) klappen die
+  /// MCP-Zeilen ihre Einrichtung unter der Zeile auf; alles andere öffnet die Einstellungen auf der Seite.
+  func openFromHub(_ cardId: String, _ p: SettingsPage) {
+    guard layout == .embedded else { withAnimation(Theme.spring) { page = p }; return }
+    if p == .connect, cardId == "mcp" || cardId == "mcp-servers" {
+      withAnimation(Theme.spring) { hubOpen = hubOpen == cardId ? nil : cardId }
+    } else {
+      SettingsPage.requested = p
+      model.onOpenTab?(.settings)
+    }
+  }
+
+  /// Die Serverliste zeigen: eingebettet unter der Zeile, sonst die Seite „Export & Schnittstellen“.
+  func showServers() {
+    withAnimation(Theme.spring) { if layout == .embedded { hubOpen = "mcp-servers" } else { page = .connect } }
   }
 
   private func hubTitle(_ text: String) -> some View {
@@ -78,6 +95,10 @@ extension SettingsView {
                     reminderLead: $form.connections.telegramReminderLead, pinEnabled: $form.connections.telegramPinEnabled,
                     relayEnabled: $form.connections.relayEnabled, relayURL: $form.connections.relayURL,
                     relayAssistant: $form.connections.relayAssistant, relayAssistantModel: $form.connections.relayAssistantModel)
+    case "mcp":
+      mcpSection
+    case "mcp-servers":
+      externalServersSection
     case "applenotes":
       HubTogglePanel(title: "Apple Notizen", hint: "Lumi darf Notizen lesen und neue anlegen.",
                      note: "macOS fragt beim ersten Zugriff nach der Freigabe.", isOn: $form.connections.appleNotesEnabled)
@@ -90,10 +111,10 @@ extension SettingsView {
                      onAdd: { server in
                        form.mcpServers.removeAll { $0.id == server.id }
                        form.mcpServers.append(server)
-                       withAnimation(Theme.spring) { page = .connect }
+                       showServers()
                      },
                      onRemove: { form.mcpServers.removeAll { $0.id == MCPCatalog.serverId(entry) } },
-                     onOpenForm: { withAnimation(Theme.spring) { page = .connect } })
+                     onOpenForm: { showServers() })
       }
     }
   }

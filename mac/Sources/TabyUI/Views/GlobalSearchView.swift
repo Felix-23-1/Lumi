@@ -44,6 +44,9 @@ struct GlobalSearchView: View {
     case .chat(let h):
       model.onOpenTab?(.chat)
       Task { await ChatThreadActions.switchTo(h.threadId, model: model) }
+    case .extensions(let tab, let mode):
+      ChatController.shared.open(extensions: tab, skills: mode)
+      model.onOpenTab?(.chat)
     case .hit, .file: break
     }
   }
@@ -109,6 +112,8 @@ enum PaletteLogic {
 
   enum Action {
     case page(TabyTab), newTask, focus, area(String), ask(String), hit(SearchHit), file(FileHit), chat(ChatThreadHit)
+    /// Seite „Erweiterungen“ im Chat: Reiter und, bei Skills, ein gleich offenes Formular.
+    case extensions(ExtensionTab, SkillsMode?)
   }
 
   struct Item: Identifiable {
@@ -143,7 +148,17 @@ enum PaletteLogic {
 
   static let pages: [Item] = [TabyTab.tasks, .calendar, .notes, .mail, .today, .chat, .messages, .agents, .settings].map {
     Item(id: "page-\($0.rawValue)", group: "Seiten", symbol: symbol($0), title: $0.title, meta: "Seite", action: .page($0))
-  }
+  } + extensionItems
+
+  /// ⌘K → „Erweiterungen“, „Skill installieren“, „Verbindungen“: öffnen die Seite im passenden Reiter.
+  static let extensionItems: [Item] = [
+    Item(id: "ext-page", group: "Seiten", symbol: "puzzlepiece.extension", title: ExtensionsLogic.title, meta: "Skills, Verbindungen, Mods",
+         action: .extensions(.skills, nil)),
+    Item(id: "ext-install", group: "Seiten", symbol: "square.and.arrow.down", title: "Skill installieren", meta: ExtensionsLogic.title,
+         action: .extensions(.skills, .install)),
+    Item(id: "ext-connections", group: "Seiten", symbol: "link", title: "Verbindungen", meta: ExtensionsLogic.title,
+         action: .extensions(.connections, nil)),
+  ]
 
   static func symbol(_ t: TabyTab) -> String {
     switch t {

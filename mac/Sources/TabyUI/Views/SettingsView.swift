@@ -14,6 +14,8 @@ struct SettingsView: View {
   @EnvironmentObject var model: AppModel
 
   @State var form: TabySettings
+  /// Stand, auf dem dieser Entwurf aufbaut: gespeichert wird nur, was dieser Ort selbst geändert hat (zwei Orte, ein Kern: kein Überschreiben).
+  @State var base: TabySettings
   @State var apiKey = ""
   /// Notion-Quelle, deren Entfernen bestätigt werden muss.
   @State var notionRemoval: NotionSource?
@@ -87,7 +89,7 @@ struct SettingsView: View {
 
   /// Gewünschte Seite übernehmen.
   private func applyRequestedPage() {
-    guard let wanted = SettingsPage.requested else { return }
+    guard layout != .embedded, let wanted = SettingsPage.requested else { return }
     page = wanted
     SettingsPage.requested = nil
   }
@@ -105,21 +107,26 @@ struct SettingsView: View {
   var privacyState: AppState?
   /// Nur Vorschau: Hermes-Zustand statt Dateien und Schlüsselbund.
   var hubPreview: HermesPreview?
+  /// Eingebettet (Erweiterungen): Zeile, die von außen aufgeklappt werden soll (z. B. „hermes“).
+  var hubRequest: Binding<String?>?
 
   /// `shortcuts`/`apps`: nur Vorschau (Snapshots laden keine Aufgaben); sonst kommen sie vom Kern.
   init(settings: TabySettings, sources: [CalendarSourceConfig], jobs: [Job], addKind: CalendarSourceKind? = nil,
        page: SettingsPage? = nil, shortcuts: [String] = [], apps: [AppInfo] = [],
        layout: SettingsLayout = .compact, privacyState: AppState? = nil,
-       hubOpen: String? = nil, hubPreview: HermesPreview? = nil) {
+       hubOpen: String? = nil, hubPreview: HermesPreview? = nil, hubRequest: Binding<String?>? = nil, hubQuery: String = "") {
+    _hubQuery = State(initialValue: hubQuery)
+    self.hubRequest = hubRequest
     self.settings = settings
     self.sources = sources
     self.jobs = jobs
     self.layout = layout
     self.privacyState = privacyState
     self.hubPreview = hubPreview
-    _hubOpen = State(initialValue: hubOpen ?? (addKind != nil ? "cal-apple" : nil))
+    _hubOpen = State(initialValue: hubOpen ?? hubRequest?.wrappedValue ?? (addKind != nil ? "cal-apple" : nil))
     if let hubPreview { _hermesInfo = State(initialValue: HermesInfo(found: hubPreview.found, connected: hubPreview.connected)) }
     _form = State(initialValue: settings)
+    _base = State(initialValue: settings)
     _addKind = State(initialValue: addKind)
     _page = State(initialValue: page ?? (addKind != nil ? .connections : .general))
     _shortcutNames = State(initialValue: shortcuts)
@@ -127,11 +134,15 @@ struct SettingsView: View {
   }
 
   /// Formular weicht von den gespeicherten Einstellungen ab (gespeichert wird automatisch).
-  var dirty: Bool { !SettingsLogic.isEmpty(SettingsLogic.patch(from: settings, to: form)) }
+  var dirty: Bool { !SettingsLogic.isEmpty(SettingsDraftSync.patch(base: base, target: form)) }
 
   var body: some View {
     Group {
-      if layout == .window { windowLayout } else { compactLayout }
+      switch layout {
+      case .window: windowLayout
+      case .compact: compactLayout
+      case .embedded: embeddedLayout
+      }
     }
     .environment(\.tabyCardStyle, .plain)
     .calm(Theme.spring, value: status)
@@ -140,8 +151,13 @@ struct SettingsView: View {
     .calm(Theme.spring, value: sources)
     .calm(Theme.spring, value: jobs)
     .onChange(of: settings) { _, s in
-      // Ein offener Entwurf riskanter Felder bleibt stehen, bis er bestätigt ist.
-      if !saveScheduled { form = SettingsLogic.withRiskyFields(from: form, into: s) }
+      // Neuer Stand von außen (Kern, anderer Ort): ohne offene Änderung übernehmen, sonst bleibt der Entwurf stehen
+      // und `base` auch, damit nur die eigene Änderung gespeichert wird. Riskante Felder bleiben im Entwurf stehen.
+      let r = SettingsDraftSync.external(form: form, base: base, new: s, pending: saveScheduled)
+      form = r.form; base = r.base
+    }
+    .onChange(of: hubRequest?.wrappedValue) { _, row in
+      if let row { withAnimation(Theme.spring) { hubOpen = row }; hubRequest?.wrappedValue = nil }
     }
     .onChange(of: form) { _, _ in scheduleSave() }
     .onAppear { applyRequestedPage() }
@@ -204,6 +220,18 @@ struct SettingsView: View {
       .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
     .frame(minWidth: 720, minHeight: 520)
+  }
+
+  /// Eingebettet in „Erweiterungen › Verbindungen“: nur die Verbindungsansicht, ohne Seitenleiste und ohne eigenen Kopf.
+  var embeddedLayout: some View {
+    VStack(alignment: .leading, spacing: 10) {
+      HStack(alignment: .top, spacing: 8) {
+        Spacer(minLength: 0)
+        savedNote
+      }
+      if let error { Banner(symbol: "exclamationmark.circle.fill", text: error, tint: Theme.warn) }
+      pageContent
+    }
   }
 
   var settingsSearchField: some View {
@@ -336,7 +364,7 @@ struct SettingsView: View {
       case .music: musicSection
       case .network: networkSection
       case .connect:
-        exportSection
+        if layout != .embedded { exportSection }
         mcpSection
         externalServersSection
       case .jobs: jobsSection
@@ -417,10 +445,11 @@ struct SettingsView: View {
 
   func persist(_ target: TabySettings) async {
     saveScheduled = false
-    let patch = SettingsLogic.patch(from: settings, to: target)
+    let patch = SettingsDraftSync.patch(base: base, target: target)
     guard !SettingsLogic.isEmpty(patch) else { return }
     // Scheitert das Speichern, bleibt der Stand gleich; der Kern meldet den Grund per Hinweis.
     let updated = await model.services.updateSettings(patch, apiKey: nil)
+    base = SettingsDraftSync.saved(base: base, updated: updated, patch: patch)
     await model.refresh()
     if updated != settings && model.state?.saveError == nil { showSaved() }
   }

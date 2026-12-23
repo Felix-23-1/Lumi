@@ -242,6 +242,22 @@ final class ChatController: ObservableObject {
   /// Nachrichten, die in einem ANDEREN Chat abgeschickt wurden, während hier noch ein Zug rechnet: der Kern reiht sie ein.
   struct Waiting: Identifiable, Equatable { let id: UUID; let thread: String; let text: String }
   @Published private(set) var waiting: [Waiting] = []
+  /// Seite „Erweiterungen“ (Plan V): welcher Reiter offen ist; nil = der Chat. Eingabe, Verlauf und laufende Antwort bleiben unberührt.
+  @Published var extensionsTab: ExtensionTab?
+  /// Verbindungen: Zeile, die beim Öffnen aufgeklappt wird (z. B. „hermes“); die Seite nimmt sie und leert sie.
+  @Published var extensionsRow: String?
+  /// Skills: Formular, das beim Öffnen gleich aufgeht („Skill installieren“ aus ⌘K); die Seite nimmt es und leert es.
+  @Published var extensionsIntent: SkillsMode?
+
+  /// Ein Weg auf die Seite für Kopfknopf, Verlaufszeile, „/“-Menü, ⌘K und die Hinweise „Hermes einrichten“.
+  func open(extensions tab: ExtensionTab = .skills, row: String? = nil, skills: SkillsMode? = nil) {
+    extensionsRow = row
+    extensionsIntent = skills
+    extensionsTab = tab
+  }
+
+  func closeExtensions() { extensionsTab = nil; extensionsRow = nil; extensionsIntent = nil }
+
   private var task: Task<Void, Never>?
   private var tasks: [UUID: Task<Void, Never>] = [:]
   private var runId: UUID?

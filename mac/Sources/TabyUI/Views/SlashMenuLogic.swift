@@ -9,10 +9,12 @@ enum SlashMenuLogic {
   struct Skill: Equatable {
     var command: String
     var summary: String
+    /// Installiert (fremder Text): die Zeile trägt rechts „installiert“.
+    var installed = false
   }
 
   struct Entry: Equatable, Identifiable {
-    enum Kind: Equatable { case hermes, lumi, skill, command }
+    enum Kind: Equatable { case hermes, lumi, skill, command, manage }
     var kind: Kind
     /// Mit führendem „/“.
     var command: String
@@ -23,6 +25,10 @@ enum SlashMenuLogic {
     var disabled = false
     /// Link-Text rechts („In Einstellungen einrichten“).
     var hint: String?
+    /// Stiller Text rechts in t3 („installiert“).
+    var meta: String?
+    /// Anzeige statt des Befehls (nur „Erweiterungen verwalten …“).
+    var label: String?
     var id: String { command }
   }
 
@@ -59,7 +65,9 @@ enum SlashMenuLogic {
     var skills: [Skill] = []
   }
 
-  static let noSettingsHint = "In Einstellungen einrichten"
+  static let noSettingsHint = "Hermes einrichten"
+  static let manageLabel = "Erweiterungen verwalten …"
+  static let manageDetail = "Skills, Verbindungen und Mods"
   static let hermesNew = "Hermes-Chat starten: alle weiteren Nachrichten gehen an Hermes"
   static let hermesMid = "Einen Auftrag an Hermes schicken. Der Chat bleibt ein Chat mit Lumi"
   static let hermesOff = "Hermes ist noch nicht eingerichtet"
@@ -94,8 +102,11 @@ enum SlashMenuLogic {
     // Ein Skill namens „hermes“ gilt nur, solange Hermes nicht eingerichtet ist (wie im Kern).
     let skills = c.skills.filter { !($0.command == "hermes" && c.hermesReady) }
       .sorted { $0.command < $1.command }
-      .map { Entry(kind: .skill, command: "/" + $0.command, detail: $0.summary, group: "Skills", symbol: "puzzlepiece.extension") }
-    if !skills.isEmpty { all.append(Group(title: "Skills", entries: skills)) }
+      .map { Entry(kind: .skill, command: "/" + $0.command, detail: $0.summary, group: "Skills", symbol: "puzzlepiece.extension",
+                   meta: $0.installed ? "installiert" : nil) }
+    // Die letzte Zeile der Gruppe öffnet die Seite „Erweiterungen“ (nichts zum Einfügen).
+    let manage = Entry(kind: .manage, command: "/erweiterungen", detail: manageDetail, group: "Skills", symbol: "puzzlepiece.extension", label: manageLabel)
+    all.append(Group(title: "Skills", entries: skills + [manage]))
     let cmds = commands.map { Entry(kind: .command, command: $0.command, detail: $0.detail, group: "Befehle", symbol: "magnifyingglass") }
     all.append(Group(title: "Befehle", entries: cmds))
     return all.compactMap { g in
@@ -120,8 +131,11 @@ enum SlashMenuLogic {
     if m.noHit { return Footer(keys: [FooterKey(keys: ["Esc"], label: "schließen")], trailing: nil) }
     let choose = FooterKey(keys: ["↑", "↓"], label: "wählen")
     let close = FooterKey(keys: ["Esc"], label: "schließen")
+    if m.current?.kind == .manage {
+      return Footer(keys: [choose, FooterKey(keys: ["⏎"], label: "öffnen"), close], trailing: nil)
+    }
     if m.current?.disabled == true {
-      return Footer(keys: [choose, FooterKey(keys: ["⏎"], label: "Einstellungen öffnen"), close], trailing: nil)
+      return Footer(keys: [choose, FooterKey(keys: ["⏎"], label: "einrichten"), close], trailing: nil)
     }
     let insert = FooterKey(keys: ["⏎"], label: "einfügen")
     if c.inHermesChat { return Footer(keys: [choose, insert, close], trailing: "mit Verlauf") }
@@ -137,16 +151,22 @@ enum SlashMenuLogic {
   enum Pick: Equatable {
     /// Befehl samt Leerzeichen ins Feld schreiben (senden nie).
     case insert(String)
-    /// Hermes ist nicht eingerichtet: Einstellungen › Verbindungen öffnen.
+    /// Hermes ist nicht eingerichtet: Erweiterungen › Verbindungen (Zeile Hermes) öffnen.
     case openSettings
+    /// „Erweiterungen verwalten …“: die Seite öffnen, Reiter Skills.
+    case openExtensions
   }
 
-  static func pick(_ e: Entry) -> Pick { e.disabled ? .openSettings : .insert(e.command + " ") }
+  static func pick(_ e: Entry) -> Pick {
+    if e.kind == .manage { return .openExtensions }
+    return e.disabled ? .openSettings : .insert(e.command + " ")
+  }
 
   /// Skills aus den Mods: freigegeben und eingeschaltet, Befehl und ein Satz (erste Zeile der Beschreibung).
   static func skills(from mods: [ModInfo]) -> [Skill] {
     mods.filter { $0.manifest.kind == .skill && $0.enabled && $0.approved }.map {
-      Skill(command: ($0.manifest.command ?? $0.id).lowercased(), summary: oneLine($0.manifest.description))
+      Skill(command: ($0.manifest.command ?? $0.id).lowercased(), summary: oneLine($0.manifest.description),
+            installed: $0.manifest.origin == .installed)
     }
   }
 

@@ -122,14 +122,18 @@ struct TagChip: View {
     HStack(spacing: 3) {
       Text("#\(name)").font(.system(size: 10, weight: .medium)).lineLimit(1)
       if let onRemove {
-        Button(action: onRemove) { Image(systemName: "xmark").font(.system(size: 7, weight: .bold)) }
+        Button(action: onRemove) {
+          Image(systemName: "xmark").font(.system(size: 8, weight: .bold)).frame(width: 18, height: 18)
+            .contentShape(Rectangle())
+        }
           .buttonStyle(.plain)
           .accessibilityLabel("Kennzeichen \(name) entfernen")
       }
     }
     .foregroundStyle(tint)
-    .padding(.horizontal, 6)
-    .padding(.vertical, 2)
+    .padding(.leading, 6)
+    .padding(.trailing, onRemove == nil ? 6 : 1)
+    .padding(.vertical, onRemove == nil ? 2 : 0)
     .background(Capsule().fill(tint.opacity(0.14)))
     .accessibilityLabel("Kennzeichen \(name)\(dimmed ? ", von einer Notiz" : "")")
   }
@@ -167,6 +171,13 @@ struct TagEditor: View {
   }
 
   var body: some View {
+    // Viele Kennzeichen: Bereich bleibt begrenzt und scrollt, sonst schiebt er den Notiztext aus dem Fenster.
+    Group {
+      if snapshot { content } else { ScrollView(.vertical, showsIndicators: true) { content }.frame(maxHeight: 110) }
+    }
+  }
+
+  private var content: some View {
     VStack(alignment: .leading, spacing: 6) {
       WrapLayout(spacing: 4) {
         ForEach(tags, id: \.self) { tag in
@@ -221,7 +232,7 @@ struct TagFilterRow: View {
   @Environment(\.tabySnapshot) private var snapshot
 
   private var chips: some View {
-    HStack(spacing: 6) {
+    WrapLayout(spacing: 6) {
       ChoiceChip(text: "Alle", selected: selected.isEmpty) { selected = [] }.fixedSize()
       ForEach(names, id: \.self) { n in
         let on = selected.contains(n)
@@ -237,6 +248,6 @@ struct TagFilterRow: View {
 
   var body: some View {
     // Snapshots: ohne Scroll-Container, sonst bleibt die Zeile im Renderer leer.
-    if snapshot { chips } else { ScrollView(.horizontal, showsIndicators: false) { chips } }
+    if snapshot { chips } else { ScrollView(.vertical, showsIndicators: true) { chips }.frame(maxHeight: 72) }
   }
 }

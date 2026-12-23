@@ -207,7 +207,7 @@ struct NotesView: View {
 
   /// Kennzeichen-Filter: waagerechte Zeile aus Textknöpfen, aktiv Akzent und 600.
   private var tagLinks: some View {
-    let row = HStack(spacing: 2) {
+    let row = WrapLayout(spacing: 2) {
       QuietPill(text: "Alle", selected: tagFilter.isEmpty) { tagFilter = [] }
       ForEach(noteTagNames, id: \.self) { n in
         let on = tagFilter.contains(n)
@@ -216,9 +216,8 @@ struct NotesView: View {
       }
     }
     return Group {
-      if snapshotMode { row } else { ScrollView(.horizontal, showsIndicators: false) { row } }
+      if snapshotMode { row } else { ScrollView(.vertical, showsIndicators: true) { row }.frame(maxHeight: 56) }
     }
-    .frame(height: 24)
     .padding(.horizontal, -6)
   }
 

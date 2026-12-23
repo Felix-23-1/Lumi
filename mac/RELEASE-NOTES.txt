@@ -1,5 +1,6 @@
-Neu: „Heute nach Bereich“ – Umschalter Alle | Arbeit | Privat | Homelab …, Farbe je Bereich, Kalender einem Bereich zuordnen.
-Neu: Listen und Termine im Chat sind übersichtlich formatiert (Überschriften, Tabellen, Termin- und Aufgabenzeilen, Kopieren).
-Hermes-Chats mit eigener Kennzeichnung, Befehlsliste beim „/“, Hermes-Zeichen und Fehlerzeile mit „Nochmal senden“.
-Licht an der Notch einstellbar (Größe, Helligkeit, Ruhe-Schein), Notizen im Vault löschen, neues Handbuch.
-Lumi wird nie mehr grau/schläfrig. Einstellungen öffnen auf „Allgemein“.
+Neu: Agententeam (optional, standardmäßig aus). Lumi gibt Aufträge an dein Dashboard und holt die Antworten ab. Einrichten unter Verbindungen.
+Neu: Erweiterungen mit Skills, Verbindungen und Mods. Skills sind zuerst aus.
+Neu: „Heute nach Bereich“ mit Umschalter und Farbe je Bereich.
+Neu: Chat im großen Fenster mit Chat-Leiste, Vorschau und Büroklammer für Bilder und Dateien.
+Licht: Im offenen Fenster ist kein Licht mehr. „Schein im offenen Fenster“ schaltet es ein.
+Tags in Notizen lassen sich entfernen.

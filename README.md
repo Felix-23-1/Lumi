@@ -48,7 +48,7 @@ Telegram while the Mac sleeps: a small server of your own, see **[relay/README.m
 
 ## Download
 
-**[⬇ Lumi.dmg (current version: Build 1500, 20.12.2026)](https://github.com/Felix-23-1/Lumi/raw/main/download/Lumi.dmg)**
+**[⬇ Lumi.dmg (current version)](https://github.com/Felix-23-1/Lumi/raw/main/download/Lumi.dmg)**
 
 Also: [Lumi einrichten.command](https://github.com/Felix-23-1/Lumi/raw/main/download/Lumi%20einrichten.command)
 (also inside the DMG) and the [guide](download/Anleitung.txt) (German).
